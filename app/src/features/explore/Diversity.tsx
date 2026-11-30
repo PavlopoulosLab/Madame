@@ -4,6 +4,7 @@ import type { Ctx } from '../../app/context';
 import { dispersion, pcoa, permanova, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
 import { DistancePick, treeNote, useAlpha } from './diversityControls';
 import ItolExport from './ItolExport';
+import Richness from './Richness';
 import { colorStrip, simpleBar, treeNodeNewick, type ItolFile } from '../../lib/io/itol';
 import { categoricalFields } from '../../lib/core/process';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
@@ -17,6 +18,7 @@ export default function Diversity({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="card"><Alpha ctx={ctx} /></div>
+      <Richness ctx={ctx} />
       <div className="card"><Beta ctx={ctx} /></div>
       {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
       <div className="card"><VarianceExplained ctx={ctx} /></div>

@@ -1,6 +1,7 @@
 // Sample subsetting by metadata rules and manual exclusions, applied before any filtering or normalisation,
 // so prevalence filters, CLR, diversity and all tests are computed on the subset only.
 import type { Dataset, SampleFilter, Settings } from './types';
+import { viralFilterDrops } from './virome';
 
 export function sampleMatches(ds: Dataset, sample: string, f: SampleFilter): boolean {
   const v = ds.metadata[sample]?.[f.field] ?? '';
@@ -19,11 +20,12 @@ export function keptSamples(ds: Dataset, st: Pick<Settings, 'filters' | 'exclude
 }
 
 /** A view of the dataset restricted to the kept samples (same object when nothing is filtered). */
-export function subsetDataset(ds: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures'>): Dataset {
-  if (!(st.filters?.length || st.excluded?.length || st.removedFeatures?.length)) return ds;
+export function subsetDataset(ds: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'viralFilter'>): Dataset {
+  const viral = viralFilterDrops(ds, st.viralFilter);
+  if (!(st.filters?.length || st.excluded?.length || st.removedFeatures?.length || viral.size)) return ds;
   const keep = keptSamples(ds, st);
   const idx = keep.map((s) => ds.samples.indexOf(s));
-  const drop = new Set(st.removedFeatures ?? []);
+  const drop = new Set([...(st.removedFeatures ?? []), ...viral]);
   const fkeep = ds.features.map((f, i) => [f, i] as const).filter(([f]) => !drop.has(f));
   return {
     ...ds,

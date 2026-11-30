@@ -1,0 +1,13 @@
+  CL3        Kemp 1/1     11148.98 ± 2139.11   R: Kemp 1/1     11148.98 ± 2139.11
+  CC1        Kemp 1/1     12333.55 ± 1985.07   R: Kemp 1/1     12333.55 ± 1985.07
+  SV1        Kemp 1/1     8903.63 ± 1062.61   R: Kemp 1/1     8903.63 ± 1062.61
+  M31Fcsw    Poisson      2947.49 ± 21.47   R: Poisson      2947.49 ± 21.47
+  M11Fcsw    Poisson      2859.58 ± 21.75   R: Poisson      2859.58 ± 21.75
+  M31Plmr    Poisson      3381.79 ± 15.03   R: Poisson      3381.79 ± 15.03
+breakaway on 26 GlobalPatterns samples: same model 26/26; max relative |Δ| estimate 8.49e-8, SE 2.22e-6
+betta: beta 5703.363,-2153.042 vs R 10808.186,-6381.954; se 485.917,803.859 vs 2564.079,4273.351; ssq_u 4.6087e+6 vs 1.5585e+8; global p 0.000e+0 vs 4.193e-4
+Safariland           9x27  NODF 24.547804 vs vegan 24.547804 (rows 18.9815/18.9815, cols 25.1187/25.1187);  curveball null mean 25.40 vs 25.63, p 0.766 vs 0.816;  Q 0.5575 vs bipartite 0.5575 (6 modules)
+vazarr               10x29  NODF 29.536216 vs vegan 29.536216 (rows 16.0185/16.0185, cols 31.0345/31.0345);  curveball null mean 29.13 vs 29.63, p 0.442 vs 0.652;  Q 0.5419 vs bipartite 0.5408 (7 modules)
+barrett1987          12x102  NODF 30.784672 vs vegan 30.784672 (rows 35.3076/35.3076, cols 30.7267/30.7267);  curveball null mean 31.28 vs 31.08, p 0.782 vs 0.700;  Q 0.4865 vs bipartite 0.4757 (7 modules)
+olesen2002aigrettes  14x13  NODF 51.873767 vs vegan 51.873767 (rows 57.5092/57.5092, cols 45.2991/45.2991);  curveball null mean 49.19 vs 49.68, p 0.092 vs 0.122;  Q 0.3336 vs bipartite 0.3336 (5 modules)
+memmott1999          25x79  NODF 42.841963 vs vegan 42.841963 (rows 45.9720/45.9720, cols 42.5372/42.5372);  curveball null mean 42.11 vs 42.82, p 0.164 vs 0.470;  Q 0.3404 vs bipartite 0.3330 (5 modules)

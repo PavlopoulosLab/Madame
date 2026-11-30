@@ -4,6 +4,7 @@ import { timecourseDataset } from '../data/timecourse';
 import { lowBiomassDataset } from '../data/lowbiomass';
 import { functionsDataset } from '../data/functions';
 import { multiOmicsExample } from '../data/multiomics';
+import { viromeExample } from '../data/virome';
 import Contamination from '../features/qc/Contamination';
 import { groupsOf, processDataset } from '../lib/core/process';
 import { defaultSettings } from '../lib/core/defaults';
@@ -19,6 +20,7 @@ import type { Ctx, RResults, TabId } from './context';
 import { SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import Sidebar from './Sidebar';
 import Functions from '../features/explore/Functions';
+import Virome from '../features/virome/Virome';
 import Integration from '../features/integrate/Integration';
 import { useDiversity } from './usePhylo';
 import Enrichment from '../features/compare/Enrichment';
@@ -111,7 +113,7 @@ export default function App() {
           const state = await decodeState(link.token);
           const d = state.dataset;
           if (d.kind === 'example') {
-            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : exampleDataset());
+            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : d.example === 'virome' ? viromeExample() : exampleDataset());
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
           } else if (d.kind === 'mgnify') {
             setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
@@ -139,7 +141,7 @@ export default function App() {
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
-  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures]);
+  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter]);
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
@@ -283,6 +285,7 @@ export default function App() {
           {tab === 'meta' && <Meta ctx={ctx} />}
           {tab === 'ml' && <ML ctx={ctx} />}
           {tab === 'functions' && <Functions ctx={ctx} />}
+          {tab === 'virome' && <Virome ctx={ctx} />}
           {tab === 'integration' && <Integration ctx={ctx} />}
           {tab === 'lists' && <Lists ctx={ctx} />}
           {tab === 'heattree' && <HeatTree ctx={ctx} />}

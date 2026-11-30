@@ -22,6 +22,7 @@ export const SECTIONS = [
       { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, ordination and PERMANOVA' },
       { id: 'heattree', label: 'Heat tree', blurb: 'Taxonomic trees coloured by abundance or change' },
       { id: 'network', label: 'Network', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
+      { id: 'virome', label: 'Virome', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
       { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
     ],
   },

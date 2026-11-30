@@ -8,3 +8,4 @@ phylo/gp_bacteroidetes_ids.txt
 network/amgut_counts.tsv
 integration/gene.tsv
 integration/lipid.tsv
+nestrich/gp_otu_counts.tsv

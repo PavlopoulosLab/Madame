@@ -22,7 +22,7 @@ export default function Sidebar({ ctx, design, choosePalette }: { ctx: Ctx; desi
         <div style={{ fontWeight: 700, marginBottom: 8 }}>{ds.name}</div>
         <div className="row small muted" style={{ marginBottom: 10 }}>
           <span className="pill">{proc.samples.length} samples</span>
-          <span className="pill">{proc.taxa.length} {ds.rankNames ? `${ds.rankNames[RANKS.indexOf(st.rank)].toLowerCase()} features` : `${st.rank.toLowerCase()} taxa`}</span>
+          <span className="pill">{proc.taxa.length} {ds.rankNames ? (ds.rankNames[RANKS.indexOf(st.rank)] === 'vOTU' ? 'vOTUs' : `${ds.rankNames[RANKS.indexOf(st.rank)].toLowerCase()} features`) : `${st.rank.toLowerCase()} taxa`}</span>
         </div>
 
         <div className="side-step"><span>1</span> Samples</div>

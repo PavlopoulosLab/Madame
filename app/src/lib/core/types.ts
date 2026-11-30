@@ -18,7 +18,11 @@ export interface Dataset {
   isRelative: boolean;
   notes: string[];
   /** 'functions' for pathway / gene-family / KO / EC profiles (HUMAnN, PICRUSt2); taxa otherwise */
-  kind?: 'taxa' | 'functions';
+  kind?: 'taxa' | 'functions' | 'virome';
+  /** per-vOTU annotation (ICTV taxonomy, CheckV quality, predicted host, lifestyle, cluster) for virome tables */
+  virome?: import('./virome').ViromeAnnotation;
+  /** for a host-level table derived from a virome: the virome it came from (to go back) */
+  hostOf?: Dataset;
   /** display names for the 7 hierarchy levels when they are not taxonomic ranks (e.g. EC class → function) */
   rankNames?: string[];
   /** per-taxon contributions to each function (HUMAnN stratified rows, PICRUSt2 stratified/contrib output) */
@@ -50,7 +54,7 @@ export interface FunctionContrib {
 }
 
 export type DatasetRef =
-  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' }
+  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' }
   | { kind: 'mgnify'; accession: string; mgys: string; studyName: string; tableUrl: string; label: string }
   | { kind: 'upload'; files?: string[] };
 
@@ -76,6 +80,8 @@ export interface Settings {
   removedFeatures?: string[];
   /** tree used for UniFrac / Faith's PD: the uploaded phylogeny, or one built from the taxonomy (7 ranks, unit branches) */
   tree?: 'phylogeny' | 'taxonomy';
+  /** virome quality filter (CheckV quality, minimum length / completeness), applied before processing */
+  viralFilter?: import('./virome').ViralFilter;
 }
 
 /** Keep samples whose field is one of `values` (categorical), or within [min, max] (numeric). */

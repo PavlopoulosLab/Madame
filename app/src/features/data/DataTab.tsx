@@ -7,6 +7,8 @@ import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../../lib/c
 import { parseNewick } from '../../lib/core/newick';
 import { functionsDataset } from '../../data/functions';
 import { multiOmicsExample } from '../../data/multiomics';
+import { viromeExample } from '../../data/virome';
+import { applyVirome, mergeAnnotations, parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
 import { matchTree } from '../../lib/stats/phylo';
 import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
@@ -37,9 +39,9 @@ function Drop(props: { label: string; hint: string; accept?: string; onFile: (f:
 export default function DataTab({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
   const [err, setErr] = useState('');
-  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; tree?: string; names: Record<string, string> }>({ names: {} });
+  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; tree?: string; viral?: ViromeAnnotation; names: Record<string, string> }>({ names: {} });
 
-  const handle = (kind: 'table' | 'taxonomy' | 'meta' | 'tree') => async (f: File) => {
+  const handle = (kind: 'table' | 'taxonomy' | 'meta' | 'tree' | 'viral') => async (f: File) => {
     setErr('');
     try {
       const text = await readFile(f);
@@ -47,6 +49,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       if (kind === 'table') next.table = parseAnyAbundance(text, f.name);
       if (kind === 'taxonomy') next.taxonomy = parseTaxonomyFile(text);
       if (kind === 'meta') next.meta = parseMetadata(text);
+      if (kind === 'viral') { const a = parseViralAnnotation(text, f.name); next.viral = mergeAnnotations(pending.viral ?? {}, a.records); next.names.viral = [pending.names.viral, `${a.tool} (${Object.keys(a.records).length})`].filter(Boolean).join(' + '); }
       if (kind === 'tree') { const t = parseNewick(text); next.tree = text; next.names.tree = `${f.name} (${t.tips.length} tips${t.hasLengths ? '' : ', no branch lengths'})`; }
       setPending(next);
     } catch (e) {
@@ -66,7 +69,16 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
     ctx.setSt({ tree: 'phylogeny' });
     setPending({ names: {} });
   };
+  /** add viral annotations (and/or a tree) to the data already loaded, keeping the settings */
+  const applyViralOnly = () => {
+    if (!pending.viral) return;
+    const { ds: d, matched } = applyVirome(ctx.dsAll, pending.viral);
+    ctx.patchDataset(d);
+    if (!matched) setErr('No annotation ID matched a feature of the loaded table (vOTU / contig names must be the same).');
+    setPending({ names: {} });
+  };
   const apply = () => {
+    if (!pending.table && pending.viral) { applyViralOnly(); if (pending.tree) applyTreeOnly(); return; }
     if (!pending.table) return applyTreeOnly();
     const d: Dataset = { ...pending.table, notes: [...pending.table.notes] };
     if (pending.tree) { d.newick = pending.tree; d.notes.push(treeNoteFor(d, pending.tree)); }
@@ -82,6 +94,11 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       if (miss.length) d.notes.push(`${miss.length} sample(s) have no metadata row (e.g. ${miss.slice(0, 3).join(', ')}).`);
     }
     if (!d.metaFields.length) d.notes.push('No metadata: group comparisons are disabled until you add a metadata file.');
+    if (pending.viral) {
+      const { ds: v, matched } = applyVirome(d, pending.viral);
+      if (!matched) setErr('No viral annotation ID matched a feature of the table (vOTU / contig names must be the same); loaded without it.');
+      else { ctx.loadDataset(v); setPending({ names: {} }); ctx.goto('virome'); return; }
+    }
     ctx.loadDataset(d);
     setPending({ names: {} });
   };
@@ -99,15 +116,17 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
           <Drop label="2 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
           <Drop label="3 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK)" onFile={handle('meta')} done={pending.names.meta} />
           <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips (QIIME 2 rooted-tree export, FastTree, IQ-TREE): enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
+          <Drop label="5 · Viral annotation (optional)" hint="vOTU tables: geNomad virus summary, CheckV quality, iPHoP hosts, BACPHLIP / PhaTYP lifestyle, vConTACT2 clusters. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} />
         </div>
         {err && <div className="note">{err}</div>}
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={!pending.table && !pending.tree} onClick={apply}>{!pending.table && pending.tree ? 'Add the tree to the current data' : 'Load uploaded files'}</button>
+          <button className="btn primary" disabled={!pending.table && !pending.tree && !pending.viral} onClick={apply}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load uploaded files'}</button>
           <button className="btn" onClick={() => ctx.loadDataset(exampleDataset())}>Load IBD example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(timecourseDataset()); ctx.goto('longitudinal'); }}>Load time-course example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(lowBiomassDataset()); ctx.goto('qc'); }}>Load low-biomass QC example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(functionsDataset()); ctx.goto('functions'); }}>Load functional (pathways) example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(multiOmicsExample()); ctx.goto('integration'); }}>Load multi-omics example</button>
+          <button className="btn" onClick={() => { ctx.loadDataset(viromeExample()); ctx.goto('virome'); }}>Load virome example</button>
           <button className="btn" onClick={() => ctx.goto('public')}>Find public studies (SRAscout → MGnify)</button>
           <span className="small muted">Example files:&nbsp;
             <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a> ·{' '}

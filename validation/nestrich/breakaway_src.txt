@@ -1,0 +1,684 @@
+## minibreak_all 
+function (lhs, xs, ys, input_data, myweights, withf1 = NULL) 
+{
+    stopifnot(length(lhs[[1]]) == length(lhs[[2]]))
+    stopifnot(length(lhs$x) == length(xs))
+    stopifnot(length(lhs$x) == length(lhs$y))
+    if (is.null(withf1)) 
+        stop("Empty argument `withf1`")
+    structure_1_0 <- function(x, beta0, beta1) (beta0 + beta1 * 
+        x)/(1 + x)
+    structure_1_1 <- function(x, beta0, beta1, alpha1) (beta0 + 
+        beta1 * x)/(1 + alpha1 * x)
+    structure_2_1 <- function(x, beta0, beta1, alpha1, beta2) (beta0 + 
+        beta1 * x + beta2 * x^2)/(1 + alpha1 * x)
+    structure_2_2 <- function(x, beta0, beta1, alpha1, beta2, 
+        alpha2) (beta0 + beta1 * x + beta2 * x^2)/(1 + alpha1 * 
+        x + alpha2 * x^2)
+    structure_3_2 <- function(x, beta0, beta1, alpha1, beta2, 
+        alpha2, beta3) (beta0 + beta1 * x + beta2 * x^2 + beta3 * 
+        x^3)/(1 + alpha1 * x + alpha2 * x^2)
+    structure_3_3 <- function(x, beta0, beta1, alpha1, beta2, 
+        alpha2, beta3, alpha3) (beta0 + beta1 * x + beta2 * x^2 + 
+        beta3 * x^3)/(1 + alpha1 * x + alpha2 * x^2 + alpha3 * 
+        x^3)
+    structure_4_3 <- function(x, beta0, beta1, alpha1, beta2, 
+        alpha2, beta3, alpha3, beta4) (beta0 + beta1 * x + beta2 * 
+        x^2 + beta3 * x^3 + beta4 * x^4)/(1 + alpha1 * x + alpha2 * 
+        x^2 + alpha3 * x^3)
+    structure_4_4 <- function(x, beta0, beta1, alpha1, beta2, 
+        alpha2, beta3, alpha3, beta4, alpha4) (beta0 + beta1 * 
+        x + beta2 * x^2 + beta3 * x^3 + beta4 * x^4)/(1 + alpha1 * 
+        x + alpha2 * x^2 + alpha3 * x^3 + alpha4 * x^4)
+    all_ests <- list()
+    model_1_0 <- lm(ys ~ xs, weights = myweights)
+    start_1_0 <- list(beta0 = model_1_0$coef[1], beta1 = model_1_0$coef[2])
+    lhs2 <- lhs
+    lhs2$x <- xs
+    stopifnot(length(lhs2[[1]]) == length(lhs2[[2]]))
+    result_1_0 <- try(nls(y ~ structure_1_0(x, beta0, beta1), 
+        data = lhs2, start_1_0, weights = myweights), silent = T)
+    if ("try-error" %in% class(result_1_0)) {
+        coef_1_0 <- c(start_1_0$beta0, start_1_0$beta1)
+    }
+    else {
+        coef_1_0 <- coef(result_1_0)
+    }
+    beta0_tilde <- coef_1_0[1]
+    beta1_tilde <- coef_1_0[2]
+    xbar <- ifelse(withf1, mean(xs), mean(c(1, xs)))
+    start_1_1 <- list(beta0 = (beta0_tilde + beta1_tilde * xbar)/(1 + 
+        xbar), beta1 = beta1_tilde/(1 + xbar), alpha1 = 1/(1 + 
+        xbar))
+    result_1_1 <- try(nls(y ~ structure_1_1(x, beta0, beta1, 
+        alpha1), data = lhs, start_1_1, weights = myweights), 
+        silent = T)
+    if ("try-error" %in% class(result_1_1)) {
+        temp_lm <- lm(y ~ x + I(x^2), weights = myweights, data = lhs)$coef
+        start_2_1 <- list(beta0 = temp_lm[1], beta1 = temp_lm[2], 
+            alpha1 = 0, beta2 = temp_lm[3])
+    }
+    else {
+        start_2_1 <- as.list(c(summary(result_1_1)$coef[, 1], 
+            beta2 = 0))
+    }
+    result_2_1 <- try(nls(y ~ structure_2_1(x, beta0, beta1, 
+        alpha1, beta2), data = lhs, start_2_1, weights = myweights), 
+        silent = T)
+    if ("try-error" %in% class(result_2_1)) {
+        temp_lm <- lm(y ~ x + I(x^2), weights = myweights, data = lhs)$coef
+        start_2_2 <- list(beta0 = temp_lm[1], temp_lm[2], alpha1 = 0, 
+            beta2 = temp_lm[3], alpha2 = 0)
+    }
+    else start_2_2 <- as.list(c(summary(result_2_1)$coef[, 1], 
+        alpha2 = 0))
+    result_2_2 <- try(nls(y ~ structure_2_2(x, beta0, beta1, 
+        alpha1, beta2, alpha2), data = lhs, start_2_2, weights = myweights), 
+        silent = T)
+    if ("try-error" %in% class(result_2_2)) {
+        temp_lm <- lm(y ~ x + I(x^2) + I(x^3), weights = myweights, 
+            data = lhs)$coef
+        start_3_2 <- list(beta0 = temp_lm[1], beta1 = temp_lm[2], 
+            alpha1 = 0, beta2 = temp_lm[3], alpha2 = 0, beta3 = temp_lm[4])
+    }
+    else start_3_2 <- as.list(c(summary(result_2_2)$coef[, 1], 
+        beta3 = 0))
+    result_3_2 <- try(nls(y ~ structure_3_2(x, beta0, beta1, 
+        alpha1, beta2, alpha2, beta3), data = lhs, start_3_2, 
+        weights = myweights), silent = T)
+    if ("try-error" %in% class(result_3_2)) {
+        temp_lm <- lm(y ~ x + I(x^2) + I(x^3), weights = myweights, 
+            data = lhs)$coef
+        start_3_3 <- list(beta0 = temp_lm[1], beta1 = temp_lm[2], 
+            alpha1 = 0, beta2 = temp_lm[3], alpha2 = 0, beta3 = temp_lm[4], 
+            alpha3 = 0)
+    }
+    else start_3_3 <- as.list(c(summary(result_3_2)$coef[, 1], 
+        alpha3 = 0))
+    result_3_3 <- try(nls(y ~ structure_3_3(x, beta0, beta1, 
+        alpha1, beta2, alpha2, beta3, alpha3), data = lhs, start_3_3, 
+        weights = myweights), silent = T)
+    if ("try-error" %in% class(result_3_3)) {
+        temp_lm <- lm(y ~ x + I(x^2) + I(x^3) + I(x^4), weights = myweights, 
+            data = lhs)$coef
+        start_4_3 <- list(beta0 = temp_lm[1], beta1 = temp_lm[2], 
+            alpha1 = 0, beta2 = temp_lm[3], alpha2 = 0, beta3 = temp_lm[4], 
+            alpha3 = 0, beta4 = temp_lm[5])
+    }
+    else start_4_3 <- as.list(c(summary(result_3_3)$coef[, 1], 
+        beta4 = 0))
+    result_4_3 <- try(nls(y ~ structure_4_3(x, beta0, beta1, 
+        alpha1, beta2, alpha2, beta3, alpha3, beta4), data = lhs, 
+        start_4_3, weights = myweights), silent = T)
+    if ("try-error" %in% class(result_4_3)) {
+        temp_lm <- lm(y ~ x + I(x^2) + I(x^3) + I(x^4), weights = myweights, 
+            data = lhs)$coef
+        start_4_4 <- list(beta0 = temp_lm[1], beta1 = temp_lm[2], 
+            alpha1 = 0, beta2 = temp_lm[3], alpha2 = 0, beta3 = temp_lm[4], 
+            alpha3 = 0, beta4 = temp_lm[5], alpha4 = 0)
+    }
+    else start_4_4 <- as.list(c(summary(result_4_3)$coef[, 1], 
+        alpha4 = 0))
+    result_4_4 <- try(nls(y ~ structure_4_4(x, beta0, beta1, 
+        alpha1, beta2, alpha2, beta3, alpha3, beta4, alpha4), 
+        data = lhs, start_4_4, weights = myweights), silent = T)
+    info <- list(model_1_0 = result_1_0, model_1_1 = result_1_1, 
+        model_2_1 = result_2_1, model_2_2 = result_2_2, model_3_2 = result_3_2, 
+        model_3_3 = result_3_3, model_4_3 = result_4_3, model_4_4 = result_4_4)
+    converged <- lapply(info, class) == "nls"
+    workinginfo <- info[converged]
+    b0est <- lapply(workinginfo, predict, list(x = -xbar))
+    if (length(b0est$model_1_0) != 0) {
+        b0est$model_1_0 <- predict(workinginfo$model_1_0, list(x = 0))
+    }
+    if (withf1) {
+        f0est <- lapply(b0est, function(x) input_data[1, 2]/x)
+    }
+    else {
+        firstratioest <- lapply(workinginfo, predict, list(x = -xbar + 
+            1))
+        if (length(firstratioest$model_1_0) != 0) 
+            firstratioest$model_1_0 <- predict(workinginfo$model_1_0, 
+                list(x = 1))
+        f1est <- lapply(firstratioest, function(x) input_data[1, 
+            2]/x)
+        f0est <- as.numeric(f1est)/as.numeric(b0est)
+    }
+    rootsokay <- as.logical(lapply(workinginfo, rootcheck, lhs, 
+        nof1 = !withf1))
+    sqerrors <- lapply(workinginfo, sqerror, lhs = lhs)
+    residses <- lapply(workinginfo, residse)
+    if (withf1) {
+        useable <- rootsokay & (f0est > 0)
+    }
+    else {
+        useable <- rootsokay & (f0est > 0) & (f1est > 0)
+    }
+    workinginfo$useful <- cbind(f0est, rootsokay, sqerrors, residses, 
+        useable)
+    return(workinginfo)
+}
+## rootcheck 
+function (model, lhs, nof1 = FALSE) 
+{
+    if (length(coef(model)) == 2) {
+        root <- -coef(model)[1]/coef(model)[2]
+    }
+    else {
+        model_coefs_names <- model %>% coef %>% names %>% substring(1, 
+            1)
+        a_coefs <- model_coefs_names == "a"
+        numerator_coefs <- c(1, coef(model)[a_coefs])
+        numerator_roots <- numerator_coefs %>% polyroot
+        root <- numerator_roots[(numerator_roots %>% Im %>% abs) < 
+            10^-5] %>% Re
+    }
+    if (length(root) == 0 | (sum((root > ifelse(nof1, min(lhs$x - 
+        2), min(lhs$x - 1))) & (root < max(lhs$x))) == 0)) {
+        outcome <- 1
+    }
+    else {
+        outcome <- 0
+    }
+    return(outcome)
+}
+## sqerror 
+function (model, lhs) 
+{
+    fits <- fitted(model)
+    stopifnot(length(lhs$y) == length(fits))
+    return(sum(((lhs$y - fits)^2)/fits))
+}
+## residse 
+function (model) 
+{
+    return(summary(model)$sigma)
+}
+## cutoff_wrap 
+function (my_data, requested = NA) 
+{
+    iss <- my_data$index
+    fis <- my_data$frequency
+    length_fis <- length(fis)
+    breaks <- which(iss[-1] - iss[-length_fis] > 1)
+    cutoff <- ifelse(is.na(breaks[1]), length_fis, breaks[1])
+    if (!is.na(requested)) {
+        if (requested <= cutoff) {
+            cutoff <- requested
+        }
+        else {
+            warning("ignoring requested cutoff; it's too low")
+            cutoff <- cutoff
+        }
+    }
+    return(cutoff)
+}
+## wlrm_untransformed 
+function (input_data, cutoff = NA, print = NULL, plot = NULL, 
+    answers = NULL) 
+{
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = wlrm_untransformed, physeq = input_data, 
+            cutoff, print, plot, answers))
+    }
+    my_data <- convert(input_data)
+    n <- sum(my_data[, 2])
+    if (my_data[1, 1] != 1 || my_data[1, 2] == 0) {
+        wlrm_alpha_estimate <- alpha_estimate(estimand = "richness", 
+            estimate = NA, error = NA, name = "wlrm_untransformed", 
+            interval = c(NA, NA), type = "parametric", model = "Negative Binomial", 
+            frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+            warnings = "no singleton count")
+    }
+    else {
+        f1 <- my_data[1, 2]
+        cutoff <- cutoff_wrap(my_data, requested = cutoff)
+        if (cutoff < 4) {
+            wlrm_alpha_estimate <- alpha_estimate(estimand = "richness", 
+                estimate = NA, error = NA, model = "Negative Binomial", 
+                name = "wlrm_transformed", frequentist = TRUE, 
+                interval = c(NA, NA), parametric = TRUE, reasonable = FALSE, 
+                warnings = "insufficient contiguous frequencies")
+        }
+        else {
+            my_data <- my_data[1:cutoff, ]
+            ys <- (my_data[1:(cutoff - 1), 1] + 1) * my_data[2:cutoff, 
+                2]/my_data[1:(cutoff - 1), 2]
+            xs <- 1:(cutoff - 1)
+            xbar <- mean(xs)
+            lhs <- list(x = xs - xbar, y = my_data[2:cutoff, 
+                2]/my_data[1:(cutoff - 1), 2])
+            weights_untrans <- 1/(my_data[-1, 1]^2 * my_data[-1, 
+                2] * my_data[-cutoff, 2]^-2 * (my_data[-1, 2] * 
+                my_data[-cutoff, 2]^-1 + 1))
+            lm2 <- lm(ys ~ xs, weights = weights_untrans)
+            b0_hat <- summary(lm2)$coef[1, 1]
+            if (b0_hat > 0) {
+                b0_se <- summary(lm2)$coef[1, 2]
+                f0 <- f1/b0_hat
+                diversity <- f0 + n
+                f0_se <- sqrt(f1 * (1 - f1/n) * b0_hat^-2 + f1^2 * 
+                  b0_hat^-4 * b0_se^2)
+                if (is.nan(f0_se)) {
+                  my_warning <- "infinite std error"
+                  diversity_se <- NaN
+                  d <- NaN
+                }
+                else {
+                  diversity_se <- sqrt(f0_se^2 + n * f0/(n + 
+                    f0))
+                  d <- exp(1.96 * sqrt(log(1 + diversity_se^2/f0)))
+                  my_warning <- NULL
+                }
+                yhats <- fitted(lm2)/(my_data[1:(cutoff - 1), 
+                  1] + 1)
+                plot_data <- rbind(data.frame(x = xs, y = lhs$y, 
+                  type = "Observed"), data.frame(x = xs, y = yhats, 
+                  type = "Fitted"), data.frame(x = 0, y = b0_hat, 
+                  type = "Prediction"))
+                my_plot <- ggplot(plot_data, aes_string(x = "x", 
+                  y = "y", col = "type", pch = "type")) + geom_point() + 
+                  labs(x = "x", y = "f(x+1)/f(x)", title = "Plot of ratios and fitted values: tWLRLM") + 
+                  theme_bw()
+            }
+            else {
+                diversity <- NA
+                diversity_se <- NA
+                my_warning <- "negative richness estimate"
+                my_plot <- NULL
+                f0 <- NA
+                d <- NA
+            }
+            wlrm_alpha_estimate <- alpha_estimate(estimate = diversity, 
+                error = diversity_se, estimand = "richness", 
+                name = "wlrm_untransformed", interval = c(n + 
+                  f0/d, n + f0 * d), type = "parametric", model = "Negative Binomial", 
+                frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+                interval_type = "Approximate: log-normal", plot = my_plot, 
+                warnings = my_warning, other = list(para = summary(lm2)$coef[, 
+                  1:2], full = lm2, cutoff = cutoff))
+        }
+    }
+    wlrm_alpha_estimate
+}
+## chao_bunge 
+function (input_data, cutoff = 10, output = NULL, answers = NULL) 
+{
+    my_warnings <- NULL
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = chao_bunge, physeq = input_data, 
+            cutoff, output, answers))
+    }
+    my_data <- convert(input_data)
+    cutoff <- cutoff_wrap(my_data, requested = cutoff)
+    input_data <- my_data
+    cc <- sum(input_data[, 2])
+    index <- 1:max(my_data[, 1])
+    frequency_index <- rep(0, length(index))
+    frequency_index[my_data[, 1]] <- my_data[, 2]
+    f1 <- frequency_index[1]
+    n <- sum(frequency_index)
+    if (min(my_data[, 1]) > cutoff) {
+        my_warnings <- c(my_warnings, "cutoff exceeds minimum frequency count index")
+        cutoff <- max(my_data[, 1])
+    }
+    my_data <- my_data[my_data[, 1] <= cutoff, ]
+    cutoff <- max(my_data[, 1])
+    d_a <- sum(input_data[input_data[, 1] > cutoff, 2])
+    k <- 2:cutoff
+    m <- 1:cutoff
+    numerator <- frequency_index[k]
+    denominator <- 1 - f1 * sum(m^2 * frequency_index[m])/(sum(m * 
+        frequency_index[m]))^2
+    if (denominator %in% c(0, 1)) {
+        diversity <- NA
+        diversity_se <- NA
+        f0 <- NA
+        interval_tmp <- NA
+        my_warnings <- c(my_warnings, "zero or one denominator in estimate for f0")
+        ca <- alpha_estimate(estimate = diversity, error = diversity_se, 
+            estimand = "richness", name = "Chao-Bunge", interval = interval_tmp, 
+            model = "Negative Binomial", frequentist = TRUE, 
+            parametric = TRUE, reasonable = TRUE, interval_type = "Approximate: log-normal", 
+            warnings = my_warnings, other = list(cutoff = cutoff))
+    }
+    else {
+        diversity <- d_a + sum(numerator/denominator)
+        f0 <- diversity - cc
+        if (diversity >= 0) {
+            fs_up_to_cut_off <- frequency_index[m]
+            n_tau <- sum(m * fs_up_to_cut_off)
+            s_tau <- sum(fs_up_to_cut_off)
+            H <- sum(m^2 * fs_up_to_cut_off)
+            derivatives <- n_tau * (n_tau^3 + f1 * n_tau * m^2 * 
+                s_tau - n_tau * f1 * H - f1^2 * n_tau * m^2 - 
+                2 * f1 * H * m * s_tau + 2 * f1^2 * H * m)/(n_tau^2 - 
+                f1 * H)^2
+            derivatives[1] <- n_tau * (s_tau - f1) * (f1 * n_tau - 
+                2 * f1 * H + n_tau * H)/(n_tau^2 - f1 * H)^2
+            covariance <- diag(rep(0, cutoff))
+            for (i in 1:(cutoff - 1)) {
+                covariance[i, (i + 1):cutoff] <- -fs_up_to_cut_off[i] * 
+                  fs_up_to_cut_off[(i + 1):cutoff]/diversity
+            }
+            covariance <- t(covariance) + covariance
+            diag(covariance) <- fs_up_to_cut_off * (1 - fs_up_to_cut_off/diversity)
+            diversity_se <- c(sqrt(derivatives %*% covariance %*% 
+                derivatives))
+        }
+        else {
+            diversity <- NA
+            diversity_se <- NA
+            f0 <- NA
+            my_warnings <- c(my_warnings, "negative richness estimate")
+        }
+        d <- ifelse(f0 == 0, 1, exp(1.96 * sqrt(log(1 + diversity_se^2/f0))))
+        ca <- alpha_estimate(estimate = diversity, error = diversity_se, 
+            estimand = "richness", name = "Chao-Bunge", interval = c(n + 
+                f0/d, n + f0 * d), model = "Negative Binomial", 
+            frequentist = TRUE, parametric = TRUE, reasonable = TRUE, 
+            interval_type = "Approximate: log-normal", warnings = my_warnings, 
+            other = list(cutoff = cutoff))
+    }
+    ca
+}
+## poisson_model 
+function (input_data, cutoff = 10) 
+{
+    my_warnings <- NULL
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = poisson_model, physeq = input_data, 
+            cutoff))
+    }
+    my_data <- convert(input_data)
+    if (is.na(cutoff)) 
+        cutoff <- 10
+    input_data <- my_data
+    included <- input_data[input_data$index <= cutoff, ]
+    excluded <- input_data[input_data$index > cutoff, ]
+    if (nrow(included) == 0) {
+        included <- input_data
+        excluded <- list(index = Inf, frequency = 0)
+        warning("Cut-off was too low: no data available for estimation")
+    }
+    cc <- included$frequency %>% sum
+    cc_excluded <- excluded$frequency %>% sum
+    nn <- crossprod(included$index, included$frequency)
+    poisson_fn <- function(lambda) {
+        (1 - exp(-lambda))/lambda - cc/nn
+    }
+    if (cc == nn) {
+        warning("Only one frequency count was observed below cutoff.\nConsider increasing cutoff.")
+        lambda_hat <- 0
+        ccc_hat <- cc + cc_excluded
+        ccc_se <- 0
+        f0 <- 0
+        d <- 1
+    }
+    else {
+        lambda_hat <- uniroot(poisson_fn, c(cc/(100 * nn), nn/cc + 
+            100))$root
+        ccc_subset <- cc/(1 - exp(-lambda_hat))
+        ccc_hat <- ccc_subset + cc_excluded
+        ccc_se <- sqrt(ccc_subset/(exp(lambda_hat) - 1 - lambda_hat))
+        f0 <- ccc_subset - cc
+        d <- exp(1.96 * sqrt(log(1 + ccc_se^2/f0)))
+    }
+    alpha_estimate(estimate = ccc_hat, error = ccc_se, estimand = "richness", 
+        name = "PoissonModel", interval = c(cc + cc_excluded + 
+            f0/d, cc + cc_excluded + f0 * d), type = "parametric", 
+        model = "Poisson", frequentist = TRUE, parametric = TRUE, 
+        reasonable = FALSE, interval_type = "Approximate: log-normal", 
+        other = list(lambda_hat = lambda_hat, cutoff = cutoff))
+}
+## wlrm_transformed 
+function (input_data, cutoff = NA, print = NULL, plot = NULL, 
+    answers = NULL) 
+{
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = wlrm_transformed, physeq = input_data, 
+            cutoff, print, plot, answers))
+    }
+    my_data <- convert(input_data)
+    if (my_data[1, 1] != 1 || my_data[1, 2] == 0) {
+        wlrm_alpha_estimate <- alpha_estimate(estimand = "richness", 
+            estimate = NA, error = NA, name = "wlrm_transformed", 
+            interval = c(NA, NA), type = "parametric", model = "Negative Binomial", 
+            frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+            warnings = "no singleton count")
+    }
+    else {
+        n <- sum(my_data[, 2])
+        f1 <- my_data[1, 2]
+        cutoff <- cutoff_wrap(my_data, requested = cutoff)
+        if (cutoff < 4) {
+            wlrm_alpha_estimate <- alpha_estimate(estimand = "richness", 
+                estimate = NA, error = NA, model = "Negative Binomial", 
+                name = "wlrm_transformed", frequentist = TRUE, 
+                interval = c(NA, NA), parametric = TRUE, reasonable = FALSE, 
+                warnings = "insufficient contiguous frequencies")
+        }
+        else {
+            my_data <- my_data[1:cutoff, ]
+            ys <- (my_data[1:(cutoff - 1), 1] + 1) * my_data[2:cutoff, 
+                2]/my_data[1:(cutoff - 1), 2]
+            xs <- 1:(cutoff - 1)
+            xbar <- mean(xs)
+            lhs <- list(x = xs - xbar, y = my_data[2:cutoff, 
+                2]/my_data[1:(cutoff - 1), 2])
+            weights_trans <- 1/(1/my_data[-1, 2] + 1/my_data[-cutoff, 
+                2])
+            lm1 <- lm(log(ys) ~ xs, weights = weights_trans)
+            b0_hat <- summary(lm1)$coef[1, 1]
+            b0_se <- summary(lm1)$coef[1, 2]
+            f0 <- f1 * exp(-b0_hat)
+            diversity <- f0 + n
+            f0_se <- sqrt((exp(-b0_hat))^2 * f1 * (b0_se^2 * 
+                f1 + 1))
+            if (is.nan(f0_se)) {
+                my_warning <- "infinite std error"
+                diversity_se <- NaN
+                d <- NaN
+            }
+            else {
+                diversity_se <- sqrt(f0_se^2 + n * f0/(n + f0))
+                d <- exp(1.96 * sqrt(log(1 + diversity_se^2/f0)))
+                my_warning <- NULL
+            }
+            yhats <- exp(fitted(lm1))/(my_data[1:(cutoff - 1), 
+                1] + 1)
+            plot_data <- rbind(data.frame(x = xs, y = lhs$y, 
+                type = "Observed"), data.frame(x = xs, y = yhats, 
+                type = "Fitted"), data.frame(x = 0, y = exp(b0_hat), 
+                type = "Prediction"))
+            my_plot <- ggplot(plot_data, aes_string(x = "x", 
+                y = "y", col = "type", pch = "type")) + geom_point() + 
+                labs(x = "x", y = "f(x+1)/f(x)", title = "Plot of ratios and fitted values: tWLRLM") + 
+                theme_bw()
+            wlrm_alpha_estimate <- alpha_estimate(estimate = diversity, 
+                error = diversity_se, estimand = "richness", 
+                name = "wlrm_transformed", interval = c(n + f0/d, 
+                  n + f0 * d), type = "parametric", model = "Negative Binomial", 
+                frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+                interval_type = "Approximate: log-normal", plot = my_plot, 
+                warnings = my_warning, other = list(para = summary(lm1)$coef[, 
+                  1:2], full = lm1, cutoff = cutoff))
+        }
+    }
+    wlrm_alpha_estimate
+}
+## chao1 
+function (input_data, output = NULL, answers = NULL) 
+{
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = chao1, physeq = input_data, output, 
+            answers))
+    }
+    my_data <- convert(input_data)
+    index <- 1:max(my_data[, 1])
+    frequency_index <- rep(0, length(index))
+    frequency_index[my_data[, 1]] <- my_data[, 2]
+    n <- sum(frequency_index)
+    f1 <- frequency_index[1]
+    if (f1 > 0) {
+        f2 <- frequency_index[2]
+        f0 <- f1^2/(2 * f2)
+        diversity <- n + f0
+        diversity_se <- sqrt(f2 * (0.5 * (f1/f2)^2 + (f1/f2)^3 + 
+            0.25 * (f1/f2)^4))
+        d <- exp(1.96 * sqrt(log(1 + diversity_se^2/f0)))
+        a_chao <- alpha_estimate(estimate = diversity, error = diversity_se, 
+            estimand = "richness", name = "chao1", interval = c(n + 
+                f0/d, n + f0 * d), type = "parametric", model = "Poisson (homogeneous)", 
+            frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+            interval_type = "Approximate: log-normal")
+    }
+    else {
+        a_chao <- alpha_estimate(estimate = n, error = 0, estimand = "richness", 
+            name = "chao1", interval = c(NA, NA), type = "parametric", 
+            model = "Poisson (homogeneous)", warnings = "no singletons", 
+            frequentist = TRUE, parametric = TRUE, reasonable = FALSE, 
+            interval_type = "Approximate: log-normal")
+    }
+    a_chao
+}
+## sample_richness 
+function (input_data) 
+{
+    if ((intersect(class(input_data), c("phyloseq", "otu_table")) %>% 
+        length) > 0) {
+        return(physeq_wrap(fn = sample_richness, physeq = input_data))
+    }
+    my_est <- as.numeric(colSums(convert(input_data))["frequency"])
+    alpha_estimate(estimate = my_est, error = 0, estimand = "richness", 
+        name = "Plug-in", interval = c(my_est, my_est), type = NA, 
+        model = "none", frequentist = TRUE, parametric = FALSE, 
+        reasonable = FALSE, interval_type = NA)
+}
+## betta 
+function (chats = NULL, ses, X = NULL, initial_est = NULL, formula = NULL, 
+    data = NULL, p.digits = 3) 
+{
+    if (!is.null(formula)) {
+        if (is.null(data)) {
+            stop("Please include a dataframe that corresponds with your formula.")
+        }
+    }
+    else {
+        if (is.null(chats)) {
+            stop("Please include 'ses' along with either the argument 'chats'\n           or the arguments 'formula' and 'data'.")
+        }
+    }
+    if (!is.null(formula)) {
+        if (inherits(substitute(ses), "character")) {
+            ses <- data[, ses]
+        }
+        else {
+            ses <- data[, deparse(substitute(ses))]
+        }
+        X <- stats::model.matrix(formula, data)
+        chats <- stats::model.response(stats::model.frame(formula = formula, 
+            data = data))
+    }
+    if (isTRUE(is.null(X))) {
+        X <- matrix(rep(1, length(chats)), ncol = 1)
+    }
+    consider <- !(is.na(chats) | is.na(ses) | apply(is.na(X), 
+        1, sum) | ses == 0)
+    ses_zero <- ses == 0
+    if ((sum(ses_zero, na.rm = TRUE) > 0) | (sum(is.na(ses) > 
+        0))) {
+        warning("At least one of your standard errors is 0 or NA. Any observation with\n            a standard error of 0 or NA has been dropped from the analysis.")
+    }
+    rank <- qr(X)$rank
+    if (rank < ncol(X)) {
+        stop("Your design matrix is not full rank. We recommend that you\n         examine your design matrix for linear dependency and remove\n         redundant columns.")
+    }
+    chats_effective <- chats[consider]
+    ses_effective <- ses[consider]
+    X_effective <- as.matrix(X[consider, ])
+    n <- dim(X_effective)[1]
+    p <- dim(X_effective)[2]
+    likelihood <- function(input) {
+        ssq_u <- input[1]
+        beta <- input[2:length(input)]
+        W <- diag(1/(ssq_u + ses_effective^2))
+        -0.5 * (sum(log(ssq_u + ses_effective^2) + (chats_effective - 
+            X_effective %*% beta)^2/(ssq_u + ses_effective^2)) + 
+            log(det(t(X_effective) %*% W %*% X_effective)))
+    }
+    if (any(is.null(initial_est))) {
+        initial_est <- c(var(chats_effective), solve(t(X_effective) %*% 
+            X_effective) %*% t(X_effective) %*% chats_effective)
+    }
+    output <- try(optim(initial_est, likelihood, hessian = FALSE, 
+        control = list(fnscale = -1), lower = c(0, rep(-Inf, 
+            p)), method = "L-BFGS-B"), silent = TRUE)
+    i = 0
+    while ("try-error" %in% class(output) & i < 200) {
+        i <- i + 1
+        perturb <- rnorm(n = length(initial_est), mean = c(0, 
+            0), sd = 0.001 * i * abs(initial_est))
+        initial_est_perturbed <- pmax(c(0, rep(-Inf, p)), initial_est + 
+            perturb)
+        output <- try(optim(initial_est_perturbed, likelihood, 
+            hessian = FALSE, control = list(fnscale = -1), lower = c(0, 
+                rep(-Inf, p)), method = "L-BFGS-B"), silent = TRUE)
+    }
+    if ("try-error" %in% class(output)) {
+        stop(paste("The starting value and 200 perturbations were not", 
+            "enough to find a maximum likelihood solution.", 
+            "Please try again with a new choice of `initial_est`."))
+    }
+    ssq_u <- output$par[1]
+    beta <- output$par[2:length(output$par)]
+    W <- diag(1/(ssq_u + ses_effective^2))
+    vars <- 1/diag(t(X_effective) %*% W %*% X_effective)
+    global <- t(beta) %*% (t(X_effective) %*% W %*% X_effective) %*% 
+        beta
+    Q <- sum((chats_effective - X_effective %*% beta)^2/ses_effective^2)
+    R <- diag(ses_effective^2)
+    G <- diag(ssq_u, n)
+    mytable <- list()
+    mytable$table <- cbind(Estimates = beta, `Standard Errors` = sqrt(vars), 
+        `p-values` = round(2 * (1 - pnorm(abs(beta/sqrt(vars)))), 
+            p.digits))
+    mytable$cov <- solve(t(X_effective) %*% W %*% X_effective)
+    mytable$ssq_u <- ssq_u
+    mytable$homogeneity <- c(Q, 1 - pchisq(Q, n - p))
+    mytable$global <- c(global, 1 - pchisq(global, p - 1))
+    us <- c(ssq_u * W %*% (chats_effective - X_effective %*% 
+        beta))
+    blups <- rep(NA, length(chats))
+    blups[consider] <- c(X_effective %*% beta + us)
+    mytable$blups <- blups
+    var_matrix <- matrix(NA, nrow = (n + p), ncol = (n + p))
+    var_matrix[1:p, 1:p] <- t(X_effective) %*% solve(R) %*% X_effective
+    var_matrix[(p + 1):(n + p), (p + 1):(n + p)] <- solve(R) + 
+        MASS::ginv(G)
+    var_matrix[1:p, (p + 1):(n + p)] <- t(X_effective) %*% solve(R)
+    var_matrix[(p + 1):(n + p), 1:p] <- solve(R) %*% X_effective
+    var_matrix_inv <- MASS::ginv(var_matrix)
+    blupvars <- rep(NA, length(chats))
+    blupvars[consider] <- (cbind(X_effective, diag(1, n)) %*% 
+        var_matrix_inv %*% t(cbind(X_effective, diag(1, n)))) %>% 
+        diag %>% sqrt %>% c
+    mytable$blupses <- blupvars
+    logLhat <- -0.5 * (n * log(2 * pi) + sum(log(ssq_u + ses_effective^2) + 
+        (chats_effective - X_effective %*% beta)^2/(ssq_u + ses_effective^2)))
+    mytable$loglikelihood <- logLhat
+    mytable$aic <- -2 * logLhat + 2 * (1 + p)
+    mytable$aicc <- mytable$aic + (2 * (1 + p)^2 + 2 * (1 + p))/(n - 
+        (1 + p) - 1)
+    mytable$r_squared_wls <- 1 - sum((chats_effective - X_effective %*% 
+        beta)^2)/(sum(chats_effective^2) - n * (mean(chats_effective))^2)
+    function.args <- list(chats = chats, ses = ses, X = X, initial_est = initial_est, 
+        formula = formula, data = data, model_type = "fixed")
+    mytable$function.args <- function.args
+    return(mytable)
+}

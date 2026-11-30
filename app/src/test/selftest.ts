@@ -81,3 +81,24 @@ const d1 = parseAnyAbundance(dada, 'seqtab.tsv'); console.log('DADA2', d1.sample
   const S = sparcc(pm.counts.slice(0, 12), { iter: 5 });
   console.log('SparCC 12 taxa, diag', S[0][0], 'range', Math.min(...S.flat()).toFixed(2), Math.max(...S.flat().filter((v) => v < 1)).toFixed(2));
 }
+
+// ---------- virome ----------
+{
+  const V = await import('../lib/core/virome');
+  console.log('ICTV', V.ictvLineage('Viruses;Duplodnaviria;Heunggongvirae;Uroviricota;Caudoviricetes;;'), V.ictvLineage('Viruses;Monodnaviria;Sangervirae;Phixviricota;Malgrandaviricetes;Petitvirales;Microviridae'));
+  const gen = V.parseViralAnnotation('seq_name\tlength\ttopology\tcoordinates\tn_genes\tgenetic_code\tvirus_score\tfdr\tn_hallmarks\tmarker_enrichment\ttaxonomy\nc1\t45000\tNo terminal repeats\tNA\t60\t11\t0.98\tNA\t5\t40\tViruses;Duplodnaviria;Heunggongvirae;Uroviricota;Caudoviricetes;Crassvirales;Intestiviridae\nc2|provirus_10_5000\t4990\tProvirus\t10-5000\t8\t11\t0.9\tNA\t1\t5\tViruses;;;;;;\n', 'x_virus_summary.tsv');
+  const chk = V.parseViralAnnotation('contig_id\tcontig_length\tprovirus\tproviral_length\tgene_count\tviral_genes\thost_genes\tcheckv_quality\tmiuvig_quality\tcompleteness\tcompleteness_method\tcontamination\tkmer_freq\twarnings\nc1\t45000\tNo\tNA\t60\t30\t0\tHigh-quality\tHigh-quality\t95.2\tAAI-based\t0\t1\t\nc2\t9000\tYes\t4990\t12\t3\t4\tLow-quality\tGenome-fragment\t20\tHMM-based\t1.5\t1\t\n');
+  const iph = V.parseViralAnnotation('Virus,AAI to closest RaFAH reference,Host genus,Confidence score,List of methods\nc1,50,d__Bacteria;p__Bacteroidota;c__Bacteroidia;o__Bacteroidales;f__Bacteroidaceae;g__Bacteroides,94.1,blast;CRISPR\nc1,50,d__Bacteria;p__Bacillota;c__Bacilli;o__Lactobacillales;f__Enterococcaceae;g__Enterococcus,80,RaFAH\n', 'Host_prediction_to_genus_m90.csv');
+  const bac = V.parseViralAnnotation('\tVirulent\tTemperate\nc1\t0.95\t0.05\nc2\t0.1\t0.9\n', 'x.bacphlip');
+  console.log('tools', gen.tool, chk.tool, iph.tool, bac.tool, 'c1 host', iph.records.c1.host?.[5], iph.records.c1.hostConfidence, 'c2 life', bac.records.c2.lifestyle);
+  const ann = [gen, chk, iph, bac].reduce((a, p) => V.mergeAnnotations(a, p.records), {} as import('../lib/core/virome').ViromeAnnotation);
+  const cov = parseAbundanceTable('Contig\tS1.sorted Mean\tS1.sorted Read Count\tS2.sorted Mean\tS2.sorted Read Count\nc1\t10.5\t500\t3.2\t120\nc2\t0\t0\t8.1\t310\n', 'coverm.tsv');
+  console.log('CoverM', cov.samples, cov.counts);
+  const { ds: vd, matched } = V.applyVirome(cov, ann);
+  console.log('applyVirome matched', matched, vd.kind, vd.taxonomy.c1, vd.virome?.c2?.quality, 'provirus id matched:', !!vd.virome?.c2?.taxonomy);
+  console.log('filter medium drops', [...V.viralFilterDrops(vd, { minQuality: 'Medium-quality' })], 'temperate fraction', V.temperateFraction(vd).map((x) => x.toFixed(3)));
+  const { viromeExample } = await import('../data/virome');
+  const ve = viromeExample();
+  const host = V.hostLevelDataset(ve, 5);
+  console.log('virome example', ve.features.length, 'vOTUs; host table', host.features.length, 'hosts; counts conserved', Math.abs(host.counts.flat().reduce((a, b) => a + b, 0) - ve.counts.flat().reduce((a, b) => a + b, 0)) < 1e-6);
+}
