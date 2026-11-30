@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import { mean } from '../../lib/stats/stats';
@@ -79,7 +79,30 @@ export default function Krona({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** Krona-style label fitting: curved along the arc when the segment is wide, radial when it is deep, the largest font
+ * (11 → 8) at which the whole name fits, and a shortened name only when nothing else fits. */
+const CHAR_W = 0.56;
+export function fitLabel(name: string, a0: number, a1: number, rMid: number, ring: number): { mode: 'arc' | 'radial'; size: number; text: string } | null {
+  const along = (a1 - a0) * rMid - 6; // usable length along the arc
+  const across = ring - 8; // usable length along the radius
+  for (const size of [11, 10, 9, 8]) {
+    const w = name.length * size * CHAR_W;
+    const arcOk = w <= along && ring >= size + 4;
+    const radOk = w <= across && (a1 - a0) * rMid >= size + 2;
+    if (arcOk && (!radOk || along >= across)) return { mode: 'arc', size, text: name };
+    if (radOk) return { mode: 'radial', size, text: name };
+    if (arcOk) return { mode: 'arc', size, text: name };
+  }
+  // shorten at 8 pt in the roomier direction, if at least 4 characters fit
+  const size = 8;
+  const arcRoom = ring >= size + 4 ? along : 0, radRoom = (a1 - a0) * rMid >= size + 2 ? across : 0;
+  const room = Math.max(arcRoom, radRoom), n = Math.floor(room / (size * CHAR_W));
+  if (n < 4) return null;
+  return { mode: arcRoom >= radRoom ? 'arc' : 'radial', size, text: name.slice(0, n - 1) + '…' };
+}
+
 function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node; focus: string; setFocus: (s: string) => void; color: Map<string, string> }) {
+  const uid = useId().replace(/:/g, '');
   const S = 460, R = S / 2 - 6;
   const root = useMemo(() => {
     const h = d3.hierarchy(tree).sum((d) => d.value || 0).sort((a, b) => (b.value || 0) - (a.value || 0));
@@ -108,17 +131,31 @@ function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node;
         const a0 = angle(d.x0), a1 = angle(d.x1);
         const mid = (a0 + a1) / 2;
         const rMid = 50 + (d.depth - f.depth - 0.5) * ring;
-        const big = (a1 - a0) * rMid > 16 && ring > 18;
+        const lab = fitLabel(d.data.name, a0, a1, rMid, ring);
         const isSel = sel.has(d.data.name) && !d.children;
+        const pid = `${uid}-${d.data.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
         return (
           <g key={d.data.id}>
             <path d={arc(d) || ''} fill={fill(d)} stroke={isSel ? 'var(--ink)' : 'var(--panel)'} strokeWidth={isSel ? 2 : 0.6} style={{ cursor: 'pointer' }}
               onClick={() => (d.children ? setFocus(d.data.id) : ctx.toggle(d.data.name))}
               onMouseMove={(e) => showTip(e, `<b>${esc(d.data.name)}</b><br>${esc(d.data.id.split('|').slice(1, -1).join(' › ') || 'top level')}<br>${fmtPct(d.value || 0)} of all · ${fmtPct((d.value || 0) / tot)} of view${d.children ? '<br><i>click to zoom</i>' : '<br><i>click to select</i>'}`)}
               onMouseLeave={hideTip} />
-            {big && (
-              <text transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rMid},0) rotate(${mid > Math.PI ? 180 : 0})`} textAnchor="middle" dy="0.35em" fontSize={11}
-                style={{ pointerEvents: 'none', fill: '#0F172A' }}>{trunc(d.data.name, Math.max(4, Math.floor(ring / 6.5)))}</text>
+            {lab?.mode === 'arc' && (() => {
+              // text curved along the middle of the segment, flipped on the lower half so it is never upside down
+              const pt = (a: number) => `${(rMid * Math.sin(a)).toFixed(2)},${(-rMid * Math.cos(a)).toFixed(2)}`;
+              const lower = mid > Math.PI / 2 && mid < (3 * Math.PI) / 2;
+              const large = a1 - a0 > Math.PI ? 1 : 0;
+              const dd = lower ? `M${pt(a1)} A${rMid},${rMid} 0 ${large} 0 ${pt(a0)}` : `M${pt(a0)} A${rMid},${rMid} 0 ${large} 1 ${pt(a1)}`;
+              return <>
+                <path id={pid} d={dd} fill="none" stroke="none" />
+                <text fontSize={lab.size} dy={lower ? '-0.3em' : '0.35em'} style={{ pointerEvents: 'none', fill: '#0F172A' }}>
+                  <textPath href={`#${pid}`} startOffset="50%" textAnchor="middle">{lab.text}</textPath>
+                </text>
+              </>;
+            })()}
+            {lab?.mode === 'radial' && (
+              <text transform={`rotate(${(mid * 180) / Math.PI - 90}) translate(${rMid},0) rotate(${mid > Math.PI ? 180 : 0})`} textAnchor="middle" dy="0.35em" fontSize={lab.size}
+                style={{ pointerEvents: 'none', fill: '#0F172A' }}>{lab.text}</text>
             )}
           </g>
         );
