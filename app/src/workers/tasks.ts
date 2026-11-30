@@ -21,6 +21,8 @@ import { dmmSelect } from '../lib/methods/dmm';
 import { feast } from '../lib/methods/feast';
 import { matchSpacers } from '../lib/core/crispr';
 import { permanovaPower } from '../lib/methods/power';
+import { nmds } from '../lib/stats/nmds';
+import { randomForest } from '../lib/methods/rf';
 import { pairwisePermanova } from '../lib/methods/multigroup';
 import { computeLayout, type Layout, type LEdge, type LNode } from '../features/network/layouts';
 
@@ -69,6 +71,8 @@ export const TASKS = {
   },
   /** cytoscape.js network layouts (headless) */
   pairwisePermanova: (a: { D: number[][]; labels: string[]; perms: number }) => pairwisePermanova(a.D, a.labels, a.perms),
+  randomForest: (a: { X: number[][]; labels: string[]; trees: number }) => randomForest(a.X, a.labels, { trees: a.trees }),
+  nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
   powerPermanova: (a: { D: number[][]; idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(a.D, a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),

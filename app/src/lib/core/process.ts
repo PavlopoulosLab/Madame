@@ -43,6 +43,25 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     e.row.forEach((v, k) => { if (depth[k] > 0 && v / depth[k] > st.minRelAbundance) detected++; });
     return detected / Math.max(1, samples.length) >= st.minPrevalence && e.row.some((v) => v > 0);
   });
+  // 3b. low-count filter (counts only): ≥ minCount reads in ≥ minCountPrev of samples
+  if (st.minCount && !ds.isRelative) {
+    const need = (st.minCountPrev ?? 0.2) * samples.length;
+    entries = entries.filter((e) => { let n = 0; for (const v of e.row) if (v >= st.minCount!) n++; return n >= need; });
+  }
+  // 3c. low-variance filter: drop the least variable share by IQR, SD or CV of relative abundance
+  if (st.varFilter && st.varDrop && entries.length > 10) {
+    const stat = (e: { row: number[] }) => {
+      const r = e.row.map((v, k) => (depth[k] > 0 ? v / depth[k] : 0));
+      const m = r.reduce((a, b) => a + b, 0) / r.length;
+      if (st.varFilter === 'iqr') { const s = [...r].sort((a, b) => a - b); const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))]; return q(0.75) - q(0.25); }
+      const sd = Math.sqrt(r.reduce((a, v) => a + (v - m) ** 2, 0) / Math.max(1, r.length - 1));
+      return st.varFilter === 'sd' ? sd : m > 0 ? sd / m : 0;
+    };
+    const scored = entries.map((e) => ({ e, s: stat(e) })).sort((a, b) => a.s - b.s);
+    const drop = Math.floor(scored.length * st.varDrop);
+    const keep = new Set(scored.slice(drop).map((x) => x.e));
+    entries = entries.filter((e) => keep.has(e));
+  }
 
   // unique labels
   const labelCount = new Map<string, number>();

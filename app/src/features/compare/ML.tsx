@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { Ctx } from '../../app/context';
+import RandomForest from './RandomForest';
 import { confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
 import { detectLongitudinal } from '../../lib/methods/longitudinal';
 import { download, toTsv } from '../../lib/io/export';
@@ -83,6 +84,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
           <div className="card"><Reporting ctx={ctx} cur={current} model={model} conf={conf} /></div>
         </>
       )}
+      <RandomForest ctx={ctx} />
       <div className="card"><Confounders conf={conf} ctx={ctx} /></div>
       {ctx.studies.length >= 2 && <div className="card"><CrossStudy ctx={ctx} model={model} norm={norm} /></div>}
     </>

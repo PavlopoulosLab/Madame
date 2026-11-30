@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import Cladogram from './Cladogram';
+import Lefse from './Lefse';
 import ItolCard from './ItolCard';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
@@ -11,7 +12,7 @@ export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
   const stats = useMemo(() => (idxA.length > 1 && idxB.length > 1 ? treeStats(proc, idxA, idxB) : []), [proc, idxA, idxB]);
   if (!stats.length) return <><div className="card"><h2>Differential heat tree</h2><p className="muted">Pick two groups with at least 2 samples each.</p></div><ItolCard ctx={ctx} /></>;
-  return <><HeatTreeView ctx={ctx} stats={stats} /><div className="card"><Cladogram ctx={ctx} /></div><ItolCard ctx={ctx} /></>;
+  return <><HeatTreeView ctx={ctx} stats={stats} /><div className="card"><Cladogram ctx={ctx} /></div><Lefse ctx={ctx} /><ItolCard ctx={ctx} /></>;
 }
 
 function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {

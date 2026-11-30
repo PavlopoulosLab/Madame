@@ -119,7 +119,7 @@ export function fitGLV(series: { times: number[]; x: number[][] }[], lambda: num
   return { growth: r0, A, r2: ssTot > 0 ? 1 - ssRes / ssTot : NaN, transitions: m };
 }
 
-function invert(M: number[][]): number[][] | null {
+export function invert(M: number[][]): number[][] | null {
   const n = M.length, A = M.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
   for (let c = 0; c < n; c++) {
     let piv = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;

@@ -177,6 +177,30 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           <input type="number" min={0} step={500} value={st.minDepth} disabled={ds.isRelative} onChange={(e) => setSt({ minDepth: +e.target.value })} />
         </Field>
       </div>
+      <div className="row">
+        <Field label="Low-count filter" hint="Keep taxa with at least this many reads in the share of samples on the right (MicrobiomeAnalyst default: 4 reads in 20%)">
+          <select value={st.minCount ?? 0} disabled={ds.isRelative} onChange={(e) => setSt({ minCount: +e.target.value || undefined })}>
+            {[0, 2, 4, 10, 20].map((v) => <option key={v} value={v}>{v ? `≥ ${v} reads` : 'off'}</option>)}
+          </select>
+        </Field>
+        <Field label="in ≥ samples">
+          <select value={st.minCountPrev ?? 0.2} disabled={!st.minCount || ds.isRelative} onChange={(e) => setSt({ minCountPrev: +e.target.value })}>
+            {[0.1, 0.2, 0.3, 0.5].map((v) => <option key={v} value={v}>{v * 100}%</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="row">
+        <Field label="Low-variance filter" hint="Drop the least variable taxa: they cannot separate groups and add to the multiple-testing burden">
+          <select value={st.varFilter ?? ''} onChange={(e) => setSt({ varFilter: (e.target.value || undefined) as Settings['varFilter'], varDrop: e.target.value ? st.varDrop ?? 0.1 : undefined })}>
+            <option value="">off</option><option value="iqr">by IQR</option><option value="sd">by SD</option><option value="cv">by CV</option>
+          </select>
+        </Field>
+        <Field label="drop">
+          <select value={st.varDrop ?? 0.1} disabled={!st.varFilter} onChange={(e) => setSt({ varDrop: +e.target.value })}>
+            {[0.05, 0.1, 0.2, 0.3].map((v) => <option key={v} value={v}>{v * 100}%</option>)}
+          </select>
+        </Field>
+      </div>
       <Field label="Normalisation (composition & heatmap)">
         <select value={st.normalisation} onChange={(e) => setSt({ normalisation: e.target.value as Settings['normalisation'] })}>
           <option value="relative">Relative abundance</option>

@@ -103,6 +103,7 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const { proc, levels } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
+  const [method, setMethod] = useState<'pcoa' | 'nmds'>('pcoa');
   const base = useMemo(() => {
     const D = ctx.div.dist(dist);
     const pc = pcoa(D, 3);
@@ -112,8 +113,11 @@ function Beta({ ctx }: { ctx: Ctx }) {
   // the permutation test runs in a worker; the ordination shows at once
   const pmTask = useTask('permanova', () => (levels.length > 1 ? { D: base.D, labels: base.labels, perms: 999 } : null), JSON.stringify([idOf(base.D), base.labels]));
   const res = { ...base, pm: pmTask.data ?? { F: NaN, R2: NaN, p: NaN } };
-  const [ax, ay] = [Number(axes[0]) - 1, Number(axes[1]) - 1];
-  const pts = res.pc.coords;
+  const nm = useTask('nmds', () => (method === 'nmds' ? { D: base.D, k: 2 } : null), JSON.stringify([idOf(base.D), method]));
+  const isN = method === 'nmds' && !!nm.data;
+  const [ax, ay] = isN ? [0, 1] : [Number(axes[0]) - 1, Number(axes[1]) - 1];
+  const pts = isN ? nm.data!.coords : res.pc.coords;
+  const axLabel = (a: number) => (isN ? `NMDS${a + 1}` : `PCo${a + 1} (${(res.pc.explained[a] * 100).toFixed(1)}%)`);
   const W = 620, H = 460, m = { l: 50, r: 16, t: 16, b: 44 };
   const xs = pts.map((p) => p[ax]), ys = pts.map((p) => p[ay]);
   const pad = (a: number[]) => { const lo = Math.min(...a), hi = Math.max(...a), r = hi - lo || 1; return [lo - r * 0.08, hi + r * 0.08]; };
@@ -121,19 +125,20 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const x = lin(x0, x1, m.l, W - m.r), y = lin(y0, y1, H - m.b, m.t);
 
   return (
-    <Figure title="Beta diversity (PCoA)" name={`pcoa_${dist}`}
-      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
+    <Figure title={method === 'nmds' ? 'Beta diversity (NMDS)' : 'Beta diversity (PCoA)'} name={`${method}_${dist}`}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> : isN ? <>NMDS stress = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
-        <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />
+        <Seg value={method} options={[{ value: 'pcoa', label: 'PCoA' }, { value: 'nmds', label: 'NMDS' }]} onChange={setMethod} />
+        {method === 'pcoa' && <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />}
       </>}
-      onCsv={() => download(`pcoa_${dist}.tsv`, toTsv(['sample', 'group', 'PCo1', 'PCo2', 'PCo3'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
+      onCsv={() => download(`${method}_${dist}.tsv`, toTsv(['sample', 'group', ...(isN ? ['NMDS1', 'NMDS2'] : ['PCo1', 'PCo2', 'PCo3'])], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
       <div className="split">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PCoA">
           {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
           {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{+t.toFixed(2)}</text></g>)}
-          <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>PCo{ax + 1} ({(res.pc.explained[ax] * 100).toFixed(1)}%)</text>
-          <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCo{ay + 1} ({(res.pc.explained[ay] * 100).toFixed(1)}%)</text>
+          <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{axLabel(ax)}</text>
+          <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>{axLabel(ay)}</text>
           {levels.map((l) => {
             const idx = ctx.groups.get(l) ?? [];
             if (idx.length < 3) return null;

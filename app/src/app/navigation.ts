@@ -26,6 +26,7 @@ export const SECTIONS = [
     tabs: [
       { id: 'composition', label: 'Composition', blurb: 'Stacked bars, heatmaps and hierarchies' },
       { id: 'krona', label: 'Krona', parent: 'composition', blurb: 'Interactive taxonomic sunburst' },
+      { id: 'core', label: 'Core microbiome', parent: 'composition', blurb: 'Taxa present in most samples: prevalence × detection, per group and shared' },
       { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
     ],
   },
@@ -44,6 +45,7 @@ export const SECTIONS = [
     id: 'organised', label: 'Structure', question: 'Who lives together, and where do they come from?', blurb: 'Who co-occurs, which community types exist, where the microbes come from',
     tabs: [
       { id: 'network', label: 'Networks', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
+      { id: 'patterns', label: 'Pattern search', parent: 'network', blurb: 'Taxa that follow a chosen taxon, a numeric variable or a trend across groups' },
       { id: 'types', label: 'Community types', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
       { id: 'sources', label: 'Source tracking', blurb: 'FEAST: how much of each sample comes from each source (blanks, mother, environment)' },
     ],

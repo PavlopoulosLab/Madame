@@ -50,6 +50,8 @@ import DataTab from '../features/data/DataTab';
 import Home from '../features/home/Home';
 import Composition from '../features/explore/Composition';
 import Krona from '../features/explore/Krona';
+import Core from '../features/explore/Core';
+import Patterns from '../features/network/Patterns';
 import Diversity from '../features/explore/Diversity';
 import Differential from '../features/compare/Differential';
 import HeatTree from '../features/explore/HeatTree';
@@ -211,7 +213,7 @@ export default function App() {
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
   const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute]);
-  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute]);
+  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
   const idxA = groups.get(st.groupA) ?? [];
@@ -365,6 +367,8 @@ export default function App() {
           {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
           {tab === 'krona' && <Krona ctx={ctx} />}
+          {tab === 'core' && <Core ctx={ctx} />}
+          {tab === 'patterns' && <Patterns ctx={ctx} />}
           {tab === 'diversity' && <Diversity ctx={ctx} />}
           {tab === 'differential' && <Differential ctx={ctx} />}
           {tab === 'network' && <Network ctx={ctx} />}

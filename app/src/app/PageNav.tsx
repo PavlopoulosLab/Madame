@@ -5,7 +5,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { viewsOf, type TabId } from './navigation';
 
 const VIEW_LABEL: Partial<Record<TabId, string>> = {
-  composition: 'Bars, heatmap & hierarchy', krona: 'Krona sunburst',
+  composition: 'Bars, heatmap & hierarchy', krona: 'Krona sunburst', core: 'Core microbiome', patterns: 'Pattern search',
   differential: 'Results', heattree: 'Heat tree & cladogram',
 };
 const MIN_SECTIONS = 4;

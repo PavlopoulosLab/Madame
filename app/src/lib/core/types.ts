@@ -97,6 +97,12 @@ export interface Settings {
   minPrevalence: number; // fraction of samples in which taxon is detected
   minRelAbundance: number; // detection threshold as fraction (e.g. 0.0001)
   minDepth: number; // drop samples with fewer reads
+  /** low-count filter (MicrobiomeAnalyst-style): keep taxa with ≥ minCount reads in ≥ minCountPrev of samples */
+  minCount?: number;
+  minCountPrev?: number;
+  /** low-variance filter: drop this share of the least variable taxa by IQR, SD or CV of relative abundance */
+  varFilter?: 'iqr' | 'sd' | 'cv';
+  varDrop?: number;
   normalisation: Normalisation;
   groupField: string;
   groupA: string; // reference
