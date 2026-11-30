@@ -3,6 +3,7 @@
 // lambda tuned by inner cross-validation, repeated stratified (optionally subject-blocked) outer CV, out-of-fold
 // predictions averaged over repeats, AUROC with DeLong CI, AUPRC, feature weights and robustness.
 import { chi2Upper, mulberry32, tTwoSided } from '../stats/stats';
+import { reportProgress } from '../progress';
 
 export type Norm = 'log.std' | 'clr.std';
 export interface MLOptions { alpha: number; folds: number; repeats: number; innerFolds: number; nLambda: number; norm: Norm; seed: number; blocks?: string[] }
@@ -209,6 +210,7 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
       m.fit.beta.forEach((b, j) => W[j].push(b / sa));
       done++;
       onProgress?.(done, total);
+      reportProgress(done / total);
       await new Promise((res) => setTimeout(res, 0));
     }
     perRepeat.push(pred);

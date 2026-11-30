@@ -1,0 +1,11 @@
+db-RDA (dune ~ A1 + Management): total 4.299022 vs 4.299022; constrained 1.909481 vs 1.909481; F 2.99662 vs 2.99662; p 0.001 vs 0.002
+  constrained eigenvalues max |Δ| 2.66e-15; unconstrained (incl. negative) max |Δ| 5.55e-15 over 15
+DMM (Twins, 278 samples × 130 taxa, seed 1), K = 1…5 in 3.6 s
+  K=1: Laplace 39227.38 vs dmn 39227.36; BIC 39527.91 vs 39527.91; AIC 39292.11 vs 39292.11
+  K=2: Laplace 38872.44 vs dmn 38872.47; BIC 39588.93 vs 39588.93; AIC 39115.53 vs 39115.53; ARI of assignments 1.000
+  K=3: Laplace 38854.27 vs dmn 38854.27; BIC 40001.15 vs 40001.15; AIC 39290.14 vs 39290.14; ARI of assignments 1.000
+  K=4: Laplace 38838.42 vs dmn 38838.44; BIC 40425.31 vs 40425.31; AIC 39476.69 vs 39476.69; ARI of assignments 1.000
+  K=5: Laplace 38968.28 vs dmn 38968.29; BIC 41000.85 vs 41000.85; AIC 39814.62 vs 39814.62
+  best K by Laplace: 4 vs dmn 4
+FEAST (10 sinks = known mixtures of 4 sources + an unseen sample): r(MADAME, truth) 0.867, MAE 0.058; r(FEAST R, truth) 0.846, MAE 0.064; r(MADAME, FEAST R) 0.939, MAE 0.044
+RPCA (Twins, rank 3) vs gemelli 0.0.x: max |Δ distance| 9.07e-14; Procrustes r of sample scores 1.000000; proportion explained 0.4900/0.3855/0.1246 vs 0.4900/0.3855/0.1246

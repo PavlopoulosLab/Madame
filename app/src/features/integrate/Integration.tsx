@@ -5,10 +5,11 @@ import { multiOmicsExample } from '../../data/multiomics';
 import { parseGrid } from '../../lib/core/parse';
 import type { OmicsLayer } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
-import { crossCorrelation, euclideanSamples, layerFromGrid, mantel, pcaScores, protest, scaleColumns, spls, transformLayer, type Transform } from '../../lib/methods/integration';
+import { layerFromGrid, transformLayer, type crossCorrelation, type Transform } from '../../lib/methods/integration';
+import { idOf, useTask } from '../../workers/useTask';
 import { correlationDistance, hclust, leaves } from '../../lib/stats/cluster';
-import { pcoa, type Distance } from '../../lib/stats/diversity';
-import { Field, Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import type { Distance } from '../../lib/stats/diversity';
+import { Field, Figure, Seg, TAXON_COLORS, TaskProgress, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 import { DistancePick } from '../explore/diversityControls';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
@@ -71,7 +72,8 @@ function LayerAnalysis({ ctx, layer }: { ctx: Ctx; layer: OmicsLayer }) {
     const T = transformLayer(layer.values, transform);
     return T.map((r) => shared.map((x) => r[x.l]));
   }, [layer, transform, shared]); // features × samples
-  const pairs = useMemo(() => crossCorrelation(Xt, Yt, method), [Xt, Yt, method]);
+  const corrTask = useTask('crossCorrelation', () => ({ X: Xt, Y: Yt, method }), JSON.stringify([idOf(Xt), idOf(Yt), method]));
+  const pairs = useMemo(() => corrTask.data ?? [], [corrTask.data]);
   const hits = useMemo(() => pairs.filter((p) => p.q < fdr && Math.abs(p.r) >= minR).sort((a, b) => a.p - b.p), [pairs, fdr, minR]);
   const taxon = (i: number) => proc.taxa[taxaIdx[i]];
 
@@ -96,6 +98,7 @@ function LayerAnalysis({ ctx, layer }: { ctx: Ctx; layer: OmicsLayer }) {
         <p className="small muted">Microbiome: CLR of the processed table ({proc.rank.toLowerCase()} level, current filters). Second table: {transform === 'log' ? 'log10' : transform === 'clr' ? 'CLR' : 'untransformed'}; missing values are skipped pair by pair. P-values as R <code>cor.test</code>{method === 'spearman' ? ' (exact = FALSE)' : ''}, Benjamini–Hochberg over all pairs.</p>
       </div>
       <GlobalAgreement ctx={ctx} shared={shared} Yt={Yt} />
+      {corrTask.busy && <div className="card"><TaskProgress label={`Correlating ${Xt.length} taxa with ${Yt.length} features`} progress={corrTask.progress} onCancel={corrTask.cancel} /></div>}
       <CorrHeatmap ctx={ctx} pairs={pairs} hits={hits} taxon={taxon} features={layer.features} fdr={fdr} method={method} />
       <Bipartite ctx={ctx} hits={hits} taxon={taxon} features={layer.features} layerName={layer.name} />
       <Spls ctx={ctx} Xt={Xt} Yt={Yt} taxon={taxon} features={layer.features} shared={shared} />
@@ -105,16 +108,12 @@ function LayerAnalysis({ ctx, layer }: { ctx: Ctx; layer: OmicsLayer }) {
 
 function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l: number }[]; Yt: number[][] }) {
   const [dist, setDist] = useState<Distance>('Aitchison');
-  const res = useMemo(() => {
+  const task = useTask('omicsAgreement', () => {
     const Dm = ctx.div.dist(dist);
-    const D1 = shared.map((a) => shared.map((b) => Dm[a.j][b.j]));
-    const Z = scaleColumns(Yt[0].map((_, c) => Yt.map((r) => r[c]))); // samples × features
-    const D2 = euclideanSamples(Z[0].map((_, c) => Z.map((r) => r[c])));
-    const m = mantel(D1, D2, 'spearman', 999);
-    const pc = pcoa(D1, 3).coords;
-    const pr = protest(pc, pcaScores(Z, 3), 999);
-    return { m, pr };
-  }, [ctx.div, dist, shared, Yt]);
+    return { D1: shared.map((a) => shared.map((b) => Dm[a.j][b.j])), Yt };
+  }, JSON.stringify([idOf(ctx.div), dist, idOf(shared), idOf(Yt)]));
+  const res = task.data;
+  if (!res) return <div className="card"><h2>Do the two tables tell the same story?</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="Mantel test and Procrustes (999 permutations each)" progress={task.progress} onCancel={task.cancel} />}</div>;
   const W = 520, H = 420, mg = 30;
   const all = [...res.pr.Xs, ...res.pr.rotated];
   const ext = Math.max(...all.flatMap((p) => [Math.abs(p[0]), Math.abs(p[1])])) * 1.1 || 1;
@@ -216,13 +215,15 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
   const [keepX, setKeepX] = useState(10);
   const [keepY, setKeepY] = useState(8);
   const [comp, setComp] = useState<'1' | '2'>('1');
-  const res = useMemo(() => {
+  const task = useTask('spls', () => {
     const X = Xt[0].map((_, s) => Xt.map((r) => r[s]));
     // missing values in the second table → feature median
     const Yfill = Yt.map((r) => { const v = r.filter(Number.isFinite).sort((a, b) => a - b); const med = v[v.length >> 1] ?? 0; return r.map((x) => (Number.isFinite(x) ? x : med)); });
     const Y = Yfill[0].map((_, s) => Yfill.map((r) => r[s]));
-    return spls(X, Y, 2, [Math.min(keepX, Xt.length), Math.min(keepX, Xt.length)], [Math.min(keepY, Yt.length), Math.min(keepY, Yt.length)]);
-  }, [Xt, Yt, keepX, keepY]);
+    return { X, Y, ncomp: 2, keepX: [Math.min(keepX, Xt.length), Math.min(keepX, Xt.length)], keepY: [Math.min(keepY, Yt.length), Math.min(keepY, Yt.length)] };
+  }, JSON.stringify([idOf(Xt), idOf(Yt), keepX, keepY]));
+  const res = task.data;
+  if (!res) return <div className="card"><h2>Sparse PLS (canonical)</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="Fitting sparse PLS" progress={task.progress} />}</div>;
   const h = +comp - 1;
   const corr = (a: number[], b: number[]) => { const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let sab = 0, saa = 0, sbb = 0; a.forEach((v, i) => { sab += (v - ma) * (b[i] - mb); saa += (v - ma) ** 2; sbb += (b[i] - mb) ** 2; }); return sab / Math.sqrt(saa * sbb); };
   const lx = res.loadingsX[h].map((v, i) => ({ name: taxon(i), v, kind: 'taxon' })).filter((x) => x.v !== 0);

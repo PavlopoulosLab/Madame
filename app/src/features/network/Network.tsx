@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { idOf, useTask } from '../../workers/useTask';
 import type { Ctx } from '../../app/context';
 import { ASSOC_LABEL, NO_TEST, cooccurrence, cytoscapeJson, differentialAssociations, edgeListTsv, graphml, type Assoc, type Net } from '../../lib/methods/network';
-import { sparcc, sparccPermutation } from '../../lib/methods/sparcc';
 import { twoLayerEdges, type XEdge } from '../../lib/io/networkExport';
 import LabExports from './LabExports';
+import { CYTOSCAPE_LOGO } from '../../lib/io/sendTo';
 import LayoutPick from './LayoutPick';
 import { download, toTsv } from '../../lib/io/export';
 import NetworkView, { useLayout, type Layout, type Pos, type VEdge, type VNode } from './NetworkView';
-import { Field, Figure, Seg, TAXON_COLORS, esc, fmtP, fmtPct, trunc } from '../../ui';
+import { Field, Figure, Seg, TaskProgress, ToolLogo, TAXON_COLORS, esc, fmtP, fmtPct, trunc } from '../../ui';
 
 type ColorBy = 'phylum' | 'module' | 'call';
 type Scope = 'all' | 'A' | 'B' | 'compare';
+
+const EMPTY_NET: Net = { nodes: [], edges: [], nSamples: 0, tested: 0, pairs: [], keep: [] };
 
 export default function Network({ ctx }: { ctx: Ctx }) {
   const { proc, st, da, selected } = ctx;
@@ -27,25 +30,24 @@ export default function Network({ ctx }: { ctx: Ctx }) {
   const [positions, setPositions] = useState<Pos | undefined>();
 
   const all = proc.samples.map((_, j) => j);
-  // SparCC permutation p-values, computed on demand for the current single network
-  const [perm, setPerm] = useState<{ key: string; m: number[][] } | null>(null);
-  const [permProgress, setPermProgress] = useState<number | null>(null);
-  const permKey = JSON.stringify([proc.samples, proc.taxa.length, scope, minPrev, ctx.idxA, ctx.idxB]);
-  const usePerm = method === 'sparcc' && perm?.key === permKey ? perm.m : null;
-  const opts = { method, minAbs, alpha, minPrev, perm: usePerm };
   const sampleSet = scope === 'all' ? all : scope === 'A' ? ctx.idxA : ctx.idxB;
-  const netAll = useMemo(() => cooccurrence(proc, sampleSet, opts), [proc, scope, method, minAbs, alpha, minPrev, ctx.idxA, ctx.idxB, usePerm]);
-  useEffect(() => { setPermProgress(null); }, [permKey]);
-  const runPerm = async () => {
-    const counts = netAll.keep.map((i) => sampleSet.map((j) => proc.counts[i][j]));
-    setPermProgress(0);
-    const obs = sparcc(counts, { iter: 20 });
-    const m = await sparccPermutation(counts, obs, { perms: 100, onProgress: setPermProgress });
-    setPerm({ key: permKey, m });
-    setPermProgress(null);
-  };
-  const netA = useMemo(() => (scope === 'compare' ? cooccurrence(proc, ctx.idxA, opts) : null), [proc, scope, method, minAbs, alpha, minPrev, ctx.idxA]);
-  const netB = useMemo(() => (scope === 'compare' ? cooccurrence(proc, ctx.idxB, opts) : null), [proc, scope, method, minAbs, alpha, minPrev, ctx.idxB]);
+  const sets = scope === 'compare' ? [ctx.idxA, ctx.idxB] : [sampleSet];
+  const baseKey = JSON.stringify([idOf(proc), scope, minPrev, method, sets.map((x) => x.length), ctx.idxA, ctx.idxB]);
+  // SparCC permutation p-values: computed on demand (worker) for the current single network
+  const permTask = useTask('sparccPermutation', () => {
+    // the taxa SparCC uses: present in ≥ minPrev of these samples (as in cooccurrence)
+    const keep = proc.taxa.map((_, i) => i).filter((i) => sampleSet.filter((j) => proc.counts[i][j] > 0).length / Math.max(1, sampleSet.length) >= minPrev);
+    return keep.length > 2 ? { counts: keep.map((i) => sampleSet.map((j) => proc.counts[i][j])), perms: 100 } : null;
+  }, baseKey, { auto: false });
+  const usePerm = method === 'sparcc' && scope !== 'compare' ? permTask.data : null;
+  const opts = { method, minAbs, alpha, minPrev, perm: usePerm };
+  const netTask = useTask('networks', () => ({ proc, sets, opts, cacheKey: baseKey }), JSON.stringify([baseKey, minAbs, alpha, idOf(usePerm)]));
+  const nets = netTask.data;
+  const netAll: Net = nets ? nets[nets.length - 1] : EMPTY_NET;
+  const netA = scope === 'compare' && nets ? nets[0] : null;
+  const netB = scope === 'compare' && nets ? nets[1] : null;
+  const permProgress = permTask.busy ? permTask.progress : null;
+  const runPerm = permTask.run;
 
   const call = useMemo(() => new Map(da?.map((r) => [r.taxon, r.call]) ?? []), [da]);
   const phyla = useMemo(() => [...new Set(proc.lineage.map((l) => l[1] ?? ''))], [proc]);
@@ -134,13 +136,13 @@ export default function Network({ ctx }: { ctx: Ctx }) {
         {method === 'sparcc' && scope !== 'compare' && (
           <div className="row small" style={{ marginTop: 8, alignItems: 'center' }}>
             {permProgress !== null
-              ? <><span>Shuffling taxa across samples… {Math.round(permProgress * 100)}%</span><div className="progress" style={{ width: 160 }}><i style={{ width: `${permProgress * 100}%` }} /></div></>
+              ? <TaskProgress label="Shuffling taxa across samples (100 SparCC runs)" progress={permProgress} onCancel={permTask.cancel} compact />
               : usePerm
                 ? <span className="pill">Edges filtered by permutation FDR &lt; {alpha} (100 shuffles, pooled null, BH)</span>
                 : <><button className="btn small" onClick={runPerm}>Permutation p-values (100 shuffles)</button><span className="muted">SparCC has no closed-form test: edges currently pass on |r| alone.</span></>}
           </div>
         )}
-        {s.e < 5 && <div className="note">Very few edges pass. {scope !== 'all' ? 'Within-group networks have fewer samples (and lose the disease-driven correlations), so ' : ''}Try a lower |association| or a higher FDR.</div>}
+        {!netTask.busy && nets && s.e < 5 && <div className="note">Very few edges pass. {scope !== 'all' ? 'Within-group networks have fewer samples (and lose the disease-driven correlations), so ' : ''}Try a lower |association| or a higher FDR.</div>}
         {netAll.nSamples < 10 && <div className="note">Fewer than 10 samples: correlation networks are unreliable at this size.</div>}
       </div>
 
@@ -159,7 +161,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
             <label className="small"><input type="checkbox" checked={hideIsolated} onChange={(e) => setHideIsolated(e.target.checked)} /> hide unconnected</label>
           </>}
           onCsv={() => download('network_nodes.tsv', toTsv(['taxon', 'phylum', 'mean_rel_abundance', 'degree', 'module', 'differential_call'], netAll.nodes.map((n) => [n.id, n.phylum, n.abundance, n.degree, n.module + 1, call.get(n.id) ?? ''])))}>
-          {scope === 'compare' && cmp ? (
+          {netTask.busy ? <TaskProgress label={method === 'sparcc' ? 'Estimating SparCC correlations' : 'Building the network'} progress={netTask.progress} onCancel={netTask.cancel} /> : netTask.error ? <div className="note">{netTask.error}</div> : scope === 'compare' && cmp ? (
             <>
               <div className="row small" style={{ marginBottom: 6 }}>
                 <span className="pill">{cmp.shared} shared edges</span>
@@ -214,7 +216,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
           <p className="lede">Take it further in network tools. {scope === 'compare' ? `The Arena3D file has one layer per group (${st.groupA}, ${st.groupB}); inter-layer edges join each taxon to itself.` : 'The NORMA annotations group taxa by module or phylum.'}</p>
           <LabExports name={`madame_network_${scope}`} edges={labEdges} layered={scope === 'compare'} groupings={groupings}>
             <button className="btn small" onClick={() => download('madame_network_edges.tsv', edgeListTsv(netAll))}>Edge list (TSV)</button>
-            <button className="btn small" onClick={() => download('madame_network.cyjs', cytoscapeJson(netAll, positions), 'application/json')}>Cytoscape JSON</button>
+            <button className="btn small" onClick={() => download('madame_network.cyjs', cytoscapeJson(netAll, positions), 'application/json')}><ToolLogo src={CYTOSCAPE_LOGO} alt="Cytoscape" h={13} /> Cytoscape JSON</button>
             <button className="btn small" onClick={() => download('madame_network.graphml', graphml(netAll), 'application/xml')}>GraphML</button>
           </LabExports>
           <p className="small muted">{netAll.tested.toLocaleString()} taxon pairs tested; {ASSOC_LABEL[method]}; |association| ≥ {minAbs}{method === 'rho' ? '' : `, FDR < ${alpha}`}; taxa present in ≥ {Math.round(minPrev * 100)}% of samples (CLR recomputed within them).</p>

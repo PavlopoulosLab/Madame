@@ -11,4 +11,5 @@ const proxy = {
 // /api goes to the MADAME API server (`npm run api`, port 8787) during development.
 const api = { '/api': { target: 'http://localhost:8787', changeOrigin: true } };
 
-export default defineConfig({ plugins: [react()], base: './', server: { port: 5178, proxy: { ...proxy, ...api } }, preview: { port: 5179, proxy: { ...proxy, ...api } } });
+// module workers: the compute worker lazily imports cytoscape, so it is code-split like the app
+export default defineConfig({ plugins: [react()], base: './', worker: { format: 'es' }, server: { port: 5178, proxy: { ...proxy, ...api } }, preview: { port: 5179, proxy: { ...proxy, ...api } } });

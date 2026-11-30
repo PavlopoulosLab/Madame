@@ -3,6 +3,7 @@ import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { RANKS } from '../../lib/core/types';
 import { describeFilters, filtersToR } from '../../lib/core/subset';
+import { methodsFor } from '../../lib/io/report';
 import { Seg } from '../../ui';
 
 export default function CodeTab({ ctx }: { ctx: Ctx }) {
@@ -93,7 +94,8 @@ res = pd.DataFrame({"log2FC_clr": (clr.loc[:, b].mean(1) - clr.loc[:, a].mean(1)
 print(res.sort_values("q_clr_t").head(20))
 `;
 
-  const methods = `Microbiome data were analysed with MADAME (prototype v0.1). Features were collapsed to ${st.rank.toLowerCase()} level and taxa detected (relative abundance > ${st.minRelAbundance}) in fewer than ${Math.round(st.minPrevalence * 100)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}, leaving ${proc.taxa.length} taxa in ${proc.samples.length} samples. Alpha diversity (observed richness, Shannon, Simpson${ds.isRelative ? '' : ', Chao1'}, Pielou) was compared with Kruskal–Wallis and Wilcoxon rank-sum tests. Beta diversity was assessed with Bray–Curtis, Jaccard and Aitchison (Euclidean distance of centred log-ratio-transformed counts, pseudocount 0.5) distances, visualised by principal coordinates analysis and tested with PERMANOVA (999 permutations). Differential abundance between ${st.groupB} and ${st.groupA} (reference) was tested with four approaches: Welch's t-test on CLR-transformed counts, Wilcoxon rank-sum test on relative abundances, an ALDEx2-like procedure (64 Monte-Carlo Dirichlet instances, expected Welch p-values) and a LinDA-like bias-corrected CLR test. P-values were adjusted per method with the Benjamini–Hochberg procedure; taxa called at FDR < ${st.alpha} in the same direction by at least half of the methods were reported as consensus hits, and per-method rankings were combined with Robust Rank Aggregation.`;
+  const mt = methodsFor([], { ds, proc, st });
+  const methods = `${mt.text}\n\nReferences\n${mt.refs.map((r, k) => `${k + 1}. ${r}`).join('\n')}`;
 
   const text = lang === 'R' ? R : lang === 'Python' ? Py : methods;
   return (

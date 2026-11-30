@@ -2,6 +2,7 @@
 import type { Processed } from '../core/types';
 import { clrColumn } from '../core/process';
 import { bh, ibeta, mannWhitney, mean, median, mulberry32, quantile, randGamma, tTwoSided, welchT } from '../stats/stats';
+import { reportProgress } from '../progress';
 
 export interface MethodDef { id: string; name: string; short: string; desc: string; /** counts toward the consensus effect size (false for prevalence models, whose effect is a log-odds) */ inEffect?: boolean }
 
@@ -136,7 +137,8 @@ export function aldexLike(counts: number[][], idxA: number[], idxB: number[], MC
   const all = [...idxA, ...idxB];
   // clr[j][m][i]: sample j, instance m, feature i (log2 CLR over all features)
   const clr = new Map<number, Float64Array[]>();
-  for (const j of all) {
+  for (const [jj, j] of all.entries()) {
+    reportProgress((0.5 * jj) / all.length);
     const inst: Float64Array[] = [];
     for (let m = 0; m < MC; m++) {
       const g = new Float64Array(nT);
@@ -153,6 +155,7 @@ export function aldexLike(counts: number[][], idxA: number[], idxB: number[], MC
   const sumG = new Float64Array(nT), sumL = new Float64Array(nT), sumBG = new Float64Array(nT), sumBL = new Float64Array(nT);
   const nA = idxA.length, nB = idxB.length;
   for (let m = 0; m < MC; m++) {
+    reportProgress(0.5 + (0.5 * m) / MC);
     const pg = new Array(nT), pl = new Array(nT);
     for (let i = 0; i < nT; i++) {
       let sa = 0, sb = 0;

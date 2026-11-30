@@ -2,6 +2,7 @@
 // and single-variable R² for every metadata variable ("variance explained" chart, as in Falony 2016 / Gacesa 2022).
 import { mulberry32 } from './stats';
 import { invertSPD, type Design } from './lm';
+import { reportProgress } from '../progress';
 
 export interface PermTerm { term: string; df: number; ss: number; r2: number; F: number; p: number }
 export interface PermResult { rows: PermTerm[]; residual: { df: number; ss: number; r2: number }; total: { df: number; ss: number }; permutations: number; strata?: string }
@@ -60,6 +61,7 @@ export function permanovaDesign(Dfull: number[][], d: Design, perms = 999, block
   const groups: number[][] = blocks ? [...new Set(blocks)].map((b) => blocks.map((x, i) => (x === b ? i : -1)).filter((i) => i >= 0)) : [S.map((_, i) => i)];
   const perm = new Int32Array(n);
   for (let p = 0; p < perms; p++) {
+    if ((p & 15) === 0) reportProgress(p / perms);
     for (let i = 0; i < n; i++) perm[i] = i;
     for (const g of groups) for (let k = g.length - 1; k > 0; k--) { const r = Math.floor(rng() * (k + 1)); const a = g[k], b = g[r]; const t = perm[a]; perm[a] = perm[b]; perm[b] = t; }
     const st = stats(perm);

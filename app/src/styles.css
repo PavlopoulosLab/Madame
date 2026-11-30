@@ -364,3 +364,11 @@ textarea.api-body { width: 100%; font-family: ui-monospace, 'SF Mono', Menlo, Co
 /* ---------- machine learning ---------- */
 .progress { height: 6px; background: var(--panel-2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
 .progress i { display: block; height: 100%; background: var(--violet); transition: width 0.2s; }
+.task-progress { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.task-progress .progress { margin-top: 0; }
+.task-progress.compact { padding: 2px 0; }
+.busy-strip { position: sticky; top: 0; z-index: 30; height: 3px; background: var(--panel-2); }
+.busy-strip i { display: block; height: 100%; background: var(--teal); transition: width 0.2s; }
+
+.tool-logo { display: inline-block; margin-right: 2px; border-radius: 3px; }
+.btn .tool-logo { margin: -2px 3px 0 0; }

@@ -5,7 +5,8 @@ import { cohortDataset, COHORT_COUNT } from '../../data/multicohort';
 import { categoricalFields } from '../../lib/core/process';
 import { pcoa, permanova } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
-import { Field, Figure, GROUP_COLORS, Seg, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Field, Figure, GROUP_COLORS, Seg, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, TaskProgress } from '../../ui';
+import { idOf, useTask } from '../../workers/useTask';
 
 let nextId = 1;
 const levelsOf = (ds: Study['ds'], f: string) => [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((l) => l && !/^(na|nan)$/i.test(l)).sort();
@@ -194,14 +195,17 @@ function StudyHeatmap({ ctx, rows, studies, onPick }: { ctx: Ctx; rows: MetaRow[
 }
 
 function BatchCheck({ eff, rows }: { eff: ReturnType<typeof studyEffects>[]; rows: MetaRow[] }) {
-  const res = useMemo(() => {
+  const prep = useMemo(() => {
     const pm = pooledMatrix(eff, rows);
     const n = pm.study.length;
     const D = Array.from({ length: n }, () => new Array(n).fill(0));
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { let num = 0, den = 0; for (let t = 0; t < rows.length; t++) { num += Math.abs(pm.rel[t][a] - pm.rel[t][b]); den += pm.rel[t][a] + pm.rel[t][b]; } D[a][b] = D[b][a] = den ? num / den : 0; }
     const perms = n > 250 ? 99 : 199;
-    return { pc: pcoa(D, 2), study: permanova(D, pm.study, perms), cond: permanova(D, pm.condition, perms), labels: pm };
+    return { D, perms, labels: pm };
   }, [eff, rows]);
+  const task = useTask('metaPermanova', () => ({ D: prep.D, study: prep.labels.study, condition: prep.labels.condition, perms: prep.perms }), String(idOf(prep)));
+  if (!task.data) return <div className="card"><h2>Batch check</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="PCoA and PERMANOVA across studies" progress={task.progress} onCancel={task.cancel} />}</div>;
+  const res = { ...task.data, labels: prep.labels };
   const W = 560, H = 360, m = { l: 40, r: 10, t: 10, b: 30 };
   const xs = res.pc.coords.map((c) => c[0]), ys = res.pc.coords.map((c) => c[1]);
   const x = lin(Math.min(...xs), Math.max(...xs), m.l, W - m.r), y = lin(Math.min(...ys), Math.max(...ys), H - m.b, m.t);

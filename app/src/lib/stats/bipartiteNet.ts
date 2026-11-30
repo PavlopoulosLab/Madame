@@ -3,6 +3,7 @@
 //  - Barber's bipartite modularity Q, maximised with LPAwb+ (Beckett 2016; bipartite::computeModules default method)
 //  - null models: curveball (fixed row and column totals; Strona et al. 2014) and r00 (fixed fill)
 import { mulberry32 } from './stats';
+import { reportProgress } from '../progress';
 
 export interface Nodf { nodf: number; rows: number; cols: number; fill: number }
 
@@ -69,6 +70,7 @@ export function nullTest(M: number[][], stat: (A: number[][]) => number, model: 
   // the curveball chain starts at the observed matrix: burn in before sampling (vegan's default has no burn-in)
   if (model === 'curveball') A = curveball(A, rng, Math.max(1000, 20 * A.length));
   for (let s = 0; s < sims; s++) {
+    if ((s & 3) === 0) reportProgress(s / sims);
     A = model === 'curveball' ? curveball(A, rng) : r00(M, rng); // curveball is a Markov chain: keep walking
     vals.push(stat(A));
   }

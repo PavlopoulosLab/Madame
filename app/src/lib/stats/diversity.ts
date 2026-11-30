@@ -1,6 +1,7 @@
 import type { Processed } from '../core/types';
 import { mulberry32 } from './stats';
 import type { PhyloDistance } from './phylo';
+import { reportProgress } from '../progress';
 
 export const ALPHA_METRICS = ['Observed', 'Shannon', 'Simpson', 'Chao1', 'Pielou'] as const;
 /** Faith's PD joins these when a tree is available (computed in lib/stats/phylo.ts) */
@@ -118,6 +119,7 @@ export function permanova(D: number[][], labels: string[], perms = 999, seed = 1
   let ge = 0;
   const lab = [...labels];
   for (let p = 0; p < perms; p++) {
+    if ((p & 15) === 0) reportProgress(p / perms);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [lab[i], lab[j]] = [lab[j], lab[i]]; }
     if (fstat(lab) >= F) ge++;
   }

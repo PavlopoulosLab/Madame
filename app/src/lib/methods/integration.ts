@@ -6,6 +6,7 @@
 //  - sparse PLS, canonical mode (mixOmics::spls): SVD start, soft-thresholded alternating updates, canonical deflation
 import type { OmicsLayer } from '../core/types';
 import { bh, mulberry32, tTwoSided } from '../stats/stats';
+import { reportProgress } from '../progress';
 
 // ---------- reading a second table ----------
 /** Orient a parsed grid so rows = features and columns = the dataset's samples (whichever orientation matches more IDs). */
@@ -95,20 +96,34 @@ export function euclideanSamples(Y: number[][]): number[][] {
   return D;
 }
 
-/** Mantel statistic (Pearson or Spearman on the lower triangles) with a permutation p-value (rows and columns permuted together). */
+/**
+ * Mantel statistic (Pearson or Spearman on the lower triangles) with a permutation p-value (rows and columns permuted
+ * together). Permuting a matrix only reorders its off-diagonal values, so ranks, mean and norm are computed once and
+ * each permutation is a single pass over the triangle (no re-ranking, no allocation).
+ */
 export function mantel(D1: number[][], D2: number[][], method: 'pearson' | 'spearman' = 'pearson', perms = 999, seed = 3): { r: number; p: number } {
   const n = D1.length;
-  const tri = (D: number[][], perm?: number[]) => { const v: number[] = []; for (let j = 0; j < n; j++) for (let i = j + 1; i < n; i++) v.push(perm ? D[perm[i]][perm[j]] : D[i][j]); return v; };
-  const x = tri(D1);
-  const xs = method === 'spearman' ? rank(x) : x;
-  const stat = (y: number[]) => pearson(xs, method === 'spearman' ? rank(y) : y);
-  const r = stat(tri(D2));
+  const tri = (D: number[][]) => { const v: number[] = []; for (let j = 0; j < n; j++) for (let i = j + 1; i < n; i++) v.push(D[i][j]); return v; };
+  const std = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.length; const c = v.map((x) => x - m); const s = Math.sqrt(c.reduce((a, b) => a + b * b, 0)) || 1; return c.map((x) => x / s); };
+  const x = std(method === 'spearman' ? rank(tri(D1)) : tri(D1));
+  const yv = std(method === 'spearman' ? rank(tri(D2)) : tri(D2));
+  // standardised D2 values back in matrix form, so a permutation just reads Y[perm[i]][perm[j]]
+  const Y = Array.from({ length: n }, () => new Float64Array(n));
+  let k = 0;
+  for (let j = 0; j < n; j++) for (let i = j + 1; i < n; i++) { Y[i][j] = Y[j][i] = yv[k++]; }
+  const X = Array.from({ length: n }, () => new Float64Array(n));
+  k = 0;
+  for (let j = 0; j < n; j++) for (let i = j + 1; i < n; i++) X[i][j] = x[k++];
+  const stat = (perm: Int32Array) => { let s = 0; for (let j = 0; j < n; j++) { const pj = perm[j]; for (let i = j + 1; i < n; i++) s += X[i][j] * Y[perm[i]][pj]; } return s; };
+  const id = Int32Array.from({ length: n }, (_, i) => i);
+  const r = stat(id);
   const rng = mulberry32(seed);
   let ge = 0;
-  const perm = Array.from({ length: n }, (_, i) => i);
-  for (let k = 0; k < perms; k++) {
-    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
-    if (stat(tri(D2, perm)) >= r - 1e-12) ge++;
+  const perm = Int32Array.from(id);
+  for (let t = 0; t < perms; t++) {
+    if ((t & 15) === 0) reportProgress(t / perms);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const tmp = perm[i]; perm[i] = perm[j]; perm[j] = tmp; }
+    if (stat(perm) >= r - 1e-12) ge++;
   }
   return { r, p: (ge + 1) / (perms + 1) };
 }
@@ -167,6 +182,7 @@ export function protest(X: number[][], Y: number[][], perms = 999, seed = 5): { 
   let ge = 0;
   const perm = Array.from({ length: n }, (_, i) => i);
   for (let k = 0; k < perms; k++) {
+    if ((k & 15) === 0) reportProgress(k / perms);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
     if (traceSV(Xs, perm.map((i) => Ys[i])).sv >= r - 1e-12) ge++;
   }

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Cancelled, runTask } from '../../workers/pool';
 import type { Ctx } from '../../app/context';
-import { confounderScreen, crossValidate, prCurve, rocCurve, trainTest, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
-import { harmonise, studyEffects } from '../../lib/methods/meta';
+import { confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
 import { detectLongitudinal } from '../../lib/methods/longitudinal';
 import { download, toTsv } from '../../lib/io/export';
-import { Field, Figure, GROUP_COLORS, Seg, diverging, esc, fmtP, hideTip, lin, showTip, trunc } from '../../ui';
+import { Field, Figure, GROUP_COLORS, Seg, diverging, esc, fmtP, hideTip, lin, showTip, trunc, TaskProgress } from '../../ui';
 
 type Model = 'lasso' | 'enet' | 'ridge';
 const ALPHA: Record<Model, number> = { lasso: 1, enet: 0.5, ridge: 0 };
@@ -20,6 +20,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
   const guessBlock = useMemo(() => detectLongitudinal(ds).subject ?? '', [ds]);
   const [block, setBlock] = useState(guessBlock);
   const [progress, setProgress] = useState<[number, number] | null>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
   const [res, setRes] = useState<{ cv: CVResult; key: string; feats: number[]; samples: number[]; y: number[]; opts: MLOptions } | null>(null);
 
   const samples = useMemo(() => [...ctx.idxA, ...ctx.idxB], [ctx.idxA, ctx.idxB]);
@@ -32,10 +33,14 @@ export default function ML({ ctx }: { ctx: Ctx }) {
     const rel = samples.map((j) => Float64Array.from(feats.map((i) => proc.rel[i][j])));
     const blocks = block ? samples.map((j) => ds.metadata[proc.samples[j]]?.[block] ?? `s${j}`) : undefined;
     const opts: MLOptions = { alpha: ALPHA[model], folds, repeats, innerFolds: 5, nLambda: 30, norm, seed, blocks };
-    setProgress([0, folds * repeats]);
-    const cv = await crossValidate(rel, y, opts, (d, t) => setProgress([d, t]));
-    setProgress(null);
-    setRes({ cv, key, feats, samples, y, opts });
+    const total = folds * repeats;
+    setProgress([0, total]);
+    // nested cross-validation runs in a worker; progress = outer folds done
+    const t = runTask('crossValidate', { rel, y, opts }, (f) => setProgress([Math.round(f * total), total]));
+    cancelRef.current = t.cancel;
+    try { const cv = await t.promise; setRes({ cv, key, feats, samples, y, opts }); }
+    catch (e) { if (!(e instanceof Cancelled)) alert(`Training failed: ${(e as Error).message}`); }
+    finally { setProgress(null); cancelRef.current = null; }
   };
   const current = res && res.key === key ? res : null;
   const conf = useMemo(() => confounderScreen(samples.map((j) => ds.metaFields.map((f) => ds.metadata[proc.samples[j]]?.[f] ?? '')), ds.metaFields, y).filter((c) => c.field !== st.groupField), [samples, ds, y, st.groupField]);
@@ -55,7 +60,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
           <Field label="Random seed"><input type="number" value={seed} onChange={(e) => setSeed(+e.target.value || 1)} /></Field>
         </div>
         <div className="row">
-          <button className="btn primary" disabled={!canRun || !!progress} onClick={run}>{progress ? `Training… ${progress[0]}/${progress[1]} models` : current ? 'Re-run' : 'Train and evaluate'}</button>
+          {progress ? <button className="btn" onClick={() => cancelRef.current?.()}>Cancel ({progress[0]}/{progress[1]} models)</button> : <button className="btn primary" disabled={!canRun} onClick={run}>{current ? 'Re-run' : 'Train and evaluate'}</button>}
           <span className="small muted">{samples.length} samples ({ctx.idxB.length} {ctx.contrast.b}, {ctx.idxA.length} {ctx.contrast.a}) · {feats.length} {proc.rank.toLowerCase()} features (max relative abundance ≥ 0.1%) · {folds * repeats} outer models, each tuned by 5-fold inner CV over 30 λ values</span>
         </div>
         {progress && <div className="progress"><i style={{ width: `${(100 * progress[0]) / progress[1]}%` }} /></div>}
@@ -173,35 +178,24 @@ function Confounders({ conf, ctx }: { conf: ReturnType<typeof confounderScreen>;
 function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }) {
   const [out, setOut] = useState<{ names: string[]; auc: number[][]; loso: number[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [csProgress, setCsProgress] = useState(0);
+  const csCancel = useRef<(() => void) | null>(null);
   const run = async () => {
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 20));
-    const eff = ctx.studies.map((s) => studyEffects(s, { ...ctx.st, minPrevalence: 0, minRelAbundance: 0 }, 'clr'));
-    const groups = harmonise(eff, ctx.st.rank).filter((g) => g.members.every((m) => m !== null)); // features present in every study
-    const data = eff.map((e, s) => {
-      const idx = [...e.idxA, ...e.idxB];
-      return { rel: idx.map((j) => Float64Array.from(groups.map((g) => e.proc.rel[g.members[s]!][j]))), y: idx.map((j) => (e.idxB.includes(j) ? 1 : 0)) };
-    });
+    setCsProgress(0);
     const opts: MLOptions = { alpha: ALPHA[model], folds: 5, repeats: 2, innerFolds: 5, nLambda: 30, norm, seed: 1 };
-    const k = eff.length;
-    const auc = Array.from({ length: k }, () => new Array(k).fill(NaN));
-    for (let a = 0; a < k; a++) {
-      auc[a][a] = (await crossValidate(data[a].rel, data[a].y, opts)).auc.auc;
-      for (let b = 0; b < k; b++) if (a !== b) auc[a][b] = trainTest(data[a].rel, data[a].y, data[b].rel, data[b].y, opts).auc.auc;
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    const loso = eff.map((_, b) => {
-      const tr = data.filter((_, s) => s !== b);
-      return trainTest(tr.flatMap((d) => d.rel), tr.flatMap((d) => d.y), data[b].rel, data[b].y, opts).auc.auc;
-    });
-    setOut({ names: eff.map((e) => e.study), auc, loso });
-    setBusy(false);
+    // every study's cross-validation, all transfers and leave-one-study-out run in a worker
+    const t = runTask('crossStudy', { studies: ctx.studies, settings: ctx.st, rank: ctx.st.rank, opts }, setCsProgress);
+    csCancel.current = t.cancel;
+    try { setOut(await t.promise); } catch (e) { if (!(e instanceof Cancelled)) alert(`Cross-study validation failed: ${(e as Error).message}`); }
+    finally { setBusy(false); csCancel.current = null; }
   };
   const c = 76, m = { l: 170, t: 80 };
   return (
     <Figure title="Cross-study portability" name="ml_cross_study"
       subtitle={<>Train on one study (rows), test on another (columns), using taxa present in every study of the Meta-analysis workspace ({ctx.studies.length} studies). Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Models that only work within their own study are learning study-specific signals (Pasolli 2016; Wirbel 2019).</>}
-      tools={<button className="btn small" disabled={busy} onClick={run}>{busy ? 'Training…' : out ? 'Re-run' : 'Run'}</button>}>
+      tools={busy ? <button className="btn small" onClick={() => csCancel.current?.()}>Cancel</button> : <button className="btn small" onClick={run}>{out ? 'Re-run' : 'Run'}</button>}>
+      {busy && <TaskProgress label="Cross-study validation" progress={csProgress} onCancel={() => csCancel.current?.()} />}
       {out && (
         <svg viewBox={`0 0 ${m.l + out.names.length * c + 20} ${m.t + (out.names.length + 1.4) * c * 0.5 + 20}`} role="img" aria-label="Cross-study AUROC matrix" style={{ maxWidth: m.l + out.names.length * c + 20 }}>
           {out.names.map((n, k) => <text key={n} transform={`translate(${m.l + k * c + c / 2},${m.t - 8}) rotate(-30)`} fontSize={10.5}>{trunc(n, 20)}</text>)}

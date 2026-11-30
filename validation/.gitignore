@@ -9,3 +9,14 @@ network/amgut_counts.tsv
 integration/gene.tsv
 integration/lipid.tsv
 nestrich/gp_otu_counts.tsv
+pyenv/
+batch/crc_abd.tsv
+batch/crc_counts.tsv
+batch/crc_meta.tsv
+batch/counts_internal*.json
+batch/mmuphin_src.txt
+batch/feast_src.txt
+nestrich/breakaway_src.txt
+ordination/dune_*.tsv
+ordination/twins_counts.tsv
+ordination/feast_counts.tsv

@@ -1,7 +1,8 @@
 // Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { esc, hideTip, showTip, trunc } from '../../ui';
-import { computeLayout, isAsyncLayout, layoutD3, type Layout, type Pos } from './layouts';
+import { isAsyncLayout, layoutD3, type Layout, type Pos } from './layouts';
+import { runTask } from '../../workers/pool';
 
 export interface VNode { id: string; label: string; color: string; size: number; group?: string; shape?: 'circle' | 'square'; tip?: string; ring?: string }
 export interface VEdge { source: string; target: string; color: string; width: number; dash?: boolean; tip?: string }
@@ -23,8 +24,10 @@ export function useLayout(nodes: VNode[], edges: VEdge[], layout: Layout, H = NE
     if (!isAsyncLayout(layout)) { setState({ pos: layoutNetwork(nodes, edges, layout, H), busy: false }); return; }
     let live = true;
     setState((s) => ({ pos: s.pos, busy: true }));
-    computeLayout(nodes, edges, layout, NET_W, H).then((pos) => { if (live) setState({ pos, busy: false }); });
-    return () => { live = false; };
+    // cytoscape layouts run in a worker (Cola, fCoSE… can take hundreds of ms on large networks)
+    const t = runTask('layout', { nodes: nodes.map((n) => ({ id: n.id, size: n.size, group: n.group })), edges: edges.map((e) => ({ source: e.source, target: e.target })), layout, W: NET_W, H });
+    t.promise.then((pos) => { if (live) setState({ pos, busy: false }); }, () => { if (live) setState({ pos: layoutNetwork(nodes, edges, 'force', H), busy: false }); });
+    return () => { live = false; t.cancel(); };
   }, [nodes, edges, layout, H, given]);
   return state;
 }

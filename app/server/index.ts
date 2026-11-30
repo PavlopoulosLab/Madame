@@ -9,6 +9,7 @@ import { openapi } from './openapi';
 import { SHARE_DAYS, SHARE_DIR, createShare, deleteShare, getShare, sweepShares } from './share';
 import { createRJob, getRJob, rStatus } from './rbackend';
 import { clientIp, rateLimiter, readLimited, setSecurityHeaders } from './security';
+import { sendArena3d, sendItol, sendNorma } from './send';
 
 const PORT = Number(process.env.PORT) || 8787;
 // listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 behind a reverse proxy)
@@ -226,6 +227,7 @@ const index = () => ({
 // per-address limits on the endpoints that store data, run jobs or compute
 const limitShares = rateLimiter(Number(process.env.MADAME_SHARE_PER_HOUR) || 20, 3600_000, 'snapshot links');
 const limitRJobs = rateLimiter(Number(process.env.MADAME_R_PER_HOUR) || 30, 3600_000, 'R jobs');
+const limitSend = rateLimiter(Number(process.env.MADAME_SEND_PER_HOUR) || 60, 3600_000, 'requests to external tools');
 const limitAnalyses = rateLimiter(Number(process.env.MADAME_API_PER_MIN) || 120, 60_000, 'API requests');
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -252,6 +254,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const route = p.replace(/^\/api(\/v1)?/, '') || '/';
     // opt-in snapshot links (the only endpoints that store anything)
     // optional R backend (opt-in from the UI): status, submit a job, poll a job
+    // "Open in Arena3D / NORMA / iTOL": relay to the tool's API and return the link it creates
+    const sendTo = route.match(/^\/send\/(arena3d|norma|itol)$/);
+    if (sendTo && method === 'POST') {
+      limitSend(ip);
+      let body: unknown;
+      try { body = JSON.parse((await readBody(req)).toString('utf8')); } catch { throw new ApiError(400, 'Body must be JSON.'); }
+      const fn = { arena3d: sendArena3d, norma: sendNorma, itol: sendItol }[sendTo[1] as 'arena3d' | 'norma' | 'itol'];
+      return send(res, 200, await fn(body));
+    }
     if (route === '/r/status' && method === 'GET') return send(res, 200, await rStatus());
     if (route === '/r/jobs' && method === 'POST') { limitRJobs(ip); return send(res, 202, await createRJob(await readBody(req), ip)); }
     const rj = route.match(/^\/r\/jobs\/([A-Za-z0-9_-]{16})$/);

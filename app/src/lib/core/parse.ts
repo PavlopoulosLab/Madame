@@ -2,6 +2,7 @@
 import type { Dataset } from './types';
 import { looksLikeLineage, parseLineage } from './taxonomy';
 import { isFunctionalGrid, parseFunctional } from './functional';
+import { coverMDataset, parseCoverM } from './coverage';
 
 export interface Grid {
   header: string[];
@@ -55,27 +56,12 @@ function emptyDataset(name: string, source: string): Dataset {
   return { name, source, samples: [], features: [], counts: [], taxonomy: {}, metadata: {}, metaFields: [], isRelative: false, notes: [] };
 }
 
-/**
- * CoverM contig output ("Contig, <sample> Mean, <sample> Read Count, …"): keep one metric per sample, preferring
- * read counts, then trimmed mean / mean coverage, RPKM, TPM, and strip the metric from the sample names.
- */
-function coverMToSimple(g: Grid) {
-  if (!/^(contig|genome)$/i.test(g.header[0] ?? '')) return;
-  const METRICS = ['Read Count', 'Trimmed Mean', 'Mean', 'RPKM', 'TPM', 'Covered Fraction', 'Covered Bases', 'Variance', 'Relative Abundance (%)', 'Reads per base', 'Length'];
-  const parsed = g.header.slice(1).map((h) => { const m = METRICS.find((x) => h.endsWith(` ${x}`)); return m ? { sample: h.slice(0, -m.length - 1).replace(/\.(sorted|bam)$/i, ''), metric: m } : null; });
-  if (parsed.some((p) => !p)) return;
-  const pref = ['Read Count', 'Trimmed Mean', 'Mean', 'RPKM', 'TPM', 'Relative Abundance (%)'].find((m) => parsed.some((p) => p!.metric === m));
-  if (!pref) return;
-  const cols = parsed.map((p, i) => (p!.metric === pref ? i + 1 : -1)).filter((i) => i > 0);
-  g.header = [g.header[0], ...cols.map((i) => parsed[i - 1]!.sample)];
-  g.rows = g.rows.map((r) => [r[0], ...cols.map((i) => r[i])]);
-}
-
 /** Generic abundance table (TSV/CSV, BIOM-TSV, QIIME 2 exported, DADA2 seqtab, Kraken/Bracken combined, MGnify). */
 export function parseAbundanceTable(text: string, name = 'Uploaded table'): Dataset {
   const g = parseGrid(text);
   if (isFunctionalGrid(g)) return parseFunctional(g, name);
-  coverMToSimple(g);
+  const cm = parseCoverM(g);
+  if (cm) return coverMDataset(cm, name);
   if (g.header.some((h) => /^clade_name$/i.test(h)) || (g.rows[0] && /^k__|\|/.test(g.rows[0][0]) && g.rows.some((r) => r[0].includes('|')))) {
     return parseMetaPhlAn(g, name);
   }

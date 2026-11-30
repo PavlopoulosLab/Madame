@@ -1,33 +1,20 @@
 // Richness estimation (breakaway) with standard errors, and betta to compare groups while accounting for them.
 // Uses the raw feature-level counts of the analysed samples: no prevalence filter, no rarefying (singletons matter).
-import { useEffect, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
-import { betta, breakaway, type BettaResult, type RichnessEstimate } from '../../lib/stats/richness';
-import { Figure, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { betta, type BettaResult } from '../../lib/stats/richness';
+import { idOf, useTask } from '../../workers/useTask';
+import { Figure, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 export default function Richness({ ctx }: { ctx: Ctx }) {
   const { ds, proc, st, levels, groups } = ctx;
-  const key = JSON.stringify([proc.samples, ds.features.length]);
-  const [res, setRes] = useState<{ key: string; est: RichnessEstimate[] } | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => { setProgress(null); setErr(''); }, [key]);
-  const run = async () => {
-    setErr('');
-    setProgress(0);
-    const out: RichnessEstimate[] = [];
-    try {
-      for (let k = 0; k < proc.samples.length; k++) {
-        const j = ds.samples.indexOf(proc.samples[k]);
-        out.push(breakaway(ds.counts.map((r) => r[j])));
-        if (k % 3 === 2) { setProgress((k + 1) / proc.samples.length); await new Promise((r) => setTimeout(r, 0)); }
-      }
-      setRes({ key, est: out });
-    } catch (e) { setErr((e as Error).message); }
-    setProgress(null);
-  };
-  const est = res?.key === key ? res.est : null;
+  const key = JSON.stringify([idOf(ds), idOf(proc)]);
+  // one breakaway fit per sample, in a worker (raw feature-level counts of the analysed samples)
+  const task = useTask('breakaway', () => ({ samples: proc.samples.map((s) => { const j = ds.samples.indexOf(s); return ds.counts.map((r) => r[j]); }) }), key, { auto: false });
+  const est = task.data;
+  const progress = task.busy ? task.progress : null;
+  const err = task.error ?? '';
+  const run = task.run;
   let bt: BettaResult | null = null;
   if (est && ctx.idxA.length > 1 && ctx.idxB.length > 1) {
     const idx = [...ctx.idxA, ...ctx.idxB];
@@ -47,9 +34,10 @@ export default function Richness({ ctx }: { ctx: Ctx }) {
       <Figure title="Richness estimation (breakaway)" name="breakaway_richness"
         subtitle={<>Estimated total richness per sample, including taxa present but not sequenced, with 95% intervals (breakaway; Willis &amp; Bunge 2015). Uses the raw feature-level counts (no prevalence filter, no rarefying), so singletons inform the estimate.
           {bt && <> <b>betta</b> ({st.groupB} vs {st.groupA}): difference {bt.beta[1] >= 0 ? '+' : ''}{bt.beta[1].toFixed(1)} ± {bt.se[1].toFixed(1)} taxa, p = {fmtP(bt.p[1])}; heterogeneity σ²ᵤ = {bt.ssqU.toFixed(1)}.</>}</>}
-        tools={<button className="btn small" disabled={progress !== null} onClick={run}>{progress !== null ? `Estimating… ${Math.round(progress * 100)}%` : est ? 'Re-estimate' : 'Estimate richness'}</button>}
+        tools={progress !== null ? <button className="btn small" onClick={task.cancel}>Cancel</button> : <button className="btn small" onClick={run}>{est ? 'Re-estimate' : 'Estimate richness'}</button>}
         onCsv={est ? () => download('breakaway_richness.tsv', toTsv(['sample', 'group', 'observed', 'estimate', 'se', 'lower', 'upper', 'model'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), est[j].observed, est[j].estimate, est[j].se, est[j].lower, est[j].upper, est[j].model]))) : undefined}>
         {err && <div className="note">{err}</div>}
+        {progress !== null && <TaskProgress label={`breakaway on ${proc.samples.length} samples`} progress={progress} onCancel={task.cancel} />}
         {!est ? <p className="muted small">Fits breakaway's rational models of the frequency-count ratios to each sample ({proc.samples.length} samples, about 0.1 s each), falling back to the package's other estimators where they fail. Results match breakaway 4.8 (validated).</p> : (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Estimated richness" className={W > 1000 ? 'fixed' : ''} width={W > 1000 ? W : undefined}>
             {niceTicks(0, hi * 1.05).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t >= 1000 ? `${+(t / 1000).toFixed(1)}k` : t}</text></g>)}

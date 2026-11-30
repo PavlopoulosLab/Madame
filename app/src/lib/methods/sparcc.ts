@@ -3,6 +3,7 @@
 // iteratively exclude the most strongly correlated pair (|r| > th) and re-solve; the result is the median over draws.
 // Two-sided pseudo p-values come from shuffling each taxon independently across samples (as in the original SparCC).
 import { mulberry32, randGamma } from '../stats/stats';
+import { reportProgress, subProgress } from '../progress';
 
 /** Solve A x = b (Gaussian elimination with partial pivoting); returns null when singular. */
 function solve(A: number[][], b: number[]): number[] | null {
@@ -82,6 +83,7 @@ export function sparcc(counts: number[][], o: { iter?: number; innerIter?: numbe
   const rng = mulberry32(o.seed ?? 11);
   const draws: number[][][] = [];
   for (let r = 0; r < iter; r++) {
+    reportProgress(r / iter);
     // one Dirichlet(x + 1) draw per sample
     const frac = Array.from({ length: n }, (_, k) => {
       const g = counts.map((row) => randGamma(row[k] + 1, rng));
@@ -107,8 +109,9 @@ export async function sparccPermutation(counts: number[][], observed: number[][]
   const nullAbs = new Float64Array(R * nPairs);
   let k = 0;
   for (let r = 0; r < R; r++) {
+    reportProgress(r / R);
     const shuffled = counts.map((row) => { const x = [...row]; for (let a = x.length - 1; a > 0; a--) { const m = Math.floor(rng() * (a + 1)); [x[a], x[m]] = [x[m], x[a]]; } return x; });
-    const C = sparcc(shuffled, { iter: o.iter ?? 5, seed: 1000 + r });
+    const C = subProgress(r / R, (r + 1) / R, () => sparcc(shuffled, { iter: o.iter ?? 5, seed: 1000 + r }));
     for (let i = 0; i < p; i++) for (let j = i + 1; j < p; j++) nullAbs[k++] = Math.abs(C[i][j]);
     o.onProgress?.((r + 1) / R);
     if (r % 2 === 1) await new Promise((res) => setTimeout(res, 0));

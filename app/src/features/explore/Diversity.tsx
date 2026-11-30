@@ -5,6 +5,8 @@ import { dispersion, pcoa, permanova, type AlphaMetric, type Distance } from '..
 import { DistancePick, treeNote, useAlpha } from './diversityControls';
 import ItolExport from './ItolExport';
 import Richness from './Richness';
+import { DbrdaCard, RpcaCard } from './Ordinations';
+import { idOf, useTask } from '../../workers/useTask';
 import { colorStrip, simpleBar, treeNodeNewick, type ItolFile } from '../../lib/io/itol';
 import { categoricalFields } from '../../lib/core/process';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
@@ -12,7 +14,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { hclust, leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
 import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { permanovaDesign, type PermResult } from '../../lib/stats/permanova';
-import { Figure, Seg, TAXON_COLORS, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 export default function Diversity({ ctx }: { ctx: Ctx }) {
   return (
@@ -20,6 +22,8 @@ export default function Diversity({ ctx }: { ctx: Ctx }) {
       <div className="card"><Alpha ctx={ctx} /></div>
       <Richness ctx={ctx} />
       <div className="card"><Beta ctx={ctx} /></div>
+      <RpcaCard ctx={ctx} />
+      <DbrdaCard ctx={ctx} />
       {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
       <div className="card"><VarianceExplained ctx={ctx} /></div>
       <div className="card"><SampleTree ctx={ctx} /></div>
@@ -99,13 +103,15 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const { proc, levels } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
-  const res = useMemo(() => {
+  const base = useMemo(() => {
     const D = ctx.div.dist(dist);
     const pc = pcoa(D, 3);
     const labels = proc.samples.map((_, j) => ctx.sampleGroup(j));
-    const pm = levels.length > 1 ? permanova(D, labels, 999) : { F: NaN, R2: NaN, p: NaN };
-    return { D, pc, pm, disp: dispersion(pc.coords, labels) };
+    return { D, pc, labels, disp: dispersion(pc.coords, labels) };
   }, [proc, ctx.div, dist, ctx.groups]);
+  // the permutation test runs in a worker; the ordination shows at once
+  const pmTask = useTask('permanova', () => (levels.length > 1 ? { D: base.D, labels: base.labels, perms: 999 } : null), JSON.stringify([idOf(base.D), base.labels]));
+  const res = { ...base, pm: pmTask.data ?? { F: NaN, R2: NaN, p: NaN } };
   const [ax, ay] = [Number(axes[0]) - 1, Number(axes[1]) - 1];
   const pts = res.pc.coords;
   const W = 620, H = 460, m = { l: 50, r: 16, t: 16, b: 44 };
@@ -116,7 +122,7 @@ function Beta({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Beta diversity (PCoA)" name={`pcoa_${dist}`}
-      subtitle={<>{dist} distance.{treeNote(ctx, dist)} PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />
@@ -277,11 +283,13 @@ function DesignPermanova({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const des = ctx.design!;
   const block = des.d.terms.find((t) => t.type === 'block');
-  const res = useMemo(() => {
+  const task = useTask('permanovaDesign', () => {
     const D = ctx.div.dist(dist);
     const blocks = block ? des.d.samples.map((j) => ds.metadata[proc.samples[j]]?.[block.name] ?? '') : undefined;
-    return permanovaDesign(D, des.d, proc.samples.length > 300 ? 199 : 999, blocks);
-  }, [proc, ctx.div, dist, des, ds]);
+    return { D, design: des.d, perms: proc.samples.length > 300 ? 199 : 999, blocks };
+  }, JSON.stringify([idOf(ctx.div), dist, des.d.formula, des.d.samples.length, idOf(proc)]));
+  const res = task.data;
+  if (!res) return <><h2>PERMANOVA for the design</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="PERMANOVA for the design" progress={task.progress} onCancel={task.cancel} />}</>;
   return (
     <>
       <div className="figure-head">
@@ -318,26 +326,13 @@ function PermTable({ res }: { res: PermResult }) {
 function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
-  const [run, setRun] = useState(proc.samples.length <= 300);
-  const rows = useMemo(() => {
-    if (!run) return [];
-    const D = ctx.div.dist(dist);
-    const perms = proc.samples.length > 300 ? 99 : proc.samples.length > 120 ? 199 : 499;
-    const out: { field: string; type: string; n: number; r2: number; p: number; df: number }[] = [];
-    for (const f of ds.metaFields) {
-      const vals = proc.samples.map((s) => ds.metadata[s]?.[f] ?? '');
-      const type = fieldType(vals);
-      const lv = new Set(vals.filter((v) => v)).size;
-      if (type === 'categorical' && (lv < 2 || lv >= proc.samples.length * 0.8)) continue; // skip IDs and constants
-      try {
-        const d = buildDesign(proc.samples, ds.metadata, { main: { name: f, type }, covariates: [], standardise: true });
-        if (d.samples.length < 6) continue;
-        const r = permanovaDesign(D, d, perms);
-        out.push({ field: f, type, n: d.samples.length, r2: r.rows[0].r2, p: r.rows[0].p, df: r.rows[0].df });
-      } catch { /* singular: skip */ }
-    }
-    return out.sort((a, b) => b.r2 - a.r2);
-  }, [proc, ds, dist, run]);
+  // one single-term PERMANOVA per metadata field, in a worker with progress
+  const task = useTask('varianceExplained', () => ({
+    D: ctx.div.dist(dist), samples: proc.samples, metadata: ds.metadata, fields: ds.metaFields,
+    perms: proc.samples.length > 300 ? 99 : proc.samples.length > 120 ? 199 : 499,
+  }), JSON.stringify([idOf(ctx.div), dist, idOf(proc), ds.metaFields]));
+  const rows = task.data ?? [];
+  const run = !task.busy;
   const W = 640, rh = 24, m = { l: 170, r: 90, t: 10, b: 34 };
   const H = m.t + Math.max(1, rows.length) * rh + m.b;
   const maxR = Math.max(0.01, ...rows.map((r) => r.r2));
@@ -347,7 +342,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
       subtitle={<>Share of between-sample variation ({dist}) explained by each metadata variable on its own (single-term PERMANOVA R², as in Falony et al. 2016). Variables are not adjusted for each other, so overlapping effects are counted more than once; use the design PERMANOVA for adjusted effects.</>}
       tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
       onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p])))}>
-      {!run ? <p className="muted">Large dataset ({proc.samples.length} samples): <button className="btn small" onClick={() => setRun(true)}>Compute (≈ a few seconds)</button></p> : rows.length === 0 ? <p className="muted">No usable metadata variables.</p> : (
+      {!run ? <TaskProgress label={`Single-variable PERMANOVA for ${ds.metaFields.length} metadata fields`} progress={task.progress} onCancel={task.cancel} /> : rows.length === 0 ? <p className="muted">No usable metadata variables.</p> : (
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Variance explained by metadata">
           {niceTicks(0, maxR * 1.1, 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{(t * 100).toFixed(t < 0.1 ? 1 : 0)}%</text></g>)}
           {rows.map((r, i) => {

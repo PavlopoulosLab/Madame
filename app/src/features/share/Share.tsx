@@ -86,6 +86,7 @@ export function ShareDialog({ input, onClose }: { input: ShareInput; onClose: ()
               The link itself holds the analysis ({included}). <b>Nothing is uploaded.</b>
             </p>
             {ref.kind === 'example' && <div className="note info">The recipient's browser loads the built-in example dataset and reproduces this view exactly.</div>}
+            {ref.kind === 'public' && <div className="note info">The recipient's browser loads the same public example dataset and reproduces this view exactly.</div>}
             {ref.kind === 'mgnify' && <div className="note info">The recipient's browser re-downloads <b>{ref.mgys}</b> ({ref.label}) from MGnify, so they need no files.</div>}
             {ref.kind === 'upload' && <div className="note">Your data are <b>not</b> in this link. The recipient must load the same files ({input.ds.samples.length} samples × {input.ds.features.length} features) to reproduce it. To share the data too, use a full snapshot.</div>}
             {link ? (
@@ -104,7 +105,7 @@ export function ShareDialog({ input, onClose }: { input: ShareInput; onClose: ()
                 <div className="note" style={{ marginTop: 10 }}>
                   <b>This uploads your data.</b> The parsed dataset ({input.ds.samples.length} samples × {input.ds.features.length} features, about {prettyBytes(approxBytes)}) and the analysis state are stored
                   on this MADAME server for 30 days under a random, unguessable link. <b>Anyone with the link can see the data.</b> You get a delete link to remove it earlier.
-                  {ref.kind !== 'upload' && <> This dataset is public ({ref.kind === 'example' ? 'built-in example' : `MGnify ${ref.mgys}`}), so a settings link is usually enough.</>}
+                  {ref.kind !== 'upload' && <> This dataset is public ({ref.kind === 'example' ? 'built-in example' : ref.kind === 'public' ? 'public example dataset' : `MGnify ${ref.mgys}`}), so a settings link is usually enough.</>}
                 </div>
                 <label className="share-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I am allowed to share these data and want to upload them.</label>
                 <button className="btn primary" disabled={!agree || busy} onClick={create}>{busy ? 'Uploading…' : 'Create snapshot link'}</button>

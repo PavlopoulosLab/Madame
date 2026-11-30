@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { hostsOf } from '../../lib/core/virome';
 import { download, toTsv } from '../../lib/io/export';
-import { barberQ, modules, nodf, nullTest, type NullTest } from '../../lib/stats/bipartiteNet';
-import { Figure, Seg, TAXON_COLORS, esc, fmtP, hideTip, showTip, trunc } from '../../ui';
+import { barberQ } from '../../lib/stats/bipartiteNet';
+import { idOf, useTask } from '../../workers/useTask';
+import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, showTip, trunc } from '../../ui';
 
 export default function HostRange({ ctx }: { ctx: Ctx }) {
   const { ds, dsAll } = ctx;
@@ -19,25 +20,15 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
     const M: number[][] = rows.map((f) => { const hs = new Set(hostsOf(vir[f]).map((h) => name(h.lineage))); return cols.map((c) => (hs.has(c) ? 1 : 0)); });
     return { rows, cols, M };
   }, [ds, vir, r]);
-  const res = useMemo(() => {
-    if (mat.rows.length < 3 || mat.cols.length < 2) return null;
-    const N = nodf(mat.M);
-    const mod = modules(mat.M, 20);
-    return { N, mod, links: mat.M.flat().reduce((a, b) => a + b, 0) };
-  }, [mat]);
-  const [nulls, setNulls] = useState<{ key: string; nodf: NullTest; q: NullTest } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const key = `${mat.rows.length}x${mat.cols.length}:${level}:${ds.features.length}`;
-  const runNull = async () => {
-    setBusy(true);
-    await new Promise((res) => setTimeout(res, 30));
-    const nn = nullTest(mat.M, (A) => nodf(A).nodf, 'curveball', 499, 11);
-    await new Promise((res) => setTimeout(res, 0));
-    const qq = nullTest(mat.M, (A) => modules(A, 3, 5).Q, 'curveball', 99, 13);
-    setNulls({ key, nodf: nn, q: qq });
-    setBusy(false);
-  };
-  const nl = nulls?.key === key ? nulls : null;
+  const ok = mat.rows.length >= 3 && mat.cols.length >= 2;
+  const key = String(idOf(mat));
+  const structure = useTask('bipartiteStructure', () => (ok ? { M: mat.M } : null), key);
+  const nullsTask = useTask('bipartiteNulls', () => (ok ? { M: mat.M } : null), key, { auto: false });
+  const res = structure.data ? { N: structure.data.nodf, mod: structure.data.mod, links: mat.M.flat().reduce((a, b) => a + b, 0) } : null;
+  const nl = nullsTask.data;
+  const busy = nullsTask.busy;
+  const runNull = nullsTask.run;
+  if (ok && !res) return <div className="card"><h2>Phage–host network structure</h2><TaskProgress label="Finding modules (LPAwb+)" progress={structure.progress} onCancel={structure.cancel} /></div>;
   if (!res) return <div className="card"><h2>Phage–host network structure</h2><p className="muted">Needs at least 3 vOTUs with hosts and 2 different hosts.</p></div>;
 
   // nested order: rows and columns by decreasing degree
@@ -57,9 +48,10 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
           {' '}<b>Modularity</b> Q = {res.mod.Q.toFixed(3)} with {res.mod.n} modules (groups of phages sharing hosts){nl ? <> vs null {nl.q.nullMean.toFixed(3)} ± {nl.q.nullSd.toFixed(3)}, z = {nl.q.z.toFixed(2)}, p = {fmtP(nl.q.p)}</> : null}.</>}
         tools={<>
           <Seg value={level} options={[{ value: '5', label: 'Host genus' }, { value: '4', label: 'Host family' }]} onChange={setLevel} />
-          <button className="btn small" disabled={busy} onClick={runNull}>{busy ? 'Running null models…' : nl ? 'Re-run null models' : 'Test against null models'}</button>
+          {busy ? <button className="btn small" onClick={nullsTask.cancel}>Cancel</button> : <button className="btn small" onClick={runNull}>{nl ? 'Re-run null models' : 'Test against null models'}</button>}
         </>}
         onCsv={() => download('phage_host_matrix.tsv', toTsv(['vOTU', ...mat.cols], mat.rows.map((f, i) => [f, ...mat.M[i]])))}>
+        {busy && <TaskProgress label="Null models (499 curveball matrices for NODF, 99 for modularity)" progress={nullsTask.progress} onCancel={nullsTask.cancel} />}
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Phage–host interaction matrix" style={{ maxWidth: W }}>
           {co.map((j, k) => <text key={j} transform={`translate(${ml + k * cw + cw / 2 + 3},${mt - 6}) rotate(-60)`} fontSize={10}>{trunc(mat.cols[j], 22)} ({cdeg[j]})</text>)}
           {ro.map((i, y) => co.map((j, x) => {

@@ -1,0 +1,4 @@
+adj        484×551: 457 features adjusted in 172 ms; max |Δ| 1.10e-2, max relative Δ 7.82e-2
+adj_counts 484×551: 437 features adjusted in 132 ms; max |Δ| 9.50e+1, max relative Δ 1.00e+0, cells differing after rounding: 7679
+crc_abd.tsv: vs MMUPHin with zero SDs handled consistently: max |Δ| 1.50e-14, 0 of 266684 cells differ
+crc_counts.tsv: vs MMUPHin with zero SDs handled consistently: max |Δ| 0.00e+0, 0 of 266684 cells differ

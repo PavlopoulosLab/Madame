@@ -5,22 +5,30 @@ import { lowBiomassDataset } from '../data/lowbiomass';
 import { functionsDataset } from '../data/functions';
 import { multiOmicsExample } from '../data/multiomics';
 import { viromeExample } from '../data/virome';
+import { magsExample } from '../data/mags';
 import Contamination from '../features/qc/Contamination';
 import { groupsOf, processDataset } from '../lib/core/process';
 import { defaultSettings } from '../lib/core/defaults';
-import { consensusRows, runDA, setActiveMethods, TWO_GROUP_METHODS, type MethodResult } from '../lib/methods/da';
-import { runDesignDA, DESIGN_METHODS } from '../lib/methods/designDA';
+import { consensusRows, setActiveMethods, TWO_GROUP_METHODS, type MethodResult } from '../lib/methods/da';
+import { DESIGN_METHODS } from '../lib/methods/designDA';
 import { buildDesign, type Design } from '../lib/stats/lm';
 import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
-import { GROUP_COLORS, Logo, PALETTES, setPalette } from '../ui';
+import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, setPalette } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
 import { SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import Sidebar from './Sidebar';
+import { useTask } from '../workers/useTask';
 import Functions from '../features/explore/Functions';
 import Virome from '../features/virome/Virome';
+import MAGs from '../features/mags/MAGs';
+import MappingQC from '../features/qc/MappingQC';
+import BatchCorrection from '../features/qc/BatchCorrection';
+import CommunityTypes from '../features/types/CommunityTypes';
+import SourceTracking from '../features/types/SourceTracking';
+import Report from '../features/report/Report';
 import Integration from '../features/integrate/Integration';
 import { useDiversity } from './usePhylo';
 import Enrichment from '../features/compare/Enrichment';
@@ -42,8 +50,11 @@ import ApiTab from '../features/reproduce/ApiTab';
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
 import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
 import { importMgnify } from '../lib/io/remote';
+import { loadPublicExample } from '../lib/io/publicExamples';
 
 export type { Ctx, RResults, TabId } from './context';
+
+let procCounter = 0;
 
 export default function App() {
   const [dsAll, setDs] = useState<Dataset>(() => exampleDataset());
@@ -113,8 +124,12 @@ export default function App() {
           const state = await decodeState(link.token);
           const d = state.dataset;
           if (d.kind === 'example') {
-            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : d.example === 'virome' ? viromeExample() : exampleDataset());
+            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : d.example === 'virome' ? viromeExample() : d.example === 'mags' ? magsExample() : exampleDataset());
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
+          } else if (d.kind === 'public') {
+            setNotice({ kind: 'loading', text: 'Opening shared analysis: loading the public example…' });
+            applyShared(state, await loadPublicExample(d.id));
+            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): a public example dataset with the sender's settings.` });
           } else if (d.kind === 'mgnify') {
             setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
             applyShared(state, await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label));
@@ -141,7 +156,7 @@ export default function App() {
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
-  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter]);
+  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality]);
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
@@ -171,15 +186,16 @@ export default function App() {
   const [rResults, setRResults] = useState<RResults | null>(null);
   const [studies, setStudies] = useState<Study[]>([]);
   const analysisKey = JSON.stringify([proc.samples, proc.taxa.length, st.alpha, st.design?.enabled ? [designInfo?.ok ? designInfo.d.formula : '', designInfo?.ok ? designInfo.label : ''] : [st.groupField, st.groupA, st.groupB]]);
-  const daBase = useMemo(() => {
-    if (designInfo?.ok) {
-      setActiveMethods(DESIGN_METHODS);
-      try { return runDesignDA(proc, designInfo.d, designInfo.col, st.alpha); } catch { return null; }
-    }
-    setActiveMethods(TWO_GROUP_METHODS);
+  // differential abundance runs in a worker; its key changes with the processed table, contrast and design
+  const procId = useMemo(() => ++procCounter, [proc]);
+  const daKey = JSON.stringify([procId, st.alpha, designInfo?.ok ? [designInfo.d.formula, designInfo.col, designInfo.d.samples.length] : designInfo ? 'invalid' : [idxA, idxB]]);
+  useMemo(() => setActiveMethods(designInfo?.ok ? DESIGN_METHODS : TWO_GROUP_METHODS), [designInfo]);
+  const daTask = useTask('differential', () => {
+    if (designInfo?.ok) return { proc, alpha: st.alpha, design: { d: designInfo.d, col: designInfo.col } };
     if (designInfo) return null;
-    return idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? runDA(proc, idxA, idxB, st.alpha) : null;
-  }, [proc, idxA, idxB, st.alpha, designInfo]);
+    return idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? { proc, alpha: st.alpha, idxA, idxB } : null;
+  }, daKey);
+  const daBase = daTask.data;
   // merge R-package results (same taxa, same contrast) into the consensus as extra methods
   const da = useMemo(() => {
     const baseDefs = designInfo?.ok ? DESIGN_METHODS : TWO_GROUP_METHODS;
@@ -192,7 +208,7 @@ export default function App() {
     const meanA = new Array(proc.taxa.length), meanB = new Array(proc.taxa.length);
     daBase.forEach((r) => { meanA[r.index] = r.meanA; meanB[r.index] = r.meanB; });
     return consensusRows(proc, defs, res, st.alpha, meanA, meanB);
-  }, [daBase, rResults, analysisKey]);
+  }, [daBase, rResults, analysisKey, designInfo]);
   const contrast = designInfo?.ok && designInfo.numeric
     ? { a: `low ${designInfo.main}`, b: `high ${designInfo.main}`, title: `${designInfo.label}`, numeric: true }
     : designInfo?.ok && st.design?.mainAsFactor
@@ -212,7 +228,7 @@ export default function App() {
 
   const div = useDiversity(ds, proc, st);
   const ctx: Ctx = {
-    div, patchDataset,
+    div, patchDataset, daStatus: { busy: daTask.busy, progress: daTask.progress, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
     toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
     groupColor: (l) => colorMap.get(l) ?? '#64748B',
@@ -258,6 +274,7 @@ export default function App() {
           </div>
         )}
       </header>
+      {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
         <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
           onApply={pendingShare ? () => { applyShared(pendingShare, null); setPendingShare(null); setNotice({ kind: 'opened', text: 'Shared settings applied to the current data.' }); } : undefined}
@@ -273,6 +290,7 @@ export default function App() {
         <Sidebar ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />
 
         <main className="main">
+          <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
           {tab === 'data' && <DataTab ctx={ctx} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
           {tab === 'krona' && <Krona ctx={ctx} />}
@@ -286,12 +304,19 @@ export default function App() {
           {tab === 'ml' && <ML ctx={ctx} />}
           {tab === 'functions' && <Functions ctx={ctx} />}
           {tab === 'virome' && <Virome ctx={ctx} />}
+          {tab === 'mags' && <MAGs ctx={ctx} />}
+          {tab === 'mapping' && <MappingQC ctx={ctx} />}
+          {tab === 'batch' && <BatchCorrection ctx={ctx} />}
+          {tab === 'types' && <CommunityTypes ctx={ctx} />}
+          {tab === 'sources' && <SourceTracking ctx={ctx} />}
+          {tab === 'report' && <Report ctx={ctx} />}
           {tab === 'integration' && <Integration ctx={ctx} />}
           {tab === 'lists' && <Lists ctx={ctx} />}
           {tab === 'heattree' && <HeatTree ctx={ctx} />}
           {tab === 'public' && <PublicData ctx={ctx} />}
           {tab === 'code' && <CodeTab ctx={ctx} />}
           {tab === 'api' && <ApiTab ctx={ctx} />}
+          </ErrorBoundary>
         </main>
       </div>
       )}

@@ -6,6 +6,7 @@ import { lowBiomassDataset } from '../../data/lowbiomass';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../../lib/core/parse';
 import { parseNewick } from '../../lib/core/newick';
 import { functionsDataset } from '../../data/functions';
+import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { multiOmicsExample } from '../../data/multiomics';
 import { viromeExample } from '../../data/virome';
 import { applyVirome, mergeAnnotations, parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
@@ -134,6 +135,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
             <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a>
           </span>
         </div>
+      <RealExamples ctx={ctx} />
       </div>
 
       <div className="card">
@@ -235,5 +237,35 @@ function Rarefaction({ ctx }: { ctx: Ctx }) {
       </svg>
       <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{trunc(l, 30)}</span>)}</div>
     </Figure>
+  );
+}
+
+/** Real public datasets: one click to load, with the view each one is best for. */
+function RealExamples({ ctx }: { ctx: Ctx }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const load = async (id: string, open: string) => {
+    setBusy(id); setErr('');
+    try { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open as Parameters<typeof ctx.goto>[0]); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="card">
+      <h2>Real public datasets</h2>
+      <p className="lede">Published studies, ready to explore. Data come from R packages that redistribute them (phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial); please cite the original studies.</p>
+      <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
+        {PUBLIC_EXAMPLES.map((e) => (
+          <div key={e.id} className="result">
+            <h4>{e.title}</h4>
+            <div className="small muted">{e.study}</div>
+            <div className="small">{e.type} · {e.size}</div>
+            <div className="small" style={{ margin: '4px 0 8px' }}>Good for: {e.goodFor}</div>
+            <button className="btn small primary" disabled={busy !== null} onClick={() => load(e.id, e.open)}>{busy === e.id ? 'Loading…' : 'Load'}</button>
+          </div>
+        ))}
+      </div>
+      {err && <div className="note">{err}</div>}
+    </div>
   );
 }

@@ -6,12 +6,13 @@ import DiffViews from './DiffViews';
 import RBackend from './RBackend';
 import validation from '../../data/validation.json';
 import validationDesign from '../../data/validation_design.json';
-import { Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, Seg, TaskProgress, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 type VolMode = 'consensus' | MethodId;
 
 export default function Differential({ ctx }: { ctx: Ctx }) {
   const { da, st } = ctx;
+  if (!da && ctx.daStatus.busy) return <div className="card"><h2>Differential abundance</h2><TaskProgress label="Running the differential abundance methods" progress={ctx.daStatus.progress} /></div>;
   if (!da) {
     return <div className="card"><h2>Differential abundance</h2><p className="muted">{st.design?.enabled ? 'The design formula could not be fitted: check the sidebar (variable of interest, covariates, missing values).' : 'Pick a grouping field and two groups with at least 2 samples each in the sidebar.'}</p></div>;
   }

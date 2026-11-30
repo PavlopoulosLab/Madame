@@ -8,7 +8,7 @@ import {
 } from '../../lib/methods/enrichment';
 import { download, toTsv } from '../../lib/io/export';
 import { mean } from '../../lib/stats/stats';
-import { Field, Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Field, Figure, Seg, TaskProgress, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 type RankBy = 'consensus' | MethodId;
 
@@ -71,6 +71,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
     return { hit, total: proc.taxa.length };
   }, [lib, userKeys, proc]);
 
+  if (!da && ctx.daStatus.busy) return <div className="card"><h2>Enrichment</h2><TaskProgress label="Waiting for the differential abundance results" progress={ctx.daStatus.progress} /></div>;
   if (!da) return <div className="card"><h2>Enrichment</h2><p className="muted">Pick two groups with at least 2 samples each in the sidebar: enrichment ranks taxa by their differential-abundance effect.</p></div>;
 
   const pickedRes = results.find((r) => r.set.id === picked) ?? results[0];

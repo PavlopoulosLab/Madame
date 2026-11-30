@@ -46,7 +46,7 @@ const variance = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.l
  * Association network between taxa over the given samples.
  * Only taxa present in ≥ minPrev of those samples are tested (rare taxa give spurious correlations).
  */
-export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null }): Net {
+export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null; sparccFn?: (counts: number[][]) => number[][] }): Net {
   const n = samples.length;
   const keep = p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => p.counts[i][j] > 0).length / Math.max(1, n) >= o.minPrev);
   // recompute CLR within the kept taxa so the network is not driven by the filtered tail
@@ -57,7 +57,8 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
     keep.forEach((_, t) => (clr[t][k] = logs[t] - g));
   });
   const vecs = o.method === 'spearman' ? clr.map((r) => standardise(ranks(r))) : clr.map(standardise);
-  const sc = o.method === 'sparcc' && keep.length > 2 && n > 2 ? sparcc(keep.map((i) => samples.map((j) => p.counts[i][j])), { iter: 20 }) : null;
+  const scCounts = keep.map((i) => samples.map((j) => p.counts[i][j]));
+  const sc = o.method === 'sparcc' && keep.length > 2 && n > 2 ? (o.sparccFn ? o.sparccFn(scCounts) : sparcc(scCounts, { iter: 20 })) : null;
   const pairs: { a: number; b: number; w: number; p: number }[] = [];
   for (let a = 0; a < keep.length; a++)
     for (let b = a + 1; b < keep.length; b++) {

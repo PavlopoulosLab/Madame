@@ -7,3 +7,6 @@ export * from './controls';
 export * from './Figure';
 export * from './ExportPanel';
 export * from './Logo';
+export * from './TaskProgress';
+export * from './ToolLogo';
+export * from './ErrorBoundary';

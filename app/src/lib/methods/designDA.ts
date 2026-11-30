@@ -4,6 +4,7 @@ import type { Processed } from '../core/types';
 import { consensusRows, meanShiftMode, type MethodDef, type MethodResult, type DARow } from './da';
 import { bh, mean, median, mulberry32, quantile, randGamma, tTwoSided } from '../stats/stats';
 import { logitFit, olsBasis, olsFit, tP, waldP, type Design } from '../stats/lm';
+import { reportProgress } from '../progress';
 
 export const DESIGN_METHODS: MethodDef[] = [
   { id: 'clr_lm', name: 'CLR linear model', short: 'CLR-LM', inEffect: true, desc: 'Ordinary least squares of CLR-transformed counts (pseudocount 0.5) on the design, t-test of the coefficient (MaAsLin-style linear model). Effect in log2 units.' },
@@ -88,6 +89,7 @@ export function aldexGlmLike(counts: number[][], S: number[], X: number[][], col
     return out;
   });
   for (let m = 0; m < MC; m++) {
+    reportProgress(0.3 + (0.7 * m) / MC);
     const pg = new Array(nT), pl = new Array(nT);
     for (let i = 0; i < nT; i++) {
       const y = inst.map((sm) => sm[m][i]);

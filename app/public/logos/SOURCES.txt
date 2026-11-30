@@ -1,0 +1,10 @@
+Logos of external tools MADAME links to. They remain the property of their owners and are used only to identify
+the tools in "send to" and export buttons.
+
+norma.svg           NORMA, Pavlopoulos lab — https://github.com/PavlopoulosLab/NORMA (frontend/public/assets/logo.svg), MIT
+arena3d-light.webp  Arena3D, Pavlopoulos lab — https://github.com/Pavlopoulos-Lab/Arena3D (frontend/public/images/logo_light.webp)
+arena3d-dark.webp   Arena3D, Pavlopoulos lab — https://github.com/Pavlopoulos-Lab/Arena3D (frontend/public/images/logo_dark.webp)
+itol.png            iTOL (Interactive Tree Of Life), biobyte solutions / EMBL — https://itol.embl.de/img/itol_logo.png
+cytoscape.svg       Cytoscape Consortium — https://cytoscape.org/images/logo/cy3logoOrange.svg
+
+Downloaded 2026-11-30.

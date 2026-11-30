@@ -29,6 +29,18 @@ export interface Dataset {
   contrib?: FunctionContrib;
   /** further omics tables on the same samples (metabolites, host genes…), for the Multi-omics view */
   omics?: OmicsLayer[];
+  /** breadth of coverage and feature lengths from read mapping (CoverM, samtools coverage) */
+  coverage?: import('./coverage').CoverageInfo;
+  /** read-mapping statistics per sample (flagstat / MultiQC) */
+  mapping?: import('./coverage').MappingStats;
+  /** assembly statistics per sample (QUAST) */
+  assembly?: import('./coverage').AssemblyStats;
+  /** metagenome-assembled genomes: quality (CheckM2), size, cluster, novelty; metabolic potential and growth */
+  mags?: import('./mags').MagAnnotation;
+  magFunctions?: import('./mags').MagFunctions;
+  growth?: import('./mags').GrowthRates;
+  /** batch correction applied to the counts (MMUPHin-style), with the original counts kept for undo */
+  batchCorrection?: { field: string; covariates: string[]; nAdjusted: number; original: number[][] };
   /** phylogenetic tree (Newick) whose tips are feature IDs, for UniFrac and Faith's PD */
   newick?: string;
   /** where the data came from, so a shared link can re-load it without uploading anything */
@@ -54,8 +66,9 @@ export interface FunctionContrib {
 }
 
 export type DatasetRef =
-  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' }
+  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' | 'mags' }
   | { kind: 'mgnify'; accession: string; mgys: string; studyName: string; tableUrl: string; label: string }
+  | { kind: 'public'; id: string }
   | { kind: 'upload'; files?: string[] };
 
 export type Normalisation = 'relative' | 'clr' | 'rarefy' | 'none';
@@ -82,6 +95,12 @@ export interface Settings {
   tree?: 'phylogeny' | 'taxonomy';
   /** virome quality filter (CheckV quality, minimum length / completeness), applied before processing */
   viralFilter?: import('./virome').ViralFilter;
+  /** detection threshold: a feature counts as present in a sample only if ≥ this fraction of its length is covered */
+  minBreadth?: number;
+  /** divide counts by feature length (reads per kb) when lengths are known */
+  lengthNorm?: boolean;
+  /** MAG quality filter (MIMAG): keep medium or high-quality genomes only */
+  magQuality?: 'medium' | 'high';
 }
 
 /** Keep samples whose field is one of `values` (categorical), or within [min, max] (numeric). */
