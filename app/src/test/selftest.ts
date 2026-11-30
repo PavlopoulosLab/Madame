@@ -30,7 +30,8 @@ console.log('calls', da.filter(r=>r.call!=='ns').length, 'tree nodes', treeStats
 console.log('UP', da.filter(r=>r.call==='up').map(r=>r.taxon).join(', '));
 console.log('DOWN', da.filter(r=>r.call==='down').map(r=>r.taxon).join(', '));
 const f = da.find(r=>r.taxon==='Faecalibacterium')!; console.log('Faecali', f.consensusEffect, Object.values(f.methods).map(m=>m.q.toFixed(3)));
-import { parseAnyAbundance, parseMetadata as pm } from '../lib/core/parse';
+import { parseAbundanceTable, parseAnyAbundance, parseMetadata as pm } from '../lib/core/parse';
+import { defaultSettings } from '../lib/core/defaults';
 const mpa = `#mpa_v31_CHOCOPhlAn_201901
 clade_name\tNCBI_tax_id\tS1\tS2
 k__Bacteria\t2\t100\t100
@@ -42,3 +43,41 @@ const b1 = parseAnyAbundance(biom, 't.biom'); console.log('BIOM', b1.counts, b1.
 const q2 = pm('sample-id\tbody-site\n#q2:types\tcategorical\nS1\tgut\nS2\ttongue'); console.log('Q2 meta', q2.metadata);
 const dada = 'sample\tACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\tTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGGTTGG\nS1\t10\t5\nS2\t3\t8';
 const d1 = parseAnyAbundance(dada, 'seqtab.tsv'); console.log('DADA2', d1.samples, d1.features.length, d1.notes[0]);
+
+// ---------- phylogeny, functional profiles, multi-omics, SparCC ----------
+{
+  const { parseNewick, taxonomyTree } = await import('../lib/core/newick');
+  const t = parseNewick("((A:1,'B c':2)90:0.5,(C:1,D:1):0.25)root;");
+  console.log('Newick', t.tips.map((k) => t.label[k]), t.hasLengths, t.tips.length === 4 ? 'ok' : 'FAIL');
+  const { matchTree, faithPD, unifrac } = await import('../lib/stats/phylo');
+  const dsT = { ...parseAbundanceTable('#OTU ID\tS1\tS2\tS3\nA\t5\t0\t1\nB c\t0\t3\t1\nC\t2\t2\t0\nD\t0\t1\t4\n'), };
+  const m = matchTree(t, dsT);
+  console.log('Faith PD', faithPD(t, m, dsT, [0, 1, 2]).map((v) => v.toFixed(2)), 'UniFrac', unifrac(t, m, dsT, [0, 1, 2], 'Unweighted UniFrac')[0].map((v) => v.toFixed(3)));
+  const tt = taxonomyTree(dsT.features, { A: ['Bacteria', 'Firmicutes', '', '', '', '', ''] });
+  console.log('taxonomy tree tips', tt.tips.length);
+}
+{
+  const humann = '# Pathway\tS1_Abundance\tS2_Abundance\nUNMAPPED\t100\t120\nPWY-101: test pathway\t10\t20\nPWY-101: test pathway|g__Bacteroides.s__Bacteroides_vulgatus\t6\t15\nPWY-101: test pathway|unclassified\t4\t5\nEC:1.1.1.1: alcohol dehydrogenase\t3\t4\n';
+  const f = parseAbundanceTable(humann, 'humann');
+  console.log('HUMAnN', f.kind, f.samples, f.features, f.taxonomy['EC:1.1.1.1']?.slice(0, 3), f.contrib?.taxa, f.contrib?.rows['PWY-101']?.length === 2 ? 'ok' : 'FAIL');
+  const pic = 'sample\tfunction\ttaxon\ttaxon_abun\ttaxon_rel_abun\tgenome_function_count\ttaxon_function_abun\ttaxon_rel_function_abun\nS1\tK00001\tASV1\t10\t0.5\t2\t20\t0.4\nS1\tK00001\tASV2\t10\t0.5\t1\t10\t0.2\nS2\tK00001\tASV1\t5\t1\t2\t10\t1\n';
+  const pc = parseAbundanceTable(pic, 'contrib');
+  console.log('PICRUSt2 contrib', pc.samples, pc.counts, pc.contrib?.taxa);
+  const { functionsDataset } = await import('../data/functions');
+  const fx = functionsDataset();
+  console.log('functional example', fx.features.length, 'pathways', fx.contrib?.taxa.length, 'contributors');
+}
+{
+  const { multiOmicsExample } = await import('../data/multiomics');
+  const mo = multiOmicsExample();
+  const { corTest } = await import('../lib/methods/integration');
+  const L = mo.omics![0];
+  const butyrate = L.values[0];
+  const pm = processDataset(mo, defaultSettings(mo));
+  const fae = pm.taxa.findIndex((x) => x.startsWith('Faecalibacterium'));
+  const j = pm.samples.map((s) => L.samples.indexOf(s));
+  console.log('multi-omics example', L.features.length, 'metabolites; Faecalibacterium ~ butyrate', corTest(pm.clr[fae], j.map((k) => Math.log10(butyrate[k])), 'spearman'));
+  const { sparcc } = await import('../lib/methods/sparcc');
+  const S = sparcc(pm.counts.slice(0, 12), { iter: 5 });
+  console.log('SparCC 12 taxa, diag', S[0][0], 'range', Math.min(...S.flat()).toFixed(2), Math.max(...S.flat().filter((v) => v < 1)).toFixed(2));
+}

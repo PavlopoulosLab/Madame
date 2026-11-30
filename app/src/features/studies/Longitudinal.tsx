@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import { ALPHA_METRICS, DISTANCES, alphaDiversity, distanceMatrix, pcoa, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
+import { pcoa, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
+import { DistancePick, useAlpha } from '../explore/diversityControls';
 import {
   controlLimits, detectLongitudinal, distanceToBaseline, firstDistances, groupMeans, metricSeries, structure, taxonDynamics,
   type LongSpec, type LongStructure, type TimePoint,
@@ -106,7 +107,7 @@ function TimeLines({ L, pts, gcol, yLabel, W = 520, H = 280, refLine, limits, co
       {[...bySub.entries()].map(([sid, ps]) => {
         const s = [...ps].sort((a, b) => a.time - b.time);
         return <path key={sid} d={'M' + s.map((p) => `${x(p.time).toFixed(1)},${y(p.value).toFixed(1)}`).join('L')} fill="none" stroke={gcol(s[0].group)} strokeOpacity={0.28} strokeWidth={1}
-          onMouseMove={(e) => showTip(e, `<b>${esc(sid)}</b> (${esc(s[0].group)})<br>${s.map((p) => `${L.numericTime ? p.time : L.timeLabels[p.time]}: ${p.value.toFixed(2)}`).join('<br>')}`)} onMouseLeave={hideTip} />;
+          onMouseMove={(e) => showTip(e, `<b>${esc(sid)}</b> (${esc(s[0].group)})<br>${s.map((p) => `${L.numericTime ? p.time : esc(String(L.timeLabels[p.time]))}: ${p.value.toFixed(2)}`).join('<br>')}`)} onMouseLeave={hideTip} />;
       })}
       {[...d3.group(means, (mm) => mm.group).entries()].map(([g, ms]) => (
         <g key={g}>
@@ -150,11 +151,11 @@ function TaxaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
 
 function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string }) {
   const [metric, setMetric] = useState<AlphaMetric>('Shannon');
-  const a = useMemo(() => alphaDiversity(ctx.proc), [ctx.proc]);
+  const { values: a, metrics } = useAlpha(ctx);
   const pts = metricSeries(a[metric], L, 'value', null);
   return (
     <Figure title="Alpha diversity over time" name={`alpha_over_time_${metric}`}
-      tools={<select className="input" style={{ width: 'auto' }} value={metric} onChange={(e) => setMetric(e.target.value as AlphaMetric)}>{ALPHA_METRICS.map((m) => <option key={m}>{m}</option>)}</select>}
+      tools={<select className="input" style={{ width: 'auto' }} value={metric} onChange={(e) => setMetric(e.target.value as AlphaMetric)}>{metrics.map((m) => <option key={m}>{m}</option>)}</select>}
       onCsv={() => download('alpha_over_time.tsv', toTsv(['subject', 'group', 'time', metric], pts.map((p) => [p.subject, p.group, p.time, p.value])))}>
       <TimeLines L={L} pts={pts} gcol={gcol} yLabel={metric} />
       <GroupLegend L={L} gcol={gcol} />
@@ -165,13 +166,13 @@ function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g:
 function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string; baseTime: number | null }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const [mode, setMode] = useState<'baseline' | 'first'>('baseline');
-  const D = useMemo(() => distanceMatrix(ctx.proc, dist), [ctx.proc, dist]);
+  const D = useMemo(() => ctx.div.dist(dist), [ctx.proc, ctx.div, dist]);
   const pts = mode === 'baseline' ? distanceToBaseline(D, L, baseTime) : firstDistances(D, L);
   const limits = mode === 'first' ? controlLimits(pts.map((p) => p.value)) : undefined;
   return (
     <Figure title={mode === 'baseline' ? 'Distance from baseline' : 'Volatility (first distances)'} name={`beta_over_time_${mode}`}
       subtitle={mode === 'baseline' ? 'How far each subject has moved from its own baseline: disturbance and recovery (resilience).' : 'Distance between consecutive samples of a subject; dashed lines = mean ± 2 SD (amber) and ± 3 SD (coral) control limits, as q2-longitudinal volatility.'}
-      tools={<><Seg value={mode} options={[{ value: 'baseline', label: 'From baseline' }, { value: 'first', label: 'Volatility' }]} onChange={setMode} /><select className="input" style={{ width: 'auto' }} value={dist} onChange={(e) => setDist(e.target.value as Distance)}>{DISTANCES.map((d) => <option key={d}>{d}</option>)}</select></>}
+      tools={<><Seg value={mode} options={[{ value: 'baseline', label: 'From baseline' }, { value: 'first', label: 'Volatility' }]} onChange={setMode} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
       onCsv={() => download(`beta_${mode}.tsv`, toTsv(['subject', 'group', 'time', dist], pts.map((p) => [p.subject, p.group, p.time, p.value])))}>
       <TimeLines L={L} pts={pts} gcol={gcol} yLabel={`${dist} distance`} limits={limits} />
       <GroupLegend L={L} gcol={gcol} />
@@ -182,7 +183,7 @@ function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
 function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string }) {
   const [dist, setDist] = useState<Distance>('Aitchison');
   const [show, setShow] = useState<'subjects' | 'means'>('subjects');
-  const pc = useMemo(() => pcoa(distanceMatrix(ctx.proc, dist), 2), [ctx.proc, dist]);
+  const pc = useMemo(() => pcoa(ctx.div.dist(dist), 2), [ctx.proc, ctx.div, dist]);
   const W = 680, H = 460, m = { l: 46, r: 16, t: 14, b: 40 };
   const xs = pc.coords.map((c) => c[0]), ys = pc.coords.map((c) => c[1]);
   const pad = (a: number[]) => { const lo = Math.min(...a), hi = Math.max(...a), r = hi - lo || 1; return [lo - r * 0.06, hi + r * 0.06]; };
@@ -193,7 +194,7 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
   return (
     <Figure title="Trajectories in ordination space" name={`trajectories_${dist}`}
       subtitle={<>PCoA ({dist}) of all samples. {show === 'subjects' ? 'Each line follows one subject through time (dot size grows with time).' : 'Group centroid at each time point, connected in time order.'}</>}
-      tools={<><Seg value={show} options={[{ value: 'subjects', label: 'Subjects' }, { value: 'means', label: 'Group centroids' }]} onChange={setShow} /><Seg value={dist} options={DISTANCES} onChange={setDist} /></>}
+      tools={<><Seg value={show} options={[{ value: 'subjects', label: 'Subjects' }, { value: 'means', label: 'Group centroids' }]} onChange={setShow} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
       onCsv={() => download('trajectories.tsv', toTsv(['subject', 'group', 'time', 'PCo1', 'PCo2'], L.subjects.flatMap((s) => s.samples.map((j, k) => [s.id, s.group, s.times[k], pc.coords[j][0], pc.coords[j][1]]))))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PCoA trajectories">
         <defs>{L.groups.map((g, k) => <marker key={g} id={`arr${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill={gcol(g)} /></marker>)}</defs>
@@ -202,7 +203,7 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
         <text x={(m.l + W) / 2} y={H - 6} textAnchor="middle" fontSize={12}>PCo1 ({(pc.explained[0] * 100).toFixed(1)}%)</text>
         <text transform={`translate(12,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCo2 ({(pc.explained[1] * 100).toFixed(1)}%)</text>
         {show === 'subjects' ? L.subjects.map((s) => (
-          <g key={s.id} onMouseMove={(e) => showTip(e, `<b>${esc(s.id)}</b> (${esc(s.group)})<br>${s.times.map((t) => (L.numericTime ? t : L.timeLabels[t])).join(' → ')}`)} onMouseLeave={hideTip}>
+          <g key={s.id} onMouseMove={(e) => showTip(e, `<b>${esc(s.id)}</b> (${esc(s.group)})<br>${s.times.map((t) => (L.numericTime ? t : esc(String(L.timeLabels[t])))).join(' → ')}`)} onMouseLeave={hideTip}>
             <path d={'M' + s.samples.map((j) => `${x(pc.coords[j][0]).toFixed(1)},${y(pc.coords[j][1]).toFixed(1)}`).join('L')} fill="none" stroke={gcol(s.group)} strokeOpacity={0.5} strokeWidth={1.3} markerEnd={`url(#arr${L.groups.indexOf(s.group)})`} />
             {s.samples.map((j, k) => <circle key={j} cx={x(pc.coords[j][0])} cy={y(pc.coords[j][1])} r={2 + 4 * tScale(s.times[k])} fill={gcol(s.group)} fillOpacity={0.75} stroke="var(--panel)" strokeWidth={0.6} />)}
           </g>
@@ -239,7 +240,7 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
                 {[0, 0.5, 1].map((t) => <g key={t} className="axis"><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{t * 100}%</text></g>)}
                 {stack.map((layer, k) => (
                   <path key={k} d={(d3.area<d3.SeriesPoint<number[]>>().x((_, idx) => x(idx)).y0((d) => y(d[0])).y1((d) => y(d[1])).curve(d3.curveMonotoneX))(layer) ?? ''} fill={TAXON_COLORS[k % TAXON_COLORS.length]} fillOpacity={0.9}
-                    onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(g)}<br>${L.timeLabels.map((t, idx) => `${t}: ${fmtPct(rows[idx][k])}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
+                    onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(g)}<br>${L.timeLabels.map((t, idx) => `${esc(String(t))}: ${fmtPct(rows[idx][k])}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
                 ))}
                 {L.timeLabels.map((t, k) => <text key={t} x={x(k)} y={H - m.b + 13} textAnchor="middle" fontSize={9} style={{ fill: 'var(--muted)' }}>{t}</text>)}
               </svg>

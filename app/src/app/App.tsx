@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { exampleDataset } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { lowBiomassDataset } from '../data/lowbiomass';
+import { functionsDataset } from '../data/functions';
+import { multiOmicsExample } from '../data/multiomics';
 import Contamination from '../features/qc/Contamination';
 import { groupsOf, processDataset } from '../lib/core/process';
 import { defaultSettings } from '../lib/core/defaults';
@@ -11,11 +13,14 @@ import { buildDesign, type Design } from '../lib/stats/lm';
 import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
-import { GROUP_COLORS, Logo, setPalette } from '../ui';
+import { GROUP_COLORS, Logo, PALETTES, setPalette } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
 import { SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import Sidebar from './Sidebar';
+import Functions from '../features/explore/Functions';
+import Integration from '../features/integrate/Integration';
+import { useDiversity } from './usePhylo';
 import Enrichment from '../features/compare/Enrichment';
 import Longitudinal from '../features/studies/Longitudinal';
 import Meta from '../features/studies/Meta';
@@ -45,8 +50,9 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lists, setListsRaw] = useState<TaxonList[]>(() => { try { return JSON.parse(localStorage.getItem('madame-lists') || '[]'); } catch { return []; } });
   const setLists = (l: TaxonList[]) => { setListsRaw(l); try { localStorage.setItem('madame-lists', JSON.stringify(l)); } catch { /* private mode */ } };
-  const [palette, setPaletteState] = useState<string>(() => { let p = 'madame'; try { p = localStorage.getItem('madame-palette') || 'madame'; } catch { /* ignore */ } setPalette(p); return p; });
-  const choosePalette = (p: string) => { setPalette(p); setPaletteState(p); try { localStorage.setItem('madame-palette', p); } catch { /* ignore */ } };
+  const [palette, setPaletteState] = useState<string>(() => { let p = 'madame'; try { p = localStorage.getItem('madame-palette') || 'madame'; if (!Object.prototype.hasOwnProperty.call(PALETTES, p)) p = 'madame'; } catch { /* ignore */ } setPalette(p); return p; });
+  const choosePalette = (raw: string) => {
+    const p = Object.prototype.hasOwnProperty.call(PALETTES, raw) ? raw : 'madame'; setPalette(p); setPaletteState(p); try { localStorage.setItem('madame-palette', p); } catch { /* ignore */ } };
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => {
     // light by default; 'auto' (follow the OS) and 'dark' are opt-in via the theme button
     try { return (localStorage.getItem('madame-theme-choice') as 'auto' | 'light' | 'dark') || 'light'; } catch { return 'light'; }
@@ -70,6 +76,7 @@ export default function App() {
 
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
   const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
+  const patchDataset = (d: Dataset) => setDs(d);
 
   // ---------- shared links ----------
   const [shareOpen, setShareOpen] = useState(false);
@@ -104,7 +111,7 @@ export default function App() {
           const state = await decodeState(link.token);
           const d = state.dataset;
           if (d.kind === 'example') {
-            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : exampleDataset());
+            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : exampleDataset());
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
           } else if (d.kind === 'mgnify') {
             setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
@@ -201,7 +208,9 @@ export default function App() {
     return arr;
   }, [groups, proc]);
 
+  const div = useDiversity(ds, proc, st);
   const ctx: Ctx = {
+    div, patchDataset,
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
     toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
     groupColor: (l) => colorMap.get(l) ?? '#64748B',
@@ -273,6 +282,8 @@ export default function App() {
           {tab === 'longitudinal' && <Longitudinal ctx={ctx} />}
           {tab === 'meta' && <Meta ctx={ctx} />}
           {tab === 'ml' && <ML ctx={ctx} />}
+          {tab === 'functions' && <Functions ctx={ctx} />}
+          {tab === 'integration' && <Integration ctx={ctx} />}
           {tab === 'lists' && <Lists ctx={ctx} />}
           {tab === 'heattree' && <HeatTree ctx={ctx} />}
           {tab === 'public' && <PublicData ctx={ctx} />}

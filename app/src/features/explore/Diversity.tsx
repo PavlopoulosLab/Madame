@@ -1,13 +1,17 @@
 import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
+import { dispersion, pcoa, permanova, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
+import { DistancePick, treeNote, useAlpha } from './diversityControls';
+import ItolExport from './ItolExport';
+import { colorStrip, simpleBar, treeNodeNewick, type ItolFile } from '../../lib/io/itol';
+import { categoricalFields } from '../../lib/core/process';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { hclust, leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
 import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { permanovaDesign, type PermResult } from '../../lib/stats/permanova';
-import { Figure, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, Seg, TAXON_COLORS, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 export default function Diversity({ ctx }: { ctx: Ctx }) {
   return (
@@ -24,8 +28,7 @@ export default function Diversity({ ctx }: { ctx: Ctx }) {
 function Alpha({ ctx }: { ctx: Ctx }) {
   const { proc, levels, groups } = ctx;
   const [metric, setMetric] = useState<AlphaMetric>('Shannon');
-  const alpha = useMemo(() => alphaDiversity(proc), [proc]);
-  const metrics = ALPHA_METRICS.filter((m) => !(m === 'Chao1' && proc.isRelative));
+  const { values: alpha, metrics } = useAlpha(ctx);
   const tests = useMemo(() => Object.fromEntries(metrics.map((m) => {
     const gs = levels.map((l) => (groups.get(l) ?? []).map((j) => alpha[m][j]));
     const kw = gs.length > 1 ? kruskalWallis(gs) : { p: NaN };
@@ -42,8 +45,8 @@ function Alpha({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Alpha diversity" name={`alpha_${metric}`}
-      subtitle={`Per-sample ${metric} at ${proc.rank.toLowerCase()} level. Kruskal–Wallis across groups; Wilcoxon for ${ctx.st.groupA} vs ${ctx.st.groupB}.`}
-      tools={<Seg value={metric} options={metrics} onChange={setMetric} />}
+      subtitle={`Per-sample ${metric}${metric === 'Faith PD' ? " (Faith's phylogenetic diversity)" : ` at ${proc.rank.toLowerCase()} level`}. Kruskal–Wallis across groups; Wilcoxon for ${ctx.st.groupA} vs ${ctx.st.groupB}.${treeNote(ctx, metric)}`}
+      tools={<Seg value={metrics.includes(metric) ? metric : 'Shannon'} options={metrics} onChange={setMetric} />}
       onCsv={() => download('alpha_diversity.tsv', toTsv(['sample', 'group', ...metrics], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...metrics.map((mm) => alpha[mm][j])])))}>
       <div className="split">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alpha diversity boxplots">
@@ -95,12 +98,12 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
   const res = useMemo(() => {
-    const D = distanceMatrix(proc, dist);
+    const D = ctx.div.dist(dist);
     const pc = pcoa(D, 3);
     const labels = proc.samples.map((_, j) => ctx.sampleGroup(j));
     const pm = levels.length > 1 ? permanova(D, labels, 999) : { F: NaN, R2: NaN, p: NaN };
     return { D, pc, pm, disp: dispersion(pc.coords, labels) };
-  }, [proc, dist, ctx.groups]);
+  }, [proc, ctx.div, dist, ctx.groups]);
   const [ax, ay] = [Number(axes[0]) - 1, Number(axes[1]) - 1];
   const pts = res.pc.coords;
   const W = 620, H = 460, m = { l: 50, r: 16, t: 16, b: 44 };
@@ -111,9 +114,9 @@ function Beta({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Beta diversity (PCoA)" name={`pcoa_${dist}`}
-      subtitle={<>{dist} distance. PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}
       tools={<>
-        <Seg value={dist} options={DISTANCES} onChange={setDist} />
+        <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />
       </>}
       onCsv={() => download(`pcoa_${dist}.tsv`, toTsv(['sample', 'group', 'PCo1', 'PCo2', 'PCo3'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
@@ -158,8 +161,20 @@ function SampleTree({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const [link, setLink] = useState<Linkage>('average');
   const [layout, setLayout] = useState<'rect' | 'radial'>('rect');
-  const tree = useMemo(() => hclust(distanceMatrix(proc, dist), proc.samples, link), [proc, dist, link]);
+  const tree = useMemo(() => hclust(ctx.div.dist(dist), proc.samples, link), [proc, ctx.div, dist, link]);
   const lv = leaves(tree);
+  const { values: alphaV } = useAlpha(ctx);
+  const itol = useMemo(() => {
+    const files: ItolFile[] = [];
+    const fields = [ctx.st.groupField, ...categoricalFields(ctx.ds).filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 4);
+    fields.forEach((f) => {
+      const vals = proc.samples.map((sm) => ctx.ds.metadata[sm]?.[f] || 'NA');
+      const lvls = [...new Set(vals)];
+      files.push({ name: `madame_samples_itol_${f.replace(/\W+/g, '_')}_strip.txt`, content: colorStrip(f, proc.samples.map((sm, j) => ({ id: sm, cat: vals[j], color: f === ctx.st.groupField ? ctx.groupColor(ctx.sampleGroup(j)) : TAXON_COLORS[lvls.indexOf(vals[j]) % TAXON_COLORS.length] }))) });
+    });
+    files.push({ name: 'madame_samples_itol_shannon_bars.txt', content: simpleBar('Shannon diversity', '#7C3AED', proc.samples.map((sm, j) => ({ id: sm, value: alphaV.Shannon[j] }))) });
+    return { newick: treeNodeNewick(tree, 'heights', false), files };
+  }, [tree, proc, ctx.ds, ctx.st.groupField, alphaV, ctx.palette]);
   // purity: how often a sample's nearest neighbour in the tree shares its group
   const n = lv.length;
   const W = layout === 'rect' ? Math.max(700, n * 14 + 80) : 640;
@@ -214,7 +229,7 @@ function SampleTree({ ctx }: { ctx: Ctx }) {
     <Figure title="Sample clustering" name={`sample_tree_${dist}`}
       subtitle={<>Hierarchical clustering ({link === 'average' ? 'UPGMA' : link} linkage) on {dist} distance; leaves coloured by {ctx.st.groupField || 'group'}. {Math.round((same / Math.max(1, n)) * 100)}% of samples sit next to a sample of the same group.</>}
       tools={<>
-        <Seg value={dist} options={DISTANCES} onChange={setDist} />
+        <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <select className="input" style={{ width: 'auto' }} value={link} onChange={(e) => setLink(e.target.value as Linkage)} aria-label="Linkage">
           <option value="average">UPGMA (average)</option><option value="complete">Complete</option><option value="single">Single</option><option value="ward">Ward</option>
         </select>
@@ -246,6 +261,10 @@ function SampleTree({ ctx }: { ctx: Ctx }) {
         {layout === 'rect' && <g className="axis">{[0, 0.25, 0.5, 0.75, 1].map((f) => { const yy = 20 + (H - 130) * (1 - f); return <g key={f}><line x1={40} x2={46} y1={yy} y2={yy} /><text x={36} y={yy + 4} textAnchor="end">{(maxH * f).toFixed(2)}</text></g>; })}</g>}
       </svg>
       <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{l}</span>)}</div>
+      <details style={{ marginTop: 10 }}>
+        <summary className="small" style={{ cursor: 'pointer' }}>Export this dendrogram to iTOL</summary>
+        <div style={{ marginTop: 8 }}><ItolExport name={`madame_samples_${link}`} newick={itol.newick} datasets={itol.files} note="Metadata fields become colour strips; Shannon diversity is shown as bars." /></div>
+      </details>
     </Figure>
   );
 }
@@ -257,10 +276,10 @@ function DesignPermanova({ ctx }: { ctx: Ctx }) {
   const des = ctx.design!;
   const block = des.d.terms.find((t) => t.type === 'block');
   const res = useMemo(() => {
-    const D = distanceMatrix(proc, dist);
+    const D = ctx.div.dist(dist);
     const blocks = block ? des.d.samples.map((j) => ds.metadata[proc.samples[j]]?.[block.name] ?? '') : undefined;
     return permanovaDesign(D, des.d, proc.samples.length > 300 ? 199 : 999, blocks);
-  }, [proc, dist, des, ds]);
+  }, [proc, ctx.div, dist, des, ds]);
   return (
     <>
       <div className="figure-head">
@@ -269,7 +288,7 @@ function DesignPermanova({ ctx }: { ctx: Ctx }) {
           <p className="lede" style={{ margin: 0 }}>Sequential (type I) sums of squares for <code>{des.d.formula.replace(block ? ` + ${block.name}` : '', '')}</code>, as vegan::adonis2(by = "terms"): each term is adjusted for the terms before it, so put confounders first if you want them removed before the variable of interest.{block ? <> Permutations within <b>{block.name}</b> (paired / repeated design).</> : ''} {res.permutations} permutations.</p>
         </div>
         <div className="figure-tools">
-          <Seg value={dist} options={DISTANCES} onChange={setDist} />
+          <DistancePick ctx={ctx} value={dist} onChange={setDist} />
           <button className="btn small" onClick={() => download(`permanova_design_${dist}.tsv`, toTsv(['term', 'Df', 'SumOfSqs', 'R2', 'F', 'p'], [...res.rows.map((r) => [r.term, r.df, r.ss, r.r2, r.F, r.p]), ['Residual', res.residual.df, res.residual.ss, res.residual.r2, '', ''], ['Total', res.total.df, res.total.ss, 1, '', '']]))}>TSV</button>
         </div>
       </div>
@@ -300,7 +319,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const [run, setRun] = useState(proc.samples.length <= 300);
   const rows = useMemo(() => {
     if (!run) return [];
-    const D = distanceMatrix(proc, dist);
+    const D = ctx.div.dist(dist);
     const perms = proc.samples.length > 300 ? 99 : proc.samples.length > 120 ? 199 : 499;
     const out: { field: string; type: string; n: number; r2: number; p: number; df: number }[] = [];
     for (const f of ds.metaFields) {
@@ -324,7 +343,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
   return (
     <Figure title="Variance explained by metadata" name={`variance_explained_${dist}`}
       subtitle={<>Share of between-sample variation ({dist}) explained by each metadata variable on its own (single-term PERMANOVA R², as in Falony et al. 2016). Variables are not adjusted for each other, so overlapping effects are counted more than once; use the design PERMANOVA for adjusted effects.</>}
-      tools={<Seg value={dist} options={DISTANCES} onChange={setDist} />}
+      tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
       onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p])))}>
       {!run ? <p className="muted">Large dataset ({proc.samples.length} samples): <button className="btn small" onClick={() => setRun(true)}>Compute (≈ a few seconds)</button></p> : rows.length === 0 ? <p className="muted">No usable metadata variables.</p> : (
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Variance explained by metadata">

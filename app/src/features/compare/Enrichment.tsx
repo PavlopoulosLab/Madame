@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import LabExports from '../network/LabExports';
 import type { Ctx } from '../../app/context';
 import { METHODS, type MethodId } from '../../lib/methods/da';
 import {
@@ -211,6 +212,14 @@ function Barcode({ ctx, res, effects }: { ctx: Ctx; res: SetResult; effects: num
 function ResultsTable({ ctx, results, onPick, picked }: { ctx: Ctx; results: SetResult[]; onPick: (id: string) => void; picked?: string }) {
   const [group, setGroup] = useState<'all' | 'bsdb' | 'trait'>('all');
   const rows = results.filter((r) => group === 'all' || (group === 'trait' ? r.set.group.startsWith('Trait') : !r.set.group.startsWith('Trait')));
+  const labSets = useMemo(() => {
+    const sig = rows.filter((r) => r.q < ctx.st.alpha);
+    return {
+      n: sig.length,
+      edges: sig.flatMap((r) => r.members.map((i) => ({ source: r.set.name, target: ctx.proc.taxa[i], weight: 1, sourceLayer: 'Taxon sets', targetLayer: 'Taxa' }))),
+      groups: Object.fromEntries(sig.map((r) => [r.set.name, r.members.map((i) => ctx.proc.taxa[i])])),
+    };
+  }, [rows, ctx.st.alpha, ctx.proc]);
   return (
     <>
       <div className="figure-head">
@@ -229,6 +238,11 @@ function ResultsTable({ ctx, results, onPick, picked }: { ctx: Ctx; results: Set
             </tr>
           ))}</tbody>
         </table>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <h3>Send significant sets to a network viewer</h3>
+        <LabExports name="madame_enrichment" edges={labSets.edges} layered groupings={{ sets: labSets.groups }}
+          note={`${labSets.n} set(s) with FDR < ${ctx.st.alpha}. Arena3D: sets and member taxa in two layers. NORMA: one annotation group per set.`} />
       </div>
     </>
   );

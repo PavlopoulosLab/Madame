@@ -134,7 +134,21 @@ export async function mgnifySampleMetadata(mgys: string): Promise<Record<string,
 }
 
 /** Download an MGnify taxonomy table plus sample metadata and turn it into a dataset (used by the Public data tab and by shared links). */
+/**
+ * Shared links carry the MGnify table URL: only MGnify download URLs (through this server's relay, or EBI directly)
+ * are accepted, so a crafted link cannot make the page load data from an arbitrary host.
+ */
+export function assertMgnifyUrl(url: string): void {
+  let u: URL;
+  try { u = new URL(url, typeof location !== 'undefined' ? location.origin : 'http://localhost'); } catch { throw new Error('Invalid MGnify table URL.'); }
+  const relay = typeof location !== 'undefined' && u.origin === location.origin && u.pathname.startsWith(`${MGNIFY_API}/`);
+  const direct = u.origin === 'https://www.ebi.ac.uk' && u.pathname.startsWith('/metagenomics/api/');
+  if (!relay && !direct) throw new Error('This link points to a table outside MGnify; it was not loaded.');
+}
+
 export async function importMgnify(accession: string, mgys: string, studyName: string, tableUrl: string, label: string): Promise<Dataset> {
+  if (!/^MGYS\d+$/.test(mgys)) throw new Error('Invalid MGnify study accession.');
+  assertMgnifyUrl(tableUrl);
   const [text, meta] = await Promise.all([fetchText(tableUrl), mgnifySampleMetadata(mgys).catch(() => ({} as Record<string, Record<string, string>>))]);
   const ds = parseAbundanceTable(text, `${accession} · ${studyName}`);
   ds.source = 'MGnify';

@@ -5,6 +5,7 @@ import type { DARow, MethodDef, MethodResult } from '../lib/methods/da';
 import type { Study } from '../lib/methods/meta';
 import type { Design } from '../lib/stats/lm';
 import type { TabId } from './navigation';
+import type { Diversity } from './usePhylo';
 
 export type { TabId } from './navigation';
 
@@ -44,4 +45,8 @@ export interface Ctx {
   lists: TaxonList[];
   setLists: (l: TaxonList[]) => void;
   palette: string;
+  /** distances (incl. UniFrac when a tree is available) and Faith's PD, cached per analysis */
+  div: Diversity;
+  /** replace the dataset but keep the current settings (e.g. after adding a tree or a second omics table) */
+  patchDataset: (ds: Dataset) => void;
 }

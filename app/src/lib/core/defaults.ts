@@ -13,7 +13,7 @@ export function defaultSettings(ds: Dataset): Settings {
   const p10 = depths[Math.floor(depths.length * 0.1)] ?? 0;
   const minDepth = ds.isRelative ? 0 : Math.min(1000, Math.floor(p10 / 100) * 100);
   return {
-    rank: ds.features.some((f) => ds.taxonomy[f]?.[5]) ? 'Genus' : ds.features.some((f) => ds.taxonomy[f]?.[6]) ? 'Species' : 'Genus',
+    rank: ds.kind === 'functions' ? 'Species' : ds.features.some((f) => ds.taxonomy[f]?.[5]) ? 'Genus' : ds.features.some((f) => ds.taxonomy[f]?.[6]) ? 'Species' : 'Genus',
     minPrevalence: 0.1, minRelAbundance: 0, minDepth, normalisation: 'relative',
     groupField: field, groupA: ctrl, groupB: levels.find((l) => l !== ctrl) || '', alpha: 0.05, topN: 15,
   };

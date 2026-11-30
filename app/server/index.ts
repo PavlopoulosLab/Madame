@@ -8,8 +8,11 @@ import { ApiError, alpha, beta, buildContext, composition, differential, example
 import { openapi } from './openapi';
 import { SHARE_DAYS, SHARE_DIR, createShare, deleteShare, getShare, sweepShares } from './share';
 import { createRJob, getRJob, rStatus } from './rbackend';
+import { clientIp, rateLimiter, readLimited, setSecurityHeaders } from './security';
 
 const PORT = Number(process.env.PORT) || 8787;
+// listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 behind a reverse proxy)
+const HOST = process.env.MADAME_HOST || '127.0.0.1';
 const STATIC_DIR = resolve(process.env.MADAME_STATIC || join(process.cwd(), 'dist'));
 const MAX_BODY = 25 * 1024 * 1024;
 const VERSION = '0.1.0';
@@ -18,6 +21,7 @@ const UA = `MADAME/${VERSION} (microbiome analysis tool)`;
 // ---------- helpers ----------
 function send(res: ServerResponse, status: number, body: unknown, type = 'application/json; charset=utf-8') {
   const text = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body, null, 2);
+  setSecurityHeaders(res, type.startsWith('text/html'));
   res.writeHead(status, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
   res.end(text);
 }
@@ -100,8 +104,14 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
 // ---------- public-data relay ----------
 const cache = new Map<string, { t: number; status: number; type: string; body: Buffer }>();
 const TTL = 10 * 60 * 1000;
+const RELAY_TIMEOUT_MS = 30_000;
+const RELAY_MAX_BYTES = 100 * 1024 * 1024; // MGnify taxonomy tables can be tens of MB
+const CACHE_MAX_BYTES = 5 * 1024 * 1024;   // only small responses are cached
+const RELAY_HOSTS = new Set(['www.srascout.com', 'www.ebi.ac.uk']);
+const MAX_SRASCOUT_PENDING = 20;
 let srascoutChain: Promise<unknown> = Promise.resolve();
 let srascoutLast = 0;
+let srascoutPending = 0;
 
 async function upstream(url: string, rateLimited: boolean) {
   const hit = cache.get(url);
@@ -112,22 +122,34 @@ async function upstream(url: string, rateLimited: boolean) {
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       srascoutLast = Date.now();
     };
+    const get = async () => {
+      const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
+      // redirects may only stay on the relayed hosts
+      if (!RELAY_HOSTS.has(new URL(r.url).hostname)) throw new ApiError(502, 'Upstream redirected outside the allowed hosts.');
+      return r;
+    };
     if (rateLimited) await spaced();
-    let r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'follow' });
-    if (rateLimited && r.status === 429) { await spaced(); r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'follow' }); }
-    const entry = { t: Date.now(), status: r.status, type: r.headers.get('content-type') || 'application/octet-stream', body: Buffer.from(await r.arrayBuffer()) };
-    if (r.ok) cache.set(url, entry);
+    let r = await get();
+    if (rateLimited && r.status === 429) { await spaced(); r = await get(); }
+    const body = await readLimited(r, RELAY_MAX_BYTES);
+    // never relay upstream HTML/script types on this origin: JSON stays JSON, everything else is plain text
+    const type = /json/i.test(r.headers.get('content-type') || '') ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8';
+    const entry = { t: Date.now(), status: r.status, type, body };
+    if (r.ok && body.length <= CACHE_MAX_BYTES) cache.set(url, entry);
     if (cache.size > 500) cache.delete(cache.keys().next().value!);
     return entry;
   };
   if (!rateLimited) return run();
-  const p = srascoutChain.then(run);
+  if (srascoutPending >= MAX_SRASCOUT_PENDING) throw new ApiError(429, 'The SRAscout relay is busy (one request per 5 s); try again shortly.');
+  srascoutPending++;
+  const p = srascoutChain.then(run).finally(() => { srascoutPending--; });
   srascoutChain = p.catch(() => undefined);
   return p;
 }
 
 async function relay(res: ServerResponse, url: string, rateLimited: boolean) {
   const r = await upstream(url, rateLimited);
+  setSecurityHeaders(res);
   res.writeHead(r.status, { 'Content-Type': r.type, 'Access-Control-Allow-Origin': '*' });
   res.end(r.body);
 }
@@ -166,6 +188,7 @@ async function serveStatic(res: ServerResponse, pathname: string) {
   }
   try {
     const body = await readFile(file);
+    setSecurityHeaders(res, extname(file) === '.html' || extname(file) === '.svg');
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': file.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
     res.end(body);
   } catch {
@@ -200,12 +223,19 @@ const index = () => ({
   example: 'curl -X POST localhost:8787/api/v1/differential -H "Content-Type: application/json" -d \'{"example":true}\'',
 });
 
+// per-address limits on the endpoints that store data, run jobs or compute
+const limitShares = rateLimiter(Number(process.env.MADAME_SHARE_PER_HOUR) || 20, 3600_000, 'snapshot links');
+const limitRJobs = rateLimiter(Number(process.env.MADAME_R_PER_HOUR) || 30, 3600_000, 'R jobs');
+const limitAnalyses = rateLimiter(Number(process.env.MADAME_API_PER_MIN) || 120, 60_000, 'API requests');
+
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const p = url.pathname.replace(/\/+$/, '') || '/';
   const method = req.method || 'GET';
 
+  const ip = clientIp(req);
   if (method === 'OPTIONS') {
+    setSecurityHeaders(res);
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' });
     return res.end();
   }
@@ -216,23 +246,24 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   // short snapshot links: /s/<id> → the app, which loads the snapshot
   const short = p.match(/^\/s\/([A-Za-z0-9_-]{24})$/);
-  if (short && method === 'GET') { res.writeHead(302, { Location: `/#share=${short[1]}` }); return res.end(); }
+  if (short && method === 'GET') { setSecurityHeaders(res); res.writeHead(302, { Location: `/#share=${short[1]}` }); return res.end(); }
 
   if (p === '/api' || p.startsWith('/api/')) {
     const route = p.replace(/^\/api(\/v1)?/, '') || '/';
     // opt-in snapshot links (the only endpoints that store anything)
     // optional R backend (opt-in from the UI): status, submit a job, poll a job
-    if (route === '/r/status' && method === 'GET') return send(res, 200, rStatus());
-    if (route === '/r/jobs' && method === 'POST') return send(res, 202, await createRJob(await readBody(req)));
+    if (route === '/r/status' && method === 'GET') return send(res, 200, await rStatus());
+    if (route === '/r/jobs' && method === 'POST') { limitRJobs(ip); return send(res, 202, await createRJob(await readBody(req), ip)); }
     const rj = route.match(/^\/r\/jobs\/([A-Za-z0-9_-]{16})$/);
     if (rj && method === 'GET') return send(res, 200, getRJob(rj[1]));
     const sh = route.match(/^\/share(?:\/([^/]+))?$/);
     if (sh) {
-      if (!sh[1] && method === 'POST') return send(res, 201, await createShare(await readBody(req)));
+      if (!sh[1] && method === 'POST') { limitShares(ip); return send(res, 201, await createShare(await readBody(req))); }
       if (sh[1] && method === 'GET') return send(res, 200, await getShare(sh[1]));
       if (sh[1] && method === 'DELETE') {
-        const auth = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1] ?? url.searchParams.get('token');
-        return send(res, 200, await deleteShare(sh[1], auth));
+        // the delete token is accepted in the Authorization header only (URLs end up in logs)
+        const auth = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+        return send(res, 200, await deleteShare(sh[1], auth ?? null));
       }
       throw new ApiError(405, `Method ${method} not allowed on ${p}`);
     }
@@ -249,6 +280,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       throw new ApiError(404, `No such endpoint: GET ${p}. See /api/v1`);
     }
     if (method === 'POST') {
+      limitAnalyses(ip);
       const name = route.slice(1);
       const fn = ANALYSES[name];
       if (!fn) throw new ApiError(404, `No such endpoint: POST ${p}. See /api/v1`);
@@ -276,13 +308,18 @@ const server = createServer((req, res) => {
     const status = e instanceof ApiError ? e.status : 500;
     if (status === 500) console.error(e);
     if (status === 413) res.setHeader('Connection', 'close');
-    if (!res.headersSent) send(res, status, { error: e instanceof Error ? e.message : String(e), status });
+    // internal errors are logged, not echoed (messages can contain file paths)
+    const message = status === 500 ? 'Internal server error.' : e instanceof Error ? e.message : String(e);
+    if (e instanceof Error && e.name === 'TimeoutError') return void (!res.headersSent ? send(res, 504, { error: 'Upstream service timed out.', status: 504 }) : res.end());
+    if (!res.headersSent) send(res, status, { error: message, status });
     else res.end();
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`MADAME API on http://localhost:${PORT}/api/v1  (static app from ${STATIC_DIR})`);
+server.requestTimeout = 120_000;
+server.headersTimeout = 30_000;
+server.listen(PORT, HOST, () => {
+  console.log(`MADAME API on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/api/v1  (static app from ${STATIC_DIR}; listening on ${HOST})`);
   console.log(`Snapshot links stored in ${SHARE_DIR}, expiring after ${SHARE_DAYS} days`);
 });
 const sweep = () => sweepShares().then((n) => n && console.log(`Removed ${n} expired snapshot(s)`));

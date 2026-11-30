@@ -17,12 +17,40 @@ export interface Dataset {
   /** true when values are proportions/percentages (MetaPhlAn), not integer counts */
   isRelative: boolean;
   notes: string[];
+  /** 'functions' for pathway / gene-family / KO / EC profiles (HUMAnN, PICRUSt2); taxa otherwise */
+  kind?: 'taxa' | 'functions';
+  /** display names for the 7 hierarchy levels when they are not taxonomic ranks (e.g. EC class → function) */
+  rankNames?: string[];
+  /** per-taxon contributions to each function (HUMAnN stratified rows, PICRUSt2 stratified/contrib output) */
+  contrib?: FunctionContrib;
+  /** further omics tables on the same samples (metabolites, host genes…), for the Multi-omics view */
+  omics?: OmicsLayer[];
+  /** phylogenetic tree (Newick) whose tips are feature IDs, for UniFrac and Faith's PD */
+  newick?: string;
   /** where the data came from, so a shared link can re-load it without uploading anything */
   ref?: DatasetRef;
 }
 
+export interface OmicsLayer {
+  name: string;
+  features: string[];
+  /** sample IDs (matched to the microbiome samples by name) */
+  samples: string[];
+  /** features × samples, NaN = missing */
+  values: number[][];
+}
+
+export interface FunctionContrib {
+  /** contributing taxa (display labels) */
+  taxa: string[];
+  /** samples, in the order of the value arrays */
+  samples: string[];
+  /** feature id → contributions: taxon index and its value in each sample */
+  rows: Record<string, { t: number; v: number[] }[]>;
+}
+
 export type DatasetRef =
-  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' }
+  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' }
   | { kind: 'mgnify'; accession: string; mgys: string; studyName: string; tableUrl: string; label: string }
   | { kind: 'upload'; files?: string[] };
 
@@ -46,6 +74,8 @@ export interface Settings {
   excluded?: string[];
   /** features (rows of the imported table) removed, e.g. contaminants flagged by decontam */
   removedFeatures?: string[];
+  /** tree used for UniFrac / Faith's PD: the uploaded phylogeny, or one built from the taxonomy (7 ranks, unit branches) */
+  tree?: 'phylogeny' | 'taxonomy';
 }
 
 /** Keep samples whose field is one of `values` (categorical), or within [min, max] (numeric). */

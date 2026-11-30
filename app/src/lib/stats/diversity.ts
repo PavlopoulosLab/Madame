@@ -1,11 +1,13 @@
 import type { Processed } from '../core/types';
 import { mulberry32 } from './stats';
+import type { PhyloDistance } from './phylo';
 
 export const ALPHA_METRICS = ['Observed', 'Shannon', 'Simpson', 'Chao1', 'Pielou'] as const;
-export type AlphaMetric = (typeof ALPHA_METRICS)[number];
+/** Faith's PD joins these when a tree is available (computed in lib/stats/phylo.ts) */
+export type AlphaMetric = (typeof ALPHA_METRICS)[number] | 'Faith PD';
 
-export function alphaDiversity(p: Processed): Record<AlphaMetric, number[]> {
-  const out = { Observed: [], Shannon: [], Simpson: [], Chao1: [], Pielou: [] } as Record<AlphaMetric, number[]>;
+export function alphaDiversity(p: Processed): Record<(typeof ALPHA_METRICS)[number], number[]> & Partial<Record<'Faith PD', number[]>> {
+  const out = { Observed: [], Shannon: [], Simpson: [], Chao1: [], Pielou: [] } as Record<(typeof ALPHA_METRICS)[number], number[]>;
   p.samples.forEach((_, j) => {
     const c = p.counts.map((r) => r[j]);
     const rel = p.rel.map((r) => r[j]);
@@ -24,10 +26,11 @@ export function alphaDiversity(p: Processed): Record<AlphaMetric, number[]> {
   return out;
 }
 
-export type Distance = 'Bray–Curtis' | 'Jaccard' | 'Aitchison';
-export const DISTANCES: Distance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
+export type BasicDistance = 'Bray–Curtis' | 'Jaccard' | 'Aitchison';
+export type Distance = BasicDistance | PhyloDistance;
+export const DISTANCES: BasicDistance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
 
-export function distanceMatrix(p: Processed, kind: Distance): number[][] {
+export function distanceMatrix(p: Processed, kind: BasicDistance): number[][] {
   const n = p.samples.length;
   const col = (m: number[][], j: number) => m.map((r) => r[j]);
   const cols = kind === 'Aitchison' ? Array.from({ length: n }, (_, j) => col(p.clr, j)) : Array.from({ length: n }, (_, j) => col(p.rel, j));

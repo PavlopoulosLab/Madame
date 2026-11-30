@@ -21,7 +21,8 @@ export const SECTIONS = [
       { id: 'krona', label: 'Krona', blurb: 'Interactive taxonomic sunburst' },
       { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, ordination and PERMANOVA' },
       { id: 'heattree', label: 'Heat tree', blurb: 'Taxonomic trees coloured by abundance or change' },
-      { id: 'network', label: 'Network', blurb: 'Co-occurrence networks' },
+      { id: 'network', label: 'Network', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
+      { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
     ],
   },
   {
@@ -33,8 +34,9 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'studies', label: 'Time & studies', blurb: 'Follow subjects over time and combine studies',
+    id: 'studies', label: 'Integrate', blurb: 'Combine data types, time points and studies',
     tabs: [
+      { id: 'integration', label: 'Multi-omics', blurb: 'Link taxa to metabolites, host genes or any second table' },
       { id: 'longitudinal', label: 'Longitudinal', blurb: 'Trajectories, volatility and distances to baseline' },
       { id: 'meta', label: 'Meta-analysis', blurb: 'Random-effects meta-analysis across cohorts' },
     ],

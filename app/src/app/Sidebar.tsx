@@ -22,7 +22,7 @@ export default function Sidebar({ ctx, design, choosePalette }: { ctx: Ctx; desi
         <div style={{ fontWeight: 700, marginBottom: 8 }}>{ds.name}</div>
         <div className="row small muted" style={{ marginBottom: 10 }}>
           <span className="pill">{proc.samples.length} samples</span>
-          <span className="pill">{proc.taxa.length} {st.rank.toLowerCase()} taxa</span>
+          <span className="pill">{proc.taxa.length} {ds.rankNames ? `${ds.rankNames[RANKS.indexOf(st.rank)].toLowerCase()} features` : `${st.rank.toLowerCase()} taxa`}</span>
         </div>
 
         <div className="side-step"><span>1</span> Samples</div>
@@ -50,9 +50,12 @@ export default function Sidebar({ ctx, design, choosePalette }: { ctx: Ctx; desi
         <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />
 
         <div className="side-step"><span>3</span> Taxa &amp; normalisation</div>
-        <Field label="Collapse to rank">
+        <Field label={ds.rankNames ? 'Collapse to level' : 'Collapse to rank'} hint={ds.kind === 'functions' ? 'Functional profile: the last level is the function itself; EC numbers also collapse to their classes' : undefined}>
           <select value={st.rank} onChange={(e) => { setSt({ rank: e.target.value as Settings['rank'] }); setSelected(new Set()); }}>
-            {RANKS.slice(1).map((r) => <option key={r}>{r}</option>)}
+            {RANKS.map((r, i) => ({ r, i })).slice(1)
+              // functional profiles: only the levels that exist (e.g. EC class, subclass…) and the function itself
+              .filter(({ i }) => !ds.rankNames || i === RANKS.length - 1 || (ds.rankNames[i] !== ds.rankNames[i - 1] && ds.features.some((f) => ds.taxonomy[f]?.[i] !== ds.taxonomy[f]?.[0])))
+              .map(({ r, i }) => <option key={r} value={r}>{ds.rankNames ? ds.rankNames[i] : r}</option>)}
           </select>
         </Field>
         <Field label={`Keep taxa present in ≥ ${Math.round(st.minPrevalence * 100)}% of samples`} hint="Prevalence filter">

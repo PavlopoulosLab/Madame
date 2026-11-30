@@ -1,0 +1,14 @@
+spearman cor.test, 315 pairs: max |Δr| 6.66e-16, max |Δp| 1.56e-12, max relative Δp 5.75e-12
+pearson  cor.test, 315 pairs: max |Δr| 6.66e-16, max |Δp| 5.92e-13, max relative Δp 5.94e-12
+Mantel Pearson  r 0.191950 vs vegan 0.191950; p 0.007 vs 0.004 (permutation)
+Mantel Spearman r 0.175962 vs vegan 0.175962; p 0.011 vs 0.007
+PROTEST r 0.512004 vs vegan 0.512004; m12² 0.737852 vs 0.737852; p 0.001 vs 0.001
+  spls loadings X comp 1: max |Δ| 6.66e-16; nonzero 25 vs 25
+  spls loadings X comp 2: max |Δ| 5.13e-16; nonzero 25 vs 25
+  spls loadings Y comp 1: max |Δ| 7.22e-16; nonzero 5 vs 5
+  spls loadings Y comp 2: max |Δ| 7.22e-16; nonzero 5 vs 5
+  spls variates X comp 1: max |Δ| 5.77e-15; nonzero 40 vs 40
+  spls variates X comp 2: max |Δ| 5.77e-15; nonzero 40 vs 40
+  spls variates Y comp 1: max |Δ| 5.33e-15; nonzero 40 vs 40
+  spls variates Y comp 2: max |Δ| 6.22e-15; nonzero 40 vs 40
+  iterations 5, 7

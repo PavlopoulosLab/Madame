@@ -22,4 +22,4 @@ export function showTip(e: { clientX: number; clientY: number }, html: string) {
 export function hideTip() {
   if (tipEl) tipEl.style.opacity = '0';
 }
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

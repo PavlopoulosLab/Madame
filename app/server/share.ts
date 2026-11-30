@@ -1,13 +1,25 @@
 // Opt-in snapshot links: the parsed dataset + analysis state, stored as JSON on disk under an unguessable ID.
 // Only the SHA-256 of the delete token is stored. Snapshots expire (MADAME_SHARE_DAYS, default 30).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ApiError } from './analysis';
 
 export const SHARE_DIR = resolve(process.env.MADAME_SHARE_DIR || join(process.cwd(), 'server-data', 'shares'));
 export const SHARE_DAYS = Math.max(1, Math.min(365, Number(process.env.MADAME_SHARE_DAYS) || 30));
 export const SHARE_MAX_BYTES = Number(process.env.MADAME_SHARE_MAX_MB || 20) * 1024 * 1024;
+export const SHARE_ENABLED = (process.env.MADAME_SHARE ?? 'on') !== 'off';
+// storage caps across all snapshots: total size and number of files
+const SHARE_TOTAL_BYTES = Number(process.env.MADAME_SHARE_TOTAL_MB || 1024) * 1024 * 1024;
+const SHARE_MAX_FILES = Number(process.env.MADAME_SHARE_MAX_FILES) || 2000;
+
+async function storageUsed(): Promise<{ files: number; bytes: number }> {
+  let names: string[] = [];
+  try { names = (await readdir(SHARE_DIR)).filter((n) => n.endsWith('.json')); } catch { return { files: 0, bytes: 0 }; }
+  let bytes = 0;
+  for (const n of names) { try { bytes += (await stat(join(SHARE_DIR, n))).size; } catch { /* removed meanwhile */ } }
+  return { files: names.length, bytes };
+}
 
 const ID_RE = /^[A-Za-z0-9_-]{24}$/; // 18 random bytes = 144 bits
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -20,6 +32,7 @@ function validId(id: string) {
 }
 
 export async function createShare(body: Buffer) {
+  if (!SHARE_ENABLED) throw new ApiError(503, 'Snapshot links are disabled on this server; use a settings link instead.');
   if (body.length > SHARE_MAX_BYTES) throw new ApiError(413, `Snapshot is ${(body.length / 1048576).toFixed(1)} MB; the limit is ${SHARE_MAX_BYTES / 1048576} MB. Use a settings link instead.`);
   let j: any;
   try { j = JSON.parse(body.toString('utf8')); } catch { throw new ApiError(400, 'Body must be JSON {dataset, state}.'); }
@@ -28,6 +41,8 @@ export async function createShare(body: Buffer) {
     throw new ApiError(422, 'dataset must have samples, features, counts and taxonomy.');
   if (!j.state || j.state.v !== 1) throw new ApiError(422, 'state must be a MADAME share state (v: 1).');
   await mkdir(SHARE_DIR, { recursive: true });
+  const used = await storageUsed();
+  if (used.files >= SHARE_MAX_FILES || used.bytes + body.length > SHARE_TOTAL_BYTES) throw new ApiError(507, 'Snapshot storage on this server is full; use a settings link instead, or try again after older snapshots expire.');
   const id = randomBytes(18).toString('base64url');
   const deleteToken = randomBytes(24).toString('base64url');
   const now = Date.now();

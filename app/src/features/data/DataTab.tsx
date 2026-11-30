@@ -4,6 +4,10 @@ import { exampleDataset, makeExample } from '../../data/example';
 import { timecourseDataset } from '../../data/timecourse';
 import { lowBiomassDataset } from '../../data/lowbiomass';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../../lib/core/parse';
+import { parseNewick } from '../../lib/core/newick';
+import { functionsDataset } from '../../data/functions';
+import { multiOmicsExample } from '../../data/multiomics';
+import { matchTree } from '../../lib/stats/phylo';
 import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { RANKS, type Dataset } from '../../lib/core/types';
@@ -33,9 +37,9 @@ function Drop(props: { label: string; hint: string; accept?: string; onFile: (f:
 export default function DataTab({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
   const [err, setErr] = useState('');
-  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; names: Record<string, string> }>({ names: {} });
+  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; tree?: string; names: Record<string, string> }>({ names: {} });
 
-  const handle = (kind: 'table' | 'taxonomy' | 'meta') => async (f: File) => {
+  const handle = (kind: 'table' | 'taxonomy' | 'meta' | 'tree') => async (f: File) => {
     setErr('');
     try {
       const text = await readFile(f);
@@ -43,15 +47,29 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       if (kind === 'table') next.table = parseAnyAbundance(text, f.name);
       if (kind === 'taxonomy') next.taxonomy = parseTaxonomyFile(text);
       if (kind === 'meta') next.meta = parseMetadata(text);
+      if (kind === 'tree') { const t = parseNewick(text); next.tree = text; next.names.tree = `${f.name} (${t.tips.length} tips${t.hasLengths ? '' : ', no branch lengths'})`; }
       setPending(next);
     } catch (e) {
       setErr((e as Error).message);
     }
   };
 
+  const treeNoteFor = (d: Dataset, text: string) => {
+    const m = matchTree(parseNewick(text), d);
+    return `Tree: ${m.matched} of ${d.features.length} features matched a tip${m.unmatchedTips ? ` (${m.unmatchedTips} tips without a feature are pruned)` : ''}.`;
+  };
+  /** add the uploaded tree to the data already loaded, keeping the settings */
+  const applyTreeOnly = () => {
+    if (!pending.tree) return;
+    const d: Dataset = { ...ctx.dsAll, newick: pending.tree, notes: [...ctx.dsAll.notes.filter((n) => !n.startsWith('Tree:')), treeNoteFor(ctx.dsAll, pending.tree)] };
+    ctx.patchDataset(d);
+    ctx.setSt({ tree: 'phylogeny' });
+    setPending({ names: {} });
+  };
   const apply = () => {
-    if (!pending.table) return;
+    if (!pending.table) return applyTreeOnly();
     const d: Dataset = { ...pending.table, notes: [...pending.table.notes] };
+    if (pending.tree) { d.newick = pending.tree; d.notes.push(treeNoteFor(d, pending.tree)); }
     if (pending.taxonomy) {
       let hit = 0;
       d.features.forEach((f) => { if (pending.taxonomy![f]) { d.taxonomy[f] = pending.taxonomy![f]; hit++; } });
@@ -76,17 +94,20 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>Bring your data, or start from public studies</h2>
         <p className="lede">Processed tables only (no FASTQ). Files are parsed in your browser and never leave it. Up to {MAX_MB} MB per file.</p>
-        <div className="grid3">
-          <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify" onFile={handle('table')} done={pending.names.table} />
+        <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+          <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
           <Drop label="2 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
           <Drop label="3 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK)" onFile={handle('meta')} done={pending.names.meta} />
+          <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips (QIIME 2 rooted-tree export, FastTree, IQ-TREE): enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
         </div>
         {err && <div className="note">{err}</div>}
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={!pending.table} onClick={apply}>Load uploaded files</button>
+          <button className="btn primary" disabled={!pending.table && !pending.tree} onClick={apply}>{!pending.table && pending.tree ? 'Add the tree to the current data' : 'Load uploaded files'}</button>
           <button className="btn" onClick={() => ctx.loadDataset(exampleDataset())}>Load IBD example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(timecourseDataset()); ctx.goto('longitudinal'); }}>Load time-course example</button>
           <button className="btn" onClick={() => { ctx.loadDataset(lowBiomassDataset()); ctx.goto('qc'); }}>Load low-biomass QC example</button>
+          <button className="btn" onClick={() => { ctx.loadDataset(functionsDataset()); ctx.goto('functions'); }}>Load functional (pathways) example</button>
+          <button className="btn" onClick={() => { ctx.loadDataset(multiOmicsExample()); ctx.goto('integration'); }}>Load multi-omics example</button>
           <button className="btn" onClick={() => ctx.goto('public')}>Find public studies (SRAscout → MGnify)</button>
           <span className="small muted">Example files:&nbsp;
             <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a> ·{' '}

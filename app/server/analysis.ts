@@ -4,7 +4,7 @@ import { exampleDataset, makeExample } from '../src/data/example';
 import { defaultSettings } from '../src/lib/core/defaults';
 import { categoricalFields, groupsOf, processDataset } from '../src/lib/core/process';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/core/parse';
-import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance } from '../src/lib/stats/diversity';
+import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance, type BasicDistance } from '../src/lib/stats/diversity';
 import { METHODS, runDA, treeStats } from '../src/lib/methods/da';
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
 import { RANKS, type Dataset, type Processed, type SampleFilter, type Settings } from '../src/lib/core/types';
@@ -138,7 +138,8 @@ export function alpha(c: Context) {
 
 export function beta(c: Context) {
   const { proc, groups, extra } = c;
-  const D = distanceMatrix(proc, extra.distance);
+  if (!(DISTANCES as string[]).includes(extra.distance)) throw new ApiError(400, `distance must be one of ${DISTANCES.join(', ')} (UniFrac needs a tree and is available in the web app).`);
+  const D = distanceMatrix(proc, extra.distance as BasicDistance);
   const pc = pcoa(D, 3);
   const labels = proc.samples.map((_, j) => [...groups.entries()].find(([, v]) => v.includes(j))?.[0] ?? '');
   const pm = groups.size > 1 ? permanova(D, labels, extra.permutations) : null;

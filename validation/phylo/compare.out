@@ -1,0 +1,13 @@
+tree: 19216 tips, 38431 nodes, lengths: true
+
+all taxa: 19216 tips matched, 26 samples, 358 ms
+  unweighted UniFrac  max |diff| vs phyloseq: 5.77e-15
+  weighted UniFrac    max |diff| vs phyloseq: 7.55e-15
+  generalised (a=0.5) max |diff| vs GUniFrac: 1.11e-14
+  Faith PD            max |diff| vs picante:  1.56e-12  (PD range 111.71 – 262.26)
+
+Bacteroidetes only: 2382 tips matched, 26 samples, 53 ms
+  unweighted UniFrac  max |diff| vs phyloseq: 2.44e-15
+  weighted UniFrac    max |diff| vs phyloseq: 3.77e-15
+  generalised (a=0.5) max |diff| vs GUniFrac: 3.89e-15
+  Faith PD            max |diff| vs picante:  6.75e-14  (PD range 14.16 – 35.04)

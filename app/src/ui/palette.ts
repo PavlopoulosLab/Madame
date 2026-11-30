@@ -11,7 +11,7 @@ export const TAXON_COLORS: string[] = [...PALETTES.madame.colors];
 export const GROUP_COLORS: string[] = [...PALETTES.madame.colors.slice(0, 12)];
 export const OTHER_COLOR = '#94A3B8';
 export function setPalette(id: string) {
-  const p = PALETTES[id] ?? PALETTES.madame;
+  const p = Object.prototype.hasOwnProperty.call(PALETTES, id) ? PALETTES[id] : PALETTES.madame;
   TAXON_COLORS.splice(0, TAXON_COLORS.length, ...p.colors);
   GROUP_COLORS.splice(0, GROUP_COLORS.length, ...p.colors.slice(0, 12));
 }

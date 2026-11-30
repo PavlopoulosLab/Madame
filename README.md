@@ -24,10 +24,10 @@ The interface is organised by task. Each section in the top bar opens one or mor
 | Section | Views | Highlights |
 |---|---|---|
 | **Data** | Import · Public studies · Contamination QC | Tables, BIOM, QIIME 2, MetaPhlAn, DADA2, MGnify and Kraken/Bracken formats; lineage harmonisation (SILVA, Greengenes, GTDB, MetaPhlAn); taxonomy browser; rarefaction; sample subsetting by metadata rules. SRAscout search with direct MGnify import. decontam-style contaminant scores (prevalence, frequency, combined) and mock-community checks. |
-| **Explore** | Composition · Krona · Diversity · Heat tree · Network | Stacked bars and clustered heatmaps at any rank; synchronised Krona sunbursts; alpha diversity, PCoA, multi-term PERMANOVA with strata; heat trees and LEfSe-style cladograms; co-occurrence networks (CLR correlation or proportionality) with modules and hubs. |
+| **Explore** | Composition · Krona · Diversity · Heat tree · Network · Functions | Stacked bars and clustered heatmaps at any rank; synchronised Krona sunbursts; alpha diversity (incl. Faith's PD), PCoA with Bray–Curtis, Jaccard, Aitchison and UniFrac (uploaded Newick phylogeny, or a taxonomy tree), multi-term PERMANOVA with strata; heat trees and LEfSe-style cladograms with iTOL export; co-occurrence networks (SparCC with permutation FDR, CLR correlation, proportionality) with modules, hubs, differential networks between groups and twelve layouts (d3 and cytoscape.js); functional profiles from HUMAnN and PICRUSt2 with per-taxon contributions. |
 | **Compare** | Differential abundance · Enrichment · Machine learning | CLR + Welch t, Wilcoxon, ALDEx2-like and LinDA-like tests with a vote and Robust Rank Aggregation; design formulas with covariates and blocking; optional ANCOM-BC2, MaAsLin 3, LinDA and ALDEx2 runs in R. Taxon-set enrichment against BugSigDB and microbial traits. SIAMCAT-style elastic-net classifiers with cross-validated ROC and PR curves, feature weights, a confounder screen and cross-study validation. |
-| **Time & studies** | Longitudinal · Meta-analysis | Trajectories, volatility, distance to baseline and ICC for repeated measures. Random-effects meta-analysis (REML or DerSimonian–Laird) across cohorts, with I², forest plots and leave-one-out. |
-| **Lists & reproduce** | Lists · R / Python code · API | UpSet and Venn comparison of taxon lists; generated R (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin, LinDA) and Python scripts with a methods paragraph; an interactive REST API explorer. |
+| **Integrate** | Multi-omics · Longitudinal · Meta-analysis | A second table on the same samples (metabolites, host genes, proteins): Mantel and Procrustes agreement, taxon–feature correlations (heatmap and bipartite network) and sparse PLS. Trajectories, volatility, distance to baseline and ICC for repeated measures. Random-effects meta-analysis (REML or DerSimonian–Laird) across cohorts, with I², forest plots and leave-one-out. |
+| **Lists & reproduce** | Lists · R / Python code · API | UpSet and Venn comparison of taxon lists; exports to Arena3D (multilayer) and NORMA from every network-shaped result (co-occurrence, group comparison, lists, enrichment sets, function–taxon, multi-omics) and to iTOL for trees; generated R (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin, LinDA) and Python scripts with a methods paragraph; an interactive REST API explorer. |
 
 Across all views: one linked taxon selection, publication-quality export of every figure (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths), colour palettes, light and dark themes, and share links that carry the analysis settings (or, opt-in, a stored snapshot of the data).
 
@@ -67,6 +67,17 @@ Configure with `MADAME_R=off`, `MADAME_RSCRIPT`, `MADAME_R_LIBS` and `MADAME_R_T
 
 `npm start` also exposes a stateless API under `/api/v1`: upload a table and get processed data, diversity, differential abundance and the consensus as JSON. The OpenAPI description is at `/api/v1/openapi.json`, and the **API** view in the app lets you try every endpoint. See [`app/README.md`](app/README.md#rest-api) for details.
 
+### Security and deployment
+
+By default `npm start` listens on `127.0.0.1` only. To serve other machines, put it behind a reverse proxy with HTTPS and set `MADAME_HOST=0.0.0.0` (and `MADAME_TRUST_PROXY=1` so rate limits see client addresses).
+
+- **Your data stay in the browser.** Analyses run there. Data leave the browser only when the user explicitly creates a snapshot link or runs the opt-in R backend.
+- **Headers.** The app is served with a strict Content Security Policy (scripts and network calls from its own origin only, no framing), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+- **Public-data relay.** It only reaches SRAscout and MGnify, with a 30 s timeout, a size cap and a bounded queue. Upstream responses are always relayed as JSON or plain text, never as HTML.
+- **Snapshot links.** Rate-limited per address (`MADAME_SHARE_PER_HOUR`, default 20). Storage is capped by `MADAME_SHARE_TOTAL_MB` (1024) and `MADAME_SHARE_MAX_FILES` (2000), and each snapshot by `MADAME_SHARE_MAX_MB` (20). Turn snapshots off with `MADAME_SHARE=off`. Delete tokens are accepted in the `Authorization` header only.
+- **R backend.** Jobs run one at a time from a bounded queue: `MADAME_R_MAX_QUEUE` (10) waiting jobs, `MADAME_R_PER_IP` (2) per address and `MADAME_R_PER_HOUR` (30). No user text reaches R; all names are replaced by safe tokens.
+- **Analysis API.** Limited to `MADAME_API_PER_MIN` (120) requests per address. Server errors are logged, not echoed to clients.
+
 ## Validation
 
 Every method that follows a published package was run on the same inputs in R and compared:
@@ -80,6 +91,9 @@ Every method that follows a published package was run on the same inputs in R an
 | Contamination QC | decontam | scores and calls identical | [report](validation/decontam/REPORT.md) |
 | Meta-analysis | metafor `rma` | DerSimonian–Laird identical; REML identical at full precision | [report](validation/meta/REPORT.md) |
 | Machine learning | glmnet, pROC, PRROC, SIAMCAT | coefficients within 2.5e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
+| Phylogenetic diversity | phyloseq `UniFrac`, GUniFrac, picante `pd` (GlobalPatterns, 19,216-tip tree) | unweighted, weighted and generalised UniFrac and Faith's PD identical (≤ 1.6e-12), also on a pruned subtree | [report](validation/phylo/REPORT.md) |
+| Networks | SpiecEasi `sparcc` (American Gut) | SparCC core identical (1e-14); full SparCC within SpiecEasi's own Monte Carlo noise | [report](validation/network/REPORT.md) |
+| Multi-omics | `cor.test`, vegan `mantel` / `protest`, mixOmics `spls` (nutrimouse) | correlations, p-values, Mantel and Procrustes statistics, sPLS loadings and variates identical | [report](validation/integration/REPORT.md) |
 
 ## Repository layout
 

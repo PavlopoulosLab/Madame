@@ -2,7 +2,7 @@
 // Opt-in from the UI (data leave the browser for this server). Disable with MADAME_R=off.
 // Security: no user-supplied text reaches R as code. Fields, levels, samples and features are replaced by safe
 // tokens (V1.., L1.., S1.., F1..) and a fixed script builds formulas from those tokens only.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,9 @@ const LIBS = process.env.MADAME_R_LIBS ?? (existsSync(resolve(process.cwd(), '..
 const TIMEOUT_MS = Number(process.env.MADAME_R_TIMEOUT_S || 900) * 1000;
 const KEEP_MS = 60 * 60 * 1000;
 const MAX_CELLS = 2_000_000;
+// bounded queue: at most MAX_QUEUE waiting jobs in total, and PER_IP queued or running jobs per address
+const MAX_QUEUE = Number(process.env.MADAME_R_MAX_QUEUE) || 10;
+const PER_IP = Number(process.env.MADAME_R_PER_IP) || 2;
 
 export const R_METHODS = [
   { id: 'ancombc2', name: 'ANCOM-BC2', pkg: 'ANCOMBC', note: 'bias-corrected log fold changes; sensitivity analysis for pseudo-counts (passed_ss); random intercept for the block' },
@@ -28,11 +31,32 @@ export const R_METHODS = [
 type MethodId = (typeof R_METHODS)[number]['id'];
 
 let statusCache: { at: number; value: unknown } | null = null;
-export function rStatus() {
+let statusInFlight: Promise<unknown> | null = null;
+
+/** Run Rscript -e code asynchronously (never blocks the event loop), with a timeout. */
+function runR(code: string, timeoutMs: number): Promise<{ status: number | null; stdout: string; stderr: string; error?: Error }> {
+  return new Promise((done) => {
+    let stdout = '', stderr = '';
+    let child: ReturnType<typeof spawn>;
+    try { child = spawn(RSCRIPT, ['-e', code], { env: { ...process.env, MADAME_R_LIBS: LIBS } }); } catch (e) { return done({ status: null, stdout, stderr, error: e as Error }); }
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.stdout!.on('data', (d: Buffer) => { if (stdout.length < 100_000) stdout += d.toString(); });
+    child.stderr!.on('data', (d: Buffer) => { if (stderr.length < 100_000) stderr += d.toString(); });
+    child.on('error', (e) => { clearTimeout(timer); done({ status: null, stdout, stderr, error: e }); });
+    child.on('close', (status) => { clearTimeout(timer); done({ status, stdout, stderr }); });
+  });
+}
+
+export async function rStatus(): Promise<unknown> {
   if (!ENABLED) return { available: false, reason: 'disabled on this server (MADAME_R=off)', methods: [] };
-  if (statusCache && Date.now() - statusCache.at < 10 * 60 * 1000) return statusCache.value;
+  if (statusCache && Date.now() - statusCache.at < 10 * 60 * 1000) return { ...(statusCache.value as object), queue: queue.length, running: running ? 1 : 0 };
+  statusInFlight ??= checkR().finally(() => { statusInFlight = null; });
+  return statusInFlight;
+}
+
+async function checkR(): Promise<unknown> {
   const code = `l <- Sys.getenv("MADAME_R_LIBS"); if (nzchar(l)) .libPaths(c(strsplit(l, .Platform$path.sep)[[1]], .libPaths())); cat(R.version.string, "\\n"); for (p in c(${R_METHODS.map((m) => `"${m.pkg}"`).join(',')}, "jsonlite", "phyloseq")) cat(p, tryCatch(as.character(packageVersion(p)), error = function(e) "-"), "\\n")`;
-  const r = spawnSync(RSCRIPT, ['-e', code], { env: { ...process.env, MADAME_R_LIBS: LIBS }, encoding: 'utf8', timeout: 60000 });
+  const r = await runR(code, 60000);
   if (r.error || r.status !== 0) {
     const value = { available: false, reason: r.error ? `Rscript not found (${RSCRIPT})` : (r.stderr || '').slice(0, 300), methods: [] };
     statusCache = { at: Date.now(), value };
@@ -51,7 +75,7 @@ export function rStatus() {
 
 interface Job {
   id: string; status: 'queued' | 'running' | 'done' | 'error'; created: number; started?: number; finished?: number;
-  methods: MethodId[]; log: string[]; dir: string; features: string[]; error?: string;
+  methods: MethodId[]; log: string[]; dir: string; features: string[]; error?: string; ip?: string;
   results?: Record<string, { effect: number | null; se: number | null; p: number | null; q: number | null; extra: string }[]>;
   failed?: Record<string, string>;
 }
@@ -67,9 +91,11 @@ export interface RJobInput {
   covariates?: string[]; block?: string; alpha?: number; methods: string[];
 }
 
-export async function createRJob(body: Buffer): Promise<{ id: string; status: string; position: number }> {
+export async function createRJob(body: Buffer, ip = 'unknown'): Promise<{ id: string; status: string; position: number }> {
   if (!ENABLED) throw new ApiError(503, 'The R backend is disabled on this server.');
-  const st = rStatus() as { available: boolean; reason?: string; methods: { id: string; available: boolean }[] };
+  if (queue.length >= MAX_QUEUE) throw new ApiError(429, `The R queue is full (${queue.length} jobs waiting); try again later.`);
+  if ([...queue, ...(running ? [running] : [])].filter((j) => j.ip === ip).length >= PER_IP) throw new ApiError(429, `At most ${PER_IP} R jobs per user can be queued or running at once.`);
+  const st = await rStatus() as { available: boolean; reason?: string; methods: { id: string; available: boolean }[] };
   if (!st.available) throw new ApiError(503, `R backend unavailable: ${st.reason ?? 'R or jsonlite missing'}`);
   let inp: RJobInput;
   try { inp = JSON.parse(body.toString('utf8')); } catch { throw new ApiError(400, 'Body must be JSON.'); }
@@ -110,7 +136,7 @@ export async function createRJob(body: Buffer): Promise<{ id: string; status: st
     covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
   };
   await writeFile(join(dir, 'spec.json'), JSON.stringify(spec));
-  const job: Job = { id, status: 'queued', created: Date.now(), methods, log: [], dir, features: taxa };
+  const job: Job = { id, status: 'queued', created: Date.now(), methods, log: [], dir, features: taxa, ip };
   jobs.set(id, job);
   queue.push(job);
   pump();

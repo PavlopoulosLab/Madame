@@ -1,0 +1,7 @@
+127 taxa, 289 samples
+sparccinner (fixed fractions) vs SpiecEasi: max |diff| 1.04e-14, median 9.71e-16, 99th pct 5.29e-15  [45 ms]
+full SparCC (20 Dirichlet draws) in 719 ms
+  SpiecEasi seed 1 vs seed 2 (Monte Carlo noise): max |diff| 0.0539, median 0.0081, 99th pct 0.0335, r = 0.99563
+  MADAME vs SpiecEasi seed 1:                     max |diff| 0.0601, median 0.0082, 99th pct 0.0333, r = 0.99560
+  MADAME vs SpiecEasi seed 2:                     max |diff| 0.0488, median 0.0081, 99th pct 0.0338, r = 0.99561
+  edges |r|>=0.3: SpiecEasi 216/214, MADAME 219; Jaccard R1-R2 0.955, MADAME-R1 0.951, MADAME-R2 0.942

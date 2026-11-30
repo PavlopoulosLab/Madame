@@ -3,6 +3,9 @@ import type { Ctx } from '../../app/context';
 import { METHODS } from '../../lib/methods/da';
 import { download, toCsv, toTsv } from '../../lib/io/export';
 import { mean } from '../../lib/stats/stats';
+import LabExports from '../network/LabExports';
+import LayoutPick from '../network/LayoutPick';
+import type { Layout } from '../network/layouts';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import { Figure, Seg, TAXON_COLORS, esc, hideTip, lin, niceTicks, sequential, showTip, trunc } from '../../ui';
 
@@ -298,5 +301,17 @@ function ListNetwork({ ctx, sel }: { ctx: Ctx; sel: TaxonList[] }) {
     const edges: VEdge[] = sel.flatMap((l, k) => l.taxa.map((t) => ({ source: `list:${l.id}`, target: t, color: listColor(k), width: 1 })));
     return { nodes, edges };
   }, [sel, da, ctx.palette]);
-  return <NetworkView nodes={nodes} edges={edges} layout="force" labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('list:') && ctx.toggle(id)} title="List–taxon network" />;
+  const [layout, setLayout] = useState<Layout>('force');
+  // Arena3D: lists in one layer, taxa in another; NORMA: one annotation group per list
+  const lab = useMemo(() => ({
+    edges: sel.flatMap((l) => l.taxa.map((t) => ({ source: l.name, target: t, weight: 1, sourceLayer: 'Lists', targetLayer: 'Taxa' }))),
+    groups: Object.fromEntries(sel.map((l) => [l.name, l.taxa])),
+  }), [sel]);
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 6 }}><LayoutPick value={layout} onChange={setLayout} /><span className="small muted">Tip: “Layered (dagre)” or “Concentric” separate lists from shared taxa.</span></div>
+      <NetworkView nodes={nodes} edges={edges} layout={layout} labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('list:') && ctx.toggle(id)} title="List–taxon network" />
+      <div style={{ marginTop: 10 }}><LabExports name="madame_lists" edges={lab.edges} layered groupings={{ lists: lab.groups }} note="Arena3D: lists and taxa in two layers. NORMA: one annotation group per list." /></div>
+    </>
+  );
 }

@@ -1,17 +1,27 @@
 // Co-occurrence networks from compositional data, module detection and network export formats.
 import type { Processed } from '../core/types';
-import { bh, mulberry32, tTwoSided } from '../stats/stats';
+import { bh, mulberry32, normCdf, tTwoSided } from '../stats/stats';
+import { sparcc } from './sparcc';
 
-export type Assoc = 'clr-pearson' | 'spearman' | 'rho';
+export type Assoc = 'clr-pearson' | 'spearman' | 'rho' | 'sparcc';
 export const ASSOC_LABEL: Record<Assoc, string> = {
+  sparcc: 'SparCC',
   'clr-pearson': 'Pearson on CLR',
   spearman: 'Spearman on CLR',
   rho: 'Proportionality (ρ)',
 };
+/** methods without a closed-form test: edges are chosen by |association| (or permutation p-values for SparCC) */
+export const NO_TEST: Assoc[] = ['rho', 'sparcc'];
 
 export interface NetNode { id: string; index: number; label: string; phylum: string; abundance: number; degree: number; module: number }
 export interface NetEdge { source: string; target: string; weight: number; q: number }
-export interface Net { nodes: NetNode[]; edges: NetEdge[]; nSamples: number; tested: number }
+export interface Net {
+  nodes: NetNode[]; edges: NetEdge[]; nSamples: number; tested: number;
+  /** every tested pair (indices into nodes) with its association and p-value, for differential networks */
+  pairs: { a: number; b: number; w: number; p: number }[];
+  /** kept taxa (rows of the processed table) and their counts in these samples, for permutation tests */
+  keep: number[];
+}
 
 function ranks(v: number[]): number[] {
   const idx = v.map((x, i) => [x, i] as [number, number]).sort((a, b) => a[0] - b[0]);
@@ -36,7 +46,7 @@ const variance = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.l
  * Association network between taxa over the given samples.
  * Only taxa present in ≥ minPrev of those samples are tested (rare taxa give spurious correlations).
  */
-export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number }): Net {
+export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null }): Net {
   const n = samples.length;
   const keep = p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => p.counts[i][j] > 0).length / Math.max(1, n) >= o.minPrev);
   // recompute CLR within the kept taxa so the network is not driven by the filtered tail
@@ -47,11 +57,15 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
     keep.forEach((_, t) => (clr[t][k] = logs[t] - g));
   });
   const vecs = o.method === 'spearman' ? clr.map((r) => standardise(ranks(r))) : clr.map(standardise);
+  const sc = o.method === 'sparcc' && keep.length > 2 && n > 2 ? sparcc(keep.map((i) => samples.map((j) => p.counts[i][j])), { iter: 20 }) : null;
   const pairs: { a: number; b: number; w: number; p: number }[] = [];
   for (let a = 0; a < keep.length; a++)
     for (let b = a + 1; b < keep.length; b++) {
       let w: number, pv: number;
-      if (o.method === 'rho') {
+      if (o.method === 'sparcc') {
+        w = sc ? sc[a][b] : 0;
+        pv = o.perm ? o.perm[a][b] : NaN;
+      } else if (o.method === 'rho') {
         const diff = clr[a].map((x, k) => x - clr[b][k]);
         const den = variance(clr[a]) + variance(clr[b]);
         w = den > 0 ? 1 - variance(diff) / den : 0;
@@ -63,7 +77,8 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
       }
       pairs.push({ a, b, w, p: pv });
     }
-  const q = o.method === 'rho' ? pairs.map(() => 0) : bh(pairs.map((x) => x.p));
+  const tested = !NO_TEST.includes(o.method) || (o.method === 'sparcc' && !!o.perm);
+  const q = tested ? bh(pairs.map((x) => x.p)) : pairs.map(() => 0);
   const edges: NetEdge[] = [];
   pairs.forEach((x, k) => {
     if (Math.abs(x.w) >= o.minAbs && q[k] < o.alpha) edges.push({ source: p.taxa[keep[x.a]], target: p.taxa[keep[x.b]], weight: x.w, q: q[k] });
@@ -76,7 +91,54 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
   }));
   const mods = modules(nodes.map((x) => x.id), edges.filter((e) => e.weight > 0));
   nodes.forEach((x) => (x.module = mods.get(x.id) ?? -1));
-  return { nodes, edges, nSamples: n, tested: pairs.length };
+  return { nodes, edges, nSamples: n, tested: pairs.length, pairs, keep };
+}
+
+/**
+ * Differential associations between two networks built on the same taxa (e.g. one per group).
+ * Fisher z test of r1 = r2 (z = (atanh r1 − atanh r2) / sqrt(1/(n1−3) + 1/(n2−3))), BH-adjusted over all pairs.
+ * Exact for Pearson; approximate for Spearman, SparCC and ρ (treat as a ranking of changes).
+ */
+export interface DiffPair { a: string; b: string; wA: number; wB: number; delta: number; z: number; p: number; q: number; kind: 'gained' | 'lost' | 'sign flip' | 'stronger' | 'weaker' }
+export function differentialAssociations(A: Net, B: Net, minAbs: number): { pairs: DiffPair[]; edgeJaccard: number; moduleARI: number } {
+  const idA = new Map(A.nodes.map((n, k) => [n.id, k]));
+  const wB = new Map(B.pairs.map((x) => [`${B.nodes[x.a].id}\u241f${B.nodes[x.b].id}`, x.w]));
+  const out: DiffPair[] = [];
+  const atanh = (r: number) => 0.5 * Math.log((1 + Math.min(0.999999, r)) / (1 - Math.max(-0.999999, r)));
+  const se = Math.sqrt(1 / Math.max(1, A.nSamples - 3) + 1 / Math.max(1, B.nSamples - 3));
+  for (const x of A.pairs) {
+    const a = A.nodes[x.a].id, b = A.nodes[x.b].id;
+    const w2 = wB.get(`${a}\u241f${b}`) ?? wB.get(`${b}\u241f${a}`);
+    if (w2 === undefined || !idA.has(a)) continue;
+    const z = (atanh(x.w) - atanh(w2)) / se;
+    const p = 2 * (1 - normCdf(Math.abs(z)));
+    const inA = Math.abs(x.w) >= minAbs, inB = Math.abs(w2) >= minAbs;
+    const kind: DiffPair['kind'] = inA && inB && Math.sign(x.w) !== Math.sign(w2) ? 'sign flip' : inB && !inA ? 'gained' : inA && !inB ? 'lost' : Math.abs(w2) > Math.abs(x.w) ? 'stronger' : 'weaker';
+    out.push({ a, b, wA: x.w, wB: w2, delta: w2 - x.w, z, p, q: 1, kind });
+  }
+  const q = bh(out.map((d) => d.p));
+  out.forEach((d, k) => (d.q = q[k]));
+  out.sort((x, y) => x.p - y.p);
+  const key = (e: NetEdge) => [e.source, e.target].sort().join('\u241f');
+  const ea = new Set(A.edges.map(key)), eb = new Set(B.edges.map(key));
+  const inter = [...ea].filter((k) => eb.has(k)).length;
+  const edgeJaccard = ea.size + eb.size - inter > 0 ? inter / (ea.size + eb.size - inter) : 1;
+  // adjusted Rand index of the two module assignments over taxa connected in both networks
+  const mB = new Map(B.nodes.map((n) => [n.id, n.module]));
+  const both = A.nodes.filter((n) => n.module >= 0 && (mB.get(n.id) ?? -1) >= 0).map((n) => [n.module, mB.get(n.id)!] as const);
+  return { pairs: out, edgeJaccard, moduleARI: adjustedRand(both) };
+}
+
+function adjustedRand(pairs: readonly (readonly [number, number])[]): number {
+  const n = pairs.length;
+  if (n < 2) return NaN;
+  const c2 = (x: number) => (x * (x - 1)) / 2;
+  const tab = new Map<string, number>(), ra = new Map<number, number>(), rb = new Map<number, number>();
+  for (const [a, b] of pairs) { tab.set(`${a},${b}`, (tab.get(`${a},${b}`) || 0) + 1); ra.set(a, (ra.get(a) || 0) + 1); rb.set(b, (rb.get(b) || 0) + 1); }
+  const sij = [...tab.values()].reduce((s, x) => s + c2(x), 0);
+  const sa = [...ra.values()].reduce((s, x) => s + c2(x), 0), sb = [...rb.values()].reduce((s, x) => s + c2(x), 0);
+  const exp = (sa * sb) / c2(n), max = (sa + sb) / 2;
+  return max === exp ? 1 : (sij - exp) / (max - exp);
 }
 
 /** Label propagation on positive edges (weighted), deterministic; modules renumbered by size. */

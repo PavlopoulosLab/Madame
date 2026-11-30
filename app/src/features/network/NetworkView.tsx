@@ -1,52 +1,32 @@
-// Reusable interactive network canvas (SVG): force / circular / grouped layouts, zoom, pan, drag, neighbour highlighting.
+// Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as d3 from 'd3';
 import { esc, hideTip, showTip, trunc } from '../../ui';
+import { computeLayout, isAsyncLayout, layoutD3, type Layout, type Pos } from './layouts';
 
 export interface VNode { id: string; label: string; color: string; size: number; group?: string; shape?: 'circle' | 'square'; tip?: string; ring?: string }
 export interface VEdge { source: string; target: string; color: string; width: number; dash?: boolean; tip?: string }
-export type Layout = 'force' | 'circle' | 'grouped';
-export type Pos = Map<string, { x: number; y: number }>;
+export type { Layout, Pos } from './layouts';
+export { LAYOUTS } from './layouts';
 
 export const NET_W = 800, NET_H = 600;
 
-/** Deterministic layout (computed synchronously, so exports and side-by-side views are stable). */
-export function layoutNetwork(nodes: VNode[], edges: VEdge[], layout: Layout): Pos {
-  const pos: Pos = new Map();
-  const cx = NET_W / 2, cy = NET_H / 2;
-  if (layout === 'circle' || layout === 'grouped') {
-    const sorted = [...nodes].sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || b.size - a.size);
-    const groups = [...new Set(sorted.map((n) => n.group ?? ''))];
-    const gap = layout === 'grouped' ? 2 : 0;
-    const slots = sorted.length + gap * groups.length;
-    let k = 0, prev: string | undefined;
-    const R = Math.min(NET_W, NET_H) / 2 - 70;
-    sorted.forEach((n) => {
-      if (layout === 'grouped' && n.group !== prev) { k += gap; prev = n.group; }
-      const a = (k / slots) * 2 * Math.PI - Math.PI / 2;
-      pos.set(n.id, { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) });
-      k++;
-    });
-    return pos;
-  }
-  type SN = d3.SimulationNodeDatum & { id: string; size: number; group?: string };
-  const sn: SN[] = nodes.map((n, i) => ({ id: n.id, size: n.size, group: n.group, x: cx + 200 * Math.cos(i * 2.399), y: cy + 200 * Math.sin(i * 2.399) }));
-  const ids = new Set(sn.map((n) => n.id));
-  const links = edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => ({ source: e.source, target: e.target, w: e.width }));
-  const sim = d3.forceSimulation(sn)
-    .force('link', d3.forceLink<SN, { source: string; target: string; w: number }>(links).id((d) => d.id).distance(60).strength(0.35))
-    .force('charge', d3.forceManyBody().strength(-110))
-    .force('collide', d3.forceCollide<SN>().radius((d) => d.size + 3))
-    .force('x', d3.forceX(cx).strength(0.06))
-    .force('y', d3.forceY(cy).strength(0.08))
-    .stop();
-  for (let i = 0; i < 320; i++) sim.tick();
-  // fit into the canvas
-  const xs = sn.map((n) => n.x!), ys = sn.map((n) => n.y!);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const s = Math.min((NET_W - 120) / Math.max(1, x1 - x0), (NET_H - 80) / Math.max(1, y1 - y0), 1.6);
-  sn.forEach((n) => pos.set(n.id, { x: cx + (n.x! - (x0 + x1) / 2) * s, y: cy + (n.y! - (y0 + y1) / 2) * s }));
-  return pos;
+/** Synchronous layout for callers that cannot wait (d3 layouts only; cytoscape ones fall back to force). */
+export function layoutNetwork(nodes: VNode[], edges: VEdge[], layout: Layout, H = NET_H): Pos {
+  return layoutD3(nodes, edges, isAsyncLayout(layout) ? 'force' : (layout as 'force' | 'circle' | 'grouped'), NET_W, H);
+}
+
+/** Layout positions for a graph, computed asynchronously when a cytoscape layout is chosen. */
+export function useLayout(nodes: VNode[], edges: VEdge[], layout: Layout, H = NET_H, given?: Pos): { pos: Pos | null; busy: boolean } {
+  const [state, setState] = useState<{ pos: Pos | null; busy: boolean }>(() => ({ pos: given ?? (isAsyncLayout(layout) ? null : layoutNetwork(nodes, edges, layout, H)), busy: false }));
+  useEffect(() => {
+    if (given) { setState({ pos: given, busy: false }); return; }
+    if (!isAsyncLayout(layout)) { setState({ pos: layoutNetwork(nodes, edges, layout, H), busy: false }); return; }
+    let live = true;
+    setState((s) => ({ pos: s.pos, busy: true }));
+    computeLayout(nodes, edges, layout, NET_W, H).then((pos) => { if (live) setState({ pos, busy: false }); });
+    return () => { live = false; };
+  }, [nodes, edges, layout, H, given]);
+  return state;
 }
 
 export default function NetworkView(props: {
@@ -54,7 +34,9 @@ export default function NetworkView(props: {
   selected?: Set<string>; onNodeClick?: (id: string) => void; height?: number; title?: string; onPositions?: (p: Pos) => void;
 }) {
   const { nodes, edges } = props;
-  const base = useMemo(() => props.positions ?? layoutNetwork(nodes, edges, props.layout), [props.positions, nodes, edges, props.layout]);
+  const H = props.height ?? NET_H;
+  const { pos: laid, busy } = useLayout(nodes, edges, props.layout, H, props.positions);
+  const base = useMemo(() => laid ?? new Map() as Pos, [laid]);
   const [pos, setPos] = useState<Pos>(base);
   useEffect(() => { setPos(new Map(base)); }, [base]);
   useEffect(() => { props.onPositions?.(pos); }, [pos]);
@@ -102,10 +84,10 @@ export default function NetworkView(props: {
     } else setView({ ...view, x: d.vx + p.x - d.sx, y: d.vy + p.y - d.sy });
   };
   const up = () => { drag.current = null; };
-  const H = props.height ?? NET_H;
 
   return (
     <div className="netview">
+      {busy && <div className="netview-busy small">Computing layout…</div>}
       <div className="netview-tools">
         <button className="btn small" onClick={() => setView({ k: Math.min(6, view.k * 1.25), x: view.x - (NET_W * 0.125 * view.k), y: view.y - (H * 0.125 * view.k) })} title="Zoom in">＋</button>
         <button className="btn small" onClick={() => setView({ k: Math.max(0.3, view.k / 1.25), x: view.x + (NET_W * 0.1 * view.k), y: view.y + (H * 0.1 * view.k) })} title="Zoom out">－</button>

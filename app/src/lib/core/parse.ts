@@ -1,6 +1,7 @@
 // Client-side parsers. Nothing here sends data anywhere.
 import type { Dataset } from './types';
 import { looksLikeLineage, parseLineage } from './taxonomy';
+import { isFunctionalGrid, parseFunctional } from './functional';
 
 export interface Grid {
   header: string[];
@@ -34,7 +35,7 @@ function splitLine(line: string, d: string): string[] {
 export function parseGrid(text: string): Grid {
   const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim().length);
   let start = 0;
-  while (start < lines.length && lines[start].startsWith('#') && !/^#\s*(OTU|SampleID|Sample ID|Feature|clade|ASV|taxon|id)/i.test(lines[start])) start++;
+  while (start < lines.length && lines[start].startsWith('#') && !/^#\s*(OTU|SampleID|Sample ID|Feature|clade|ASV|taxon|id|Pathway|Gene ?Family)/i.test(lines[start])) start++;
   const body = lines.slice(start).filter((l, i) => i === 0 || !l.startsWith('#'));
   if (!body.length) throw new Error('The file looks empty.');
   const d = detectDelimiter(body);
@@ -57,6 +58,7 @@ function emptyDataset(name: string, source: string): Dataset {
 /** Generic abundance table (TSV/CSV, BIOM-TSV, QIIME 2 exported, DADA2 seqtab, Kraken/Bracken combined, MGnify). */
 export function parseAbundanceTable(text: string, name = 'Uploaded table'): Dataset {
   const g = parseGrid(text);
+  if (isFunctionalGrid(g)) return parseFunctional(g, name);
   if (g.header.some((h) => /^clade_name$/i.test(h)) || (g.rows[0] && /^k__|\|/.test(g.rows[0][0]) && g.rows.some((r) => r[0].includes('|')))) {
     return parseMetaPhlAn(g, name);
   }
