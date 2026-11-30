@@ -21,3 +21,14 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
     </div>
   );
 }
+
+/** "all · none" links for a group of checkboxes or chips (extra links, e.g. invert or auto, can be added) */
+export function AllNone({ onAll, onNone, extra }: { onAll: () => void; onNone?: () => void; extra?: { label: string; on: () => void; title?: string }[] }) {
+  return (
+    <span className="all-none">
+      <button type="button" className="link-btn" onClick={onAll} title="Select all">all</button>
+      {onNone && <><span aria-hidden> · </span><button type="button" className="link-btn" onClick={onNone} title="Select none">none</button></>}
+      {extra?.map((x) => <span key={x.label}><span aria-hidden> · </span><button type="button" className="link-btn" onClick={x.on} title={x.title}>{x.label}</button></span>)}
+    </span>
+  );
+}

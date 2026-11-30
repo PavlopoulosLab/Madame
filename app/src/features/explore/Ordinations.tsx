@@ -5,7 +5,7 @@ import type { Ctx } from '../../app/context';
 import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
 import type { Distance } from '../../lib/stats/diversity';
-import { Figure, TaskProgress, esc, fmtP, hideTip, lin, showTip, trunc } from '../../ui';
+import { Figure, TaskProgress, esc, fmtP, hideTip, lin, showTip, trunc, AllNone } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 import { DistancePick } from './diversityControls';
 
@@ -78,7 +78,7 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
         subtitle={<>vegan::dbrda: the {dist} distances projected on the space of the chosen variables (validated against vegan). Arrows show the variables (numeric) or levels (categorical) in the constrained space.{r && <> Constrained: <b>{((r.constrained / r.total) * 100).toFixed(1)}%</b> of the total inertia; F = {r.F.toFixed(3)}, p = {fmtP(r.p)} ({r.perms} permutations).</>}</>}
         tools={<>
           <DistancePick ctx={ctx} value={dist} onChange={setDist} />
-          <span className="small">{candidates.slice(0, 8).map((f) => <label key={f} style={{ marginRight: 8 }}><input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))} /> {f}</label>)}</span>
+          <span className="small"><AllNone onAll={() => setFields(candidates.slice(0, 8))} onNone={() => setFields([])} />{' '}{candidates.slice(0, 8).map((f) => <label key={f} style={{ marginRight: 8 }}><input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))} /> {f}</label>)}</span>
         </>}
         onCsv={r ? () => download(`dbrda_${dist}.tsv`, toTsv(['sample', 'group', 'dbRDA1', 'dbRDA2'], prep.keep.map((j, k) => [proc.samples[j], ctx.sampleGroup(j), r.sites[k][0] ?? 0, r.sites[k][1] ?? 0]))) : undefined}>
         {'error' in prep && prep.error ? <div className="note">{prep.error}</div> : !fields.length ? <p className="muted">Choose at least one variable.</p> : !r ? (task.error ? <div className="note">{task.error}</div> : <TaskProgress label="db-RDA and permutation test" progress={task.progress} onCancel={task.cancel} />) : (

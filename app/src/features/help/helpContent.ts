@@ -60,7 +60,7 @@ export const HELP: HelpTopic[] = [
     body: [
       'Each figure has a toolbar. **Style** changes label, axis and legend sizes, font, bold text, point size, line width, fill opacity, gridlines, legend position and width. **Colours** gives the figure its own palette or any series its own colour, and sets the app-wide palette and heatmap scales. Both are remembered per figure, can be made the default for all figures, and are included in exports.',
       '**Export** saves PNG (with DPI), SVG, vector PDF, JPEG or WebP at journal column widths. **TSV** downloads the numbers behind the figure. **⤢** opens the figure full screen (useful on phones and tablets: turn the device sideways). ',
-      'Tables: click a column header to sort (numbers largest first, text A–Z); click again to reverse and a third time to restore the original order.',
+      'Tables: click a column header to sort (numbers largest first, text A–Z); click again to reverse and a third time to restore the original order. Lists of checkboxes (covariates, sources, R packages, protected variables, contaminant flags, filter values) have “all · none” shortcuts.',
     ],
   },
 

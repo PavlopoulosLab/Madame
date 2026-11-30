@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { Dataset, Settings, DesignSettings } from '../../lib/core/types';
 import { fieldType, type VarType } from '../../lib/stats/lm';
-import { Field, Seg } from '../../ui';
+import { Field, Seg, AllNone } from '../../ui';
 
 export function fieldTypes(ds: Dataset): Record<string, VarType> {
   return Object.fromEntries(ds.metaFields.map((f) => [f, fieldType(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))]));
@@ -48,7 +48,7 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
               }} /> treat {main} as discrete levels (compare B with A)
             </label>
           )}
-          <div className="lbl">Adjust for covariates</div>
+          <div className="lbl">Adjust for covariates {covCandidates.length > 1 && <AllNone onAll={() => set({ covariates: [...covCandidates] })} onNone={() => set({ covariates: [] })} />}</div>
           <div className="cov-list">
             {covCandidates.length === 0 && <span className="small muted">No other metadata fields.</span>}
             {covCandidates.map((f) => (

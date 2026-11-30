@@ -1,4 +1,5 @@
 // Opt-in card: run reference R packages on the MADAME server and merge their results into the consensus.
+import { AllNone } from '../../ui';
 import { useEffect, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import type { MethodDef, MethodResult } from '../../lib/methods/da';
@@ -92,6 +93,7 @@ export default function RBackend({ ctx }: { ctx: Ctx }) {
       ) : (
         <>
           <div className="row small" style={{ marginBottom: 6 }}>
+            <AllNone onAll={() => setPicked(status.methods.filter((m) => m.available).map((m) => m.id))} onNone={() => setPicked([])} />
             {status.methods.map((m) => (
               <label key={m.id} title={`${DESC[m.id] ?? ''} ${m.note}`} style={{ opacity: m.available ? 1 : 0.45 }}>
                 <input type="checkbox" disabled={!m.available || !!busy} checked={picked.includes(m.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, m.id] : picked.filter((x) => x !== m.id))} />

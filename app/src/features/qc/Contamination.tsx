@@ -4,7 +4,7 @@ import { processDataset } from '../../lib/core/process';
 import { decontam, detectControls, featuresForTaxa, mockQC, type DecontamMethod, type DecontamRow } from '../../lib/methods/contamination';
 import { ZYMO_D6300 } from '../../data/lowbiomass';
 import { download, toTsv } from '../../lib/io/export';
-import { Field, Figure, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Field, Figure, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, AllNone } from '../../ui';
 
 const TYPE_COLORS: Record<string, string> = { sample: '#0F766E', neg: '#E11D48', mock: '#7C3AED' };
 
@@ -226,7 +226,7 @@ function ContaminantTable({ rows, overrides, setOverrides, method }: { rows: Dec
       </div>
       <div className="scroll" style={{ maxHeight: 420 }}>
         <table className="data">
-          <thead><tr><th>flag</th><th>Taxon</th><th>mean rel.</th><th>in blanks</th><th>in samples</th><th>freq. score</th><th>prev. score</th><th>score</th></tr></thead>
+          <thead><tr><th data-nosort>flag <AllNone onAll={() => setOverrides(Object.fromEntries(rows.map((r) => [r.taxon, true])))} onNone={() => setOverrides(Object.fromEntries(rows.map((r) => [r.taxon, false])))} extra={[{ label: 'auto', on: () => setOverrides({}), title: 'Back to the automatic calls' }]} /></th><th>Taxon</th><th>mean rel.</th><th>in blanks</th><th>in samples</th><th>freq. score</th><th>prev. score</th><th>score</th></tr></thead>
           <tbody>{sorted.map((r) => {
             const on = overrides[r.taxon] ?? r.contaminant;
             return (

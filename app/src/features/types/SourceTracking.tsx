@@ -6,7 +6,7 @@ import type { Ctx } from '../../app/context';
 import { categoricalFields } from '../../lib/core/process';
 import { lowBiomassDataset } from '../../data/lowbiomass';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function SourceTracking({ ctx }: { ctx: Ctx }) {
@@ -52,7 +52,7 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
         <p className="lede">Estimate how much of each <b>sink</b> community comes from each <b>source</b>, plus an unknown source, with FEAST (Shenhav et al. 2019; port of the R package, which it tracks closely on known mixtures). Typical uses: reagent and extraction blanks → samples (how much of each sample is contamination?), mothers' body sites → infant gut, environment → host. Uses raw counts; sources and sinks are chosen from a metadata field.</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
           <label className="field"><span className="small muted">Metadata field</span><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></label>
-          <div className="field"><span className="small muted">Sources</span><div className="row small">{levels.map((l) => <label key={l}><input type="checkbox" checked={srcLv.includes(l)} disabled={l === sinkLv} onChange={(e) => setSrcLv(e.target.checked ? [...srcLv, l] : srcLv.filter((x) => x !== l))} /> {l}</label>)}</div></div>
+          <div className="field"><span className="small muted">Sources <AllNone onAll={() => setSrcLv(levels.filter((l) => l !== sinkLv))} onNone={() => setSrcLv([])} /></span><div className="row small">{levels.map((l) => <label key={l}><input type="checkbox" checked={srcLv.includes(l)} disabled={l === sinkLv} onChange={(e) => setSrcLv(e.target.checked ? [...srcLv, l] : srcLv.filter((x) => x !== l))} /> {l}</label>)}</div></div>
           <label className="field"><span className="small muted">Sinks</span><select value={sinkLv} onChange={(e) => setSinkLv(e.target.value)}><option value="">choose…</option>{levels.filter((l) => !srcLv.includes(l)).map((l) => <option key={l}>{l}</option>)}</select></label>
         </div>
         <div className="row" style={{ alignItems: 'center', marginTop: 6 }}>

@@ -62,6 +62,8 @@ export default function FilterPanel({ dsAll, st, setSt, kept }: { dsAll: Dataset
                       const on = f.values.includes(v);
                       return <span key={v} className={'chip' + (on ? ' on' : '')} onClick={() => update(k, { ...f, values: on ? f.values.filter((x) => x !== v) : [...f.values, v] })}>{v || '(missing)'} <span style={{ opacity: 0.7 }}>{c}</span></span>;
                     })}
+                    <span className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v) })} title="Keep every value">all</span>
+                    <span className="chip" onClick={() => update(k, { ...f, values: [] })} title="Keep no value (then tick the ones you want)">none</span>
                     <span className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v).filter((v) => !f.values.includes(v)) })} title="Invert selection">invert</span>
                   </div>
                 ) : (

@@ -7,7 +7,7 @@ import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { TaskResult } from '../../workers/tasks';
-import { Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, hideTip, lin, showTip } from '../../ui';
+import { Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, hideTip, lin, showTip, AllNone } from '../../ui';
 
 export default function BatchCorrection({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
@@ -48,7 +48,7 @@ export default function BatchCorrection({ ctx }: { ctx: Ctx }) {
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
           <Field label="Batch variable"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
           <Field label="Protect these variables" hint="Biological variables whose effect must be kept (e.g. disease status)">
-            <div className="row small">{dsAll.metaFields.filter((f) => f !== field).slice(0, 12).map((f) => <label key={f}><input type="checkbox" checked={covs.includes(f)} onChange={(e) => setCovs(e.target.checked ? [...covs, f] : covs.filter((c) => c !== f))} /> {f}</label>)}</div>
+            <div className="row small"><AllNone onAll={() => setCovs(dsAll.metaFields.filter((f) => f !== field).slice(0, 12))} onNone={() => setCovs([])} />{dsAll.metaFields.filter((f) => f !== field).slice(0, 12).map((f) => <label key={f}><input type="checkbox" checked={covs.includes(f)} onChange={(e) => setCovs(e.target.checked ? [...covs, f] : covs.filter((c) => c !== f))} /> {f}</label>)}</div>
           </Field>
         </div>
         <div className="row">

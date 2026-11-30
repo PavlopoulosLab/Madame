@@ -7,7 +7,7 @@ import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import type { Layout } from '../network/layouts';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
-import { Figure, Seg, TAXON_COLORS, esc, hideTip, lin, niceTicks, sequential, showTip, trunc } from '../../ui';
+import { Figure, Seg, TAXON_COLORS, esc, hideTip, lin, niceTicks, sequential, showTip, trunc, AllNone } from '../../ui';
 
 export interface TaxonList { id: string; name: string; taxa: string[]; source: string }
 export const MAX_LISTS = 10;
@@ -63,7 +63,7 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
             {msg && <div className="note">{msg}</div>}
           </div>
           <div>
-            <h3 style={{ marginTop: 0 }}>Your lists <span className="muted">({lists.length}/{MAX_LISTS}) · tick 2 or more to compare</span></h3>
+            <h3 style={{ marginTop: 0 }}>Your lists <span className="muted">({lists.length}/{MAX_LISTS}) · tick 2 or more to compare</span>{lists.length > 1 && <> <AllNone onAll={() => setActive(lists.map((l) => l.id))} onNone={() => setActive([])} /></>}</h3>
             {lists.length === 0 && <p className="small muted">No lists yet. Start with “Consensus ↑” and “Consensus ↓”, or one list per method.</p>}
             {lists.map((l, k) => (
               <div key={l.id} className="list-row">

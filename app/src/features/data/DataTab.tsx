@@ -24,7 +24,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import TaxonomyBrowser from './TaxonomyBrowser';
-import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc, AllNone } from '../../ui';
 
 const MAX_MB = 20;
 
@@ -235,7 +235,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
         <p className="lede">Untick a sample to leave it out of every analysis (for example a failed library or a duplicate); metadata rules are set under <b>Data ▾</b> in the bar above. {proc.samples.length} of {ctx.dsAll.samples.length} samples analysed{proc.dropped.samples.length ? ` (${proc.dropped.samples.length} below the depth cut-off)` : ''}.</p>
         <div className="scroll">
           <table className="data">
-            <thead><tr><th title="Include in the analysis">use</th><th>sample</th><th>reads</th>{ctx.dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
+            <thead><tr><th title="Include in the analysis" data-nosort>use <AllNone onAll={() => ctx.setSt({ excluded: [] })} extra={[{ label: 'invert', title: 'Swap used and excluded samples (at least one stays in)', on: () => { const ex = new Set(ctx.st.excluded ?? []); const next = ctx.dsAll.samples.filter((s) => !ex.has(s)); if (next.length < ctx.dsAll.samples.length) ctx.setSt({ excluded: next }); } }]} /></th><th>sample</th><th>reads</th>{ctx.dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
             <tbody>
               {ctx.dsAll.samples.map((s, k) => {
                 const excluded = (ctx.st.excluded ?? []).includes(s);

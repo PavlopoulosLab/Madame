@@ -80,7 +80,7 @@ export default function Krona({ ctx }: { ctx: Ctx }) {
 }
 
 /** Krona-style label fitting: curved along the arc when the segment is wide, radial when it is deep, the largest font
- * (11 → 8) at which the whole name fits, and a shortened name only when nothing else fits. */
+ * (11 → 8) at which the whole name fits, and a shortened name (6+ characters) only when nothing else fits. */
 const CHAR_W = 0.56;
 export function fitLabel(name: string, a0: number, a1: number, rMid: number, ring: number): { mode: 'arc' | 'radial'; size: number; text: string } | null {
   const along = (a1 - a0) * rMid - 6; // usable length along the arc
@@ -97,7 +97,7 @@ export function fitLabel(name: string, a0: number, a1: number, rMid: number, rin
   const size = 8;
   const arcRoom = ring >= size + 4 ? along : 0, radRoom = (a1 - a0) * rMid >= size + 2 ? across : 0;
   const room = Math.max(arcRoom, radRoom), n = Math.floor(room / (size * CHAR_W));
-  if (n < 4) return null;
+  if (n < 7) return null; // at least 6 characters and the ellipsis, or no label (the tooltip names it)
   return { mode: arcRoom >= radRoom ? 'arc' : 'radial', size, text: name.slice(0, n - 1) + '…' };
 }
 
