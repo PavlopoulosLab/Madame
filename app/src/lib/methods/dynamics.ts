@@ -54,6 +54,8 @@ export function silhouette(X: number[][], labels: number[]): number {
   let tot = 0;
   for (let i = 0; i < n; i++) {
     const mean = (k: number) => { const o = X.filter((_, j) => j !== i && labels[j] === k); return o.length ? o.reduce((s, x) => s + dist(X[i], x), 0) / o.length : 0; };
+    // Rousseeuw: a subject alone in its cluster scores 0, otherwise isolated outliers would each score 1.
+    if (!labels.some((k, j) => j !== i && k === labels[i])) continue;
     const a = mean(labels[i]);
     const b = Math.min(...ks.filter((k) => k !== labels[i]).map(mean));
     tot += b === 0 && a === 0 ? 0 : (b - a) / Math.max(a, b);

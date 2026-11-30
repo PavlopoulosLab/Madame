@@ -23,7 +23,9 @@ PORT=8787 MADAME_HOST=127.0.0.1 node server-dist/index.mjs
 ```
 
 Run it under systemd (`deploy/madame.service.example`) behind nginx (`deploy/nginx.conf.example`) with a
-certificate from certbot.
+certificate from certbot. The unit expects the repository at `/opt/madame` (built as above) and a `madame` system user
+(`sudo useradd --system madame`); systemd creates `/var/lib/madame` for that user, and snapshot links go to
+`/var/lib/madame/shares`.
 
 ## Settings (environment variables)
 

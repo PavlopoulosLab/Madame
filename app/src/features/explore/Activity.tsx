@@ -33,7 +33,7 @@ export default function Activity({ ctx }: { ctx: Ctx }) {
       const m = matchActivity(dsAll, rna);
       if (!m.nSamples) { setErr('No sample name of the RNA table matches the loaded (DNA) table.'); return; }
       if (!m.nFeatures) { setErr('No feature ID of the RNA table matches the loaded (DNA) table.'); return; }
-      ctx.patchDataset({ ...dsAll, activity: { source: m.source, samples: m.samples, features: m.features, counts: m.counts } });
+      ctx.patchDataset({ ...dsAll, activity: { source: m.source, samples: m.samples, features: m.features, counts: m.counts, rnaTotals: m.rnaTotals } });
     } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -55,12 +55,14 @@ export default function Activity({ ctx }: { ctx: Ctx }) {
 function ActivityView({ ctx, act }: { ctx: Ctx; act: ActivityData }) {
   const { proc, ds, st } = ctx;
   // the processed table may be collapsed to a rank: compute on the raw features kept by the filters
-  const features = useMemo(() => ds.features.filter((f) => act.features.includes(f)), [ds, act]);
+  const features = useMemo(() => { const has = new Set(act.features); return ds.features.filter((f) => has.has(f)); }, [ds, act]);
   const ratios = useMemo(() => activityRatios(ctx.dsAll, act, proc.samples, features), [ctx.dsAll, act, proc.samples, features]);
   const tests = useMemo(() => activityTest(ratios, ctx.idxA, ctx.idxB), [ratios, ctx.idxA, ctx.idxB]);
   const label = (f: string) => { const t = ds.taxonomy[f] ?? []; const n = [...t].reverse().find(Boolean); return n && n !== f ? `${n}` : f; };
   const rows = features.map((f, i) => ({ f, ...tests[i] })).filter((r) => r.n >= 3);
-  const ranked = [...rows].sort((a, b) => (Number.isFinite(a.p) && Number.isFinite(b.p) ? a.p - b.p : b.medAll - a.medAll));
+  // tested rows (finite p) first by p, then the untested ones by |median ratio|; one order, so the sort is consistent
+  const mag = (v: number) => (Number.isFinite(v) ? Math.abs(v) : -1);
+  const ranked = [...rows].sort((a, b) => { const fa = Number.isFinite(a.p), fb = Number.isFinite(b.p); return fa !== fb ? (fa ? -1 : 1) : fa && a.p !== b.p ? a.p - b.p : mag(b.medAll) - mag(a.medAll); });
   const sig = rows.filter((r) => r.q < st.alpha).length;
   const top = ranked.slice(0, 24);
   const W = 640, rowH = 20, ml = 230, H = top.length * rowH + 40;

@@ -22,3 +22,4 @@ enrichment/raw/
 .claude/settings.local.json
 .env
 .env.*
+!deploy/.env.example

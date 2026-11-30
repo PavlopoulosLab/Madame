@@ -1,93 +1,97 @@
-// Navigation grouped by the question each analysis answers (not by when it was added), in the order an analysis runs:
-// load and check the data → what is there → what differs → how it is organised → time and studies → report.
-// Data-type modules (functions, MAGs, viruses, multi-omics) form their own section; a module whose data are not
-// loaded stays visible but dimmed, so it can still be opened to add files or load an example.
-// The URL hash names the view (#differential, #ml, …), so old links keep working.
+// Navigation grouped by theme, in the order an analysis runs: load, check and correct the data → explore what is there
+// and who lives together → compare groups → time, replication and study size → functions → genomes and viruses →
+// report. Inside a section, an optional `group` caption separates runs of related tabs in the second menu row. A
+// module whose data are not loaded stays visible but dimmed, so it can still be opened to add files or load an example.
+// The URL hash names the view (#differential, #ml, …), so old links keep working when views move between sections.
 
 export const SECTIONS = [
   {
     id: 'start', label: 'Home', question: '', blurb: '',
-    tabs: [{ id: 'home', label: 'Home', blurb: 'Overview and quick start' }],
-  },
-  {
-    id: 'data', label: 'Data', question: 'Load and check', blurb: 'Load your data or an example, then check its quality',
     tabs: [
-      { id: 'data', label: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
-      { id: 'public', label: 'Public studies', parent: 'data', blurb: 'Search MGnify\'s analysed studies by keyword and biome and load their tables' },
-      { id: 'marker', label: 'Marker genes', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
-      { id: 'mapping', label: 'Mapping QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
-      { id: 'qc', label: 'Contamination', blurb: 'decontam-style contaminant detection and mock-community checks' },
-      { id: 'absolute', label: 'Absolute abundance', blurb: 'Microbial load from flow cytometry, qPCR or spike-ins: absolute abundances, load by group, and differences in amount vs proportion' },
-      { id: 'batch', label: 'Batch correction', blurb: 'Remove technical batch effects while protecting biological variables (MMUPHin)' },
+      { id: 'home', label: 'Home', blurb: 'Overview and quick start' },
     ],
   },
   {
-    id: 'what', label: 'Describe', question: 'What is there?', blurb: 'Who is in the communities, how much, how diverse',
+    id: 'data', label: 'Data', question: 'Load, check and correct', blurb: 'Load your data or an example, check its quality and correct it',
     tabs: [
-      { id: 'composition', label: 'Composition', blurb: 'Stacked bars, heatmaps and hierarchies' },
-      { id: 'krona', label: 'Krona', parent: 'composition', blurb: 'Interactive taxonomic sunburst' },
-      { id: 'core', label: 'Core microbiome', parent: 'composition', blurb: 'Taxa present in most samples: prevalence × detection, per group and shared' },
-      { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
+      { id: 'data', label: 'Load data', group: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
+      { id: 'public', label: 'Public studies', group: 'Load', parent: 'data', blurb: 'Search MGnify\'s analysed studies by keyword and biome and load their tables' },
+      { id: 'marker', label: 'Marker genes', group: 'Check quality', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
+      { id: 'mapping', label: 'Read mapping', group: 'Check quality', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
+      { id: 'qc', label: 'Contamination', group: 'Check quality', blurb: 'decontam-style contaminant detection and mock-community checks' },
+      { id: 'absolute', label: 'Absolute abundance', group: 'Correct', blurb: 'Microbial load from flow cytometry, qPCR or spike-ins: absolute abundances, load by group, and differences in amount vs proportion' },
+      { id: 'batch', label: 'Batch correction', group: 'Correct', blurb: 'Remove technical batch effects while protecting biological variables (MMUPHin)' },
     ],
   },
   {
-    id: 'differs', label: 'Compare', question: 'What differs?', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
+    id: 'what', label: 'Explore', question: 'What is there, and who lives together?', blurb: 'Who is in the communities, how diverse they are, which types and networks they form, and where the microbes come from',
     tabs: [
-      { id: 'differential', label: 'Differential abundance', blurb: 'Several methods, consensus, design formulas and R packages' },
-      { id: 'groups', label: 'Several groups', blurb: 'Global and pairwise tests across three or more groups, pairwise PERMANOVA, and group × time trends' },
-      { id: 'heattree', label: 'Heat tree', parent: 'differential', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
-      { id: 'enrichment', label: 'Enrichment', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
-      { id: 'power', label: 'Power & sample size', blurb: 'How many samples per group to detect a fold change or the observed community difference, using these data as a pilot' },
-      { id: 'ml', label: 'Prediction', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
+      { id: 'composition', label: 'Composition', group: 'Who is there', blurb: 'Stacked bars, heatmaps and hierarchies' },
+      { id: 'krona', label: 'Krona', group: 'Who is there', parent: 'composition', blurb: 'Interactive taxonomic sunburst' },
+      { id: 'core', label: 'Core microbiome', group: 'Who is there', parent: 'composition', blurb: 'Taxa present in most samples: prevalence × detection, per group and shared' },
+      { id: 'diversity', label: 'Diversity', group: 'Who is there', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
+      { id: 'types', label: 'Community types', group: 'Who is there', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
+      { id: 'network', label: 'Networks', group: 'Links & sources', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
+      { id: 'patterns', label: 'Pattern search', group: 'Links & sources', parent: 'network', blurb: 'Taxa that follow a chosen taxon, a numeric variable or a trend across groups' },
+      { id: 'sources', label: 'Source tracking', group: 'Links & sources', blurb: 'FEAST: how much of each sample comes from each source (blanks, mother, environment)' },
     ],
   },
   {
-    id: 'organised', label: 'Structure', question: 'Who lives together, and where do they come from?', blurb: 'Who co-occurs, which community types exist, where the microbes come from',
+    id: 'differs', label: 'Compare', question: 'What differs, and what does it mean?', blurb: 'Test groups or variables, interpret the hits and predict the outcome',
     tabs: [
-      { id: 'network', label: 'Networks', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
-      { id: 'patterns', label: 'Pattern search', parent: 'network', blurb: 'Taxa that follow a chosen taxon, a numeric variable or a trend across groups' },
-      { id: 'types', label: 'Community types', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
-      { id: 'sources', label: 'Source tracking', blurb: 'FEAST: how much of each sample comes from each source (blanks, mother, environment)' },
+      { id: 'differential', label: 'Differential abundance', group: 'Test', blurb: 'Several methods, consensus, design formulas and R packages' },
+      { id: 'heattree', label: 'Heat tree', group: 'Test', parent: 'differential', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
+      { id: 'groups', label: 'Several groups', group: 'Test', blurb: 'Global and pairwise tests across three or more groups, pairwise PERMANOVA, and group × time trends' },
+      { id: 'enrichment', label: 'Enrichment', group: 'Interpret & predict', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
+      { id: 'lists', label: 'Taxon lists', group: 'Interpret & predict', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
+      { id: 'ml', label: 'Prediction', group: 'Interpret & predict', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
     ],
   },
   {
-    id: 'time', label: 'Time & studies', question: 'How does it change, and does it replicate?', blurb: 'Follow subjects over time and combine cohorts',
+    id: 'time', label: 'Time & studies', question: 'How does it change, does it replicate, how many samples?', blurb: 'Follow subjects over time, combine cohorts and plan the next study',
     tabs: [
-      { id: 'longitudinal', label: 'Longitudinal', blurb: 'Trajectories, volatility and distances to baseline' },
+      { id: 'longitudinal', label: 'Over time', blurb: 'Trajectories, volatility and distances to baseline' },
       { id: 'meta', label: 'Meta-analysis', blurb: 'Random-effects meta-analysis across cohorts' },
+      { id: 'power', label: 'Sample size', blurb: 'How many samples per group to detect a fold change or the observed community difference, using these data as a pilot' },
     ],
   },
   {
-    id: 'modules', label: 'Data types', question: 'Views for specific data', blurb: 'Views for functional, genome-resolved, viral and multi-omics data',
+    id: 'modules', label: 'Functions', question: 'What can the community do?', blurb: 'Functional profiles, resistance genes and links to metabolites or host genes',
     tabs: [
-      { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
-      { id: 'mags', label: 'MAGs', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
-      { id: 'strains', label: 'Strains', blurb: 'Strain sharing and transmission (mother–infant, household, donor–recipient) and persistence within people, from StrainPhlAn or inStrain' },
-      { id: 'resistome', label: 'Resistome', blurb: 'Antimicrobial resistance genes by drug class and mechanism, group comparisons, genes on plasmids and the genomes that carry them' },
-      { id: 'crispr', label: 'CRISPR & proviruses', blurb: 'CRISPR arrays and Cas systems of the hosts, spacer–virus matches (who is immune to whom), spacer sharing between samples, and integrated or induced proviruses' },
-      { id: 'virome', label: 'Viruses', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
+      { id: 'functions', label: 'Pathways & genes', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
+      { id: 'resistome', label: 'Antibiotic resistance', blurb: 'Antimicrobial resistance genes by drug class and mechanism, group comparisons, genes on plasmids and the genomes that carry them' },
       { id: 'integration', label: 'Multi-omics', blurb: 'Link taxa to metabolites, host genes or any second table' },
     ],
   },
   {
-    id: 'report', label: 'Reproduce', question: 'Rerun and reuse', blurb: 'Save taxon lists and reproduce the analysis elsewhere',
+    id: 'genomes', label: 'Genomes & viruses', question: 'Which genomes, strains and viruses are there?', blurb: 'Assembled genomes, strain sharing, viruses and CRISPR immunity',
     tabs: [
-      { id: 'lists', label: 'Taxon lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
-      { id: 'storms', label: 'STORMS checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
+      { id: 'mags', label: 'Assembled genomes', group: 'Genomes', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
+      { id: 'strains', label: 'Strains', group: 'Genomes', blurb: 'Strain sharing and transmission (mother–infant, household, donor–recipient) and persistence within people, from StrainPhlAn or inStrain' },
+      { id: 'virome', label: 'Viruses', group: 'Viruses', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
+      { id: 'crispr', label: 'CRISPR & proviruses', group: 'Viruses', blurb: 'CRISPR arrays and Cas systems of the hosts, spacer–virus matches (who is immune to whom), spacer sharing between samples, and integrated or induced proviruses' },
+    ],
+  },
+  {
+    id: 'report', label: 'Reproduce', question: 'Report, rerun and reuse', blurb: 'Fill the reporting checklist and reproduce the analysis elsewhere',
+    tabs: [
+      { id: 'storms', label: 'Reporting checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
       { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
   },
   {
     id: 'help', label: 'Help', question: 'How it works', blurb: 'Getting started, input formats, every analysis, FAQ',
-    tabs: [{ id: 'help', label: 'Help', blurb: 'Getting started, input file formats with examples, every analysis explained, FAQ and glossary' }],
+    tabs: [
+      { id: 'help', label: 'Help', blurb: 'Getting started, input file formats with examples, every analysis explained, FAQ and glossary' },
+    ],
   },
 ] as const;
 
 type Section = (typeof SECTIONS)[number];
 export type SectionId = Section['id'];
 export type TabId = Section['tabs'][number]['id'];
-export interface TabDef { id: TabId; label: string; blurb: string; parent?: TabId }
+export interface TabDef { id: TabId; label: string; blurb: string; parent?: TabId; /** thematic caption that separates runs of tabs in the second menu row */ group?: string }
 
 /** every view, in menu order */
 export const TABS: readonly TabDef[] = SECTIONS.flatMap((s) => s.tabs as readonly TabDef[]);

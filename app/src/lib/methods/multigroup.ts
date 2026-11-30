@@ -8,7 +8,7 @@
 //   mixed model (Matthews et al. 1990, BMJ).
 import { bh, kruskalWallis, mannWhitney } from '../stats/stats';
 import { permanova } from '../stats/diversity';
-import { reportProgress } from '../progress';
+import { reportProgress, subProgress } from '../progress';
 
 export interface PairResult { a: string; b: string; fc: number[]; p: number[]; q: number[] }
 export interface MultiGroupResult { levels: string[]; pGlobal: number[]; qGlobal: number[]; means: number[][]; pairs: PairResult[] }
@@ -32,14 +32,16 @@ export function pairwisePermanova(D: number[][], labels: string[], perms: number
   const levels = [...new Set(labels)].filter((l) => labels.filter((x) => x === l).length >= 2);
   const keepAll = labels.map((l, i) => (levels.includes(l) ? i : -1)).filter((i) => i >= 0);
   const sub = (idx: number[]) => idx.map((i) => idx.map((j) => D[i][j]));
-  const global = permanova(sub(keepAll), keepAll.map((i) => labels[i]), perms);
+  // one slot of the progress range per test (global + pairs), so permanova's own progress does not reset the bar
+  const total = 1 + (levels.length * (levels.length - 1)) / 2;
+  const global = subProgress(0, 1 / total, () => permanova(sub(keepAll), keepAll.map((i) => labels[i]), perms));
   const pairs: { a: string; b: string; R2: number; F: number; p: number; q: number }[] = [];
-  const total = (levels.length * (levels.length - 1)) / 2;
   for (let i = 0; i < levels.length; i++) for (let k = i + 1; k < levels.length; k++) {
     const idx = labels.map((l, j) => (l === levels[i] || l === levels[k] ? j : -1)).filter((j) => j >= 0);
-    const r = permanova(sub(idx), idx.map((j) => labels[j]), perms, 7 + i * 31 + k);
+    const done = 1 + pairs.length;
+    const r = subProgress(done / total, (done + 1) / total, () => permanova(sub(idx), idx.map((j) => labels[j]), perms, 7 + i * 31 + k));
     pairs.push({ a: levels[i], b: levels[k], R2: r.R2, F: r.F, p: r.p, q: NaN });
-    reportProgress(pairs.length / total);
+    reportProgress((1 + pairs.length) / total);
   }
   const q = bh(pairs.map((x) => x.p));
   pairs.forEach((x, i) => (x.q = q[i]));

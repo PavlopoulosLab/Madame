@@ -33,7 +33,7 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <h2>Metagenome-assembled genomes</h2>
-        <p className="lede">Load the genome abundance table on the Data › Load page (CoverM genome mode with <code>-m count covered_fraction length</code>, or any genomes × samples table), then add the genome annotations here: <b>CheckM2</b> (or CheckM) quality, <b>GTDB-Tk</b> taxonomy, <b>dRep</b> clusters, <b>DRAM</b> <code>product.tsv</code> (or any genome × function table) and growth rates from <b>CoPTR</b> or <b>iRep</b>. Genomes then get MIMAG quality classes and a quality filter, and abundances can be normalised by genome size (Mapping QC).</p>
+        <p className="lede">Load the genome abundance table on the Data › Load page (CoverM genome mode with <code>-m count covered_fraction length</code>, or any genomes × samples table), then add the genome annotations here: <b>CheckM2</b> (or CheckM) quality, <b>GTDB-Tk</b> taxonomy, <b>dRep</b> clusters, <b>DRAM</b> <code>product.tsv</code> (or any genome × function table) and growth rates from <b>CoPTR</b> or <b>iRep</b>. Genomes then get MIMAG quality classes and a quality filter, and abundances can be normalised by genome size (Data › Read mapping).</p>
         <div className="row" style={{ alignItems: 'center' }}>
           <label className="btn small"><input type="file" multiple accept=".tsv,.csv,.txt" style={{ display: 'none' }} onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ''; }} />Add MAG annotation files…</label>
           <button className="btn small" onClick={() => ctx.loadDataset(magsExample())}>Load the MAG example</button>

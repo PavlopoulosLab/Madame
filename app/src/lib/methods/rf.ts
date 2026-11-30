@@ -87,7 +87,8 @@ export function randomForest(X: number[][], labels: string[], opts: { trees?: nu
     let drop = 0, cnt = 0;
     for (const { tree, oob } of forest) {
       if (!oob.length) continue;
-      const perm = [...oob].sort(() => rng() - 0.5);
+      const perm = [...oob];
+      for (let q = perm.length - 1; q > 0; q--) { const r = Math.floor(rng() * (q + 1)); [perm[q], perm[r]] = [perm[r], perm[q]]; }
       let a = 0, b = 0;
       oob.forEach((i, q) => { if (predict(tree, Xf[i]) === y[i]) a++; if (predict(tree, Xf[i], f, Xf[perm[q]][f]) === y[i]) b++; });
       drop += (a - b) / oob.length; cnt++;

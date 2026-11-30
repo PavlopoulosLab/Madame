@@ -57,13 +57,16 @@ export function Stability({ ctx, L, baseTime }: { ctx: Ctx; L: LongStructure; ba
   const rows = curves.map((c) => ({ c, ...stability(c.times, c.d, s0, e0) })).filter((r) => Number.isFinite(r.recovery));
   const groups = [...new Set(rows.map((r) => r.c.s.group))];
   const by = groups.map((g) => rows.filter((r) => r.c.s.group === g).map((r) => r.recovery));
-  const p = by.filter((g) => g.length >= 2).length === 2 ? mannWhitney(by[0], by[1]).p : by.filter((g) => g.length >= 2).length > 2 ? kruskalWallis(by).p : NaN;
+  // Test only the groups with at least 2 recovery values; tested names stay aligned with okBy for the subtitle.
+  const ok = groups.map((g, k) => ({ g, v: by[k] })).filter((o) => o.v.length >= 2), okBy = ok.map((o) => o.v);
+  const p = okBy.length === 2 ? mannWhitney(okBy[0], okBy[1]).p : okBy.length > 2 ? kruskalWallis(okBy).p : NaN;
+  const tested = ok.length < groups.length ? ` (${ok.map((o) => o.g).join(', ')}; groups with fewer than 2 subjects left out)` : '';
   const label = (t: number) => (L.numericTime ? String(t) : L.timeLabels[t]);
   const W = 460, H = 240, m = { l: 48, r: 10, t: 10, b: 34 };
   const y = lin(Math.min(-0.2, ...rows.map((r) => r.recovery)), 1.05, H - m.b, m.t), bw = (W - m.l - m.r) / Math.max(1, groups.length);
   return (
     <div className="card">
-      <Figure title="Stability after a disturbance" name="stability" subtitle={`For a disturbance (e.g. antibiotics) between two time points: displacement = largest Bray–Curtis distance from baseline inside the window; recovery = 1 − (distance at the last time ÷ displacement); 1 means back to baseline. ${Number.isFinite(p) ? `Groups differ in recovery: p = ${fmtP(p)}.` : ''}`}
+      <Figure title="Stability after a disturbance" name="stability" subtitle={`For a disturbance (e.g. antibiotics) between two time points: displacement = largest Bray–Curtis distance from baseline inside the window; recovery = 1 − (distance at the last time ÷ displacement); 1 means back to baseline. ${Number.isFinite(p) ? `Groups differ in recovery${tested}: p = ${fmtP(p)}.` : ''}`}
         tools={<><Field label="Disturbance from"><select value={s0} onChange={(e) => setStart(+e.target.value)}>{times.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field><Field label="to"><select value={e0} onChange={(e) => setEnd(+e.target.value)}>{times.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field></>}
         onCsv={() => download('stability.tsv', toTsv(['subject', 'group', 'displacement', 'final_distance', 'recovery'], rows.map((r) => [r.c.s.id, r.c.s.group, r.displacement, r.final, r.recovery])))}>
         {rows.length < 2 ? <div className="note">Too few subjects have samples inside and after the window. Choose an earlier window.</div> : (

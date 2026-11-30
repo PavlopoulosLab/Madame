@@ -1,7 +1,7 @@
 // The analysis context, always visible as one line under the menu: which data, what is compared, how taxa are
 // filtered and normalised, how results are shown, what is selected. Each chip opens a drawer with its settings.
 // The drawer does not block the page: figures update behind it while you change a setting.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import DesignPanel from '../features/setup/DesignPanel';
 import FilterPanel from '../features/setup/FilterPanel';
@@ -25,6 +25,8 @@ const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relat
 
 export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: TabId; ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
   const [open, setOpen] = useState<Panel | null>(null);
+  // the chip that opened the drawer, recorded on click (before the drawer takes focus) so focus can go back to it
+  const opener = useRef<HTMLElement | null>(null);
   const { ds, dsAll, st, proc, selected } = ctx;
   const rankLabel = ds.rankNames ? ds.rankNames[RANKS.indexOf(st.rank)] : st.rank;
   const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0) + describeMarker(st.marker).length + (st.absolute ? 1 : 0);
@@ -42,7 +44,7 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
 
   const chip = (id: Panel, label: string, value: ReactNode, opts: { warn?: boolean; title?: string } = {}) => (
     <button className={'ctx-chip' + (open === id ? ' on' : '') + (opts.warn ? ' warn' : '')} aria-expanded={open === id} aria-controls="ctx-drawer"
-      title={opts.title} onClick={() => setOpen(open === id ? null : id)}>
+      title={opts.title} onClick={(e) => { opener.current = e.currentTarget; setOpen(open === id ? null : id); }}>
       <span className="ctx-label">{label}</span><span className="ctx-value">{value}</span><span className="ctx-caret" aria-hidden>▾</span>
     </button>
   );
@@ -60,7 +62,7 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
         </div>
       </div>
       {open && (
-        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)}>
+        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)} opener={opener}>
           {open === 'data' && <DataPanel ctx={ctx} close={() => setOpen(null)} nFilters={nFilters} />}
           {open === 'compare' && <ComparePanel ctx={ctx} design={design} />}
           {open === 'taxa' && <TaxaPanel ctx={ctx} />}
@@ -73,12 +75,11 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
   );
 }
 
-function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Drawer({ title, onClose, opener, children }: { title: string; onClose: () => void; opener: RefObject<HTMLElement | null>; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus(); }, [title]);
   // return focus to the chip that opened the drawer, and keep Tab inside the drawer while it is open
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !ref.current) return;
       const f = [...ref.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null);
@@ -88,8 +89,8 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); if (opener?.isConnected) opener.focus(); };
-  }, []);
+    return () => { document.removeEventListener('keydown', onKey); const back = opener.current; if (back?.isConnected) back.focus(); };
+  }, [opener]);
   // rendered into <body>: the sticky header's backdrop-filter would otherwise trap position: fixed
   return createPortal(
     <aside id="ctx-drawer" className="drawer" role="dialog" aria-label={title} tabIndex={-1} ref={ref}>

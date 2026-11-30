@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, Fragment } from 'react';
 import { exampleDataset } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { lowBiomassDataset } from '../data/lowbiomass';
@@ -133,8 +133,9 @@ export default function App() {
   const openSession = async (f: File) => {
     try {
       const j = parseSession(await f.text());
+      const st0 = { ...defaultSettings(j.dataset), ...j.settings }; // before setDs, so a failure leaves the current analysis
       setDs(j.dataset);
-      setStRaw({ ...defaultSettings(j.dataset), ...j.settings });
+      setStRaw(st0);
       setSelected(new Set(j.selected ?? []));
       if (Array.isArray(j.lists) && j.lists.length) {
         setListsRaw((own) => { const merged = [...own, ...(j.lists as TaxonList[]).filter((l) => !own.some((o) => o.id === l.id))]; try { localStorage.setItem('madame-lists', JSON.stringify(merged)); } catch { /* private mode */ } return merged; });
@@ -326,9 +327,11 @@ export default function App() {
             <div className="subnav-inner">
               <span className="subnav-title" title={section.blurb}>{section.question}</span>
               <nav className="subtabs" aria-label={`${section.label} views`}>
-                {(section.tabs as readonly { id: TabId; label: string; blurb: string; parent?: string }[]).filter((t) => !t.parent).map((t) => {
+                {(section.tabs as readonly { id: TabId; label: string; blurb: string; parent?: string; group?: string }[]).filter((t) => !t.parent).map((t, i, arr) => {
                   const has = moduleHasData(t.id, dsAll);
-                  return <button key={t.id} className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
+                  // a thematic caption starts each run of tabs that share a group
+                  const caption = t.group && t.group !== arr[i - 1]?.group ? <span className="subgroup" aria-hidden>{t.group}</span> : null;
+                  return <Fragment key={t.id}>{caption}<button className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} aria-label={t.group ? `${t.label} (${t.group})` : undefined} onClick={() => goto(t.id)}>{t.label}</button></Fragment>;
                 })}
               </nav>
             </div>
@@ -347,7 +350,7 @@ export default function App() {
       )}
       {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
-      {tab === 'home' ? <Home ctx={ctx} /> : (
+      {tab === 'home' ? <div id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></div> : (
       <div className="layout" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
         <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && (

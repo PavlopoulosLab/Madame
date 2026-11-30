@@ -6,28 +6,33 @@
 import { bh, mannWhitney } from '../stats/stats';
 import type { Dataset } from './types';
 
-export interface ActivityData { source: string; samples: string[]; features: string[]; counts: number[][] }
+/** `rnaTotals`: per-sample reads of the whole RNA table, including features not in the DNA table, so that RNA shares
+ *  are normalised like DNA shares (over every feature), not only over the matched ones. */
+export interface ActivityData { source: string; samples: string[]; features: string[]; counts: number[][]; rnaTotals?: number[] }
 
-const shares = (counts: number[][], nS: number) => {
-  const tot = Array.from({ length: nS }, (_, j) => counts.reduce((s, r) => s + (r[j] || 0), 0) || 1);
+const shares = (counts: number[][], nS: number, totals?: number[]) => {
+  const tot = Array.from({ length: nS }, (_, j) => totals?.[j] || counts.reduce((s, r) => s + (r[j] || 0), 0) || 1);
   return counts.map((r) => r.map((v, j) => (v || 0) / tot[j]));
 };
 
 /** Match an RNA table to the DNA table: shared samples and features. */
 export function matchActivity(dna: Dataset, rna: Dataset): ActivityData & { nSamples: number; nFeatures: number } {
-  const samples = dna.samples.filter((s) => rna.samples.includes(s));
+  const rS = new Map(rna.samples.map((s, j) => [s, j]));
+  const samples = dna.samples.filter((s) => rS.has(s));
   const fIdx = new Map(rna.features.map((f, i) => [f, i]));
   const features = dna.features.filter((f) => fIdx.has(f));
-  const sIdx = samples.map((s) => rna.samples.indexOf(s));
+  const sIdx = samples.map((s) => rS.get(s)!);
   const counts = features.map((f) => sIdx.map((j) => rna.counts[fIdx.get(f)!][j]));
-  return { source: rna.name, samples, features, counts, nSamples: samples.length, nFeatures: features.length };
+  const rnaTotals = sIdx.map((j) => rna.counts.reduce((s, r) => s + (r[j] || 0), 0));
+  return { source: rna.name, samples, features, counts, rnaTotals, nSamples: samples.length, nFeatures: features.length };
 }
 
 /** log2 RNA/DNA per feature (rows) × sample (columns of `samples`); NaN where the feature is absent from the DNA. */
 export function activityRatios(dna: Dataset, act: ActivityData, samples: string[], features: string[]) {
-  const dS = samples.map((s) => dna.samples.indexOf(s)), rS = samples.map((s) => act.samples.indexOf(s));
+  const dSi = new Map(dna.samples.map((s, j) => [s, j])), aSi = new Map(act.samples.map((s, j) => [s, j]));
+  const dS = samples.map((s) => dSi.get(s) ?? -1), rS = samples.map((s) => aSi.get(s) ?? -1);
   const okS = samples.map((_, k) => dS[k] >= 0 && rS[k] >= 0);
-  const dnaSh = shares(dna.counts, dna.samples.length), rnaSh = shares(act.counts, act.samples.length);
+  const dnaSh = shares(dna.counts, dna.samples.length), rnaSh = shares(act.counts, act.samples.length, act.rnaTotals);
   const dI = new Map(dna.features.map((f, i) => [f, i])), rI = new Map(act.features.map((f, i) => [f, i]));
   let minNZ = Infinity;
   for (const r of [...dnaSh, ...rnaSh]) for (const v of r) if (v > 0 && v < minNZ) minNZ = v;

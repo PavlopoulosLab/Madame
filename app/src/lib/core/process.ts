@@ -43,10 +43,13 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     e.row.forEach((v, k) => { if (depth[k] > 0 && v / depth[k] > st.minRelAbundance) detected++; });
     return detected / Math.max(1, samples.length) >= st.minPrevalence && e.row.some((v) => v > 0);
   });
+  const filtered: { lowCount?: number; lowVariance?: number } = {};
   // 3b. low-count filter (counts only): ≥ minCount reads in ≥ minCountPrev of samples
   if (st.minCount && !ds.isRelative) {
+    const n0 = entries.length;
     const need = (st.minCountPrev ?? 0.2) * samples.length;
     entries = entries.filter((e) => { let n = 0; for (const v of e.row) if (v >= st.minCount!) n++; return n >= need; });
+    filtered.lowCount = n0 - entries.length;
   }
   // 3c. low-variance filter: drop the least variable share by IQR, SD or CV of relative abundance
   if (st.varFilter && st.varDrop && entries.length > 10) {
@@ -61,6 +64,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     const drop = Math.floor(scored.length * st.varDrop);
     const keep = new Set(scored.slice(drop).map((x) => x.e));
     entries = entries.filter((e) => keep.has(e));
+    filtered.lowVariance = drop;
   }
 
   // unique labels
@@ -88,7 +92,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
 
   return {
     rank: st.rank, samples, taxa, lineage: entries.map((e) => e.path), counts, rel, clr, norm,
-    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, isRelative: ds.isRelative,
+    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative,
   };
 }
 

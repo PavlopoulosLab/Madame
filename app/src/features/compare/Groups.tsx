@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { groupByTime, multiGroup } from '../../lib/methods/multigroup';
 import { categoricalFields, groupsOf } from '../../lib/core/process';
-import { distanceMatrix, type BasicDistance } from '../../lib/stats/diversity';
+import type { BasicDistance } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
 import { Field, Figure, TaskProgress, diverging, esc, fmtP, hideTip, showTip, trunc } from '../../ui';
@@ -53,18 +53,18 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>Pairwise cells: log2 fold change of mean relative abundance; * = FDR &lt; {st.alpha}.</p>
       </div>
-      <PairwisePermanova ctx={ctx} groups={groups} />
+      <PairwisePermanova ctx={ctx} field={field} groups={groups} />
       <GroupTime ctx={ctx} field={field} />
     </>
   );
 }
 
-function PairwisePermanova({ ctx, groups }: { ctx: Ctx; groups: Record<string, number[]> }) {
+function PairwisePermanova({ ctx, field, groups }: { ctx: Ctx; field: string; groups: Record<string, number[]> }) {
   const { proc } = ctx;
   const [dist, setDist] = useState<BasicDistance>('Bray–Curtis');
   const labels = useMemo(() => { const l = new Array(proc.samples.length).fill(''); Object.entries(groups).forEach(([g, idx]) => idx.forEach((j) => (l[j] = g))); return l; }, [groups, proc]);
   const keep = labels.map((l, j) => (l ? j : -1)).filter((j) => j >= 0);
-  const task = useTask('pairwisePermanova', () => { const D = distanceMatrix(proc, dist); return { D: keep.map((i) => keep.map((j) => D[i][j])), labels: keep.map((j) => labels[j]), perms: 999 }; }, JSON.stringify([idOf(proc), dist, Object.keys(groups)]), { auto: false });
+  const task = useTask('pairwisePermanova', () => { const D = ctx.div.dist(dist); return { D: keep.map((i) => keep.map((j) => D[i][j])), labels: keep.map((j) => labels[j]), perms: 999 }; }, JSON.stringify([idOf(proc), dist, field, labels]), { auto: false });
   const r = task.data;
   return (
     <div className="card">
@@ -92,7 +92,7 @@ function GroupTime({ ctx, field }: { ctx: Ctx; field: string }) {
   const res = useMemo(() => {
     if (!subject || !time) return null;
     const subj = proc.samples.map((s) => ds.metadata[s]?.[subject] ?? '');
-    const t = proc.samples.map((s) => Number(ds.metadata[s]?.[time]));
+    const t = proc.samples.map((s) => { const v = (ds.metadata[s]?.[time] ?? '').trim(); return v === '' ? NaN : Number(v); }); // blank = missing, not 0
     const g = proc.samples.map((s) => ds.metadata[s]?.[field] ?? '');
     return groupByTime(proc.clr, subj, t, g);
   }, [ds, proc, subject, time, field]);

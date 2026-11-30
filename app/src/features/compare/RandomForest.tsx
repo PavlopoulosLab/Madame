@@ -15,8 +15,10 @@ export default function RandomForest({ ctx }: { ctx: Ctx }) {
   const lv = scope === 'ab' ? [st.groupA, st.groupB].filter((l) => levels.includes(l)) : levels.filter((l) => (groups.get(l)?.length ?? 0) >= 2);
   const idx = lv.flatMap((l) => groups.get(l) ?? []);
   const M = scale === 'clr' ? proc.clr : proc.rel;
-  const task = useTask('randomForest', () => (lv.length >= 2 ? { X: idx.map((j) => M.map((r) => r[j])), labels: idx.map((j) => ctx.sampleGroup(j)), trees } : null),
-    JSON.stringify([idOf(proc), lv, trees, scale]), { auto: false });
+  const labels = idx.map((j) => ctx.sampleGroup(j));
+  // the key carries the group field and which samples are in each group: another field can have the same level names
+  const task = useTask('randomForest', () => (lv.length >= 2 ? { X: idx.map((j) => M.map((r) => r[j])), labels, trees } : null),
+    JSON.stringify([idOf(proc), st.groupField, idx, labels, trees, scale]), { auto: false });
   const r = task.data;
   const top = r ? r.mda.slice(0, 15) : [];
   const W = 560, rh = 18, ml = 240, H = top.length * rh + 34;

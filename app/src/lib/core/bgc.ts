@@ -3,7 +3,9 @@
 // potential of a sample is Σ (genome relative abundance × number of BGCs of a class in that genome).
 import type { Dataset } from './types';
 
-export interface Bgc { genome: string; id: string; product: string; cls: string; contigEdge?: boolean }
+/** `alt`: a second genome name to try when `genome` matches nothing (antiSMASH: the input file it records).
+ *  `example`: made up by exampleBgcs, replaced as a whole when real results are added. */
+export interface Bgc { genome: string; id: string; product: string; cls: string; contigEdge?: boolean; alt?: string; example?: boolean }
 
 const strip = (s: string) => s.replace(/^.*[\\/]/, '').replace(/\.(json|tsv|txt|csv|gbk|fa|fna|fasta|clusters)(\.gz)?$/gi, '').replace(/\.(clusters|regions)$/i, '');
 
@@ -25,11 +27,15 @@ export function bgcClass(product: string): string {
   return 'Other / unknown';
 }
 
-/** Parse one antiSMASH JSON result (the genome is the file name, or the input file it records). */
+/** Parse one antiSMASH JSON result. The genome is the uploaded file name, as the UI asks; the input file antiSMASH
+ *  records (often a shared Prokka/Bakta name such as PROKKA_01012024.gbk) is only tried when the file name does not
+ *  match, or first when the file name is a generic antiSMASH output name. */
 export function parseAntismashJson(text: string, filename: string): Bgc[] {
   const j = JSON.parse(text);
   if (!Array.isArray(j.records)) throw new Error('Not an antiSMASH JSON result (no "records").');
-  const genome = strip(j.input_file || filename);
+  const fromFile = strip(filename), fromInput = typeof j.input_file === 'string' && j.input_file ? strip(j.input_file) : '';
+  const generic = /^(regions|results?|output|antismash|index|data)$/i.test(fromFile);
+  const [genome, alt] = generic && fromInput ? [fromInput, fromFile] : [fromFile, fromInput && fromInput !== fromFile ? fromInput : undefined];
   const out: Bgc[] = [];
   for (const r of j.records) {
     const regions = (r.features ?? []).filter((f: { type: string }) => f.type === 'region');
@@ -37,11 +43,11 @@ export function parseAntismashJson(text: string, filename: string): Bgc[] {
       regions.forEach((f: { qualifiers?: Record<string, string[]> }, k: number) => {
         const q = f.qualifiers ?? {};
         const product = (q.product ?? ['unknown']).join(';');
-        out.push({ genome, id: `${r.id}.region${String(q.region_number?.[0] ?? k + 1).padStart(3, '0')}`, product, cls: bgcClass(product), contigEdge: /true/i.test(q.contig_edge?.[0] ?? '') });
+        out.push({ genome, alt, id: `${r.id}.region${String(q.region_number?.[0] ?? k + 1).padStart(3, '0')}`, product, cls: bgcClass(product), contigEdge: /true/i.test(q.contig_edge?.[0] ?? '') });
       });
     } else for (const [k, a] of (r.areas ?? []).entries()) {
       const product = (a.products ?? ['unknown']).join(';');
-      out.push({ genome, id: `${r.id}.region${String(k + 1).padStart(3, '0')}`, product, cls: bgcClass(product) });
+      out.push({ genome, alt, id: `${r.id}.region${String(k + 1).padStart(3, '0')}`, product, cls: bgcClass(product) });
     }
   }
   return out;
@@ -76,14 +82,16 @@ export function parseBgcFile(text: string, filename: string): Bgc[] {
   return text.trimStart().startsWith('{') ? parseAntismashJson(text, filename) : parseBgcTable(text, filename);
 }
 
-/** Map BGC genome names onto the features of the table (exact, then without extensions, then by prefix). */
+/** Map BGC genome names onto the features of the table (exact, then without extensions, then by prefix), trying the
+ *  alternative name when the first matches nothing. */
 export function matchBgcs(ds: Dataset, bgcs: Bgc[]): { bgcs: Bgc[]; matched: number; unmatched: string[] } {
   const exact = new Set(ds.features);
   const byStrip = new Map(ds.features.map((f) => [strip(f), f]));
   const out: Bgc[] = [];
   const unmatched = new Set<string>();
-  for (const b of bgcs) {
-    const f = exact.has(b.genome) ? b.genome : byStrip.get(strip(b.genome)) ?? ds.features.find((x) => b.genome.startsWith(x + '_') || b.genome.startsWith(x + '.'));
+  const find = (g: string) => exact.has(g) ? g : byStrip.get(strip(g)) ?? ds.features.find((x) => g.startsWith(x + '_') || g.startsWith(x + '.'));
+  for (const { alt, ...b } of bgcs) {
+    const f = find(b.genome) ?? (alt ? find(alt) : undefined);
     if (f) out.push({ ...b, genome: f }); else unmatched.add(b.genome);
   }
   return { bgcs: out, matched: new Set(out.map((b) => b.genome)).size, unmatched: [...unmatched] };
@@ -112,7 +120,7 @@ export function exampleBgcs(ds: Dataset): Bgc[] {
     const n = (i * 7 + 3) % 5;
     for (let k = 0; k < n; k++) {
       const product = products[(i * 5 + k * 3) % products.length];
-      out.push({ genome: f, id: `${f}_region${k + 1}`, product, cls: bgcClass(product), contigEdge: (i + k) % 4 === 0 });
+      out.push({ genome: f, id: `${f}_region${k + 1}`, product, cls: bgcClass(product), contigEdge: (i + k) % 4 === 0, example: true });
     }
   });
   return out;

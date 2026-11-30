@@ -24,6 +24,7 @@ import { permanovaPower } from '../lib/methods/power';
 import { nmds } from '../lib/stats/nmds';
 import { randomForest } from '../lib/methods/rf';
 import { pairwisePermanova } from '../lib/methods/multigroup';
+import { lefse } from '../lib/methods/lefse';
 import { computeLayout, type Layout, type LEdge, type LNode } from '../features/network/layouts';
 
 type NetOpts = { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null };
@@ -72,6 +73,8 @@ export const TASKS = {
   /** cytoscape.js network layouts (headless) */
   pairwisePermanova: (a: { D: number[][]; labels: string[]; perms: number }) => pairwisePermanova(a.D, a.labels, a.perms),
   randomForest: (a: { X: number[][]; labels: string[]; trees: number }) => randomForest(a.X, a.labels, { trees: a.trees }),
+  /** LEfSe: Kruskal–Wallis on every clade, then bootstrapped LDA effect sizes */
+  lefse: (a: { paths: string[][]; rel: number[][]; idxA: number[]; idxB: number[]; alpha: number }) => lefse(a.paths, a.rel, a.idxA, a.idxB, { alpha: a.alpha }),
   nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
   powerPermanova: (a: { D: number[][]; idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(a.D, a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),

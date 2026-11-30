@@ -7,17 +7,38 @@ import { detectMarker, describeMarker } from '../../lib/core/marker';
 import { describeAbsolute } from '../../lib/core/absolute';
 import { describeFilters } from '../../lib/core/subset';
 import { METHODS } from '../../lib/methods/da';
-import { RANKS } from '../../lib/core/types';
+import { RANKS, type Dataset } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 
 interface Item { section: string; id: string; item: string; auto?: string; hint?: string }
 
+// detectMarker only reads kingdom shares, so a bacteria-dominated shotgun profile also comes out as '16S'. The
+// sequencing approach is only stated when something else says the table is an amplicon table.
+function looksAmplicon(ds: Dataset): boolean {
+  const text = [ds.name, ds.source, ...ds.notes].join(' ');
+  if (/metaphlan|kraken|bracken|motus|shotgun|metagenom|humann|hitchip|coverm/i.test(text)) return false;
+  if (ds.sequences || ds.taxConfidence) return true;
+  if (/\b(16S|18S|ITS[12]?)\b/.test(text) || /qiime|dada2|deblur|amplicon|mothur|usearch|vsearch|\bASVs?\b|\bOTUs?\b|silva|unite|greengenes|\bpr2\b/i.test(text)) return true;
+  // QIIME 2 names ASVs by the MD5 of the sequence, DADA2 by the sequence; UNITE species hypotheses (SH…FU)
+  const ids = ds.features.slice(0, 50);
+  return ids.length > 0 && ids.filter((f) => /^[0-9a-f]{32}$/i.test(f) || /^[ACGTN]{50,}$/i.test(f) || /^(asv|otu|zotu)[_\-.]?\d+$/i.test(f) || /SH\d{6,}\.\d+FU/i.test(f)).length > ids.length / 2;
+}
+
+// control samples: only fields named like a sample type / control column, and values that name a control
+const CONTROL_FIELD = /type|control|blank|description/i;
+// control-like tokens anywhere in the value (underscores and camelCase count as separators: 'extraction_blank',
+// 'PCR_blank', 'NTC_1', 'mock_community', 'ZymoMock'), but not a bare 'negative' (a test result) or a mock treatment
+const CONTROL_VALUE = /blank|(^|[^a-z])ntc([^a-z]|$)|mock(?![-_ ]?(infect|treat|inocul|vaccin))|negative[_ -]?(control|ctrl)|neg[_ -]?(control|ctrl)|kit[_ -]?(control|blank)|water[_ -]?control/i;
+
 function buildItems(ctx: Ctx): Item[] {
   const { ds, dsAll, st, proc, levels, groups } = ctx;
-  const marker = detectMarker(dsAll);
-  const kind = dsAll.kind === 'functions' ? 'functional profiles (pathways / gene families)' : dsAll.kind === 'virome' ? 'viral OTUs (virome)' : dsAll.mags ? 'metagenome-assembled genomes' : marker !== 'unknown' ? `${marker} amplicon sequencing` : 'taxonomic profiles';
+  const detected = detectMarker(dsAll);
+  const marker = detected !== 'unknown' && looksAmplicon(dsAll) ? detected : 'unknown';
+  const kind = dsAll.kind === 'functions' ? 'functional profiles (pathways / gene families)' : dsAll.kind === 'virome' ? 'viral OTUs (virome)' : dsAll.mags ? 'metagenome-assembled genomes' : marker !== 'unknown' ? `${marker} amplicon sequencing` : 'taxonomic profiles (sequencing approach, amplicon or shotgun: to add)';
   const groupSizes = st.groupField ? levels.map((l) => `${l} (n=${groups.get(l)?.length ?? 0})`).join(', ') : '';
-  const blanks = dsAll.samples.filter((s) => /blank|negative|ntc|mock/i.test(Object.values(dsAll.metadata[s] ?? {}).join(' '))).length;
+  const isCtl = (s: string, f: string) => CONTROL_VALUE.test((dsAll.metadata[s]?.[f] ?? '').trim());
+  const ctlFields = dsAll.metaFields.filter((f) => CONTROL_FIELD.test(f) && dsAll.samples.some((s) => isCtl(s, f)));
+  const blanks = dsAll.samples.filter((s) => ctlFields.some((f) => isCtl(s, f))).length;
   const filt = [describeFilters(st), ...describeMarker(st.marker)].filter(Boolean).join('; ');
   return [
     { section: 'Abstract', id: '1.1', item: 'Study design, body site / environment, sequencing approach', auto: `${kind}; ${dsAll.samples.length} samples`, hint: 'e.g. cross-sectional case–control study of stool, 16S V4 sequencing' },
@@ -30,16 +51,16 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Methods: laboratory', id: '4.2', item: 'DNA extraction method and kit', hint: 'e.g. QIAamp PowerFecal Pro, bead beating' },
     { section: 'Methods: laboratory', id: '4.3', item: 'Amplified region and primers, or library preparation (shotgun)', auto: marker === '16S' ? '16S rRNA gene (region and primers: to add)' : marker === 'ITS' ? 'ITS region (primers: to add)' : marker === '18S' ? '18S rRNA gene (region and primers: to add)' : undefined },
     { section: 'Methods: laboratory', id: '4.4', item: 'Sequencing platform, run and read length', hint: 'e.g. Illumina MiSeq 2×250 bp' },
-    { section: 'Methods: laboratory', id: '4.5', item: 'Negative and positive controls (blanks, mock communities)', auto: blanks ? `${blanks} control samples (blank / negative / mock) found in the metadata${st.removedFeatures?.length ? `; ${st.removedFeatures.length} contaminant features removed (decontam-style, MADAME)` : ''}` : 'No blank or mock samples recognised in the metadata' },
+    { section: 'Methods: laboratory', id: '4.5', item: 'Negative and positive controls (blanks, mock communities)', auto: blanks ? `${blanks} control samples (blank / negative / mock) found in the metadata (${ctlFields.join(', ')})${st.removedFeatures?.length ? `; ${st.removedFeatures.length} contaminant features removed (decontam-style, MADAME)` : ''}` : 'No blank or mock samples recognised in the metadata' },
     { section: 'Methods: laboratory', id: '4.6', item: 'Batch effects (runs, extraction batches) and correction', auto: dsAll.batchCorrection ? `Batch correction on “${dsAll.batchCorrection.field}” (MMUPHin-style), protecting ${dsAll.batchCorrection.covariates.join(', ') || 'no variables'}` : undefined },
     { section: 'Methods: bioinformatics', id: '5.1', item: 'Processing pipeline, versions and parameters (denoising/clustering, profiling)', auto: `Input: ${dsAll.source}${dsAll.notes[0] ? ` (${dsAll.notes[0].slice(0, 120)})` : ''}`, hint: 'e.g. QIIME 2 2024.10 with DADA2; MetaPhlAn 4.1' },
     { section: 'Methods: bioinformatics', id: '5.2', item: 'Reference database for taxonomy and its version', hint: 'e.g. SILVA 138.1, GTDB r220, UNITE 10' },
-    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${st.minCount ? `; taxa with fewer than ${st.minCount} reads in ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples removed` : ''}${st.varFilter ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa (${st.varFilter.toUpperCase()}) removed` : ''}; ${proc.taxa.length} ${proc.rank.toLowerCase()}-level taxa in ${proc.samples.length} samples analysed` },
+    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${proc.rank.toLowerCase()}-level taxa in ${proc.samples.length} samples analysed` },
     { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${(dsAll.rankNames ? dsAll.rankNames[RANKS.indexOf(st.rank)] : st.rank)} level; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
     { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
     { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: `${METHODS.map((m) => m.name).join(', ')}; consensus of at least half the methods at Benjamini–Hochberg FDR < ${st.alpha}` },
     { section: 'Methods: statistics', id: '6.3', item: 'Handling of repeated measures / non-independence', auto: st.design?.block ? `Blocking factor ${st.design.block} in the design formula` : undefined, hint: 'Subject as block or random effect, or one sample per subject' },
-    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'See Compare › Power & sample size' },
+    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'See Time & studies › Sample size' },
     { section: 'Results', id: '7.1', item: 'Number of samples and reads after each filtering step', auto: `${dsAll.samples.length} samples loaded, ${ds.samples.length} after sample filters, ${proc.samples.length} after the depth cut-off; ${dsAll.features.length} features → ${proc.taxa.length} taxa` },
     { section: 'Results', id: '7.2', item: 'Effect sizes with confidence intervals, not only p-values', hint: 'Fold changes and intervals are in the differential-abundance table (TSV)' },
     { section: 'Discussion', id: '8.1', item: 'Limitations (compositionality, confounding, causality)', hint: 'Relative data; observational design; database coverage' },
@@ -50,7 +71,9 @@ function buildItems(ctx: Ctx): Item[] {
 
 export default function Storms({ ctx }: { ctx: Ctx }) {
   const items = useMemo(() => buildItems(ctx), [ctx]);
-  const key = `madame-storms:${ctx.dsAll.name}`;
+  // name plus a fingerprint, so two studies uploaded under the same file name do not share notes
+  const { dsAll } = ctx;
+  const key = `madame-storms:${dsAll.name}|${dsAll.samples.length}x${dsAll.features.length}|${dsAll.samples.slice(0, 3).join(',')}`;
   const [notes, setNotes] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } });
   useEffect(() => { try { setNotes(JSON.parse(localStorage.getItem(key) || '{}')); } catch { setNotes({}); } }, [key]);
   const put = (id: string, v: string) => { const n = { ...notes, [id]: v }; setNotes(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };

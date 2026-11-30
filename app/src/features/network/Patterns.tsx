@@ -7,7 +7,8 @@ import { download, toTsv } from '../../lib/io/export';
 import { bh } from '../../lib/stats/stats';
 import { Figure, Seg, esc, fmtP, hideTip, lin, showTip, trunc } from '../../ui';
 
-type Target = { kind: 'taxon'; i: number } | { kind: 'field'; f: string } | { kind: 'trend' };
+type Target = { kind: 'taxon'; name: string } | { kind: 'field'; f: string } | { kind: 'trend' };
+type Resolved = { kind: 'taxon'; i: number } | { kind: 'field'; f: string } | { kind: 'trend' };
 
 export default function Patterns({ ctx }: { ctx: Ctx }) {
   const { proc, dsAll, levels, st } = ctx;
@@ -15,12 +16,15 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
     const v = proc.samples.map((s) => dsAll.metadata[s]?.[f]).filter((x) => x !== undefined && x !== '' && x !== 'NA');
     return v.length >= 4 && v.every((x) => Number.isFinite(Number(x))) && new Set(v).size > 2;
   }), [dsAll, proc]);
-  const [target, setTarget] = useState<Target>({ kind: 'taxon', i: 0 });
+  // the target taxon is kept by name, so it stays the same taxon when the rank or filters change the list
+  const [target, setTarget] = useState<Target>({ kind: 'taxon', name: '' });
   const [method, setMethod] = useState<'spearman' | 'pearson'>('spearman');
   const [scale, setScale] = useState<'clr' | 'rel'>('clr');
   const [order, setOrder] = useState<string[]>(levels);
-  const lv = order.filter((l) => levels.includes(l)).concat(levels.filter((l) => !order.includes(l)));
-  const t: Target = target.kind === 'taxon' && target.i >= proc.taxa.length ? { kind: 'taxon', i: 0 } : target;
+  // missing values ('NA', empty) are not a step of the trend
+  const lv = useMemo(() => { const ok = levels.filter((l) => l !== '' && !/^(na|nan|none)$/i.test(l)); return order.filter((l) => ok.includes(l)).concat(ok.filter((l) => !order.includes(l))); }, [order, levels]);
+  const ti = target.kind === 'taxon' ? Math.max(0, proc.taxa.indexOf(target.name)) : -1;
+  const t = useMemo<Resolved>(() => target.kind === 'taxon' ? { kind: 'taxon', i: ti } : target, [target, ti]);
   const X = scale === 'clr' ? proc.clr : proc.rel;
   const y = useMemo(() => {
     if (t.kind === 'taxon') return X[t.i];
@@ -44,7 +48,7 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
       <p className="lede">Find the taxa that rise and fall with a taxon of interest, with a numeric variable (age, BMI, a metabolite), or with a trend across the groups in an order you set (e.g. healthy → mild → severe). One correlation per taxon, Benjamini–Hochberg across taxa. Correlations of relative data can be spurious; CLR values reduce, but do not remove, that problem.</p>
       <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
         <label className="small">Pattern&nbsp;
-          <select value={value} onChange={(e) => { const v = e.target.value; setTarget(v === 'trend' ? { kind: 'trend' } : v.startsWith('f:') ? { kind: 'field', f: v.slice(2) } : { kind: 'taxon', i: +v.slice(2) }); }}>
+          <select value={value} onChange={(e) => { const v = e.target.value; setTarget(v === 'trend' ? { kind: 'trend' } : v.startsWith('f:') ? { kind: 'field', f: v.slice(2) } : { kind: 'taxon', name: proc.taxa[+v.slice(2)] ?? '' }); }}>
             <optgroup label="Taxon">{proc.taxa.map((n, i) => <option key={n} value={`t:${i}`}>{trunc(n, 50)}</option>)}</optgroup>
             {numeric.length > 0 && <optgroup label="Numeric variable">{numeric.map((f) => <option key={f} value={`f:${f}`}>{f}</option>)}</optgroup>}
             {levels.length > 1 && <optgroup label="Groups"><option value="trend">Trend across {st.groupField} groups</option></optgroup>}

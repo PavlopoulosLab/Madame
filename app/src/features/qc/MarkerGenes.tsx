@@ -59,7 +59,7 @@ function EukGuide({ ctx, marker }: { ctx: Ctx; marker: 'ITS' | '18S' }) {
   const info = useMemo(() => {
     const reads = dsAll.features.map((_, i) => dsAll.counts[i].reduce((a, b) => a + b, 0));
     const tot = reads.reduce((a, b) => a + b, 0) || 1;
-    const unid = (r: number) => dsAll.features.reduce((s, f, i) => { const t = dsAll.taxonomy[f] ?? []; const v = t[r] ?? ''; return s + (!v || /unidentified|unclassified|incertae|_sp$|^s__$|^g__$/i.test(v) ? reads[i] : 0); }, 0) / tot;
+    const unid = (r: number) => dsAll.features.reduce((s, f, i) => { const t = dsAll.taxonomy[f] ?? []; const v = t[r] ?? ''; return s + (!v || /unidentified|unclassified|incertae|(^|\s)sp\.?$/i.test(v) ? reads[i] : 0); }, 0) / tot;
     const sh = dsAll.features.filter((f) => /SH\d{6,}\.\d+FU/i.test(f + ' ' + (dsAll.taxonomy[f] ?? []).join(' '))).length;
     const lens = dsAll.sequences ? Object.values(dsAll.sequences).map((x) => x.length).sort((a, b) => a - b) : [];
     const q = (p: number) => lens[Math.min(lens.length - 1, Math.floor(p * lens.length))];

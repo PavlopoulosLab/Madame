@@ -20,7 +20,9 @@ export function Bgcs({ ctx }: { ctx: Ctx }) {
     if (!all.length) return;
     const m = matchBgcs(dsAll, all);
     if (!m.matched) { setErr(`No genome name matches a feature of the table (first names in the files: ${m.unmatched.slice(0, 3).join(', ')}). Name antiSMASH JSON files after the genome, or add a "genome" column.`); return; }
-    ctx.patchDataset({ ...dsAll, bgcs: [...(dsAll.bgcs ?? []).filter((b) => !m.bgcs.some((x) => x.genome === b.genome)), ...m.bgcs] });
+    // real results replace the made-up example BGCs entirely; earlier real uploads are kept except for re-uploaded genomes
+    const upGenomes = new Set(m.bgcs.map((b) => b.genome));
+    ctx.patchDataset({ ...dsAll, bgcs: [...(dsAll.bgcs ?? []).filter((b) => !b.example && !upGenomes.has(b.genome)), ...m.bgcs] });
     if (m.unmatched.length) setErr(`${m.unmatched.length} genome name(s) did not match the table: ${m.unmatched.slice(0, 4).join(', ')}${m.unmatched.length > 4 ? '…' : ''}`);
   };
   return (
@@ -31,7 +33,7 @@ export function Bgcs({ ctx }: { ctx: Ctx }) {
         <label className="btn small primary">Add antiSMASH / GECCO results…<input type="file" hidden multiple accept=".json,.tsv,.txt,.csv" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ''; }} /></label>
         {!dsAll.bgcs && <button className="btn small" onClick={() => ctx.patchDataset({ ...dsAll, bgcs: exampleBgcs(dsAll) })} title="Made-up BGCs for the loaded genomes, to see the view">Try with example BGCs</button>}
         {dsAll.bgcs && <button className="btn small" onClick={() => ctx.patchDataset({ ...dsAll, bgcs: undefined })}>Remove BGCs</button>}
-        {dsAll.bgcs && <span className="small muted">{dsAll.bgcs.length} BGCs in {new Set(dsAll.bgcs.map((b) => b.genome)).size} genomes</span>}
+        {dsAll.bgcs && <span className="small muted">{dsAll.bgcs.some((b) => b.example) && <b>Example (made-up) BGCs, replaced when you add real results · </b>}{dsAll.bgcs.length} BGCs in {new Set(dsAll.bgcs.map((b) => b.genome)).size} genomes</span>}
       </div>
       {err && <div className="note">{err}</div>}
       {dsAll.bgcs && dsAll.bgcs.length > 0 && <BgcView ctx={ctx} bgcs={dsAll.bgcs} />}
@@ -57,7 +59,7 @@ function BgcView({ ctx, bgcs }: { ctx: Ctx; bgcs: Bgc[] }) {
   const edge = bgcs.filter((b) => b.contigEdge).length;
   return (
     <Figure title="BGC potential" name={view === 'community' ? 'bgc_community' : 'bgc_genomes'}
-      subtitle={view === 'community' ? <>Mean BGCs per genome-equivalent in {st.groupA} and {st.groupB} (Wilcoxon, BH).{edge ? ` ${edge} of ${bgcs.length} BGCs sit on a contig edge and may be incomplete.` : ''}</> : <>BGCs per class in the {genomes.length} most abundant genomes with BGCs.</>}
+      subtitle={view === 'community' ? <>{bgcs.some((b) => b.example) ? 'Example (made-up) BGCs. ' : ''}Mean BGCs per genome-equivalent in {st.groupA} and {st.groupB} (Wilcoxon, BH).{edge ? ` ${edge} of ${bgcs.length} BGCs sit on a contig edge and may be incomplete.` : ''}</> : <>{bgcs.some((b) => b.example) ? 'Example (made-up) BGCs. ' : ''}BGCs per class in the {genomes.length} most abundant genomes with BGCs.</>}
       tools={<Seg value={view} options={[{ value: 'community', label: 'Community' }, { value: 'genomes', label: 'Genomes' }]} onChange={setView} />}
       onCsv={() => download(view === 'community' ? 'bgc_community_potential.tsv' : 'bgcs.tsv', view === 'community' ? toTsv(['class', ...proc.samples], pot.classes.map((c, k) => [c, ...pot.values[k]])) : toTsv(['genome', 'bgc', 'product', 'class', 'contig_edge'], bgcs.map((b) => [b.genome, b.id, b.product, b.cls, b.contigEdge === undefined ? '' : String(b.contigEdge)])))}>
       {view === 'community' ? (
@@ -106,7 +108,9 @@ export function Complementarity({ ctx }: { ctx: Ctx }) {
       const mods = F.names.filter((_, m) => (F.values[a][m] < 0.5 && F.values[b][m] >= 0.75) || (F.values[b][m] < 0.5 && F.values[a][m] >= 0.75));
       pairs.push({ a, b, ab: C[i][k], ba: C[k][i], rho: ct.r, p: ct.p, mods });
     }));
-    pairs.sort((x, y) => Math.max(y.ab, y.ba) * Math.max(0, y.rho) - Math.max(x.ab, x.ba) * Math.max(0, x.rho));
+    // rho is NaN when it cannot be estimated (n < 4, constant abundance): counts as no co-abundance, keeping the sort consistent
+    const pos = (r: number) => (r > 0 ? r : 0);
+    pairs.sort((x, y) => Math.max(y.ab, y.ba) * pos(y.rho) - Math.max(x.ab, x.ba) * pos(x.rho));
     return { gs, C, pairs };
   }, [ds, sIdx, F, nTop]);
   const cell = 16, ml = 230, mt = 150, W = ml + res.gs.length * cell + 16, H = mt + res.gs.length * cell + 8;

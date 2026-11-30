@@ -1,6 +1,7 @@
 // Non-metric multidimensional scaling (Kruskal 1964) by SMACOF with monotone (isotonic) regression of configuration
 // distances on the rank order of the input dissimilarities, several random starts plus a PCoA start; returns the
-// lowest stress-1 solution, rotated to principal axes (as vegan::metaMDS does). Ties: primary approach.
+// lowest stress-1 solution, rotated to principal axes (as vegan::metaMDS does). Ties: primary approach (pairs with equal
+// dissimilarity are not constrained among themselves: each iteration orders them by their current distance before PAVA).
 import { mulberry32 } from './stats';
 import { pcoa } from './diversity';
 import { reportProgress } from '../progress';
@@ -21,12 +22,18 @@ function pava(y: number[]): number[] {
   return out;
 }
 
-function run(D: number[][], X: number[][], pairs: [number, number][], iters: number) {
+function run(X: number[][], pairs: [number, number][], ties: [number, number][], iters: number) {
   const n = X.length, k = X[0].length;
   let stress = Infinity;
+  const ord = pairs.map((_, p) => p);
   for (let it = 0; it < iters; it++) {
     const d = pairs.map(([i, j]) => Math.sqrt(X[i].reduce((s, v, q) => s + (v - X[j][q]) ** 2, 0)));
-    const dhat = pava(d);
+    for (const [a, b] of ties) {
+      const seg = ord.slice(a, b).sort((u, v) => d[u] - d[v]);
+      for (let q = a; q < b; q++) ord[q] = seg[q - a];
+    }
+    const fit = pava(ord.map((p) => d[p])), dhat = new Array<number>(d.length);
+    ord.forEach((p, q) => (dhat[p] = fit[q]));
     // normalise disparities so Σ dhat² = n(n−1)/2
     const ss = dhat.reduce((s, v) => s + v * v, 0) || 1, scale = Math.sqrt(pairs.length / ss);
     for (let p = 0; p < dhat.length; p++) dhat[p] *= scale;
@@ -51,11 +58,18 @@ export function nmds(D: number[][], k = 2, opts: { tries?: number; iters?: numbe
   const pairs: [number, number][] = [];
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j]);
   pairs.sort((a, b) => D[a[0]][a[1]] - D[b[0]][b[1]]);
+  // blocks [start, end) of tied dissimilarities
+  const ties: [number, number][] = [];
+  for (let a = 0, b = 1; a < pairs.length; a = b++) {
+    const v = D[pairs[a][0]][pairs[a][1]];
+    while (b < pairs.length && Math.abs(D[pairs[b][0]][pairs[b][1]] - v) <= 1e-12 * Math.max(1, Math.abs(v))) b++;
+    if (b - a > 1) ties.push([a, b]);
+  }
   const rng = mulberry32(opts.seed ?? 7);
-  let best = run(D, pcoa(D, k).coords.map((r) => [...r]), pairs, iters);
+  let best = run(pcoa(D, k).coords.map((r) => [...r]), pairs, ties, iters);
   reportProgress(1 / (tries + 1));
   for (let t = 0; t < tries; t++) {
-    const r = run(D, Array.from({ length: n }, () => Array.from({ length: k }, () => rng() - 0.5)), pairs, iters);
+    const r = run(Array.from({ length: n }, () => Array.from({ length: k }, () => rng() - 0.5)), pairs, ties, iters);
     if (r.stress < best.stress) best = r;
     reportProgress((t + 2) / (tries + 1));
   }

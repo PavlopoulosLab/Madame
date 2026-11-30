@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { daPower, daSampleSize, pooledSD } from '../../lib/methods/power';
-import { distanceMatrix, type BasicDistance } from '../../lib/stats/diversity';
+import type { BasicDistance } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
 import { Field, Figure, Seg, TaskProgress, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
@@ -16,10 +16,9 @@ export default function Power({ ctx }: { ctx: Ctx }) {
   const [pi, setPi] = useState(0.1);
   const [target, setTarget] = useState(0.8);
   const two = idxA.length >= 2 && idxB.length >= 2;
-  const a = two ? idxA : proc.samples.map((_, j) => j), b = two ? idxB : [];
-  const sd = useMemo(() => pooledSD(proc.clr, a, b), [proc, a.join(), b.join()]);
+  const sd = useMemo(() => (two ? pooledSD(proc.clr, idxA, idxB) : []), [proc, two, idxA.join(), idxB.join()]);
   const alphaStar = st.alpha * pi;
-  const nNow = two ? Math.round((idxA.length + idxB.length) / 2) : proc.samples.length;
+  const nNow = Math.round((idxA.length + idxB.length) / 2);
   const curve = useMemo(() => NS.map((n) => {
     const p = sd.map((s) => daPower(s, fc, n, alphaStar)).filter(Number.isFinite).sort((x, y) => x - y);
     const q = (f: number) => p[Math.min(p.length - 1, Math.floor(f * (p.length - 1)))] ?? NaN;
@@ -32,12 +31,14 @@ export default function Power({ ctx }: { ctx: Ctx }) {
   const path = (k: 'med' | 'lo' | 'hi') => curve.map((c, i) => `${i ? 'L' : 'M'}${x(Math.log(c.n)).toFixed(1)},${y(c[k]).toFixed(1)}`).join('');
   const band = `${path('hi')} ${[...curve].reverse().map((c) => `L${x(Math.log(c.n)).toFixed(1)},${y(c.lo).toFixed(1)}`).join('')} Z`;
   const half = nFor(target);
+  const medNow = (() => { const p = rows.map((r) => r.now).filter(Number.isFinite).sort((x, y) => x - y); return p.length ? p[Math.floor(0.5 * (p.length - 1))] : NaN; })();
+  if (!two) return <div className="card"><h2>Power and sample size</h2><p className="muted">Set two groups with at least two samples each under Compare ▾: the within-group spread of the data sets the power.</p></div>;
 
   return (
     <>
       <div className="card">
         <h2>Power and sample size</h2>
-        <p className="lede">The loaded data serve as a pilot study: the spread of each taxon's centred log-ratio abundance between samples sets how many samples are needed to detect a change. {two ? `Spread is estimated within ${st.groupA} and ${st.groupB}.` : 'With no two groups chosen, the spread across all samples is used.'} Use it to plan a study, or to judge whether a negative result had enough samples.</p>
+        <p className="lede">The loaded data serve as a pilot study: the spread of each taxon's centred log-ratio abundance between samples sets how many samples are needed to detect a change. Spread is estimated within {st.groupA} and {st.groupB}. Use it to plan a study, or to judge whether a negative result had enough samples.</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
           <Field label="Fold change to detect"><Seg value={String(fc)} options={['1.5', '2', '3', '4'].map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => setFc(+v)} /></Field>
           <Field label="Share of taxa that truly differ" hint="Sets the per-taxon level that keeps the FDR"><Seg value={String(pi)} options={[{ value: '0.05', label: '5%' }, { value: '0.1', label: '10%' }, { value: '0.2', label: '20%' }]} onChange={(v) => setPi(+v)} /></Field>
@@ -45,7 +46,7 @@ export default function Power({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="grid3" style={{ marginTop: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <div className="stat"><b>{nNow}</b><span>samples per group now</span></div>
-          <div className="stat"><b>{fmtPct(curve.find((c) => c.n >= nNow)?.med ?? NaN)}</b><span>median power now ({fc}×, FDR {st.alpha})</span></div>
+          <div className="stat"><b>{fmtPct(medNow)}</b><span>median power now ({fc}×, FDR {st.alpha})</span></div>
           <div className="stat"><b>{half ?? `> ${NS[NS.length - 1]}`}</b><span>per group for {Math.round(target * 100)}% median power</span></div>
           <div className="stat"><b>{rows.filter((r) => r.need <= nNow).length} / {rows.length}</b><span>taxa already powered at {nNow}</span></div>
         </div>
@@ -69,7 +70,7 @@ export default function Power({ ctx }: { ctx: Ctx }) {
             <tbody>{rows.slice(0, 400).map((r) => <tr key={r.t}><td>{trunc(r.t, 34)}</td><td>{r.sd.toFixed(2)}</td><td>{fmtPct(r.now)}</td><td>{Number.isFinite(r.need) ? r.need : '> 2000'}</td></tr>)}</tbody></table>
         </div>
       </div>
-      {two && <BetaPower ctx={ctx} />}
+      <BetaPower ctx={ctx} />
     </>
   );
 }
@@ -77,15 +78,19 @@ export default function Power({ ctx }: { ctx: Ctx }) {
 function BetaPower({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB, st } = ctx;
   const [dist, setDist] = useState<BasicDistance>('Bray–Curtis');
-  const task = useTask('powerPermanova', () => ({ D: distanceMatrix(proc, dist), idxA, idxB, ns: [5, 10, 15, 20, 30, 40, 60, 80, 100], reps: 40, perms: 99, alpha: 0.05 }), JSON.stringify([idOf(proc), dist, idxA.length, idxB.length]), { auto: false });
+  // subsampling without replacement: sizes stop at the smaller pilot group (capped for run time)
+  const nMax = Math.min(idxA.length, idxB.length, 300);
+  const ns = [...[3, 5, 10, 15, 20, 30, 40, 60, 80, 100, 150, 200].filter((n) => n < nMax), nMax];
+  const task = useTask('powerPermanova', () => ({ D: ctx.div.dist(dist), idxA, idxB, ns, reps: 40, perms: 99, alpha: 0.05 }), JSON.stringify([idOf(proc), dist, st.groupField, idxA, idxB]), { auto: false });
   const res = task.data;
   const W = 520, H = 260, m = { l: 48, r: 12, t: 12, b: 40 };
-  const x = lin(Math.log(5), Math.log(100), m.l, W - m.r), y = lin(0, 1, H - m.b, m.t);
+  const lx = Math.log(ns[0]), hx = Math.max(Math.log(nMax), lx + 1);
+  const x = lin(lx, hx, m.l, W - m.r), y = lin(0, 1, H - m.b, m.t);
   const n80 = res?.find((r) => r.power >= 0.8)?.n;
   return (
     <div className="card">
       <Figure title="Power to detect the community difference (PERMANOVA)" name="permanova_power"
-        subtitle={<>Resampling {st.groupA} and {st.groupB} with replacement at each size, 40 times, PERMANOVA with 99 permutations ({dist}); power = share of draws with p &lt; 0.05 (as in micropower, Kelly et al. 2015). {res && <>Observed effect R² ≈ {((res[res.length - 1]?.meanR2 ?? 0) * 100).toFixed(1)}%. {n80 ? <><b>{n80}</b> per group reach 80% power.</> : 'Even 100 per group stay below 80% power.'}</>}</>}
+        subtitle={<>Subsampling n of the {st.groupA} and {st.groupB} samples without replacement, 40 times per size up to the smaller group ({nMax}), PERMANOVA with 99 permutations ({dist}); power = share of subsamples with p &lt; 0.05. {res && <>Mean R² at {nMax} per group ≈ {((res[res.length - 1]?.meanR2 ?? 0) * 100).toFixed(1)}%. {n80 ? <><b>{n80}</b> per group reach 80% power.</> : `Below 80% power at every size up to ${nMax} per group.`}</>}</>}
         tools={<select className="input" style={{ width: 'auto' }} value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{(['Bray–Curtis', 'Jaccard', 'Aitchison'] as BasicDistance[]).map((d) => <option key={d}>{d}</option>)}</select>}
         onCsv={res ? () => download('permanova_power.tsv', toTsv(['n_per_group', 'power', 'mean_R2'], res.map((r) => [r.n, r.power, r.meanR2]))) : undefined}>
         {!res && !task.busy && <button className="btn primary small" onClick={task.run}>Estimate PERMANOVA power</button>}
@@ -102,7 +107,7 @@ function BetaPower({ ctx }: { ctx: Ctx }) {
           </svg>
         )}
       </Figure>
-      {res && <p className="small muted" style={{ marginBottom: 0 }}>The estimate assumes a new study resembles this one; resampling from small pilots overstates certainty.</p>}
+      {res && <p className="small muted" style={{ marginBottom: 0 }}>The estimate assumes a new study resembles this one; sizes beyond the pilot groups cannot be estimated this way (duplicating samples would make the test anti-conservative), and near the pilot size the curve mostly reflects whether the pilot itself was significant. To plan a larger study, simulate one (e.g. micropower, Kelly et al. 2015).</p>}
     </div>
   );
 }

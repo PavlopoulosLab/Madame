@@ -152,5 +152,7 @@ export interface Processed {
   norm: number[][]; // according to chosen normalisation
   depth: number[]; // per sample
   dropped: { samples: string[]; taxa: number };
+  /** taxa removed by the low-count and low-variance filters (undefined = the filter did not run) */
+  filtered?: { lowCount?: number; lowVariance?: number };
   isRelative: boolean;
 }

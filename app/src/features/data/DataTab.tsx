@@ -188,13 +188,13 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
               </ul>
             )}
             <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
-              {isLarge && <label className="check-row" style={{ flexBasis: '100%' }}><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> <span className="small muted">· pool features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString()} most abundant, into one “Other” row (recommended for tables this size in a browser)</span></span></label>}
+              {isLarge && <label className="check-row" style={{ flexBasis: '100%' }}><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> <span className="small muted">· remove features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString()} most abundant (their reads are left out; recommended for tables this size in a browser)</span></span></label>}
               <button className="btn primary" disabled={blocking || (!pending.table && !pending.tree && !pending.viral)} title={blocking ? 'Fix the errors above first' : undefined} onClick={() => { apply(); setFileIssues({}); setTexts({}); }}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load these files'}</button>
               <span className="small muted">Want to see the expected format? Download the example&nbsp;
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a>,{' '}
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a> and{' '}
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_taxonomy.tsv', ex.taxonomy); }}>taxonomy</a>.
-                {' '}MAG, coverage and multi-omics files are added on the <a href="#mags">MAGs</a>, <a href="#mapping">Mapping QC</a> and <a href="#integration">Multi-omics</a> pages.
+                {' '}MAG, coverage and multi-omics files are added on the <a href="#mags">Assembled genomes</a>, <a href="#mapping">Read mapping</a> and <a href="#integration">Multi-omics</a> pages.
               </span>
             </div>
           </div>

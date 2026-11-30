@@ -4,12 +4,15 @@
 //     Φ(|ln f| / (σ √(2/n)) − z(1 − α*/2)),
 //   with α* the per-taxon level that keeps the FDR at α when a fraction π of taxa truly differ (α* ≈ α·π, the
 //   usual approximation for Benjamini–Hochberg; Jung 2005).
-//   Beta diversity: resampling (as in micropower, Kelly et al. 2015): draw n samples per group with replacement from
-//   the two groups, run PERMANOVA, and count how often p < α. This is the power to detect the difference observed in
-//   the pilot data.
+//   Beta diversity: subsampling. Draw n samples per group WITHOUT replacement from the two pilot groups, run PERMANOVA,
+//   and count how often p < α. A random subset of a random sample is itself a random sample, so under no difference
+//   the expected power is α. n is limited to the pilot group sizes: drawing with replacement beyond them puts exact
+//   duplicates (distance 0) inside each group, which inflates F and drives power to 1 even when nothing differs. The
+//   curve therefore cannot extrapolate past the pilot; near the pilot size it approaches whether the pilot itself was
+//   significant. (micropower, Kelly et al. 2015, instead simulates new distance matrices for a chosen effect.)
 import { normCdf, mulberry32 } from '../stats/stats';
 import { permanova } from '../stats/diversity';
-import { reportProgress } from '../progress';
+import { reportProgress, subProgress } from '../progress';
 
 /** inverse of the standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9) */
 export function qnorm(p: number): number {
@@ -49,19 +52,21 @@ export function daSampleSize(sd: number, foldChange: number, alphaStar: number, 
   return n > nMax ? Infinity : Math.max(2, n);
 }
 
-/** PERMANOVA power by resampling n per group from the two observed groups. */
+/** PERMANOVA power by subsampling n per group without replacement (sizes above the smaller group are dropped). */
 export function permanovaPower(D: number[][], idxA: number[], idxB: number[], ns: number[], reps: number, perms: number, alpha: number, seed = 1): { n: number; power: number; meanR2: number }[] {
   const rng = mulberry32(seed);
   const out: { n: number; power: number; meanR2: number }[] = [];
-  const total = ns.length * reps;
+  const sizes = ns.filter((n) => n >= 2 && n <= idxA.length && n <= idxB.length);
+  const total = sizes.length * reps;
+  // partial Fisher–Yates: n distinct indices
+  const pick = (idx: number[], n: number) => { const v = [...idx]; for (let i = 0; i < n; i++) { const j = i + Math.floor(rng() * (v.length - i)); [v[i], v[j]] = [v[j], v[i]]; } return v.slice(0, n); };
   let done = 0;
-  for (const n of ns) {
+  for (const n of sizes) {
     let hits = 0, r2 = 0;
     for (let r = 0; r < reps; r++) {
-      const pick = (idx: number[]) => Array.from({ length: n }, () => idx[Math.floor(rng() * idx.length)]);
-      const s = [...pick(idxA), ...pick(idxB)];
+      const s = [...pick(idxA, n), ...pick(idxB, n)];
       const sub = s.map((i) => s.map((j) => D[i][j]));
-      const res = permanova(sub, [...Array(n).fill('A'), ...Array(n).fill('B')], perms, 1 + r);
+      const res = subProgress(done / total, (done + 1) / total, () => permanova(sub, [...Array(n).fill('A'), ...Array(n).fill('B')], perms, 1 + r));
       if (res.p < alpha) hits++;
       r2 += res.R2;
       reportProgress(++done / total);

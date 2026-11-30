@@ -5,6 +5,8 @@ After=network.target
 
 [Service]
 User=madame
+# systemd creates /var/lib/madame owned by User= (snapshot links are stored under it)
+StateDirectory=madame
 WorkingDirectory=/opt/madame/app
 Environment=PORT=8787 MADAME_HOST=127.0.0.1 MADAME_TRUST_PROXY=1 MADAME_SHARE_DIR=/var/lib/madame/shares
 ExecStart=/usr/bin/node server-dist/index.mjs
