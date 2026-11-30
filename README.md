@@ -39,7 +39,7 @@ Across all views:
 
 ## Input formats
 
-Processed tables only (no FASTQ), up to 20 MB per file. Only the abundance table is required. The in-app **Help** page has an example of each format and the commands that produce it.
+Processed tables only (no FASTQ), up to 200 MB per file (larger than 20,000 features × 1,000 samples: rare features are pooled on loading). Only the abundance table is required. The in-app **Help** page has an example of each format and the commands that produce it.
 
 | Data | Accepted files |
 |---|---|

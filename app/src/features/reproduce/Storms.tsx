@@ -1,0 +1,83 @@
+// STORMS reporting checklist (Strengthening The Organization and Reporting of Microbiome Studies; Mirzayi et al. 2021,
+// Nat Med). Items MADAME knows are filled from the data and settings; the others (study design, sampling, laboratory
+// work) are typed in and remembered for this dataset. Export as Markdown or TSV for the supplement.
+import { useEffect, useMemo, useState } from 'react';
+import type { Ctx } from '../../app/context';
+import { detectMarker, describeMarker } from '../../lib/core/marker';
+import { describeAbsolute } from '../../lib/core/absolute';
+import { describeFilters } from '../../lib/core/subset';
+import { METHODS } from '../../lib/methods/da';
+import { RANKS } from '../../lib/core/types';
+import { download, toTsv } from '../../lib/io/export';
+
+interface Item { section: string; id: string; item: string; auto?: string; hint?: string }
+
+function buildItems(ctx: Ctx): Item[] {
+  const { ds, dsAll, st, proc, levels, groups } = ctx;
+  const marker = detectMarker(dsAll);
+  const kind = dsAll.kind === 'functions' ? 'functional profiles (pathways / gene families)' : dsAll.kind === 'virome' ? 'viral OTUs (virome)' : dsAll.mags ? 'metagenome-assembled genomes' : marker !== 'unknown' ? `${marker} amplicon sequencing` : 'taxonomic profiles';
+  const groupSizes = st.groupField ? levels.map((l) => `${l} (n=${groups.get(l)?.length ?? 0})`).join(', ') : '';
+  const blanks = dsAll.samples.filter((s) => /blank|negative|ntc|mock/i.test(Object.values(dsAll.metadata[s] ?? {}).join(' '))).length;
+  const filt = [describeFilters(st), ...describeMarker(st.marker)].filter(Boolean).join('; ');
+  return [
+    { section: 'Abstract', id: '1.1', item: 'Study design, body site / environment, sequencing approach', auto: `${kind}; ${dsAll.samples.length} samples`, hint: 'e.g. cross-sectional case–control study of stool, 16S V4 sequencing' },
+    { section: 'Introduction', id: '2.1', item: 'Background and hypothesis', hint: 'What question the microbiome data answer' },
+    { section: 'Methods: participants', id: '3.1', item: 'Study design (cross-sectional, longitudinal, intervention…)', auto: dsAll.metaFields.some((f) => /day|time|week|month|visit/i.test(f)) ? 'Repeated samples per subject present (time field found)' : undefined },
+    { section: 'Methods: participants', id: '3.2', item: 'Eligibility, recruitment, antibiotic and medication exclusions', hint: 'Antibiotics within N months, medication, diet…' },
+    { section: 'Methods: participants', id: '3.3', item: 'Groups compared and their sizes', auto: st.design?.enabled && ctx.design ? `Design formula ${ctx.design.d.formula}; ${ctx.design.d.samples.length} samples` : groupSizes ? `${st.groupField}: ${groupSizes}` : undefined },
+    { section: 'Methods: participants', id: '3.4', item: 'Confounders recorded and how they were handled', auto: st.design?.enabled && st.design.covariates.length ? `Adjusted for ${st.design.covariates.join(', ')}${st.design.block ? `; blocking on ${st.design.block}` : ''}` : `Metadata available: ${dsAll.metaFields.slice(0, 12).join(', ')}${dsAll.metaFields.length > 12 ? '…' : ''}` },
+    { section: 'Methods: laboratory', id: '4.1', item: 'Specimen collection, storage and transport', hint: 'Collection kit, preservative, freezing, time to freezer' },
+    { section: 'Methods: laboratory', id: '4.2', item: 'DNA extraction method and kit', hint: 'e.g. QIAamp PowerFecal Pro, bead beating' },
+    { section: 'Methods: laboratory', id: '4.3', item: 'Amplified region and primers, or library preparation (shotgun)', auto: marker === '16S' ? '16S rRNA gene (region and primers: to add)' : marker === 'ITS' ? 'ITS region (primers: to add)' : marker === '18S' ? '18S rRNA gene (region and primers: to add)' : undefined },
+    { section: 'Methods: laboratory', id: '4.4', item: 'Sequencing platform, run and read length', hint: 'e.g. Illumina MiSeq 2×250 bp' },
+    { section: 'Methods: laboratory', id: '4.5', item: 'Negative and positive controls (blanks, mock communities)', auto: blanks ? `${blanks} control samples (blank / negative / mock) found in the metadata${st.removedFeatures?.length ? `; ${st.removedFeatures.length} contaminant features removed (decontam-style, MADAME)` : ''}` : 'No blank or mock samples recognised in the metadata' },
+    { section: 'Methods: laboratory', id: '4.6', item: 'Batch effects (runs, extraction batches) and correction', auto: dsAll.batchCorrection ? `Batch correction on “${dsAll.batchCorrection.field}” (MMUPHin-style), protecting ${dsAll.batchCorrection.covariates.join(', ') || 'no variables'}` : undefined },
+    { section: 'Methods: bioinformatics', id: '5.1', item: 'Processing pipeline, versions and parameters (denoising/clustering, profiling)', auto: `Input: ${dsAll.source}${dsAll.notes[0] ? ` (${dsAll.notes[0].slice(0, 120)})` : ''}`, hint: 'e.g. QIIME 2 2024.10 with DADA2; MetaPhlAn 4.1' },
+    { section: 'Methods: bioinformatics', id: '5.2', item: 'Reference database for taxonomy and its version', hint: 'e.g. SILVA 138.1, GTDB r220, UNITE 10' },
+    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance}); ${proc.taxa.length} ${proc.rank.toLowerCase()}-level taxa in ${proc.samples.length} samples analysed` },
+    { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${(dsAll.rankNames ? dsAll.rankNames[RANKS.indexOf(st.rank)] : st.rank)} level; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
+    { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
+    { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: `${METHODS.map((m) => m.name).join(', ')}; consensus of at least half the methods at Benjamini–Hochberg FDR < ${st.alpha}` },
+    { section: 'Methods: statistics', id: '6.3', item: 'Handling of repeated measures / non-independence', auto: st.design?.block ? `Blocking factor ${st.design.block} in the design formula` : undefined, hint: 'Subject as block or random effect, or one sample per subject' },
+    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'See Compare › Power & sample size' },
+    { section: 'Results', id: '7.1', item: 'Number of samples and reads after each filtering step', auto: `${dsAll.samples.length} samples loaded, ${ds.samples.length} after sample filters, ${proc.samples.length} after the depth cut-off; ${dsAll.features.length} features → ${proc.taxa.length} taxa` },
+    { section: 'Results', id: '7.2', item: 'Effect sizes with confidence intervals, not only p-values', hint: 'Fold changes and intervals are in the differential-abundance table (TSV)' },
+    { section: 'Discussion', id: '8.1', item: 'Limitations (compositionality, confounding, causality)', hint: 'Relative data; observational design; database coverage' },
+    { section: 'Reproducibility', id: '9.1', item: 'Raw data deposition (accessions)', hint: 'e.g. ENA PRJEB…, SRA PRJNA…' },
+    { section: 'Reproducibility', id: '9.2', item: 'Processed data and analysis code', auto: 'MADAME session file, R / Python scripts and methods text (Reproduce › R / Python code)' },
+  ];
+}
+
+export default function Storms({ ctx }: { ctx: Ctx }) {
+  const items = useMemo(() => buildItems(ctx), [ctx]);
+  const key = `madame-storms:${ctx.dsAll.name}`;
+  const [notes, setNotes] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } });
+  useEffect(() => { try { setNotes(JSON.parse(localStorage.getItem(key) || '{}')); } catch { setNotes({}); } }, [key]);
+  const put = (id: string, v: string) => { const n = { ...notes, [id]: v }; setNotes(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };
+  const text = (it: Item) => [it.auto, notes[it.id]].filter(Boolean).join('. ');
+  const done = items.filter((it) => text(it)).length;
+  const md = () => ['# STORMS checklist', '', `Dataset: ${ctx.dsAll.name}`, '', '| Section | Item | Reported |', '|---|---|---|', ...items.map((it) => `| ${it.section} | ${it.id} ${it.item} | ${text(it).replace(/\|/g, '/') || '—'} |`)].join('\n');
+  return (
+    <div className="card">
+      <h2>STORMS reporting checklist</h2>
+      <p className="lede">The STORMS checklist (Mirzayi et al. 2021) lists what a microbiome paper should report. MADAME fills in what it knows from your data and settings (teal); add the rest (laboratory work, study design) below. Notes are kept in this browser for this dataset. Export it for the supplementary material. {done} of {items.length} items have content.</p>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="btn small primary" onClick={() => download('STORMS_checklist.md', md(), 'text/markdown')}>Download (Markdown)</button>
+        <button className="btn small" onClick={() => download('STORMS_checklist.tsv', toTsv(['section', 'item', 'from MADAME', 'your notes'], items.map((it) => [it.section, `${it.id} ${it.item}`, it.auto ?? '', notes[it.id] ?? ''])))}>TSV</button>
+      </div>
+      <div className="scroll">
+        <table className="data storms" data-nosort>
+          <thead><tr><th>Section</th><th>Item</th><th>From MADAME</th><th>Your notes</th></tr></thead>
+          <tbody>{items.map((it) => (
+            <tr key={it.id}>
+              <td className="muted">{it.section}</td>
+              <td><b>{it.id}</b> {it.item}</td>
+              <td style={{ color: it.auto ? 'var(--teal)' : undefined, whiteSpace: 'normal', minWidth: 220 }}>{it.auto ?? <span className="muted">—</span>}</td>
+              <td style={{ minWidth: 240 }}><input className="input" style={{ width: '100%' }} value={notes[it.id] ?? ''} placeholder={it.hint ?? ''} onChange={(e) => put(it.id, e.target.value)} aria-label={`Notes for ${it.item}`} /></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

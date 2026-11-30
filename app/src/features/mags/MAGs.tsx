@@ -6,6 +6,7 @@ import { magsExample } from '../../data/mags';
 import { applyMags, communityPotential, parseMagFile, potentialAsFunctions, type MagFile } from '../../lib/core/mags';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
+import { Bgcs, Complementarity } from './Bgcs';
 import { Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, lin, sequential, showTip, trunc } from '../../ui';
 
 const QCOL = { high: '#0F766E', medium: '#F59E0B', low: '#FB7185' } as const;
@@ -43,6 +44,8 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
       {has && <Quality ctx={ctx} />}
       {has && Object.values(dsAll.mags!).some((m) => m.novelty) && <Novelty ctx={ctx} />}
       {dsAll.magFunctions && <Potential ctx={ctx} />}
+      {dsAll.magFunctions && <Complementarity ctx={ctx} />}
+      {has && <Bgcs ctx={ctx} />}
       {dsAll.growth && <Growth ctx={ctx} />}
     </>
   );

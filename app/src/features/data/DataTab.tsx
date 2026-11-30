@@ -24,9 +24,10 @@ import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import TaxonomyBrowser from './TaxonomyBrowser';
+import { LARGE_CELLS, MAX_FEATURES, cellsOf, reduceLarge } from '../../lib/core/large';
 import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc, AllNone } from '../../ui';
 
-const MAX_MB = 20;
+const MAX_MB = 200;
 
 function readFile(f: File): Promise<string> {
   if (f.size > MAX_MB * 1024 * 1024) return Promise.reject(new Error(`${f.name} is ${(f.size / 1048576).toFixed(1)} MB; MADAME takes processed tables up to ${MAX_MB} MB.`));
@@ -113,10 +114,13 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
     if (!matched) setErr('No annotation ID matched a feature of the loaded table (vOTU / contig names must be the same).');
     setPending({ names: {} });
   };
+  const isLarge = !!pending.table && (cellsOf(pending.table) > LARGE_CELLS || pending.table.features.length > MAX_FEATURES * 2);
+  const [reduce, setReduce] = useState(true);
   const apply = () => {
     if (!pending.table && pending.viral) { applyViralOnly(); if (pending.tree) applyTreeOnly(); return; }
     if (!pending.table) return applyTreeOnly();
-    const d: Dataset = { ...pending.table, notes: [...pending.table.notes] };
+    let d: Dataset = { ...pending.table, notes: [...pending.table.notes] };
+    if (isLarge && reduce) d = reduceLarge(d).ds;
     if (pending.tree) { d.newick = pending.tree; d.notes.push(treeNoteFor(d, pending.tree)); }
     if (pending.taxonomy) {
       let hit = 0;
@@ -184,6 +188,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
               </ul>
             )}
             <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
+              {isLarge && <label className="check-row" style={{ flexBasis: '100%' }}><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> <span className="small muted">· pool features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString()} most abundant, into one “Other” row (recommended for tables this size in a browser)</span></span></label>}
               <button className="btn primary" disabled={blocking || (!pending.table && !pending.tree && !pending.viral)} title={blocking ? 'Fix the errors above first' : undefined} onClick={() => { apply(); setFileIssues({}); setTexts({}); }}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load these files'}</button>
               <span className="small muted">Want to see the expected format? Download the example&nbsp;
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a>,{' '}

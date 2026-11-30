@@ -54,7 +54,9 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   // relative-abundance inputs → pseudo-counts at depth 10,000 so count-based methods still run
   const counts = ds.isRelative ? rel.map((r) => r.map((v) => Math.round(v * 1e4))) : entries.map((e) => e.row);
   // CLR with pseudocount 0.5 on counts, or half the minimum non-zero proportion for relative data
-  const minNZ = Math.min(...rel.flat().filter((v) => v > 0), 1);
+  // a loop, not Math.min(...array): spreading millions of values overflows the call stack on large tables
+  let minNZ = 1;
+  for (const r of rel) for (const v of r) if (v > 0 && v < minNZ) minNZ = v;
   const clrCols = sIdx.map((_, k) => (ds.isRelative ? clrColumn(rel.map((r) => r[k]), minNZ / 2) : clrColumn(counts.map((r) => r[k]), 0.5)));
   const clr = entries.map((_, i) => clrCols.map((c) => c[i]));
 

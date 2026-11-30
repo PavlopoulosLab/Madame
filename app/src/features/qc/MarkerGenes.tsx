@@ -44,11 +44,54 @@ export default function MarkerGenes({ ctx }: { ctx: Ctx }) {
           onMouseMove={(e) => showTip(e, `<b>${esc(s.kingdom)}</b><br>${fmtPct(s.reads / total)} of reads · ${s.features} features`)} onMouseLeave={hideTip} />)}</div>
         <div className="legend">{shares.slice(0, 8).map((s, i) => <span key={s.kingdom}><i style={{ background: s.kingdom === 'Unassigned' ? 'var(--line-strong)' : TAXON_COLORS[i % TAXON_COLORS.length] }} />{s.kingdom} {fmtPct(s.reads / total)}</span>)}</div>
       </div>
+      {(marker === 'ITS' || marker === '18S') && <EukGuide ctx={ctx} marker={marker} />}
       <NonTarget ctx={ctx} marker={marker} ms={ms} set={set} />
       <Confidence ctx={ctx} ms={ms} set={set} />
       <CopyNumbers ctx={ctx} marker={marker} ms={ms} set={set} />
       <AsvIds ctx={ctx} />
     </>
+  );
+}
+
+/** Guidance for fungal ITS and eukaryotic 18S tables, with the numbers that matter for them. */
+function EukGuide({ ctx, marker }: { ctx: Ctx; marker: 'ITS' | '18S' }) {
+  const { dsAll } = ctx;
+  const info = useMemo(() => {
+    const reads = dsAll.features.map((_, i) => dsAll.counts[i].reduce((a, b) => a + b, 0));
+    const tot = reads.reduce((a, b) => a + b, 0) || 1;
+    const unid = (r: number) => dsAll.features.reduce((s, f, i) => { const t = dsAll.taxonomy[f] ?? []; const v = t[r] ?? ''; return s + (!v || /unidentified|unclassified|incertae|_sp$|^s__$|^g__$/i.test(v) ? reads[i] : 0); }, 0) / tot;
+    const sh = dsAll.features.filter((f) => /SH\d{6,}\.\d+FU/i.test(f + ' ' + (dsAll.taxonomy[f] ?? []).join(' '))).length;
+    const lens = dsAll.sequences ? Object.values(dsAll.sequences).map((x) => x.length).sort((a, b) => a - b) : [];
+    const q = (p: number) => lens[Math.min(lens.length - 1, Math.floor(p * lens.length))];
+    return { phylum: unid(1), genus: unid(5), species: unid(6), sh, lens: lens.length ? { n: lens.length, min: lens[0], med: q(0.5), max: lens[lens.length - 1], p5: q(0.05), p95: q(0.95) } : null };
+  }, [dsAll]);
+  return (
+    <div className="card">
+      <h2>{marker === 'ITS' ? 'Fungal ITS: what to keep in mind' : 'Eukaryotic 18S: what to keep in mind'}</h2>
+      <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 10 }}>
+        <div className="stat"><b>{fmtPct(info.phylum)}</b><span>of reads unidentified at phylum</span></div>
+        <div className="stat"><b>{fmtPct(info.genus)}</b><span>unidentified at genus</span></div>
+        <div className="stat"><b>{fmtPct(info.species)}</b><span>unidentified at species</span></div>
+        {info.lens ? <div className="stat"><b>{info.lens.min}–{info.lens.max} bp</b><span>sequence length (median {info.lens.med}; 90% within {info.lens.p5}–{info.lens.p95})</span></div>
+          : <div className="stat"><b>–</b><span>attach sequences below to see length variation</span></div>}
+      </div>
+      {marker === 'ITS' ? (
+        <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
+          <li><b>Unidentified fraction.</b> Fungal references are far less complete than bacterial ones; {fmtPct(info.genus)} of reads without a genus is {info.genus > 0.4 ? 'high but not unusual for soil or environmental samples' : 'typical'}. Analyse at genus or family level, and do not read "unidentified" as one taxon.</li>
+          <li><b>ITS length varies</b> (roughly 150 to over 600 bp between species), so trimming to a fixed length, or merging paired reads that do not overlap, removes some taxa. ITSxpress or ITSx extraction before DADA2, and no truncation of reads, avoid this (Pauvert et al. 2019).</li>
+          <li><b>UNITE species hypotheses.</b> {info.sh ? `${info.sh} features carry UNITE SH codes; ` : ''}SH codes (e.g. SH1234567.10FU) are stable across UNITE releases at a given similarity threshold (dynamic or 1–3%). Report the UNITE version and threshold in the methods (Abarenkov et al. 2024, NAR).</li>
+          <li><b>No copy-number correction.</b> rDNA copies per fungal genome range from tens to hundreds, so read shares are not cell or biomass shares.</li>
+          <li><b>Off-target reads.</b> ITS primers also amplify plants and other eukaryotes: remove non-fungal features below.</li>
+        </ul>
+      ) : (
+        <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
+          <li><b>Host and food reads.</b> Universal 18S primers amplify the host (Metazoa) and plants (Streptophyta); remove them before comparing protists, or use blocking primers next time.</li>
+          <li><b>Taxonomy.</b> PR2 or SILVA eukaryotic ranks do not map one-to-one onto the seven ranks used here: check which level the Genus column really holds.</li>
+          <li><b>Copy numbers</b> of the 18S gene vary by orders of magnitude (ciliates and dinoflagellates have thousands), so read shares are not cell counts.</li>
+          <li><b>Fungi.</b> 18S resolves fungi poorly below class level; use ITS for fungal communities.</li>
+        </ul>
+      )}
+    </div>
   );
 }
 

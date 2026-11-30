@@ -1,0 +1,10 @@
+{$MADAME_DOMAIN} {
+	encode zstd gzip
+	request_body { max_size 210MB }
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	reverse_proxy madame:8787
+}

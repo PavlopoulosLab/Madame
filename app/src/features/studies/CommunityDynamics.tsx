@@ -1,0 +1,112 @@
+// Community dynamics on the Longitudinal page: clusters of subjects with similar trajectories, stability after a
+// disturbance, and microbe–microbe interactions from time series (gLV).
+import { useMemo, useState } from 'react';
+import type { Ctx } from '../../app/context';
+import type { LongStructure } from '../../lib/methods/longitudinal';
+import { fitGLV, stability, trajectoryClusters } from '../../lib/methods/dynamics';
+import { mannWhitney, kruskalWallis } from '../../lib/stats/stats';
+import { download, toTsv } from '../../lib/io/export';
+import { Field, Figure, TAXON_COLORS, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+
+function bray(rel: number[][], a: number, b: number) { let num = 0, den = 0; for (const r of rel) { num += Math.abs(r[a] - r[b]); den += r[a] + r[b]; } return den > 0 ? num / den : 0; }
+
+function useCurves(ctx: Ctx, L: LongStructure, baseTime: number | null) {
+  return useMemo(() => L.subjects.filter((s) => s.samples.length >= 2).map((s) => {
+    const k0 = baseTime !== null ? s.times.indexOf(baseTime) : 0;
+    const base = s.samples[k0 >= 0 ? k0 : 0];
+    return { s, times: s.times, d: s.samples.map((j) => bray(ctx.proc.rel, base, j)) };
+  }), [ctx.proc, L, baseTime]);
+}
+
+export function TrajectoryClusters({ ctx, L, baseTime }: { ctx: Ctx; L: LongStructure; baseTime: number | null }) {
+  const curves = useCurves(ctx, L, baseTime);
+  const grid = useMemo(() => [...new Set(curves.flatMap((c) => c.times))].sort((a, b) => a - b), [curves]);
+  const res = useMemo(() => (curves.length >= 4 && grid.length >= 3 ? trajectoryClusters(curves, grid) : null), [curves, grid]);
+  if (!res) return null;
+  const W = 560, H = 280, m = { l: 48, r: 12, t: 12, b: 36 };
+  const x = lin(grid[0], grid[grid.length - 1], m.l, W - m.r), y = lin(0, Math.max(0.1, ...res.X.flat()) * 1.05, H - m.b, m.t);
+  const col = (k: number) => TAXON_COLORS[k % TAXON_COLORS.length];
+  const groups = L.groups;
+  return (
+    <div className="card">
+      <Figure title="Trajectory clusters" name="trajectory_clusters" subtitle={`Subjects grouped by how far their community moves from its baseline over time (Bray–Curtis, k-means; k = ${res.k} chosen by the silhouette, ${Number.isFinite(res.silhouette) ? res.silhouette.toFixed(2) : '—'}). Thin lines: subjects; thick lines: cluster means. Cluster 1 stays closest to baseline.`}
+        onCsv={() => download('trajectory_clusters.tsv', toTsv(['subject', 'group', 'cluster', ...grid.map((t) => `d_${t}`)], curves.map((c, i) => [c.s.id, c.s.group, res.labels[i] + 1, ...res.X[i]])))}>
+        <div className="split">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trajectory clusters" style={{ maxWidth: W }}>
+            {niceTicks(0, Math.max(0.1, ...res.X.flat())).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
+            {grid.map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={10.5} className="axis">{L.numericTime ? t : L.timeLabels[t]}</text>)}
+            {res.X.map((v, i) => <path key={i} d={v.map((d, k) => `${k ? 'L' : 'M'}${x(grid[k]).toFixed(1)},${y(d).toFixed(1)}`).join('')} fill="none" stroke={col(res.labels[i])} strokeOpacity={0.28} strokeWidth={1}
+              onMouseMove={(e) => showTip(e, `<b>${esc(curves[i].s.id)}</b> · ${esc(curves[i].s.group)}<br>cluster ${res.labels[i] + 1}`)} onMouseLeave={hideTip} />)}
+            {res.centers.map((c, k) => <path key={'c' + k} d={c.map((d, q) => `${q ? 'L' : 'M'}${x(grid[q]).toFixed(1)},${y(d).toFixed(1)}`).join('')} fill="none" stroke={col(k)} strokeWidth={3.5} />)}
+            <text x={(m.l + W) / 2} y={H - 4} textAnchor="middle" fontSize={12}>time</text>
+          </svg>
+          <table className="data"><thead><tr><th>cluster</th><th>subjects</th>{groups.length > 1 && groups.map((g) => <th key={g}>{trunc(g, 12)}</th>)}</tr></thead>
+            <tbody>{res.centers.map((_, k) => <tr key={k}><td><span style={{ color: col(k) }}>●</span> {k + 1}</td><td>{res.labels.filter((l) => l === k).length}</td>{groups.length > 1 && groups.map((g) => <td key={g}>{curves.filter((c, i) => res.labels[i] === k && c.s.group === g).length}</td>)}</tr>)}</tbody></table>
+        </div>
+      </Figure>
+    </div>
+  );
+}
+
+export function Stability({ ctx, L, baseTime }: { ctx: Ctx; L: LongStructure; baseTime: number | null }) {
+  const curves = useCurves(ctx, L, baseTime);
+  const times = useMemo(() => [...new Set(curves.flatMap((c) => c.times))].sort((a, b) => a - b), [curves]);
+  const [start, setStart] = useState<number | null>(null);
+  const [end, setEnd] = useState<number | null>(null);
+  const s0 = start ?? times[1] ?? times[0], e0 = end ?? times[Math.min(times.length - 2, 2)] ?? times[times.length - 1];
+  const rows = curves.map((c) => ({ c, ...stability(c.times, c.d, s0, e0) })).filter((r) => Number.isFinite(r.recovery));
+  const groups = [...new Set(rows.map((r) => r.c.s.group))];
+  const by = groups.map((g) => rows.filter((r) => r.c.s.group === g).map((r) => r.recovery));
+  const p = by.filter((g) => g.length >= 2).length === 2 ? mannWhitney(by[0], by[1]).p : by.filter((g) => g.length >= 2).length > 2 ? kruskalWallis(by).p : NaN;
+  const label = (t: number) => (L.numericTime ? String(t) : L.timeLabels[t]);
+  const W = 460, H = 240, m = { l: 48, r: 10, t: 10, b: 34 };
+  const y = lin(Math.min(-0.2, ...rows.map((r) => r.recovery)), 1.05, H - m.b, m.t), bw = (W - m.l - m.r) / Math.max(1, groups.length);
+  return (
+    <div className="card">
+      <Figure title="Stability after a disturbance" name="stability" subtitle={`For a disturbance (e.g. antibiotics) between two time points: displacement = largest Bray–Curtis distance from baseline inside the window; recovery = 1 − (distance at the last time ÷ displacement); 1 means back to baseline. ${Number.isFinite(p) ? `Groups differ in recovery: p = ${fmtP(p)}.` : ''}`}
+        tools={<><Field label="Disturbance from"><select value={s0} onChange={(e) => setStart(+e.target.value)}>{times.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field><Field label="to"><select value={e0} onChange={(e) => setEnd(+e.target.value)}>{times.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field></>}
+        onCsv={() => download('stability.tsv', toTsv(['subject', 'group', 'displacement', 'final_distance', 'recovery'], rows.map((r) => [r.c.s.id, r.c.s.group, r.displacement, r.final, r.recovery])))}>
+        {rows.length < 2 ? <div className="note">Too few subjects have samples inside and after the window. Choose an earlier window.</div> : (
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Recovery by group" style={{ maxWidth: W }}>
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{fmtPct(t)}</text></g>)}
+            {by.map((v, k) => { const cx = m.l + (k + 0.5) * bw, cl = ctx.groupColor(groups[k]) ?? 'var(--teal)'; const md = [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]; return <g key={k}>
+              <line x1={cx - bw * 0.25} x2={cx + bw * 0.25} y1={y(md)} y2={y(md)} stroke={cl} strokeWidth={3} />
+              {v.map((r, i) => <circle key={i} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(r)} r={3.6} fill={cl} fillOpacity={0.7} />)}
+              <text x={cx} y={H - 10} textAnchor="middle" fontSize={12}>{trunc(groups[k], 16)}</text></g>; })}
+          </svg>
+        )}
+      </Figure>
+    </div>
+  );
+}
+
+export function Interactions({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
+  const { proc } = ctx;
+  const [nTaxa, setNTaxa] = useState(12);
+  const [lambda, setLambda] = useState(0.1);
+  const top = useMemo(() => proc.taxa.map((_, i) => ({ i, m: proc.rel[i].reduce((a, b) => a + b, 0) })).sort((a, b) => b.m - a.m).slice(0, nTaxa).map((x) => x.i), [proc, nTaxa]);
+  const fit = useMemo(() => {
+    const floor = 1e-4;
+    const series = L.subjects.filter((s) => s.samples.length >= 3).map((s) => ({ times: s.times, x: top.map((i) => s.samples.map((j) => Math.max(floor, proc.rel[i][j]))) }));
+    return series.length >= 2 ? fitGLV(series, lambda) : null;
+  }, [L, top, proc, lambda]);
+  if (!fit) return <div className="card"><h2>Interactions from time series</h2><p className="muted">Needs at least two subjects with three or more time points.</p></div>;
+  const n = top.length, cell = 22, lw = 190, W = lw + n * cell + 10, H = 120 + n * cell;
+  const max = Math.max(1e-9, ...fit.A.flat().map(Math.abs));
+  return (
+    <div className="card">
+      <Figure title="Interactions from time series (gLV)" name="glv_interactions" subtitle={`Generalised Lotka–Volterra model, ridge-regularised (λ = ${lambda}), fitted to ${fit.transitions} consecutive-sample transitions of the ${n} most abundant taxa; explains ${Number.isFinite(fit.r2) ? fmtPct(fit.r2) : '—'} of the variance in growth. Cell (row, column) = effect of the column taxon on the row taxon's growth: coral = promotes, teal = inhibits. With relative abundances these are hypotheses, not measured interactions.`}
+        tools={<><Field label="Taxa"><select value={nTaxa} onChange={(e) => setNTaxa(+e.target.value)}>{[8, 12, 16, 20].map((k) => <option key={k}>{k}</option>)}</select></Field><Field label="Ridge λ"><select value={lambda} onChange={(e) => setLambda(+e.target.value)}>{[0.01, 0.1, 1].map((k) => <option key={k} value={k}>{k}</option>)}</select></Field></>}
+        onCsv={() => download('glv_interactions.tsv', toTsv(['affected', 'growth_rate', ...top.map((i) => proc.taxa[i])], top.map((i, r) => [proc.taxa[i], fit.growth[r], ...fit.A[r]])))}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Interaction matrix" style={{ maxWidth: W }}>
+          {top.map((i, c) => <text key={'c' + i} transform={`translate(${lw + c * cell + cell / 2},110) rotate(-55)`} fontSize={10.5}>{trunc(proc.taxa[i], 18)}</text>)}
+          {top.map((i, r) => <g key={'r' + i} transform={`translate(0 ${114 + r * cell})`}>
+            <text x={lw - 6} y={cell * 0.68} textAnchor="end" fontSize={10.5}>{trunc(proc.taxa[i], 26)}</text>
+            {fit.A[r].map((v, c) => <rect key={c} x={lw + c * cell} y={1} width={cell - 2} height={cell - 2} rx={2} fill={r === c ? 'var(--panel-2)' : diverging(v / max)}
+              onMouseMove={(e) => showTip(e, `effect of <b>${esc(proc.taxa[top[c]])}</b><br>on <b>${esc(proc.taxa[i])}</b>: ${v.toExponential(2)}${r === c ? ' (self-limitation)' : ''}`)} onMouseLeave={hideTip} />)}
+          </g>)}
+        </svg>
+      </Figure>
+    </div>
+  );
+}

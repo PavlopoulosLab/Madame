@@ -8,11 +8,13 @@ import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { Figure, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 import LabExports from '../network/LabExports';
+import Activity from './Activity';
 
 export default function Functions({ ctx }: { ctx: Ctx }) {
   const { ds } = ctx;
   if (ds.kind !== 'functions') {
     return (
+      <>
       <div className="card">
         <h2>Functional profiles</h2>
         <p className="lede">Load a pathway or gene-family table to analyse function instead of taxonomy: HUMAnN <code>pathabundance</code> / <code>genefamilies</code> (joined; stratified rows are kept as taxon contributions), PICRUSt2 <code>path_abun_unstrat.tsv</code>, <code>pred_metagenome_unstrat.tsv</code> (KO, EC), their stratified versions or <code>pred_metagenome_contrib.tsv</code>. Functions then go through every view: composition, diversity, differential abundance, machine learning and networks. EC numbers also collapse to their enzyme classes.</p>
@@ -21,6 +23,8 @@ export default function Functions({ ctx }: { ctx: Ctx }) {
           <button className="btn" onClick={() => ctx.goto('data')}>Upload a HUMAnN / PICRUSt2 table</button>
         </div>
       </div>
+      <Activity ctx={ctx} />
+      </>
     );
   }
   return <FunctionsView ctx={ctx} />;
@@ -60,6 +64,7 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
       </div>
       {ds.contrib && cur && <Contributions ctx={ctx} label={cur} features={members.get(cur.replace(/ \([^)]*\)$/, '')) ?? members.get(cur) ?? []} />}
       {ds.contrib && <FunctionTaxonExport ctx={ctx} ranked={ranked} members={members} />}
+      <Activity ctx={ctx} />
     </>
   );
 }

@@ -1,0 +1,22 @@
+# nginx in front of MADAME (if you do not use the Caddy setup). Certificates: certbot --nginx -d madame.example.org
+server {
+    listen 80;
+    server_name madame.example.org;
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl http2;
+    server_name madame.example.org;
+    ssl_certificate     /etc/letsencrypt/live/madame.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/madame.example.org/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    client_max_body_size 210m;          # uploads are parsed in the browser; this covers snapshots and R jobs
+    gzip on; gzip_types text/css application/javascript application/json image/svg+xml;
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;   # with MADAME_TRUST_PROXY=1
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 900s;                          # long R jobs poll, but keep a margin
+    }
+}

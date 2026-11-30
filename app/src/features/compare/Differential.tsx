@@ -1,3 +1,4 @@
+import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { METHODS, type DARow, type MethodId } from '../../lib/methods/da';
@@ -189,7 +190,7 @@ function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
     return [...base].sort((a, b) => b.consensusEffect - a.consensusEffect).slice(0, 60);
   }, [da, st.alpha, selected]);
   const cols = [...METHODS.map((m) => ({ id: m.id as string, name: m.short })), { id: 'consensus', name: 'Consensus' }];
-  const lim = Math.max(1, ...rows.flatMap((r) => METHODS.map((m) => Math.abs(r.methods[m.id].effect))));
+  const lim = maxOf(rows.flatMap((r) => METHODS.map((m) => Math.abs(r.methods[m.id].effect))), 1);
   const cw = 74, rh = 15;
   const m = { l: 220, t: 34, r: 140 };
   const W = m.l + cols.length * cw + m.r, H = m.t + rows.length * rh + 40;

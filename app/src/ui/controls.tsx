@@ -3,11 +3,11 @@ import type { ReactNode } from 'react';
 
 export function Seg<T extends string>(props: { value: T; options: readonly T[] | { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="seg">
+    <div className="seg" role="group">
       {props.options.map((o) => {
         const v = typeof o === 'string' ? o : o.value;
         const l = typeof o === 'string' ? o : o.label;
-        return <button key={v} className={v === props.value ? 'on' : ''} onClick={() => props.onChange(v)}>{l}</button>;
+        return <button key={v} type="button" className={v === props.value ? 'on' : ''} aria-pressed={v === props.value} onClick={() => props.onChange(v)}>{l}</button>;
       })}
     </div>
   );

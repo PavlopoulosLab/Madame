@@ -54,6 +54,10 @@ export interface Dataset {
   /** 16S rRNA copy numbers looked up in rrnDB (per feature) */
   copyNumbers?: Record<string, import('./marker').CopyNumber>;
   growth?: import('./mags').GrowthRates;
+  /** paired RNA profile of the same samples (metatranscriptome or rRNA), for RNA/DNA activity ratios */
+  activity?: import('./activity').ActivityData;
+  /** biosynthetic gene clusters of the genomes (antiSMASH, GECCO) */
+  bgcs?: import('./bgc').Bgc[];
   /** batch correction applied to the counts (MMUPHin-style), with the original counts kept for undo */
   batchCorrection?: { field: string; covariates: string[]; nAdjusted: number; original: number[][] };
   /** phylogenetic tree (Newick) whose tips are feature IDs, for UniFrac and Faith's PD */

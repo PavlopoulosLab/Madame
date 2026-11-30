@@ -196,3 +196,7 @@ export function bh(p: number[]): number[] {
   }
   return q;
 }
+
+/** Largest / smallest value without spreading (Math.max(...a) overflows the call stack for very long arrays). */
+export function maxOf(a: Iterable<number>, init = -Infinity): number { let m = init; for (const v of a) if (v > m) m = v; return m; }
+export function minOf(a: Iterable<number>, init = Infinity): number { let m = init; for (const v of a) if (v < m) m = v; return m; }

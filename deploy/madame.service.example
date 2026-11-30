@@ -1,0 +1,15 @@
+# systemd unit for running MADAME without Docker (Node 20+). Copy to /etc/systemd/system/madame.service.
+[Unit]
+Description=MADAME microbiome analysis web server
+After=network.target
+
+[Service]
+User=madame
+WorkingDirectory=/opt/madame/app
+Environment=PORT=8787 MADAME_HOST=127.0.0.1 MADAME_TRUST_PROXY=1 MADAME_SHARE_DIR=/var/lib/madame/shares
+ExecStart=/usr/bin/node server-dist/index.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

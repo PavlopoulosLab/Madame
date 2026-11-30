@@ -29,6 +29,9 @@ import Crispr from '../features/crispr/Crispr';
 import Resistome from '../features/resistome/Resistome';
 import Absolute from '../features/qc/Absolute';
 import Strains from '../features/strains/Strains';
+import Power from '../features/compare/Power';
+import Storms from '../features/reproduce/Storms';
+import Groups from '../features/compare/Groups';
 import MAGs from '../features/mags/MAGs';
 import MappingQC from '../features/qc/MappingQC';
 import MarkerGenes from '../features/qc/MarkerGenes';
@@ -57,6 +60,8 @@ import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Sh
 import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
 import { importMgnify } from '../lib/io/remote';
 import { loadPublicExample } from '../lib/io/publicExamples';
+import { buildSession, parseSession, restoreFigurePrefs, sessionFileName } from '../lib/io/session';
+import { download } from '../lib/io/export';
 
 export type { Ctx, RResults, TabId } from './context';
 
@@ -117,6 +122,28 @@ export default function App() {
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
   const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
   const patchDataset = (d: Dataset) => setDs(d);
+
+  // ---------- session files ----------
+  const saveSession = () => {
+    const s = buildSession({ ds: dsAll, st, tab, selected, lists, palette });
+    download(sessionFileName(dsAll), JSON.stringify(s), 'application/json');
+  };
+  const openSession = async (f: File) => {
+    try {
+      const j = parseSession(await f.text());
+      setDs(j.dataset);
+      setStRaw({ ...defaultSettings(j.dataset), ...j.settings });
+      setSelected(new Set(j.selected ?? []));
+      if (Array.isArray(j.lists) && j.lists.length) {
+        setListsRaw((own) => { const merged = [...own, ...(j.lists as TaxonList[]).filter((l) => !own.some((o) => o.id === l.id))]; try { localStorage.setItem('madame-lists', JSON.stringify(merged)); } catch { /* private mode */ } return merged; });
+      }
+      if (j.palette) choosePalette(j.palette);
+      restoreFigurePrefs(j);
+      const t = TABS.find((x) => x.id === j.tab)?.id ?? 'data';
+      history.replaceState(null, '', `#${t}`); setTab(t as TabId);
+      setNotice({ kind: 'opened', text: `Opened the session saved on ${new Date(j.created).toLocaleString()}: ${j.dataset.name}, with its settings and figure styles.` });
+    } catch (e) { setNotice({ kind: 'error', text: `Could not open the session: ${(e as Error).message}` }); }
+  };
 
   // ---------- shared links ----------
   const [shareOpen, setShareOpen] = useState(false);
@@ -267,6 +294,7 @@ export default function App() {
 
   return (
     <>
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="topbar" ref={headerRef}>
         <div className="topbar-inner">
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }} style={{ color: 'var(--ink)' }}>
@@ -282,8 +310,12 @@ export default function App() {
                 onClick={() => goto(lastInSection[sec.id] ?? sec.tabs[0].id)}>{sec.label}</button>
             ))}
           </nav>
+          <button className="icon-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>⤓<span className="share-label"> Save</span></button>
+          <label className="icon-btn" title="Open a saved MADAME session file" aria-label="Open session" style={{ cursor: 'pointer' }}>⤒<span className="share-label"> Open</span>
+            <input type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
+          </label>
           <button className="icon-btn share-btn" title="Share this analysis as a link" onClick={() => setShareOpen(true)} aria-label="Share this analysis">⤴<span className="share-label"> Share</span></button>
-          <button className="icon-btn" title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
+          <button className="icon-btn" aria-label={`Theme: ${theme}`} title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
             {theme === 'auto' ? '◐ auto' : theme === 'light' ? '☀ light' : '☾ dark'}
           </button>
         </div>
@@ -315,7 +347,7 @@ export default function App() {
 
       {tab === 'home' ? <Home ctx={ctx} /> : (
       <div className="layout" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
-        <main className="main">
+        <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && (
             <div className="masthead">
               <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[section.id]}</svg></span>
@@ -347,6 +379,9 @@ export default function App() {
           {tab === 'resistome' && <Resistome ctx={ctx} />}
           {tab === 'absolute' && <Absolute ctx={ctx} />}
           {tab === 'strains' && <Strains ctx={ctx} />}
+          {tab === 'power' && <Power ctx={ctx} />}
+          {tab === 'storms' && <Storms ctx={ctx} />}
+          {tab === 'groups' && <Groups ctx={ctx} />}
           {tab === 'mags' && <MAGs ctx={ctx} />}
           {tab === 'mapping' && <MappingQC ctx={ctx} />}
           {tab === 'marker' && <MarkerGenes ctx={ctx} />}

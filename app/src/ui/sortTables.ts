@@ -78,9 +78,7 @@ let installed = false;
 export function installSortableTables() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  document.addEventListener('click', (e) => {
-    const th = (e.target as Element)?.closest?.('table.data thead th') as HTMLTableCellElement | null;
-    if (!th || (e.target as Element).closest('input, button, select, a')) return;
+  const activate = (th: HTMLTableCellElement) => {
     const table = th.closest('table') as HTMLTableElement;
     if (table.hasAttribute('data-nosort') || th.hasAttribute('data-nosort')) return;
     const col = Array.from(th.parentElement!.children).indexOf(th);
@@ -96,7 +94,23 @@ export function installSortableTables() {
       sortTable(table);
     }
     mark(table);
+  };
+  document.addEventListener('click', (e) => {
+    const th = (e.target as Element)?.closest?.('table.data thead th') as HTMLTableCellElement | null;
+    if (!th || (e.target as Element).closest('input, button, select, a')) return;
+    activate(th);
   });
+  // keyboard: headers are focusable; Enter or Space sorts
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const th = e.target as HTMLElement;
+    if (th?.tagName !== 'TH' || !th.closest('table.data thead')) return;
+    e.preventDefault();
+    activate(th as HTMLTableCellElement);
+  });
+  const focusable = () => document.querySelectorAll<HTMLTableCellElement>('table.data:not([data-nosort]) thead th:not([tabindex]):not([data-nosort])').forEach((th) => { th.tabIndex = 0; });
+  let raf2 = 0;
+  new MutationObserver(() => { cancelAnimationFrame(raf2); raf2 = requestAnimationFrame(focusable); }).observe(document.body, { childList: true, subtree: true });
   // keep the order when React re-renders a sorted table (new rows, changed values)
   let raf = 0;
   const pending = new Set<HTMLTableElement>();

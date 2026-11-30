@@ -9,6 +9,7 @@ import {
 } from '../../lib/methods/longitudinal';
 import { mean } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
+import { Interactions, Stability, TrajectoryClusters } from './CommunityDynamics';
 import { Field, Figure, GROUP_COLORS, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 export default function Longitudinal({ ctx }: { ctx: Ctx }) {
@@ -46,6 +47,9 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
           <div className="card"><Trajectories ctx={ctx} L={L} gcol={gcol} /></div>
           <div className="card"><StreamOverTime ctx={ctx} L={L} /></div>
           <div className="card"><Dynamics ctx={ctx} L={L} baseTime={baseTime} spec={spec} /></div>
+          <TrajectoryClusters ctx={ctx} L={L} baseTime={baseTime} />
+          <Stability ctx={ctx} L={L} baseTime={baseTime} />
+          <Interactions ctx={ctx} L={L} />
         </>
       )}
     </>

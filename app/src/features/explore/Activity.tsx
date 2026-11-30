@@ -1,0 +1,102 @@
+// Microbial activity: RNA/DNA ratios from a paired RNA table (metatranscriptome against metagenome, or rRNA against
+// rDNA amplicons). Works on whatever table is loaded (functions or taxa); the RNA table must use the same feature and
+// sample IDs.
+import { useMemo, useState } from 'react';
+import type { Ctx } from '../../app/context';
+import { activityRatios, activityTest, matchActivity, type ActivityData } from '../../lib/core/activity';
+import { parseAnyAbundance } from '../../lib/core/parse';
+import { download, toTsv } from '../../lib/io/export';
+import { mulberry32 } from '../../lib/stats/stats';
+import { Figure, esc, fmtP, hideTip, lin, showTip, trunc } from '../../ui';
+
+/** A demonstration RNA table: DNA × log-normal activity, with a few features more active in group B. Labelled as simulated. */
+function simulateRna(ctx: Ctx): ActivityData {
+  const { dsAll } = ctx;
+  const rng = mulberry32(11);
+  const gauss = () => Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
+  const inB = new Set(ctx.st.groupField ? dsAll.samples.filter((s) => dsAll.metadata[s]?.[ctx.st.groupField!] === ctx.st.groupB) : []);
+  const base = dsAll.features.map(() => gauss() * 1.2);
+  const shifted = dsAll.features.map((_, i) => i % 9 === 3);
+  return {
+    source: 'Simulated RNA (demonstration only)', samples: dsAll.samples, features: dsAll.features,
+    counts: dsAll.counts.map((r, i) => r.map((v, j) => Math.round(v * 2 ** (base[i] + 0.4 * gauss() + (shifted[i] && inB.has(dsAll.samples[j]) ? 2 : 0))))),
+  };
+}
+
+export default function Activity({ ctx }: { ctx: Ctx }) {
+  const { dsAll } = ctx;
+  const [err, setErr] = useState('');
+  const upload = async (f: File) => {
+    setErr('');
+    try {
+      const rna = parseAnyAbundance(await f.text(), f.name);
+      const m = matchActivity(dsAll, rna);
+      if (!m.nSamples) { setErr('No sample name of the RNA table matches the loaded (DNA) table.'); return; }
+      if (!m.nFeatures) { setErr('No feature ID of the RNA table matches the loaded (DNA) table.'); return; }
+      ctx.patchDataset({ ...dsAll, activity: { source: m.source, samples: m.samples, features: m.features, counts: m.counts } });
+    } catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <div className="card">
+      <h2>Activity: RNA / DNA</h2>
+      <p className="lede">Gene or taxon abundance in DNA says who <i>could</i> do something; transcripts say who is doing it. Add an RNA table for the same samples (HUMAnN on the metatranscriptome, or an rRNA amplicon table next to the rDNA one) and MADAME computes log<sub>2</sub> RNA/DNA per feature and sample, where the feature was detected in the DNA, and compares ratios between {ctx.st.groupA ?? 'group A'} and {ctx.st.groupB ?? 'group B'}. A high ratio means more transcription per gene copy; it is not a growth rate.</p>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <label className="btn small primary">Add the RNA table…<input type="file" hidden accept=".tsv,.csv,.txt,.biom,.json" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} /></label>
+        <button className="btn small" onClick={() => ctx.patchDataset({ ...dsAll, activity: simulateRna(ctx) })} title="Simulated RNA, to see what the view shows">Try with simulated RNA</button>
+        {dsAll.activity && <button className="btn small" onClick={() => ctx.patchDataset({ ...dsAll, activity: undefined })}>Remove RNA</button>}
+        {dsAll.activity && <span className="small muted">RNA: {dsAll.activity.source} · {dsAll.activity.samples.length} samples, {dsAll.activity.features.length.toLocaleString()} features matched</span>}
+      </div>
+      {err && <div className="note">{err}</div>}
+      {dsAll.activity && <ActivityView ctx={ctx} act={dsAll.activity} />}
+    </div>
+  );
+}
+
+function ActivityView({ ctx, act }: { ctx: Ctx; act: ActivityData }) {
+  const { proc, ds, st } = ctx;
+  // the processed table may be collapsed to a rank: compute on the raw features kept by the filters
+  const features = useMemo(() => ds.features.filter((f) => act.features.includes(f)), [ds, act]);
+  const ratios = useMemo(() => activityRatios(ctx.dsAll, act, proc.samples, features), [ctx.dsAll, act, proc.samples, features]);
+  const tests = useMemo(() => activityTest(ratios, ctx.idxA, ctx.idxB), [ratios, ctx.idxA, ctx.idxB]);
+  const label = (f: string) => { const t = ds.taxonomy[f] ?? []; const n = [...t].reverse().find(Boolean); return n && n !== f ? `${n}` : f; };
+  const rows = features.map((f, i) => ({ f, ...tests[i] })).filter((r) => r.n >= 3);
+  const ranked = [...rows].sort((a, b) => (Number.isFinite(a.p) && Number.isFinite(b.p) ? a.p - b.p : b.medAll - a.medAll));
+  const sig = rows.filter((r) => r.q < st.alpha).length;
+  const top = ranked.slice(0, 24);
+  const W = 640, rowH = 20, ml = 230, H = top.length * rowH + 40;
+  const ext = Math.max(2, ...top.flatMap((r) => [r.medA, r.medB, r.medAll].filter(Number.isFinite).map(Math.abs)));
+  const x = lin(-ext, ext, ml, W - 20);
+  const hasGroups = ctx.idxA.length > 1 && ctx.idxB.length > 1;
+  return (
+    <>
+      <div className="grid3" style={{ margin: '12px 0', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <div className="stat"><b>{rows.length.toLocaleString()}</b><span>features with a ratio in ≥ 3 samples</span></div>
+        <div className="stat"><b>{rows.filter((r) => r.medAll > 1).length}</b><span>over-transcribed (median log<sub>2</sub> &gt; 1)</span></div>
+        <div className="stat"><b>{rows.filter((r) => r.medAll < -1).length}</b><span>under-transcribed (median log<sub>2</sub> &lt; −1)</span></div>
+        {hasGroups && <div className="stat"><b>{sig}</b><span>differ between groups (q &lt; {st.alpha})</span></div>}
+      </div>
+      <Figure title="RNA / DNA ratio" name="activity_ratio"
+        subtitle={hasGroups ? <>Median log<sub>2</sub> RNA/DNA in <b style={{ color: 'var(--teal)' }}>{st.groupA}</b> and <b style={{ color: 'var(--coral)' }}>{st.groupB}</b>, the {top.length} features that differ most (Wilcoxon, BH).</> : <>Median log<sub>2</sub> RNA/DNA across samples; set a group field to compare.</>}
+        onCsv={() => download('rna_dna_ratios.tsv', toTsv(['feature', 'label', 'median_log2_ratio', `median_${st.groupA}`, `median_${st.groupB}`, 'n', 'p', 'q', ...proc.samples], features.map((f, i) => [f, label(f), tests[i].medAll, tests[i].medA, tests[i].medB, tests[i].n, tests[i].p, tests[i].q, ...ratios[i]])))}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Median RNA to DNA ratios per feature" style={{ maxWidth: W }}>
+          {[-ext, -ext / 2, 0, ext / 2, ext].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={10} y2={H - 26} /><text x={x(t)} y={H - 12} textAnchor="middle">{t.toFixed(1)}</text></g>)}
+          <line x1={x(0)} x2={x(0)} y1={10} y2={H - 26} stroke="var(--line-strong)" />
+          {top.map((r, i) => {
+            const y = 18 + i * rowH;
+            const a = hasGroups ? r.medA : r.medAll, b = hasGroups ? r.medB : NaN;
+            return (
+              <g key={r.f} onMouseMove={(e) => showTip(e, `<b>${esc(label(r.f))}</b>${label(r.f) !== r.f ? `<br>${esc(r.f)}` : ''}<br>median log2 RNA/DNA ${r.medAll.toFixed(2)}${hasGroups ? `<br>${esc(st.groupA ?? '')} ${r.medA.toFixed(2)} · ${esc(st.groupB ?? '')} ${r.medB.toFixed(2)}<br>q = ${fmtP(r.q)}` : ''}`)} onMouseLeave={hideTip}>
+                <text x={ml - 8} y={y + 4} textAnchor="end" fontSize={11} fontWeight={r.q < st.alpha ? 700 : 400}>{trunc(label(r.f), 34)}</text>
+                {Number.isFinite(a) && Number.isFinite(b) && <line x1={x(a)} x2={x(b)} y1={y} y2={y} stroke="var(--line-strong)" strokeWidth={2} />}
+                {Number.isFinite(a) && <circle cx={x(a)} cy={y} r={5} fill={hasGroups ? 'var(--teal)' : 'var(--ink)'} />}
+                {Number.isFinite(b) && <circle cx={x(b)} cy={y} r={5} fill="var(--coral)" />}
+              </g>
+            );
+          })}
+          <text x={(ml + W) / 2} y={H - 1} textAnchor="middle" fontSize={11}>log₂ RNA / DNA</text>
+        </svg>
+      </Figure>
+      <p className="small muted" style={{ marginBottom: 0 }}>Ratios use shares normalised within each sample, so they are relative: a ratio above 0 means the feature takes a larger part of the transcripts than of the genes. Features absent from the DNA of a sample get no ratio there. Methods: Franzosa et al. 2014 (PNAS), Abu-Ali et al. 2018 (Nat Microbiol); for rRNA/rDNA see Blazewicz et al. 2013 (ISME J).</p>
+    </>
+  );
+}

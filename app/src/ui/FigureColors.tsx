@@ -105,6 +105,7 @@ export function useRecolor(root: RefObject<HTMLElement | null>, fc: FigColors, v
 export function useFigureColors(name: string): [FigColors, (fc: FigColors) => void] {
   const [fc, setFc] = useState<FigColors>(() => load()[name] ?? {});
   useEffect(() => { setFc(load()[name] ?? {}); }, [name]);
+  useEffect(() => { const on = () => setFc(load()[name] ?? {}); window.addEventListener('madame-figure-colors', on); return () => window.removeEventListener('madame-figure-colors', on); }, [name]);
   const update = (next: FigColors) => {
     setFc(next);
     const all = load();

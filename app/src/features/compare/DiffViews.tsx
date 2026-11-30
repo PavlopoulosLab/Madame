@@ -1,4 +1,5 @@
 // Alternative views of the same differential-abundance results (switch the plot, keep the data).
+import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { METHODS, type DARow, type MethodId } from '../../lib/methods/da';
@@ -91,8 +92,8 @@ function Bars({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
 function Bubble({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
   const rh = 22, cw = 80, m = { l: LABEL_W, t: 34, b: 50 };
   const W = m.l + METHODS.length * cw + 40, H = m.t + rows.length * rh + m.b;
-  const lim = Math.max(1, ...rows.flatMap((r) => METHODS.map((mm) => Math.abs(r.methods[mm.id].effect))));
-  const maxLq = Math.max(2, ...rows.flatMap((r) => METHODS.map((mm) => -Math.log10(Math.max(r.methods[mm.id].q, 1e-12)))));
+  const lim = maxOf(rows.flatMap((r) => METHODS.map((mm) => Math.abs(r.methods[mm.id].effect))), 1);
+  const maxLq = maxOf(rows.flatMap((r) => METHODS.map((mm) => -Math.log10(Math.max(r.methods[mm.id].q, 1e-12)))), 2);
   const rad = (q: number) => 2 + 8.5 * Math.sqrt(-Math.log10(Math.max(q, 1e-12)) / maxLq);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Bubble plot">
@@ -128,7 +129,7 @@ function Bump({ ctx, rows, da }: { ctx: Ctx; rows: DARow[]; da: DARow[] }) {
     }
     return out;
   }, [da]);
-  const maxRank = Math.max(...rows.flatMap((r) => METHODS.map((mm) => ranks[mm.id].get(r.taxon)!)));
+  const maxRank = maxOf(rows.flatMap((r) => METHODS.map((mm) => ranks[mm.id].get(r.taxon)!)));
   const W = 760, m = { l: 170, r: 170, t: 30, b: 20 };
   const H = Math.max(320, m.t + Math.min(maxRank, 60) * 14 + m.b);
   const x = (k: number) => m.l + (k * (W - m.l - m.r)) / (METHODS.length - 1);

@@ -1,0 +1,25 @@
+# MADAME behind Caddy (automatic HTTPS from Let's Encrypt).
+#   1. Point a DNS name (e.g. madame.example.org) at this host; open ports 80 and 443.
+#   2. Set MADAME_DOMAIN in deploy/.env (see .env.example).
+#   3. docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  madame:
+    build: { context: ../app, dockerfile: ../deploy/Dockerfile }   # or ../deploy/Dockerfile.r for the R methods
+    restart: unless-stopped
+    environment:
+      MADAME_TRUST_PROXY: "1"          # behind Caddy: take the client address from X-Forwarded-For (rate limits)
+      MADAME_SHARE_DAYS: "30"
+      MADAME_SHARE_TOTAL_MB: "2000"
+    volumes: [ "madame-data:/data" ]
+    expose: [ "8787" ]
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on: [ madame ]
+    ports: [ "80:80", "443:443" ]
+    environment: { MADAME_DOMAIN: "${MADAME_DOMAIN:?set MADAME_DOMAIN in deploy/.env}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes: { madame-data: {}, caddy-data: {}, caddy-config: {} }

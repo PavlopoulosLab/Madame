@@ -33,8 +33,10 @@ export const SECTIONS = [
     id: 'differs', label: 'Compare', question: 'What differs?', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
     tabs: [
       { id: 'differential', label: 'Differential abundance', blurb: 'Several methods, consensus, design formulas and R packages' },
+      { id: 'groups', label: 'Several groups', blurb: 'Global and pairwise tests across three or more groups, pairwise PERMANOVA, and group × time trends' },
       { id: 'heattree', label: 'Heat tree', parent: 'differential', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
       { id: 'enrichment', label: 'Enrichment', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
+      { id: 'power', label: 'Power & sample size', blurb: 'How many samples per group to detect a fold change or the observed community difference, using these data as a pilot' },
       { id: 'ml', label: 'Prediction', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
     ],
   },
@@ -69,6 +71,7 @@ export const SECTIONS = [
     id: 'report', label: 'Reproduce', question: 'Rerun and reuse', blurb: 'Save taxon lists and reproduce the analysis elsewhere',
     tabs: [
       { id: 'lists', label: 'Taxon lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
+      { id: 'storms', label: 'STORMS checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
       { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
