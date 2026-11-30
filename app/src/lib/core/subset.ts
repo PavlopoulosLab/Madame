@@ -5,6 +5,7 @@ import { viralFilterDrops } from './virome';
 import { applyCoverage } from './coverage';
 import { magFilterDrops } from './mags';
 import { applyMarker, describeMarker } from './marker';
+import { applyAbsolute, describeAbsolute } from './absolute';
 
 export function sampleMatches(ds: Dataset, sample: string, f: SampleFilter): boolean {
   const v = ds.metadata[sample]?.[f.field] ?? '';
@@ -23,9 +24,9 @@ export function keptSamples(ds: Dataset, st: Pick<Settings, 'filters' | 'exclude
 }
 
 /** A view of the dataset restricted to the kept samples (same object when nothing is filtered). */
-export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'viralFilter' | 'minBreadth' | 'lengthNorm' | 'magQuality' | 'marker'>): Dataset {
+export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'viralFilter' | 'minBreadth' | 'lengthNorm' | 'magQuality' | 'marker' | 'absolute'>): Dataset {
   // read-mapping detection threshold, length normalisation and marker-gene filters act on the counts before anything else
-  const ds = applyMarker(applyCoverage(ds0, st.minBreadth, st.lengthNorm), st.marker);
+  const ds = applyAbsolute(applyMarker(applyCoverage(ds0, st.minBreadth, st.lengthNorm), st.marker), st.absolute);
   const viral = new Set([...viralFilterDrops(ds, st.viralFilter), ...magFilterDrops(ds, st.magQuality)]);
   if (!(st.filters?.length || st.excluded?.length || st.removedFeatures?.length || viral.size)) return ds;
   const keep = keptSamples(ds, st);
@@ -42,13 +43,14 @@ export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excl
 }
 
 /** Human-readable description of the rules, e.g. "group ∈ {antibiotic}; day 0–28; 2 samples excluded". */
-export function describeFilters(st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'marker'>): string {
+export function describeFilters(st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'marker' | 'absolute'>): string {
   const parts = (st.filters ?? []).map((f) => (f.kind === 'range'
     ? `${f.field} ${f.min ?? '−∞'}–${f.max ?? '∞'}`
     : `${f.field} ∈ {${f.values.join(', ')}}`));
   if (st.excluded?.length) parts.push(`${st.excluded.length} sample${st.excluded.length > 1 ? 's' : ''} excluded by hand`);
   if (st.removedFeatures?.length) parts.push(`${st.removedFeatures.length} contaminant feature${st.removedFeatures.length > 1 ? 's' : ''} removed`);
   parts.push(...describeMarker(st.marker));
+  if (st.absolute) parts.push(describeAbsolute(st.absolute));
   return parts.join('; ');
 }
 

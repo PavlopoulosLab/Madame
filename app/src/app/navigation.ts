@@ -17,6 +17,7 @@ export const SECTIONS = [
       { id: 'marker', label: 'Marker genes', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
       { id: 'mapping', label: 'Mapping QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
       { id: 'qc', label: 'Contamination', blurb: 'decontam-style contaminant detection and mock-community checks' },
+      { id: 'absolute', label: 'Absolute abundance', blurb: 'Microbial load from flow cytometry, qPCR or spike-ins: absolute abundances, load by group, and differences in amount vs proportion' },
       { id: 'batch', label: 'Batch correction', blurb: 'Remove technical batch effects while protecting biological variables (MMUPHin)' },
     ],
   },
@@ -57,6 +58,9 @@ export const SECTIONS = [
     tabs: [
       { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
       { id: 'mags', label: 'MAGs', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
+      { id: 'strains', label: 'Strains', blurb: 'Strain sharing and transmission (mother–infant, household, donor–recipient) and persistence within people, from StrainPhlAn or inStrain' },
+      { id: 'resistome', label: 'Resistome', blurb: 'Antimicrobial resistance genes by drug class and mechanism, group comparisons, genes on plasmids and the genomes that carry them' },
+      { id: 'crispr', label: 'CRISPR & proviruses', blurb: 'CRISPR arrays and Cas systems of the hosts, spacer–virus matches (who is immune to whom), spacer sharing between samples, and integrated or induced proviruses' },
       { id: 'virome', label: 'Viruses', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
       { id: 'integration', label: 'Multi-omics', blurb: 'Link taxa to metabolites, host genes or any second table' },
     ],
@@ -104,5 +108,8 @@ export function moduleHasData(tab: TabId, ds: { kind?: string; contrib?: unknown
   if (tab === 'mags') return !!ds.mags;
   if (tab === 'virome') return ds.kind === 'virome' || !!ds.virome;
   if (tab === 'integration') return !!ds.omics?.length;
+  if (tab === 'strains') return !!(ds as { strains?: unknown }).strains;
+  if (tab === 'resistome') return !!(ds as { resistome?: unknown }).resistome;
+  if (tab === 'crispr') return !!(ds as { crispr?: unknown }).crispr || Object.values((ds as { virome?: Record<string, { provirus?: boolean }> }).virome ?? {}).some((v) => v.provirus);
   return true;
 }

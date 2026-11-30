@@ -31,7 +31,7 @@ export const TOOL_LOGOS: Record<string, LogoDef> = {
   cytoscape: { src: L('cytoscape.svg'), label: 'Cytoscape', url: 'https://cytoscape.org' },
 };
 /** tools without an official logo: shown as a name chip */
-const NAMES: Record<string, string> = { picrust2: 'PICRUSt2', checkm2: 'CheckM2', checkv: 'CheckV', iphop: 'iPHoP', vcontact2: 'vConTACT2', bracken: 'Bracken', drep: 'dRep', coverm: 'CoverM', rrndb: 'rrnDB', bacphlip: 'BACPHLIP', phatyp: 'PhaTYP', quast: 'QUAST', coptr: 'CoPTR' };
+const NAMES: Record<string, string> = { strainphlan: 'StrainPhlAn', instrain: 'inStrain', card: 'CARD / RGI', amrfinder: 'AMRFinderPlus', minced: 'MinCED', cctyper: 'CRISPRCasTyper', propagate: 'PropagAtE', picrust2: 'PICRUSt2', checkm2: 'CheckM2', checkv: 'CheckV', iphop: 'iPHoP', vcontact2: 'vConTACT2', bracken: 'Bracken', drep: 'dRep', coverm: 'CoverM', rrndb: 'rrnDB', bacphlip: 'BACPHLIP', phatyp: 'PhaTYP', quast: 'QUAST', coptr: 'CoPTR' };
 
 const darkNow = () => document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const sub = (f: () => void) => {

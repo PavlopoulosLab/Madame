@@ -42,6 +42,15 @@ export interface Dataset {
   taxConfidence?: Record<string, number>;
   /** representative sequences (ASV / OTU id → DNA) */
   sequences?: Record<string, string>;
+  /** CRISPR arrays, spacers and Cas systems of the hosts (MinCED, CRISPRCasTyper), and PropagAtE prophage activity */
+  crispr?: import('./crispr').CrisprData;
+  /** antimicrobial resistance genes (RGI/CARD, AMRFinderPlus, ARG tables) and plasmid contigs */
+  resistome?: import('./resistome').Resistome;
+  /** strain-level comparisons between samples (StrainPhlAn distances or inStrain popANI) */
+  strains?: import('./strains').StrainData;
+  /** microbial load per sample (set by the absolute-abundance settings) */
+  sampleLoad?: Record<string, number>;
+  prophageActivity?: Record<string, { active: boolean; ratio?: number }>;
   /** 16S rRNA copy numbers looked up in rrnDB (per feature) */
   copyNumbers?: Record<string, import('./marker').CopyNumber>;
   growth?: import('./mags').GrowthRates;
@@ -77,7 +86,7 @@ export type DatasetRef =
   | { kind: 'public'; id: string }
   | { kind: 'upload'; files?: string[] };
 
-export type Normalisation = 'relative' | 'clr' | 'rarefy' | 'none';
+export type Normalisation = 'relative' | 'clr' | 'rarefy' | 'none' | 'absolute';
 
 export interface Settings {
   rank: Rank;
@@ -107,6 +116,8 @@ export interface Settings {
   lengthNorm?: boolean;
   /** MAG quality filter (MIMAG): keep medium or high-quality genomes only */
   magQuality?: 'medium' | 'high';
+  /** absolute abundance: microbial load from a measured column or a spike-in, optional QMP rarefaction */
+  absolute?: import('./absolute').AbsoluteSettings;
   /** marker-gene filters: non-target reads, classification confidence, 16S copy-number correction */
   marker?: import('./marker').MarkerSettings;
 }

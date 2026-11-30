@@ -19,6 +19,7 @@ import { adjustBatch } from '../lib/methods/batch';
 import { dbrda, rpca } from '../lib/stats/ordination';
 import { dmmSelect } from '../lib/methods/dmm';
 import { feast } from '../lib/methods/feast';
+import { matchSpacers } from '../lib/core/crispr';
 import { computeLayout, type Layout, type LEdge, type LNode } from '../features/network/layouts';
 
 type NetOpts = { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null };
@@ -65,6 +66,7 @@ export const TASKS = {
     return { ...res, before: summary(a.counts, 0.4, 0.7), after: summary(res.adjusted, 0.7, 1) };
   },
   /** cytoscape.js network layouts (headless) */
+  crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),
   /** two-group differential abundance (CLR-t, Wilcoxon, ALDEx2-like, LinDA-like, consensus) */
   da: (a: { proc: Processed; idxA: number[]; idxB: number[]; alpha: number }) => runDA(a.proc, a.idxA, a.idxB, a.alpha),

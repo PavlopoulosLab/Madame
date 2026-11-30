@@ -1,6 +1,7 @@
 import { RANKS, type Dataset, type Processed, type Settings } from './types';
 import { labelAt } from './taxonomy';
 import { mulberry32 } from '../stats/stats';
+import { absoluteMatrix } from './absolute';
 
 export function clrColumn(col: number[], pseudo: number): number[] {
   const logs = col.map((v) => Math.log(v + pseudo));
@@ -61,6 +62,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   if (st.normalisation === 'clr') norm = clr;
   else if (st.normalisation === 'none') norm = counts;
   else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, Math.max(1, Math.min(...totals)));
+  else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative).map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
   else norm = rel;
 
   return {

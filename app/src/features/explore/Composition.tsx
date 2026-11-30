@@ -42,11 +42,18 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const color = (k: number) => TAXON_COLORS[k % TAXON_COLORS.length];
   const order = useMemo(() => sampleOrder(ctx, top.slice(0, 1)), [ctx.groups, levels, top, proc]);
 
+  // absolute mode (Data › Absolute abundance): bars are amounts, not shares
+  const abs = ctx.st.normalisation === 'absolute' && !!ctx.st.absolute;
+  const src = abs ? proc.norm : proc.rel;
+  const colTot = proc.samples.map((_, j) => (abs ? src.reduce((t, r) => t + r[j], 0) : 1));
   const columns = mode === 'samples'
-    ? order.map((j) => ({ label: proc.samples[j], group: ctx.sampleGroup(j), vals: top.map((i) => proc.rel[i][j]) }))
-    : levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { label: `${l} (n=${idx.length})`, group: l, vals: top.map((i) => mean(idx.map((j) => proc.rel[i][j]))) }; });
+    ? order.map((j) => ({ label: proc.samples[j], group: ctx.sampleGroup(j), vals: top.map((i) => src[i][j]), total: colTot[j] }))
+    : levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { label: `${l} (n=${idx.length})`, group: l, vals: top.map((i) => mean(idx.map((j) => src[i][j]))), total: mean(idx.map((j) => colTot[j])) }; });
+  const ymax = abs ? Math.max(...columns.map((c) => c.total), 1e-300) * 1.02 : 1;
+  const unit = ctx.st.absolute?.unit || 'absolute';
+  const fmtV = (v: number) => (abs ? `${v.toExponential(2)} ${unit}` : fmtPct(v));
 
-  const m = { l: 44, r: 10, t: 22, b: mode === 'samples' ? 70 : 60 };
+  const m = { l: abs ? 58 : 44, r: 10, t: 22, b: mode === 'samples' ? 70 : 60 };
   const bw = mode === 'samples' ? Math.max(9, Math.min(22, 900 / columns.length)) : 70;
   const gap = mode === 'samples' ? 2 : 18;
   const W = Math.max(600, m.l + m.r + columns.length * (bw + gap));
@@ -54,35 +61,35 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const ph = H - m.t - m.b;
   const anySel = selected.size > 0;
 
-  const csv = () => download(`composition_${proc.rank}.tsv`, toTsv(['column', ...top.map((i) => proc.taxa[i]), 'Other'], columns.map((c) => [c.label, ...c.vals, Math.max(0, 1 - c.vals.reduce((a, b) => a + b, 0))])));
+  const csv = () => download(`composition_${proc.rank}.tsv`, toTsv(['column', ...top.map((i) => proc.taxa[i]), 'Other'], columns.map((c) => [c.label, ...c.vals, Math.max(0, c.total - c.vals.reduce((a, b) => a + b, 0))])));
 
   return (
     <Figure title={`Composition: top ${top.length} ${proc.rank.toLowerCase()}`} name="composition_bars" onCsv={csv}
-      subtitle="Relative abundance per sample, ordered by group then by the dominant taxon. Click a colour to select that taxon everywhere."
+      subtitle={abs ? `Absolute abundance (${unit}) per sample: proportion × microbial load. Ordered by group then by the dominant taxon. Click a colour to select that taxon everywhere.` : 'Relative abundance per sample, ordered by group then by the dominant taxon. Click a colour to select that taxon everywhere.'}
       tools={<Seg value={mode} options={[{ value: 'samples', label: 'Samples' }, { value: 'groups', label: 'Group means' }]} onChange={setMode} />}>
       <svg viewBox={`0 0 ${W} ${H}`} className={W > 1000 ? 'fixed' : ''} width={W > 1000 ? W : undefined} role="img" aria-label="Stacked bar chart">
         {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-          <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={m.t + ph * (1 - t)} y2={m.t + ph * (1 - t)} /><text x={m.l - 6} y={m.t + ph * (1 - t) + 4} textAnchor="end">{t * 100}%</text></g>
+          <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={m.t + ph * (1 - t)} y2={m.t + ph * (1 - t)} /><text x={m.l - 6} y={m.t + ph * (1 - t) + 4} textAnchor="end">{abs ? (t * ymax).toExponential(1) : `${t * 100}%`}</text></g>
         ))}
         {columns.map((c, k) => {
           const x = m.l + k * (bw + gap) + gap / 2;
           let acc = 0;
-          const other = Math.max(0, 1 - c.vals.reduce((a, b) => a + b, 0));
+          const other = Math.max(0, c.total - c.vals.reduce((a, b) => a + b, 0)) / ymax;
           return (
             <g key={c.label}>
               {c.vals.map((v, t) => {
                 const y0 = acc;
-                acc += v;
+                acc += v / ymax;
                 const taxon = proc.taxa[top[t]];
                 const dim = anySel && !selected.has(taxon);
                 return (
-                  <rect key={t} x={x} width={bw} y={m.t + ph * (1 - acc)} height={Math.max(0, ph * v)} fill={color(t)} opacity={dim ? 0.25 : 1} style={{ cursor: 'pointer' }}
+                  <rect key={t} x={x} width={bw} y={m.t + ph * (1 - acc)} height={Math.max(0, ph * (v / ymax))} fill={color(t)} opacity={dim ? 0.25 : 1} style={{ cursor: 'pointer' }}
                     onClick={() => ctx.toggle(taxon)}
-                    onMouseMove={(e) => showTip(e, `<b>${esc(taxon)}</b><br>${esc(c.label)} (${esc(c.group)})<br>${fmtPct(v)}`)} onMouseLeave={hideTip} data-y0={y0} />
+                    onMouseMove={(e) => showTip(e, `<b>${esc(taxon)}</b><br>${esc(c.label)} (${esc(c.group)})<br>${fmtV(v)}`)} onMouseLeave={hideTip} data-y0={y0} />
                 );
               })}
-              <rect x={x} width={bw} y={m.t} height={ph * other} fill={OTHER_COLOR} opacity={anySel ? 0.2 : 0.55}
-                onMouseMove={(e) => showTip(e, `<b>Other</b><br>${esc(c.label)}<br>${fmtPct(other)}`)} onMouseLeave={hideTip} />
+              <rect x={x} width={bw} y={m.t + ph * (1 - acc - other)} height={ph * other} fill={OTHER_COLOR} opacity={anySel ? 0.2 : 0.55}
+                onMouseMove={(e) => showTip(e, `<b>Other</b><br>${esc(c.label)}<br>${fmtV(other * ymax)}`)} onMouseLeave={hideTip} />
               <rect x={x} width={bw} y={H - m.b + 3} height={5} fill={ctx.groupColor(c.group)} />
               <text transform={`translate(${x + bw / 2},${H - m.b + 13}) rotate(${mode === 'samples' ? -60 : -20})`} textAnchor="end" fontSize={mode === 'samples' ? 9 : 11} style={{ fill: 'var(--muted)' }}>{trunc(c.label, 22)}</text>
             </g>

@@ -14,7 +14,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { hclust, leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
 import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { permanovaDesign, type PermResult } from '../../lib/stats/permanova';
-import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels } from '../../ui';
 
 export default function Diversity({ ctx }: { ctx: Ctx }) {
   return (
@@ -144,11 +144,18 @@ function Beta({ ctx }: { ctx: Ctx }) {
             <circle key={j} cx={x(p[ax])} cy={y(p[ay])} r={5} fill={ctx.groupColor(ctx.sampleGroup(j))} fillOpacity={0.85} stroke="var(--panel)" strokeWidth={1}
               onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b><br>${esc(ctx.sampleGroup(j))}`)} onMouseLeave={hideTip} />
           ))}
-          {levels.map((l) => {
-            const idx = ctx.groups.get(l) ?? [];
-            const cx = idx.reduce((s, j) => s + pts[j][ax], 0) / idx.length, cy = idx.reduce((s, j) => s + pts[j][ay], 0) / idx.length;
-            return <g key={l}><circle cx={x(cx)} cy={y(cy)} r={8} fill="none" stroke={ctx.groupColor(l)} strokeWidth={3} /><text x={x(cx) + 11} y={y(cy) + 4} fontSize={12} fontWeight={700} style={{ fill: ctx.groupColor(l) }}>{trunc(l, 14)}</text></g>;
-          })}
+          {(() => {
+            // group centroids, labelled without overlapping each other or the plot edge
+            const cents = levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { l, idx, cx: x(idx.reduce((s, j) => s + pts[j][ax], 0) / Math.max(1, idx.length)), cy: y(idx.reduce((s, j) => s + pts[j][ay], 0) / Math.max(1, idx.length)) }; }).filter((c) => c.idx.length);
+            const labs = placeLabels(cents.map((c) => ({ key: c.l, x: c.cx, y: c.cy, text: trunc(c.l, 18), fontSize: 12, side: c.cx > (m.l + W - m.r) / 2 ? 'left' : 'right' })), { x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b }, cents.map((c) => ({ x: c.cx, y: c.cy, r: 9 })));
+            return <>
+              {cents.map((c) => <circle key={'c' + c.l} cx={c.cx} cy={c.cy} r={8} fill="none" stroke={ctx.groupColor(c.l)} strokeWidth={3} />)}
+              {labs.map((lb) => <g key={'t' + lb.key}>
+                {lb.moved && <line x1={lb.px} y1={lb.py} x2={lb.anchor === 'start' ? lb.x - 2 : lb.x + 2} y2={lb.y - 4} stroke={ctx.groupColor(lb.key)} strokeWidth={0.8} strokeOpacity={0.7} />}
+                <text x={lb.x} y={lb.y} fontSize={12} fontWeight={700} textAnchor={lb.anchor} style={{ fill: ctx.groupColor(lb.key), paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{lb.text}</text>
+              </g>)}
+            </>;
+          })()}
         </svg>
         <div>
           <h3 style={{ marginTop: 0 }}>Group dispersion</h3>

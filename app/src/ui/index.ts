@@ -3,6 +3,7 @@ export * from './palette';
 export * from './tooltip';
 export * from './format';
 export * from './scales';
+export * from './labels';
 export * from './controls';
 export * from './Figure';
 export * from './ExportPanel';

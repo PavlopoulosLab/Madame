@@ -25,6 +25,10 @@ import ContextBar from './ContextBar';
 import { useTask } from '../workers/useTask';
 import Functions from '../features/explore/Functions';
 import Virome from '../features/virome/Virome';
+import Crispr from '../features/crispr/Crispr';
+import Resistome from '../features/resistome/Resistome';
+import Absolute from '../features/qc/Absolute';
+import Strains from '../features/strains/Strains';
 import MAGs from '../features/mags/MAGs';
 import MappingQC from '../features/qc/MappingQC';
 import MarkerGenes from '../features/qc/MarkerGenes';
@@ -179,8 +183,8 @@ export default function App() {
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
-  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker]);
-  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation]);
+  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute]);
+  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
   const idxA = groups.get(st.groupA) ?? [];
@@ -339,6 +343,10 @@ export default function App() {
           {tab === 'ml' && <ML ctx={ctx} />}
           {tab === 'functions' && <Functions ctx={ctx} />}
           {tab === 'virome' && <Virome ctx={ctx} />}
+          {tab === 'crispr' && <Crispr ctx={ctx} />}
+          {tab === 'resistome' && <Resistome ctx={ctx} />}
+          {tab === 'absolute' && <Absolute ctx={ctx} />}
+          {tab === 'strains' && <Strains ctx={ctx} />}
           {tab === 'mags' && <MAGs ctx={ctx} />}
           {tab === 'mapping' && <MappingQC ctx={ctx} />}
           {tab === 'marker' && <MarkerGenes ctx={ctx} />}

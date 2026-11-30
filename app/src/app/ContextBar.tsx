@@ -21,13 +21,13 @@ const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 
 export interface DesignSummary { formula: string; n: number; dropped: number; label: string; error?: string }
 type Panel = 'data' | 'compare' | 'taxa' | 'display' | 'selection' | 'colours';
 
-const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts' };
+const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts', absolute: 'absolute' };
 
 export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: TabId; ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
   const [open, setOpen] = useState<Panel | null>(null);
   const { ds, dsAll, st, proc, selected } = ctx;
   const rankLabel = ds.rankNames ? ds.rankNames[RANKS.indexOf(st.rank)] : st.rank;
-  const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0) + describeMarker(st.marker).length;
+  const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0) + describeMarker(st.marker).length + (st.absolute ? 1 : 0);
   const compareText = design
     ? design.error ? 'Design formula: needs attention' : `Model: ${design.label}`
     : st.groupField && st.groupA && st.groupB ? `${st.groupB} vs ${st.groupA}` : 'No comparison set';
@@ -169,6 +169,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           <option value="clr">CLR (centred log-ratio)</option>
           <option value="rarefy" disabled={ds.isRelative}>Rarefy to min. depth</option>
           <option value="none">Raw counts</option>
+          <option value="absolute" disabled={!st.absolute}>Absolute (set up under Data › Absolute abundance)</option>
         </select>
       </Field>
       {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off were removed.</div>}

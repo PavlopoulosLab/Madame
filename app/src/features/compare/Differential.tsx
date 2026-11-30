@@ -6,7 +6,7 @@ import DiffViews from './DiffViews';
 import RBackend from './RBackend';
 import validation from '../../data/validation.json';
 import validationDesign from '../../data/validation_design.json';
-import { Figure, Seg, TaskProgress, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, Seg, TaskProgress, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, placeLabels } from '../../ui';
 
 type VolMode = 'consensus' | MethodId;
 
@@ -111,7 +111,11 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
               onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.e.toFixed(2)} · q ${fmtP(p.q)}<br>${esc(ctx.contrast.a)} ${fmtPct(p.r.meanA)} → ${esc(ctx.contrast.b)} ${fmtPct(p.r.meanB)}<br>${p.r.nSig}/${METHODS.length} methods agree`)} onMouseLeave={hideTip} />
           );
         })}
-        {labelled.map((p) => <text key={'l' + p.r.taxon} x={x(p.e) + (p.e > 0 ? 7 : -7)} y={y(p.ly) + 3} fontSize={10} textAnchor={p.e > 0 ? 'start' : 'end'} style={{ pointerEvents: 'none' }}>{trunc(p.r.taxon, 22)}</text>)}
+        {placeLabels(labelled.map((p) => ({ key: p.r.taxon, x: x(p.e), y: y(p.ly), text: trunc(p.r.taxon, 22), side: p.e > 0 ? 'right' : 'left' })), { x0: m.l, x1: W - m.r, y0: m.t + 14, y1: H - m.b }, pts.filter((p) => p.sig).map((p) => ({ x: x(p.e), y: y(p.ly), r: 4.5 })))
+          .map((l) => <g key={'l' + l.key} style={{ pointerEvents: 'none' }}>
+            {l.moved && <line x1={l.px} y1={l.py} x2={l.anchor === 'start' ? l.x - 2 : l.x + 2} y2={l.y - 3} stroke="var(--muted)" strokeWidth={0.6} />}
+            <text x={l.x} y={l.y} fontSize={10} textAnchor={l.anchor} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{l.text}</text>
+          </g>)}
         {brush && <rect x={Math.min(brush.x0, brush.x1)} y={Math.min(brush.y0, brush.y1)} width={Math.abs(brush.x1 - brush.x0)} height={Math.abs(brush.y1 - brush.y0)} fill="var(--focus)" fillOpacity={0.12} stroke="var(--focus)" />}
       </svg>
       <div className="row" style={{ marginTop: 6 }}>

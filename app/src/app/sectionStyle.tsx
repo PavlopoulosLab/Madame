@@ -36,5 +36,8 @@ export const VIEW_TOOLS: Record<string, string[]> = {
   functions: ['humann', 'picrust2'],
   mags: ['checkm2', 'gtdb', 'drep', 'dram', 'coptr'],
   virome: ['genomad', 'checkv', 'iphop', 'bacphlip', 'vcontact2'],
+  strains: ['strainphlan', 'instrain'],
+  resistome: ['card', 'amrfinder', 'genomad'],
+  crispr: ['minced', 'cctyper', 'checkv', 'genomad', 'propagate'],
   code: ['r', 'bioconductor', 'phyloseq'],
 };
