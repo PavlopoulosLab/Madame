@@ -1,0 +1,7 @@
+method	batch	max_dp_freq	max_dp_prev	max_dp	same_NA	calls_madame	calls_decontam	identical_calls	true_contaminants_found	of	false_flags
+prevalence	none	NA	5.82756065625745e-13	5.82756065625745e-13	TRUE	0	0	TRUE	0	9	0
+prevalence	batch	NA	1.25877086532e-12	1.25877086532e-12	TRUE	0	0	TRUE	0	9	0
+frequency	none	8.0013773384735e-13	NA	8.0013773384735e-13	TRUE	9	9	TRUE	9	9	0
+frequency	batch	2.33735253374334e-12	NA	2.33735253374334e-12	TRUE	9	9	TRUE	9	9	0
+combined	none	8.0013773384735e-13	5.82756065625745e-13	5.02931030155196e-14	TRUE	9	9	TRUE	9	9	0
+combined	batch	2.33735253374334e-12	1.25877086532e-12	1.53232981858764e-12	TRUE	9	9	TRUE	9	9	0

@@ -1,0 +1,16 @@
+feature	median	robustness
+Escherichia-Shigella	0.3967519804229716	1
+[Ruminococcus] gnavus group	0.18889379922992366	0.88
+Faecalibacterium	-0.15178152552507293	0.8
+Christensenellaceae R-7 group	-0.06658532195061037	0.72
+unclassified Clostridia UCG-014	-0.048016393627402315	0.68
+Ruminococcus	0	0.32
+Ruminococcaceae UCG-002	0	0.2
+Streptococcus	0	0.16
+Coprococcus	0	0.24
+Haemophilus	0	0.24
+Desulfovibrio	0	0.16
+Methanobrevibacter	0	0.28
+Fournierella	0	0.12
+Fusobacterium	0	0.16
+Holdemanella	0	0.08

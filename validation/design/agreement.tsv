@@ -1,0 +1,17 @@
+case	design	method	features	effect_r	max_abs_effect_diff	logp_rho	max_abs_p_diff	sig_madame	sig_reference	kappa
+A	~ diagnosis + age + sex (IBD vs control)	CLR linear model vs lm()	61	1	5.77315972805081e-15	1	6.75279276940444e-13	26	26	1
+A	~ diagnosis + age + sex (IBD vs control)	Prevalence logistic vs glm(binomial)	61	1	4.88498130835069e-15	1	3.93296506473462e-14	0	0	1
+A	~ diagnosis + age + sex (IBD vs control)	LinDA (covariates) vs linda(formula)	61	1	8.14060241438597e-09	1	2.03299910239707e-08	19	19	1
+A	~ diagnosis + age + sex (IBD vs control)	ALDEx2-glm-like vs aldex.glm	61	0.999780685863842	0.121767537121402	0.998889476467477	0.0313559098861759	19	18	0.961220597584234
+B	~ age + sex (continuous: per SD of age)	CLR linear model vs lm()	61	1	1.27675647831893e-15	1	6.94999613415348e-13	0	0	1
+B	~ age + sex (continuous: per SD of age)	Prevalence logistic vs glm(binomial)	61	1	2.22044604925031e-15	1	3.81222831080663e-14	0	0	1
+B	~ age + sex (continuous: per SD of age)	LinDA (covariates) vs linda(formula)	61	1	1.26730637095562e-09	1	7.65310381733997e-09	0	0	1
+B	~ age + sex (continuous: per SD of age)	ALDEx2-glm-like vs aldex.glm	61	0.998808083561899	0.0749499211004852	0.995769434161819	0.047670497823835	0	0	1
+C	~ subtype + age (CD vs control, 3 levels)	CLR linear model vs lm()	61	1	6.21724893790088e-15	1	6.89059920233603e-13	23	23	1
+C	~ subtype + age (CD vs control, 3 levels)	Prevalence logistic vs glm(binomial)	61	1	6.21724893790088e-15	1	3.90798504668055e-14	0	0	1
+C	~ subtype + age (CD vs control, 3 levels)	LinDA (covariates) vs linda(formula)	61	1	1.1120872001058e-08	1	2.39779884836366e-08	20	20	1
+C	~ subtype + age (CD vs control, 3 levels)	ALDEx2-glm-like vs aldex.glm	61	0.999634198307841	0.161227238763086	0.99825489159175	0.0620421926969305	16	16	1
+D	~ side + subject (paired, 72 subjects)	CLR linear model vs lm()	204	1	1.27675647831893e-15	1	7.17439996300584e-13	0	0	1
+D	~ side + subject (paired, 72 subjects)	Prevalence logistic vs glm(binomial)	204	1	1.24344978758018e-14	1	4.02455846426619e-14	0	0	1
+D	~ side + subject (paired, 72 subjects)	LinDA (covariates) vs linda(formula)	204	1	4.6775461282067e-10	1	4.83915585380856e-09	0	0	1
+D	~ side + subject (paired, 72 subjects)	ALDEx2-glm-like vs aldex.glm	204	0.971135213982979	0.16235332203403	0.886621763928448	0.110249571503316	0	0	1

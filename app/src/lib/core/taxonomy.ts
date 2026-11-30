@@ -1,0 +1,70 @@
+// Taxonomy string parsing for SILVA, Greengenes(2), GTDB, MetaPhlAn, MGnify and plain positional lineages.
+
+const PREFIX_TO_RANK: Record<string, number> = {
+  d: 0, k: 0, sk: 0, p: 1, c: 2, o: 3, f: 4, g: 5, s: 6, t: -1,
+};
+
+const UNINFORMATIVE = /^(uncultured|unidentified|unknown|unclassified|metagenome|ambiguous_taxa|incertae[ _]sedis|__|none|na|nan|)$/i;
+
+export function cleanName(raw: string): string {
+  let s = raw.trim().replace(/^"|"$/g, '').trim();
+  s = s.replace(/^\[([^\]]*)\]$/, '$1');
+  if (UNINFORMATIVE.test(s)) return '';
+  if (/^uncultured\b/i.test(s) || /\bmetagenome$/i.test(s)) return '';
+  return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Parse one lineage string into 7 ranks. */
+export function parseLineage(str: string): string[] {
+  const out = ['', '', '', '', '', '', ''];
+  if (!str) return out;
+  const parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => p.length && !/^root$/i.test(p));
+  let positional = 0;
+  let sawPrefix = false;
+  for (const part of parts) {
+    // SILVA 132 style D_0__Bacteria
+    let m = part.match(/^D_(\d)__(.*)$/);
+    if (m) {
+      const idx = Number(m[1]);
+      if (idx <= 6) out[idx] = cleanName(m[2]);
+      sawPrefix = true;
+      continue;
+    }
+    m = part.match(/^([a-z]{1,2})__(.*)$/i);
+    if (m) {
+      const idx = PREFIX_TO_RANK[m[1].toLowerCase()];
+      sawPrefix = true;
+      if (idx === undefined || idx < 0) continue;
+      let name = cleanName(m[2]);
+      // MetaPhlAn species "Escherichia_coli" → "Escherichia coli"; Greengenes "s__coli" → "Genus coli"
+      if (idx === 6 && name && !name.includes(' ') && out[5]) name = `${out[5]} ${name}`;
+      out[idx] = name;
+      continue;
+    }
+    if (!sawPrefix && positional < 7) {
+      out[positional] = cleanName(part);
+      positional++;
+    }
+  }
+  return out;
+}
+
+export function looksLikeLineage(s: string): boolean {
+  return /(^|[;|])\s*(d|k|p|c|o|f|g|s|sk)__/i.test(s) || /D_\d__/.test(s) || (s.split(';').length >= 3);
+}
+
+/** Label for a lineage at a rank; falls back to the deepest known rank. */
+export function labelAt(lineage: string[], rankIdx: number): { label: string; path: string[] } {
+  const path: string[] = [];
+  let lastKnown = '';
+  for (let i = 0; i <= rankIdx; i++) {
+    const v = lineage[i];
+    if (v) {
+      lastKnown = v;
+      path.push(v);
+    } else {
+      path.push(lastKnown ? `unclassified ${lastKnown}` : 'Unassigned');
+    }
+  }
+  return { label: path[rankIdx], path };
+}

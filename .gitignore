@@ -1,0 +1,24 @@
+# manuscript material: kept locally, never published
+paper/
+
+# dependencies and builds
+node_modules/
+app/dist/
+app/server-dist/
+app/server-data/
+app/tsconfig.tsbuildinfo
+app/node_modules/.cache/
+
+# validation: local R library, compiled scripts and logs
+validation/Rlib/
+validation/build/
+*.log
+
+# raw downloads for the enrichment libraries
+enrichment/raw/
+
+# editor / OS / local settings
+.DS_Store
+.claude/settings.local.json
+.env
+.env.*

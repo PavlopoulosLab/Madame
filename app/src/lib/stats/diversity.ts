@@ -1,0 +1,134 @@
+import type { Processed } from '../core/types';
+import { mulberry32 } from './stats';
+
+export const ALPHA_METRICS = ['Observed', 'Shannon', 'Simpson', 'Chao1', 'Pielou'] as const;
+export type AlphaMetric = (typeof ALPHA_METRICS)[number];
+
+export function alphaDiversity(p: Processed): Record<AlphaMetric, number[]> {
+  const out = { Observed: [], Shannon: [], Simpson: [], Chao1: [], Pielou: [] } as Record<AlphaMetric, number[]>;
+  p.samples.forEach((_, j) => {
+    const c = p.counts.map((r) => r[j]);
+    const rel = p.rel.map((r) => r[j]);
+    const S = c.filter((v) => v > 0).length;
+    const H = -rel.reduce((s, x) => (x > 0 ? s + x * Math.log(x) : s), 0);
+    const D = 1 - rel.reduce((s, x) => s + x * x, 0);
+    const f1 = c.filter((v) => v === 1).length;
+    const f2 = c.filter((v) => v === 2).length;
+    const chao = p.isRelative ? NaN : S + (f1 * (f1 - 1)) / (2 * (f2 + 1));
+    out.Observed.push(S);
+    out.Shannon.push(H);
+    out.Simpson.push(D);
+    out.Chao1.push(chao);
+    out.Pielou.push(S > 1 ? H / Math.log(S) : 0);
+  });
+  return out;
+}
+
+export type Distance = 'Bray–Curtis' | 'Jaccard' | 'Aitchison';
+export const DISTANCES: Distance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
+
+export function distanceMatrix(p: Processed, kind: Distance): number[][] {
+  const n = p.samples.length;
+  const col = (m: number[][], j: number) => m.map((r) => r[j]);
+  const cols = kind === 'Aitchison' ? Array.from({ length: n }, (_, j) => col(p.clr, j)) : Array.from({ length: n }, (_, j) => col(p.rel, j));
+  const D = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let a = 0; a < n; a++)
+    for (let b = a + 1; b < n; b++) {
+      const x = cols[a], y = cols[b];
+      let d = 0;
+      if (kind === 'Bray–Curtis') {
+        let num = 0, den = 0;
+        for (let i = 0; i < x.length; i++) { num += Math.abs(x[i] - y[i]); den += x[i] + y[i]; }
+        d = den ? num / den : 0;
+      } else if (kind === 'Jaccard') {
+        let inter = 0, uni = 0;
+        for (let i = 0; i < x.length; i++) { const A = x[i] > 0, B = y[i] > 0; if (A || B) uni++; if (A && B) inter++; }
+        d = uni ? 1 - inter / uni : 0;
+      } else {
+        for (let i = 0; i < x.length; i++) d += (x[i] - y[i]) ** 2;
+        d = Math.sqrt(d);
+      }
+      D[a][b] = D[b][a] = d;
+    }
+  return D;
+}
+
+/** Classical MDS (PCoA): top-k eigenpairs of the double-centred matrix via power iteration with deflation. */
+export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: number[] } {
+  const n = D.length;
+  const A = D.map((r) => r.map((d) => -0.5 * d * d));
+  const rowM = A.map((r) => r.reduce((s, x) => s + x, 0) / n);
+  const all = rowM.reduce((s, x) => s + x, 0) / n;
+  const B = A.map((r, i) => r.map((x, j) => x - rowM[i] - rowM[j] + all));
+  const trace = B.reduce((s, r, i) => s + Math.max(0, r[i]), 0);
+  const rng = mulberry32(7);
+  const vecs: number[][] = [], vals: number[] = [];
+  const M = B.map((r) => [...r]);
+  for (let c = 0; c < Math.min(k, n - 1); c++) {
+    let v = Array.from({ length: n }, () => rng() - 0.5);
+    let lambda = 0;
+    for (let it = 0; it < 500; it++) {
+      const w = M.map((r) => r.reduce((s, x, j) => s + x * v[j], 0));
+      const norm = Math.hypot(...w) || 1;
+      const nv = w.map((x) => x / norm);
+      const diff = nv.reduce((s, x, i) => s + Math.abs(x - v[i]), 0);
+      v = nv;
+      lambda = norm;
+      if (diff < 1e-10) break;
+    }
+    // sign of eigenvalue (Rayleigh quotient)
+    const Mv = M.map((r) => r.reduce((s, x, j) => s + x * v[j], 0));
+    lambda = Mv.reduce((s, x, i) => s + x * v[i], 0);
+    vals.push(lambda);
+    vecs.push(v);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i][j] -= lambda * v[i] * v[j];
+  }
+  const coords = Array.from({ length: n }, (_, i) => vecs.map((v, c) => v[i] * Math.sqrt(Math.max(0, vals[c]))));
+  return { coords, explained: vals.map((l) => (trace > 0 ? Math.max(0, l) / trace : 0)) };
+}
+
+/** PERMANOVA (Anderson 2001) with label permutations. */
+export function permanova(D: number[][], labels: string[], perms = 999, seed = 1): { F: number; R2: number; p: number } {
+  const n = D.length;
+  const levels = [...new Set(labels)];
+  const a = levels.length;
+  if (a < 2) return { F: NaN, R2: NaN, p: NaN };
+  let SST = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) SST += D[i][j] ** 2;
+  SST /= n;
+  const ssw = (lab: string[]) => {
+    let s = 0;
+    for (const lv of levels) {
+      const idx = lab.map((l, i) => (l === lv ? i : -1)).filter((i) => i >= 0);
+      let g = 0;
+      for (let x = 0; x < idx.length; x++) for (let y = x + 1; y < idx.length; y++) g += D[idx[x]][idx[y]] ** 2;
+      if (idx.length) s += g / idx.length;
+    }
+    return s;
+  };
+  const fstat = (lab: string[]) => {
+    const W = ssw(lab);
+    return ((SST - W) / (a - 1)) / (W / (n - a));
+  };
+  const F = fstat(labels);
+  const rng = mulberry32(seed);
+  let ge = 0;
+  const lab = [...labels];
+  for (let p = 0; p < perms; p++) {
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [lab[i], lab[j]] = [lab[j], lab[i]]; }
+    if (fstat(lab) >= F) ge++;
+  }
+  const W = ssw(labels);
+  return { F, R2: 1 - W / SST, p: (ge + 1) / (perms + 1) };
+}
+
+/** Betadisper-style dispersion: distance of each sample to its group centroid in PCoA space. */
+export function dispersion(coords: number[][], labels: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const lv of new Set(labels)) {
+    const pts = coords.filter((_, i) => labels[i] === lv);
+    const c = pts[0].map((_, k) => pts.reduce((s, p) => s + p[k], 0) / pts.length);
+    out[lv] = pts.reduce((s, p) => s + Math.hypot(...p.map((x, k) => x - c[k])), 0) / pts.length;
+  }
+  return out;
+}

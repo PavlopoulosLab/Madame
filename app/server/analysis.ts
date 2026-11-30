@@ -1,0 +1,204 @@
+// REST analysis layer: turns a request (files + settings) into JSON results.
+// It reuses exactly the same code as the web app (src/lib), so API and UI give identical numbers.
+import { exampleDataset, makeExample } from '../src/data/example';
+import { defaultSettings } from '../src/lib/core/defaults';
+import { categoricalFields, groupsOf, processDataset } from '../src/lib/core/process';
+import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/core/parse';
+import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance } from '../src/lib/stats/diversity';
+import { METHODS, runDA, treeStats } from '../src/lib/methods/da';
+import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
+import { RANKS, type Dataset, type Processed, type SampleFilter, type Settings } from '../src/lib/core/types';
+import { subsetDataset } from '../src/lib/core/subset';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export interface AnalysisInput {
+  table?: string;
+  tableName?: string;
+  taxonomy?: string;
+  metadata?: string;
+  example?: boolean;
+  settings?: Partial<Settings> & { distance?: string; permutations?: number };
+}
+
+export interface Context {
+  ds: Dataset;
+  st: Settings;
+  proc: Processed;
+  groups: Map<string, number[]>;
+  idxA: number[];
+  idxB: number[];
+  extra: { distance: Distance; permutations: number };
+}
+
+const NUM_KEYS = ['minPrevalence', 'minRelAbundance', 'minDepth', 'alpha', 'topN', 'permutations'] as const;
+
+export function loadDataset(input: AnalysisInput): Dataset {
+  if (input.example || !input.table) {
+    if (!input.example) throw new ApiError(400, 'Send an abundance table in "table" (TSV/CSV, BIOM-JSON, MetaPhlAn, …) or set "example": true.');
+    return exampleDataset();
+  }
+  let ds: Dataset;
+  try { ds = parseAnyAbundance(input.table, input.tableName || 'table'); } catch (e) { throw new ApiError(422, `Could not read the table: ${(e as Error).message}`); }
+  if (!ds.samples.length || !ds.features.length) throw new ApiError(422, 'The table has no samples or no features.');
+  if (input.taxonomy) {
+    const tax = parseTaxonomyFile(input.taxonomy);
+    let hit = 0;
+    ds.features.forEach((f) => { if (tax[f]) { ds.taxonomy[f] = tax[f]; hit++; } });
+    ds.notes.push(`Taxonomy file matched ${hit} of ${ds.features.length} features.`);
+  }
+  if (input.metadata) {
+    const md = parseMetadata(input.metadata);
+    ds.metadata = { ...ds.metadata, ...md.metadata };
+    ds.metaFields = [...new Set([...ds.metaFields, ...md.fields])];
+    const miss = ds.samples.filter((s) => !md.metadata[s]);
+    if (miss.length) ds.notes.push(`${miss.length} sample(s) have no metadata row.`);
+  }
+  return ds;
+}
+
+export function buildContext(input: AnalysisInput): Context {
+  const raw = { ...(input.settings || {}) } as Record<string, unknown>;
+  for (const k of ['filters', 'excluded']) if (typeof raw[k] === 'string') { try { raw[k] = JSON.parse(raw[k] as string); } catch { throw new ApiError(400, `${k} must be JSON`); } }
+  const full = loadDataset(input);
+  const ds = subsetDataset(full, { filters: raw.filters as SampleFilter[] | undefined, excluded: raw.excluded as string[] | undefined });
+  if (!ds.samples.length) throw new ApiError(422, 'No samples left after applying filters / excluded.');
+  for (const k of NUM_KEYS) if (raw[k] !== undefined && raw[k] !== '') raw[k] = Number(raw[k]);
+  const st: Settings = { ...defaultSettings(ds) };
+  for (const k of Object.keys(st) as (keyof Settings)[]) if (raw[k] !== undefined && raw[k] !== '') (st as unknown as Record<string, unknown>)[k] = raw[k];
+  if (raw.groupField && raw.groupA === undefined) {
+    const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? 'NA'))].sort();
+    st.groupA = lv[0] ?? ''; st.groupB = lv[1] ?? '';
+  }
+  if (!RANKS.includes(st.rank)) throw new ApiError(400, `rank must be one of ${RANKS.join(', ')}`);
+  if (!['relative', 'clr', 'rarefy', 'none'].includes(st.normalisation)) throw new ApiError(400, 'normalisation must be relative, clr, rarefy or none');
+  if (st.groupField && !ds.metaFields.includes(st.groupField)) throw new ApiError(400, `groupField "${st.groupField}" is not in the metadata (fields: ${ds.metaFields.join(', ') || 'none'})`);
+  const distance = (raw.distance as string) || 'Bray–Curtis';
+  const dist = DISTANCES.find((d) => d.toLowerCase().replace(/[^a-z]/g, '') === distance.toLowerCase().replace(/[^a-z]/g, ''));
+  if (!dist) throw new ApiError(400, `distance must be one of ${DISTANCES.join(', ')} (or braycurtis, jaccard, aitchison)`);
+  const permutations = Math.max(9, Math.min(9999, Number(raw.permutations) || 999));
+
+  const proc = processDataset(ds, st);
+  if (!proc.samples.length) throw new ApiError(422, 'No samples left after filtering (lower minDepth).');
+  const groups = st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]]);
+  return { ds, st, proc, groups, idxA: groups.get(st.groupA) ?? [], idxB: groups.get(st.groupB) ?? [], extra: { distance: dist, permutations } };
+}
+
+const r6 = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(6)) : null);
+
+export function summary(c: Context) {
+  const { ds, proc, st, groups } = c;
+  return {
+    dataset: ds.name, source: ds.source, isRelative: ds.isRelative, notes: ds.notes,
+    samples: { imported: ds.samples.length, kept: proc.samples.length, dropped: proc.dropped.samples },
+    features: ds.features.length,
+    taxa: { rank: proc.rank, kept: proc.taxa.length, filteredOut: proc.dropped.taxa },
+    depth: ds.isRelative ? null : { min: Math.min(...proc.depth), mean: r6(mean(proc.depth)), max: Math.max(...proc.depth) },
+    taxonomyCoverage: Object.fromEntries(RANKS.map((r, i) => [r, r6(ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / ds.features.length)])),
+    metadataFields: ds.metaFields, groupingFields: categoricalFields(ds),
+    groups: Object.fromEntries([...groups.entries()].map(([k, v]) => [k, v.length])),
+    settings: { ...st, distance: c.extra.distance, permutations: c.extra.permutations },
+  };
+}
+
+export function composition(c: Context, all = false) {
+  const { proc, st, groups } = c;
+  const order = proc.rel.map((r, i) => [mean(r), i] as [number, number]).sort((a, b) => b[0] - a[0]);
+  const keep = (all ? order : order.slice(0, st.topN)).map(([, i]) => i);
+  return {
+    rank: proc.rank, samples: proc.samples,
+    taxa: keep.map((i) => ({
+      taxon: proc.taxa[i], lineage: proc.lineage[i], meanRelAbundance: r6(mean(proc.rel[i])),
+      groupMeans: Object.fromEntries([...groups.entries()].map(([g, idx]) => [g, r6(mean(idx.map((j) => proc.rel[i][j])))])),
+      relAbundance: proc.rel[i].map(r6),
+    })),
+    other: all ? undefined : proc.samples.map((_, j) => r6(1 - keep.reduce((s, i) => s + proc.rel[i][j], 0))),
+  };
+}
+
+export function alpha(c: Context) {
+  const { proc, groups, idxA, idxB, st } = c;
+  const a = alphaDiversity(proc);
+  const metrics = ALPHA_METRICS.filter((m) => !(m === 'Chao1' && proc.isRelative));
+  const levels = [...groups.keys()];
+  return {
+    rank: proc.rank,
+    samples: proc.samples.map((s, j) => ({ sample: s, group: levels.find((l) => groups.get(l)!.includes(j)), ...Object.fromEntries(metrics.map((m) => [m, r6(a[m][j])])) })),
+    tests: Object.fromEntries(metrics.map((m) => {
+      const gs = levels.map((l) => groups.get(l)!.map((j) => a[m][j]));
+      return [m, {
+        kruskalWallis: gs.length > 1 ? { H: r6(kruskalWallis(gs).stat), p: r6(kruskalWallis(gs).p) } : null,
+        wilcoxon: idxA.length && idxB.length ? { comparison: `${st.groupB} vs ${st.groupA}`, p: r6(mannWhitney(idxA.map((j) => a[m][j]), idxB.map((j) => a[m][j])).p) } : null,
+      }];
+    })),
+  };
+}
+
+export function beta(c: Context) {
+  const { proc, groups, extra } = c;
+  const D = distanceMatrix(proc, extra.distance);
+  const pc = pcoa(D, 3);
+  const labels = proc.samples.map((_, j) => [...groups.entries()].find(([, v]) => v.includes(j))?.[0] ?? '');
+  const pm = groups.size > 1 ? permanova(D, labels, extra.permutations) : null;
+  return {
+    distance: extra.distance, rank: proc.rank,
+    pcoa: { explained: pc.explained.map(r6), coordinates: proc.samples.map((s, j) => ({ sample: s, group: labels[j], PCo1: r6(pc.coords[j][0]), PCo2: r6(pc.coords[j][1]), PCo3: r6(pc.coords[j][2]) })) },
+    permanova: pm && { field: c.st.groupField, pseudoF: r6(pm.F), R2: r6(pm.R2), p: r6(pm.p), permutations: extra.permutations },
+    dispersion: Object.fromEntries(Object.entries(dispersion(pc.coords, labels)).map(([k, v]) => [k, r6(v)])),
+  };
+}
+
+function needTwoGroups(c: Context) {
+  if (c.idxA.length < 2 || c.idxB.length < 2)
+    throw new ApiError(422, `Differential tests need two groups with at least 2 samples each (groupField "${c.st.groupField}", groupA "${c.st.groupA}" n=${c.idxA.length}, groupB "${c.st.groupB}" n=${c.idxB.length}).`);
+}
+
+export function differential(c: Context) {
+  needTwoGroups(c);
+  const { proc, st } = c;
+  const rows = runDA(proc, c.idxA, c.idxB, st.alpha).sort((a, b) => a.rra - b.rra);
+  return {
+    comparison: { field: st.groupField, reference: st.groupA, compared: st.groupB, nReference: c.idxA.length, nCompared: c.idxB.length },
+    rank: proc.rank, fdr: st.alpha,
+    methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
+    consensus: { rule: `called by at least ${Math.ceil(METHODS.length / 2)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
+    results: rows.map((r) => ({
+      taxon: r.taxon, lineage: r.lineage, meanReference: r6(r.meanA), meanCompared: r6(r.meanB), prevalence: r6(r.prevalence),
+      methods: Object.fromEntries(METHODS.map((m) => [m.id, { log2FC: r6(r.methods[m.id].effect), p: r6(r.methods[m.id].p), q: r6(r.methods[m.id].q) }])),
+      consensusLog2FC: r6(r.consensusEffect), nMethodsSignificant: r.nSig, rraRho: r6(r.rra), rraQ: r6(r.rraQ), call: r.call,
+    })),
+  };
+}
+
+export function heatTree(c: Context) {
+  needTwoGroups(c);
+  return {
+    comparison: { reference: c.st.groupA, compared: c.st.groupB }, test: 'Wilcoxon rank-sum per node, BH FDR; effect = log2 ratio of group medians',
+    nodes: treeStats(c.proc, c.idxA, c.idxB).map((n) => ({ id: n.id.split('|').join(';'), name: n.name, rankDepth: n.depth, rank: RANKS[n.depth], parent: n.parent?.split('|').join(';') ?? null, meanRelAbundance: r6(n.meanAll), log2MedianRatio: r6(n.log2fc), q: r6(n.q) })),
+  };
+}
+
+export function report(c: Context) {
+  const out: Record<string, unknown> = { summary: summary(c), alpha: alpha(c), beta: beta(c) };
+  if (c.idxA.length >= 2 && c.idxB.length >= 2) out.differential = differential(c);
+  return out;
+}
+
+export const exampleFiles = () => makeExample();
+
+/** Flat TSV for endpoints that have a natural table form. */
+export function toTsvTable(endpoint: string, data: any): string | null {
+  const row = (xs: unknown[]) => xs.map((x) => (x === null || x === undefined ? '' : Array.isArray(x) ? x.join(';') : String(x))).join('\t');
+  if (endpoint === 'differential') {
+    const ids = METHODS.map((m) => m.id);
+    return [row(['taxon', 'lineage', 'mean_reference', 'mean_compared', 'prevalence', ...ids.flatMap((i) => [`${i}_log2FC`, `${i}_p`, `${i}_q`]), 'consensus_log2FC', 'n_methods_significant', 'RRA_rho', 'RRA_q', 'call']),
+      ...data.results.map((r: any) => row([r.taxon, r.lineage, r.meanReference, r.meanCompared, r.prevalence, ...ids.flatMap((i) => [r.methods[i].log2FC, r.methods[i].p, r.methods[i].q]), r.consensusLog2FC, r.nMethodsSignificant, r.rraRho, r.rraQ, r.call]))].join('\n');
+  }
+  if (endpoint === 'alpha') { const keys = Object.keys(data.samples[0] || {}); return [row(keys), ...data.samples.map((s: any) => row(keys.map((k) => s[k])))].join('\n'); }
+  if (endpoint === 'beta') return [row(['sample', 'group', 'PCo1', 'PCo2', 'PCo3']), ...data.pcoa.coordinates.map((s: any) => row([s.sample, s.group, s.PCo1, s.PCo2, s.PCo3]))].join('\n');
+  if (endpoint === 'composition') return [row(['taxon', ...data.samples]), ...data.taxa.map((t: any) => row([t.taxon, ...t.relAbundance]))].join('\n');
+  if (endpoint === 'heat-tree') return [row(['node', 'rank', 'mean_rel_abundance', 'log2_median_ratio', 'q']), ...data.nodes.map((n: any) => row([n.id, n.rank, n.meanRelAbundance, n.log2MedianRatio, n.q]))].join('\n');
+  return null;
+}

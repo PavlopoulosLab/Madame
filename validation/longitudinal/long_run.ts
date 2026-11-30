@@ -1,0 +1,26 @@
+import { writeFileSync } from 'node:fs';
+import { makeTimecourse, timecourseDataset } from '../../app/src/data/timecourse';
+import { processDataset } from '../../app/src/lib/core/process';
+import { distanceMatrix } from '../../app/src/lib/stats/diversity';
+import { detectLongitudinal, distanceToBaseline, firstDistances, structure, taxonDynamics } from '../../app/src/lib/methods/longitudinal';
+import { buildDesign } from '../../app/src/lib/stats/lm';
+import { runDesignDA } from '../../app/src/lib/methods/designDA';
+const ex = makeTimecourse();
+writeFileSync('longitudinal/counts.tsv', ex.table.split('\n').map((l) => { const c = l.split('\t'); return c.slice(0, -1).join('\t'); }).join('\n').replace(/^#OTU ID/, 'feature'));
+writeFileSync('longitudinal/meta.tsv', ex.metadata.replace(/^sample_id/, 'sample'));
+const ds = timecourseDataset();
+const p = processDataset(ds, { rank: 'Genus', minPrevalence: 0, minRelAbundance: 0, minDepth: 0, normalisation: 'relative' } as any);
+const g = detectLongitudinal(ds);
+console.log('detected', JSON.stringify(g));
+const L = structure(ds, p.samples, { subject: g.subject!, time: g.time!, group: g.group ?? '', baseline: '' });
+const D = distanceMatrix(p, 'Bray–Curtis');
+const fmt = (pts: any[], tag: string) => pts.map((x) => `${tag}\t${x.subject}\t${x.time}\t${x.value}`);
+writeFileSync('longitudinal/madame_dist.tsv', ['kind\tsubject\ttime\tvalue', ...fmt(distanceToBaseline(D, L, null), 'baseline'), ...fmt(firstDistances(D, L), 'first')].join('\n'));
+const dyn = taxonDynamics(p, L, null);
+// feature ids: processed taxa are genus labels; map back to ASV ids via lineage order (same order as features)
+writeFileSync('longitudinal/madame_icc.tsv', ['taxon\ticc', ...dyn.map((d) => `${d.taxon}\t${d.icc}`)].join('\n'));
+const d = buildDesign(p.samples, ds.metadata, { main: { name: 'day', type: 'numeric' }, covariates: [], block: 'subject', standardise: false });
+const rows = runDesignDA(p, d, d.colNames.indexOf('day'));
+writeFileSync('longitudinal/madame_trend.tsv', ['taxon\teffect\tp', ...rows.map((r) => `${r.taxon}\t${r.methods.clr_lm.effect}\t${r.methods.clr_lm.p}`)].join('\n'));
+writeFileSync('longitudinal/taxa_order.tsv', ['taxon', ...p.taxa].join('\n'));
+console.log(`${L.subjects.length} subjects, ${L.times.length} times; ${dyn.length} taxa`);

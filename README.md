@@ -1,2 +1,102 @@
-# Madame
-Microbiome Analysis · Data integration · Annotation · Meta-analysis · Exploration
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/madame-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo/madame-light.svg">
+    <img alt="MADAME: Microbiome Analysis, Data integration, Annotation, Meta-analysis and Exploration" src="docs/logo/madame-light.svg" width="640">
+  </picture>
+</p>
+
+<p align="center">
+  A browser-first tool to explore, compare and interpret microbiome profiles.<br>
+  Your tables are analysed in your browser and never uploaded.
+</p>
+
+---
+
+MADAME takes the taxonomic profiles that 16S and shotgun pipelines produce (QIIME 2, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, BIOM) and turns them into figures and tests in a few clicks. It runs several differential-abundance methods side by side, combines them into a consensus, interprets the hits against published signatures, and generates R and Python code that reproduces every result. Each statistical module is checked against the reference R packages (see [Validation](#validation)).
+
+MADAME belongs to the [Pavlopoulos lab](https://github.com/PavlopoulosLab) toolset, next to [Flame](https://github.com/PavlopoulosLab/Flame), SRAscout, NORMA and Arena3D<sup>web</sup>.
+
+## What it does
+
+The interface is organised by task. Each section in the top bar opens one or more views. The left sidebar holds the settings in the order an analysis is set up: **samples → comparison → taxa and normalisation → results and appearance**.
+
+| Section | Views | Highlights |
+|---|---|---|
+| **Data** | Import · Public studies · Contamination QC | Tables, BIOM, QIIME 2, MetaPhlAn, DADA2, MGnify and Kraken/Bracken formats; lineage harmonisation (SILVA, Greengenes, GTDB, MetaPhlAn); taxonomy browser; rarefaction; sample subsetting by metadata rules. SRAscout search with direct MGnify import. decontam-style contaminant scores (prevalence, frequency, combined) and mock-community checks. |
+| **Explore** | Composition · Krona · Diversity · Heat tree · Network | Stacked bars and clustered heatmaps at any rank; synchronised Krona sunbursts; alpha diversity, PCoA, multi-term PERMANOVA with strata; heat trees and LEfSe-style cladograms; co-occurrence networks (CLR correlation or proportionality) with modules and hubs. |
+| **Compare** | Differential abundance · Enrichment · Machine learning | CLR + Welch t, Wilcoxon, ALDEx2-like and LinDA-like tests with a vote and Robust Rank Aggregation; design formulas with covariates and blocking; optional ANCOM-BC2, MaAsLin 3, LinDA and ALDEx2 runs in R. Taxon-set enrichment against BugSigDB and microbial traits. SIAMCAT-style elastic-net classifiers with cross-validated ROC and PR curves, feature weights, a confounder screen and cross-study validation. |
+| **Time & studies** | Longitudinal · Meta-analysis | Trajectories, volatility, distance to baseline and ICC for repeated measures. Random-effects meta-analysis (REML or DerSimonian–Laird) across cohorts, with I², forest plots and leave-one-out. |
+| **Lists & reproduce** | Lists · R / Python code · API | UpSet and Venn comparison of taxon lists; generated R (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin, LinDA) and Python scripts with a methods paragraph; an interactive REST API explorer. |
+
+Across all views: one linked taxon selection, publication-quality export of every figure (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths), colour palettes, light and dark themes, and share links that carry the analysis settings (or, opt-in, a stored snapshot of the data).
+
+## Quick start
+
+Requires Node.js 20 or newer.
+
+```bash
+git clone https://github.com/PavlopoulosLab/Madame.git
+cd Madame/app
+npm install
+npm run dev
+```
+
+Open http://localhost:5178. A simulated IBD vs control dataset loads on first visit; two more examples (an antibiotic time course and a low-biomass study with blanks and mocks) are on the Data page.
+
+To build once and serve the app, the REST API and the public-data relay together on http://localhost:8787:
+
+```bash
+npm run build
+npm start
+```
+
+`npm test` runs the statistics and parser self-test.
+
+### Optional R backend
+
+The Differential view can also run **ANCOM-BC2**, **MaAsLin 3**, **LinDA** (with a random intercept) and **ALDEx2** `aldex.glm` on the server and add them to the consensus. It is opt-in: data leave the browser only after an explicit consent tick, user text is never evaluated in R, and job files are deleted when the job ends. It needs R ≥ 4.4 with ANCOMBC, maaslin3, MicrobiomeStat, ALDEx2, phyloseq and jsonlite. To install them into a local library that the server finds by default:
+
+```bash
+cd validation && Rscript install.R && Rscript -e '.libPaths(c("Rlib", .libPaths())); BiocManager::install("maaslin3", lib = "Rlib")'
+```
+
+Configure with `MADAME_R=off`, `MADAME_RSCRIPT`, `MADAME_R_LIBS` and `MADAME_R_TIMEOUT_S`.
+
+### REST API
+
+`npm start` also exposes a stateless API under `/api/v1`: upload a table and get processed data, diversity, differential abundance and the consensus as JSON. The OpenAPI description is at `/api/v1/openapi.json`, and the **API** view in the app lets you try every endpoint. See [`app/README.md`](app/README.md#rest-api) for details.
+
+## Validation
+
+Every method that follows a published package was run on the same inputs in R and compared:
+
+| Module | Reference | Result | Report |
+|---|---|---|---|
+| Differential abundance | ALDEx2, MicrobiomeStat::linda, `t.test`, `wilcox.test` | Wilcoxon, CLR-t and LinDA-like identical; ALDEx2-like within ALDEx2's own Monte Carlo noise | [report](validation/REPORT.md) |
+| Design formulas | `lm`, `glm`, `aldex.glm`, `linda(formula)`, `vegan::adonis2` | identical to numerical precision; ALDEx2-glm-like within its Monte Carlo noise | [report](validation/design/REPORT.md) |
+| Enrichment | TaxSEA, `fisher.test` | KS statistics, p-values and FDR identical | [report](validation/enrichment/REPORT.md) |
+| Longitudinal | q2-longitudinal definitions, `lm`, `lmer` | identical | [report](validation/longitudinal/REPORT.md) |
+| Contamination QC | decontam | scores and calls identical | [report](validation/decontam/REPORT.md) |
+| Meta-analysis | metafor `rma` | DerSimonian–Laird identical; REML identical at full precision | [report](validation/meta/REPORT.md) |
+| Machine learning | glmnet, pROC, PRROC, SIAMCAT | coefficients within 2.5e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
+
+## Repository layout
+
+```
+app/          the web app (React + TypeScript + Vite) and the Node server (REST API, R backend, share links)
+validation/   R comparisons for every statistical module, with reports
+enrichment/   scripts that build the taxon-set libraries shipped in app/public/enrichment
+design/logo/  logo concepts and the script that renders them
+docs/         project plan and the logo files used in this README
+```
+
+## Data and licences
+
+- Taxon-set enrichment uses [BugSigDB](https://bugsigdb.org) (CC BY 4.0) and the microbial trait compilation of Madin et al. 2020, *Scientific Data*.
+- The example datasets bundled with the app are simulated.
+- A licence for MADAME itself has not been chosen yet.
+
+## Citation
+
+A manuscript is in preparation. Until then, please cite this repository.

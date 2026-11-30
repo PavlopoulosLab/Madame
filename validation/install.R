@@ -1,0 +1,6 @@
+lib <- normalizePath("Rlib"); .libPaths(c(lib, .libPaths()))
+options(repos = c(CRAN = "https://cloud.r-project.org"), Ncpus = 6)
+BiocManager::install(c("ALDEx2", "ANCOMBC", "microbiome", "phyloseq"), lib = lib, ask = FALSE, update = FALSE)
+install.packages("MicrobiomeStat", lib = lib)
+ip <- rownames(installed.packages(lib.loc = lib))
+print(intersect(c("ALDEx2", "ANCOMBC", "microbiome", "phyloseq", "MicrobiomeStat"), ip))

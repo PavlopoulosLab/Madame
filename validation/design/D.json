@@ -1,0 +1,1 @@
+{"main":{"name":"side","type":"categorical","reference":"Left"},"covariates":[],"block":"subject","standardise":true,"coef":"sideRight"}

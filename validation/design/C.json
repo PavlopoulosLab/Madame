@@ -1,0 +1,1 @@
+{"main":{"name":"subtype","type":"categorical","reference":"Control"},"covariates":[{"name":"age","type":"numeric"}],"standardise":true,"coef":"subtypeCD"}

@@ -1,0 +1,287 @@
+import { useEffect, useMemo, useState } from 'react';
+import { exampleDataset } from '../data/example';
+import { timecourseDataset } from '../data/timecourse';
+import { lowBiomassDataset } from '../data/lowbiomass';
+import Contamination from '../features/qc/Contamination';
+import { groupsOf, processDataset } from '../lib/core/process';
+import { defaultSettings } from '../lib/core/defaults';
+import { consensusRows, runDA, setActiveMethods, TWO_GROUP_METHODS, type MethodResult } from '../lib/methods/da';
+import { runDesignDA, DESIGN_METHODS } from '../lib/methods/designDA';
+import { buildDesign, type Design } from '../lib/stats/lm';
+import { fieldTypes } from '../features/setup/DesignPanel';
+import { subsetDataset } from '../lib/core/subset';
+import type { Dataset, Settings } from '../lib/core/types';
+import { GROUP_COLORS, Logo, setPalette } from '../ui';
+import Lists, { type TaxonList } from '../features/lists/Lists';
+import type { Ctx, RResults, TabId } from './context';
+import { SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import Sidebar from './Sidebar';
+import Enrichment from '../features/compare/Enrichment';
+import Longitudinal from '../features/studies/Longitudinal';
+import Meta from '../features/studies/Meta';
+import ML from '../features/compare/ML';
+import type { Study } from '../lib/methods/meta';
+import Network from '../features/network/Network';
+import DataTab from '../features/data/DataTab';
+import Home from '../features/home/Home';
+import Composition from '../features/explore/Composition';
+import Krona from '../features/explore/Krona';
+import Diversity from '../features/explore/Diversity';
+import Differential from '../features/compare/Differential';
+import HeatTree from '../features/explore/HeatTree';
+import PublicData from '../features/data/PublicData';
+import CodeTab from '../features/reproduce/CodeTab';
+import ApiTab from '../features/reproduce/ApiTab';
+import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
+import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
+import { importMgnify } from '../lib/io/remote';
+
+export type { Ctx, RResults, TabId } from './context';
+
+export default function App() {
+  const [dsAll, setDs] = useState<Dataset>(() => exampleDataset());
+  const [st, setStRaw] = useState<Settings>(() => defaultSettings(dsAll));
+  const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [lists, setListsRaw] = useState<TaxonList[]>(() => { try { return JSON.parse(localStorage.getItem('madame-lists') || '[]'); } catch { return []; } });
+  const setLists = (l: TaxonList[]) => { setListsRaw(l); try { localStorage.setItem('madame-lists', JSON.stringify(l)); } catch { /* private mode */ } };
+  const [palette, setPaletteState] = useState<string>(() => { let p = 'madame'; try { p = localStorage.getItem('madame-palette') || 'madame'; } catch { /* ignore */ } setPalette(p); return p; });
+  const choosePalette = (p: string) => { setPalette(p); setPaletteState(p); try { localStorage.setItem('madame-palette', p); } catch { /* ignore */ } };
+  const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => {
+    // light by default; 'auto' (follow the OS) and 'dark' are opt-in via the theme button
+    try { return (localStorage.getItem('madame-theme-choice') as 'auto' | 'light' | 'dark') || 'light'; } catch { return 'light'; }
+  });
+
+  useEffect(() => {
+    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('madame-theme-choice', theme); } catch { /* private mode */ }
+  }, [theme]);
+  useEffect(() => {
+    const on = () => setTab(tabFromHash(location.hash));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const goto = (t: TabId) => { location.hash = t; setTab(t); window.scrollTo({ top: 0 }); };
+  // remember the last view opened in each section, so switching sections returns to it
+  const [lastInSection, setLastInSection] = useState<Partial<Record<SectionId, TabId>>>({});
+  const section = sectionOf(tab);
+  useEffect(() => setLastInSection((m) => (m[section.id] === tab ? m : { ...m, [section.id]: tab })), [tab, section.id]);
+
+  const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
+  const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
+
+  // ---------- shared links ----------
+  const [shareOpen, setShareOpen] = useState(false);
+  const [notice, setNotice] = useState<ShareNotice | null>(null);
+  const [pendingShare, setPendingShare] = useState<ShareState | null>(null);
+  const applyShared = (state: ShareState, data: Dataset | null) => {
+    const base = data ?? dsAll;
+    if (data) setDs(data);
+    setStRaw({ ...defaultSettings(base), ...state.settings });
+    setSelected(new Set(state.selected || []));
+    if (state.lists?.length) {
+      // add shared lists next to the recipient's own ones, never replace them
+      setListsRaw((own) => {
+        const merged = [...own, ...state.lists.filter((l) => !own.some((o) => o.id === l.id))];
+        try { localStorage.setItem('madame-lists', JSON.stringify(merged)); } catch { /* private mode */ }
+        return merged;
+      });
+    }
+    if (state.palette) choosePalette(state.palette);
+    const t = TABS.find((x) => x.id === state.tab)?.id ?? 'differential';
+    history.replaceState(null, '', `#${t}`);
+    setTab(t as TabId);
+  };
+  useEffect(() => {
+    const openLink = async () => {
+      const link = parseShareHash(location.hash);
+      if (!link) return;
+      const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      setNotice({ kind: 'loading', text: 'Opening shared analysis…' });
+      try {
+        if (link.kind === 'settings') {
+          const state = await decodeState(link.token);
+          const d = state.dataset;
+          if (d.kind === 'example') {
+            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : exampleDataset());
+            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
+          } else if (d.kind === 'mgnify') {
+            setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
+            applyShared(state, await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label));
+            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): MGnify ${d.mgys}, re-downloaded from MGnify, with the sender's settings.` });
+          } else {
+            setPendingShare(state);
+            history.replaceState(null, '', '#data');
+            setTab('data');
+            setNotice({ kind: 'settings-only', text: `This link carries settings only, not data. Load the same files (“${d.name}”, ${d.samples} samples × ${d.features} features) on this page, then apply the shared settings to reproduce the analysis.` });
+          }
+        } else {
+          const snap = await getSnapshot(link.id);
+          applyShared(snap.state, { ...snap.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...(snap.dataset.notes || [])] });
+          if (link.del) setNotice({ kind: 'delete-offer', text: `You opened the delete link of this snapshot (stored until ${when(snap.expiresAt)}). Delete it from the server?`, snapshot: { id: link.id, token: link.del } });
+          else setNotice({ kind: 'opened', text: `Opened from a shared snapshot (created ${when(snap.createdAt)}, available until ${when(snap.expiresAt)}).` });
+        }
+      } catch (e) {
+        setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
+      }
+    };
+    openLink();
+    window.addEventListener('hashchange', openLink);
+    return () => window.removeEventListener('hashchange', openLink);
+  }, []);
+
+  // sample subset (metadata rules + manual exclusions) applied before any processing
+  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures]);
+  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation]);
+  const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
+  const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
+  const idxA = groups.get(st.groupA) ?? [];
+  const idxB = groups.get(st.groupB) ?? [];
+  const types = useMemo(() => fieldTypes(ds), [ds]);
+  // design-formula mode: build the model matrix for the variable of interest + covariates (+ block)
+  type DesignInfo = { ok: true; d: Design; col: number; label: string; numeric: boolean; main: string } | { ok: false; error: string } | null;
+  const designInfo = useMemo((): DesignInfo => {
+    const dz = st.design;
+    if (!dz?.enabled) return null;
+    const main = dz.main || st.groupField;
+    if (!main) return { ok: false, error: 'Choose a variable of interest.' };
+    const numeric = types[main] === 'numeric' && !dz.mainAsFactor;
+    try {
+      const d = buildDesign(proc.samples, ds.metadata, {
+        main: numeric ? { name: main, type: 'numeric' } : { name: main, type: 'categorical', reference: st.groupA },
+        covariates: dz.covariates.filter((c) => c !== main && c !== dz.block).map((c) => ({ name: c, type: types[c] ?? 'categorical' })),
+        block: dz.block || undefined, standardise: dz.standardise,
+      });
+      const mc = numeric ? d.mainCols[0] : d.mainCols.find((m) => m.label.startsWith(`${st.groupB} vs`));
+      if (!mc) return { ok: false, error: `Level "${st.groupB}" has no samples with complete covariates.` };
+      if (d.X.length - d.X[0].length < 2) return { ok: false, error: 'Too few samples for this many model terms.' };
+      return { ok: true, d, col: mc.col, label: mc.label, numeric, main };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  }, [st.design, st.groupField, st.groupA, st.groupB, proc, ds, types]);
+  const [rResults, setRResults] = useState<RResults | null>(null);
+  const [studies, setStudies] = useState<Study[]>([]);
+  const analysisKey = JSON.stringify([proc.samples, proc.taxa.length, st.alpha, st.design?.enabled ? [designInfo?.ok ? designInfo.d.formula : '', designInfo?.ok ? designInfo.label : ''] : [st.groupField, st.groupA, st.groupB]]);
+  const daBase = useMemo(() => {
+    if (designInfo?.ok) {
+      setActiveMethods(DESIGN_METHODS);
+      try { return runDesignDA(proc, designInfo.d, designInfo.col, st.alpha); } catch { return null; }
+    }
+    setActiveMethods(TWO_GROUP_METHODS);
+    if (designInfo) return null;
+    return idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? runDA(proc, idxA, idxB, st.alpha) : null;
+  }, [proc, idxA, idxB, st.alpha, designInfo]);
+  // merge R-package results (same taxa, same contrast) into the consensus as extra methods
+  const da = useMemo(() => {
+    const baseDefs = designInfo?.ok ? DESIGN_METHODS : TWO_GROUP_METHODS;
+    if (!daBase || !rResults || !rResults.include || rResults.key !== analysisKey) { setActiveMethods(baseDefs); return daBase; }
+    const res: Record<string, MethodResult[]> = {};
+    for (const m of baseDefs) { res[m.id] = new Array(proc.taxa.length); daBase.forEach((r) => (res[m.id][r.index] = r.methods[m.id])); }
+    Object.assign(res, rResults.res);
+    const defs = [...baseDefs, ...rResults.defs];
+    setActiveMethods(defs);
+    const meanA = new Array(proc.taxa.length), meanB = new Array(proc.taxa.length);
+    daBase.forEach((r) => { meanA[r.index] = r.meanA; meanB[r.index] = r.meanB; });
+    return consensusRows(proc, defs, res, st.alpha, meanA, meanB);
+  }, [daBase, rResults, analysisKey]);
+  const contrast = designInfo?.ok && designInfo.numeric
+    ? { a: `low ${designInfo.main}`, b: `high ${designInfo.main}`, title: `${designInfo.label}`, numeric: true }
+    : designInfo?.ok && st.design?.mainAsFactor
+      ? { a: `${designInfo.main} ${st.groupA}`, b: `${designInfo.main} ${st.groupB}`, title: `${designInfo.main} ${st.groupB} vs ${designInfo.main} ${st.groupA}`, numeric: false }
+      : { a: st.groupA, b: st.groupB, title: `${st.groupB} vs ${st.groupA}`, numeric: false };
+
+  const colorMap = useMemo(() => {
+    const m = new Map<string, string>();
+    levels.forEach((l, i) => m.set(l, GROUP_COLORS[i % GROUP_COLORS.length]));
+    return m;
+  }, [levels, palette]);
+  const sampleGroupArr = useMemo(() => {
+    const arr: string[] = new Array(proc.samples.length).fill('');
+    groups.forEach((idx, g) => idx.forEach((j) => (arr[j] = g)));
+    return arr;
+  }, [groups, proc]);
+
+  const ctx: Ctx = {
+    ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
+    toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
+    groupColor: (l) => colorMap.get(l) ?? '#64748B',
+    sampleGroup: (j) => sampleGroupArr[j],
+    loadDataset, setSt, goto, lists, setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
+    design: designInfo?.ok ? { d: designInfo.d, col: designInfo.col, label: designInfo.label } : null,
+  };
+
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }} style={{ color: 'var(--ink)' }}>
+            <Logo />
+            <div>
+              <div className="brand-word">M<span>A</span>DAME</div>
+              <div className="brand-sub">Microbiome Analysis, Data integration, Annotation, Meta-analysis &amp; Exploration</div>
+            </div>
+          </a>
+          <nav className="tabs" aria-label="Sections">
+            {SECTIONS.map((sec) => (
+              <button key={sec.id} className={'tab' + (section.id === sec.id ? ' active' : '')} title={sec.blurb || undefined}
+                onClick={() => goto(lastInSection[sec.id] ?? sec.tabs[0].id)}>{sec.label}</button>
+            ))}
+          </nav>
+          <button className="icon-btn share-btn" title="Share this analysis as a link" onClick={() => setShareOpen(true)} aria-label="Share this analysis">⤴<span className="share-label"> Share</span></button>
+          <button className="icon-btn" title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
+            {theme === 'auto' ? '◐ auto' : theme === 'light' ? '☀ light' : '☾ dark'}
+          </button>
+        </div>
+        {section.tabs.length > 1 && (
+          <div className="subnav">
+            <div className="subnav-inner">
+              <span className="subnav-title" title={section.blurb}>{section.label}</span>
+              <nav className="subtabs" aria-label={`${section.label} views`}>
+                {section.tabs.map((t) => (
+                  <button key={t.id} className={'subtab' + (tab === t.id ? ' active' : '')} title={t.blurb} onClick={() => goto(t.id)}>{t.label}</button>
+                ))}
+              </nav>
+              <span className="subnav-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span>
+            </div>
+          </div>
+        )}
+      </header>
+      {notice && (
+        <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
+          onApply={pendingShare ? () => { applyShared(pendingShare, null); setPendingShare(null); setNotice({ kind: 'opened', text: 'Shared settings applied to the current data.' }); } : undefined}
+          onDelete={notice.snapshot ? async () => {
+            try { await deleteSnapshot(notice.snapshot!.id, notice.snapshot!.token); setNotice({ kind: 'deleted', text: 'Snapshot deleted from the server. The data stay open in this tab until you leave.' }); }
+            catch (e) { setNotice({ kind: 'error', text: `Could not delete: ${(e as Error).message}` }); }
+          } : undefined} />
+      )}
+      {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
+
+      {tab === 'home' ? <Home ctx={ctx} /> : (
+      <div className="layout">
+        <Sidebar ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />
+
+        <main className="main">
+          {tab === 'data' && <DataTab ctx={ctx} />}
+          {tab === 'composition' && <Composition ctx={ctx} />}
+          {tab === 'krona' && <Krona ctx={ctx} />}
+          {tab === 'diversity' && <Diversity ctx={ctx} />}
+          {tab === 'differential' && <Differential ctx={ctx} />}
+          {tab === 'network' && <Network ctx={ctx} />}
+          {tab === 'enrichment' && <Enrichment ctx={ctx} />}
+          {tab === 'qc' && <Contamination ctx={ctx} />}
+          {tab === 'longitudinal' && <Longitudinal ctx={ctx} />}
+          {tab === 'meta' && <Meta ctx={ctx} />}
+          {tab === 'ml' && <ML ctx={ctx} />}
+          {tab === 'lists' && <Lists ctx={ctx} />}
+          {tab === 'heattree' && <HeatTree ctx={ctx} />}
+          {tab === 'public' && <PublicData ctx={ctx} />}
+          {tab === 'code' && <CodeTab ctx={ctx} />}
+          {tab === 'api' && <ApiTab ctx={ctx} />}
+        </main>
+      </div>
+      )}
+      <div className="footer">MADAME prototype · Pavlopoulos lab · your data are analysed in this browser and never uploaded.</div>
+    </>
+  );
+}

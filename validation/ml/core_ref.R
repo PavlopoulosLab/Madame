@@ -1,0 +1,13 @@
+.libPaths(c(normalizePath("Rlib"), .libPaths())); suppressPackageStartupMessages({ library(glmnet); library(pROC); library(PRROC) })
+X <- as.matrix(read.delim("ml/X.tsv", header = FALSE)); y <- scan("ml/y.tsv", quiet = TRUE)
+m <- read.delim("ml/enet_madame.tsv")
+d <- sapply(seq_len(nrow(m)), function(i) {
+  f <- glmnet(X, y, family = "binomial", alpha = m$alpha[i], lambda = m$lambda[i], standardize = FALSE, thresh = 1e-14, maxit = 1e6)
+  b <- as.numeric(coef(f)); max(abs(b - as.numeric(m[i, -(1:2)])))
+})
+cat(sprintf("glmnet %s: %d fits (alpha 1/0.5/0.1 x 4 lambdas), max |coef diff| = %.1e (per fit: %s)\n", packageVersion("glmnet"), length(d), max(d), paste(signif(d, 2), collapse = " ")))
+s <- scan("ml/scores.tsv", quiet = TRUE); mm <- read.delim("ml/metrics_madame.tsv")
+r <- roc(y, s, levels = c(0, 1), direction = "<", quiet = TRUE); ci <- ci.auc(r, method = "delong")
+pr <- pr.curve(scores.class0 = s[y == 1], scores.class1 = s[y == 0])
+cat(sprintf("pROC %s: AUC %.6f vs %.6f; DeLong CI [%.6f, %.6f] vs [%.6f, %.6f]\n", packageVersion("pROC"), as.numeric(auc(r)), mm$auc, ci[1], ci[3], mm$lo, mm$hi))
+cat(sprintf("PRROC: AUPRC integral %.6f, Davis-Goadrich %.6f; MADAME average precision %.6f\n", pr$auc.integral, pr$auc.davis.goadrich, mm$ap))

@@ -1,0 +1,199 @@
+import { useMemo, useState } from 'react';
+import type { Ctx } from '../../app/context';
+import { exampleDataset, makeExample } from '../../data/example';
+import { timecourseDataset } from '../../data/timecourse';
+import { lowBiomassDataset } from '../../data/lowbiomass';
+import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../../lib/core/parse';
+import { download, toTsv } from '../../lib/io/export';
+import { lgamma } from '../../lib/stats/stats';
+import { RANKS, type Dataset } from '../../lib/core/types';
+import TaxonomyBrowser from './TaxonomyBrowser';
+import { Figure, esc, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+
+const MAX_MB = 20;
+
+function readFile(f: File): Promise<string> {
+  if (f.size > MAX_MB * 1024 * 1024) return Promise.reject(new Error(`${f.name} is ${(f.size / 1048576).toFixed(1)} MB; MADAME takes processed tables up to ${MAX_MB} MB.`));
+  return f.text();
+}
+
+function Drop(props: { label: string; hint: string; accept?: string; onFile: (f: File) => void; done?: string }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label className={'drop' + (over ? ' over' : '')}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) props.onFile(f); }}>
+      <input type="file" accept={props.accept} onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFile(f); e.target.value = ''; }} />
+      <b>{props.label}</b>
+      <span className="small muted">{props.done ? `✓ ${props.done}` : props.hint}</span>
+    </label>
+  );
+}
+
+export default function DataTab({ ctx }: { ctx: Ctx }) {
+  const { ds, proc } = ctx;
+  const [err, setErr] = useState('');
+  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; names: Record<string, string> }>({ names: {} });
+
+  const handle = (kind: 'table' | 'taxonomy' | 'meta') => async (f: File) => {
+    setErr('');
+    try {
+      const text = await readFile(f);
+      const next = { ...pending, names: { ...pending.names, [kind]: f.name } };
+      if (kind === 'table') next.table = parseAnyAbundance(text, f.name);
+      if (kind === 'taxonomy') next.taxonomy = parseTaxonomyFile(text);
+      if (kind === 'meta') next.meta = parseMetadata(text);
+      setPending(next);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  const apply = () => {
+    if (!pending.table) return;
+    const d: Dataset = { ...pending.table, notes: [...pending.table.notes] };
+    if (pending.taxonomy) {
+      let hit = 0;
+      d.features.forEach((f) => { if (pending.taxonomy![f]) { d.taxonomy[f] = pending.taxonomy![f]; hit++; } });
+      d.notes.push(`Taxonomy file matched ${hit} of ${d.features.length} features.`);
+    }
+    if (pending.meta) {
+      d.metadata = { ...d.metadata, ...pending.meta.metadata };
+      d.metaFields = [...new Set([...d.metaFields, ...pending.meta.fields])];
+      const miss = d.samples.filter((s) => !pending.meta!.metadata[s]);
+      if (miss.length) d.notes.push(`${miss.length} sample(s) have no metadata row (e.g. ${miss.slice(0, 3).join(', ')}).`);
+    }
+    if (!d.metaFields.length) d.notes.push('No metadata: group comparisons are disabled until you add a metadata file.');
+    ctx.loadDataset(d);
+    setPending({ names: {} });
+  };
+
+  const rankCoverage = useMemo(() => RANKS.map((r, i) => ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / Math.max(1, ds.features.length)), [ds]);
+  const ex = useMemo(() => makeExample(), []);
+
+  return (
+    <>
+      <div className="card">
+        <h2>Bring your data, or start from public studies</h2>
+        <p className="lede">Processed tables only (no FASTQ). Files are parsed in your browser and never leave it. Up to {MAX_MB} MB per file.</p>
+        <div className="grid3">
+          <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify" onFile={handle('table')} done={pending.names.table} />
+          <Drop label="2 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
+          <Drop label="3 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK)" onFile={handle('meta')} done={pending.names.meta} />
+        </div>
+        {err && <div className="note">{err}</div>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn primary" disabled={!pending.table} onClick={apply}>Load uploaded files</button>
+          <button className="btn" onClick={() => ctx.loadDataset(exampleDataset())}>Load IBD example</button>
+          <button className="btn" onClick={() => { ctx.loadDataset(timecourseDataset()); ctx.goto('longitudinal'); }}>Load time-course example</button>
+          <button className="btn" onClick={() => { ctx.loadDataset(lowBiomassDataset()); ctx.goto('qc'); }}>Load low-biomass QC example</button>
+          <button className="btn" onClick={() => ctx.goto('public')}>Find public studies (SRAscout → MGnify)</button>
+          <span className="small muted">Example files:&nbsp;
+            <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a> ·{' '}
+            <a href="#" onClick={(e) => { e.preventDefault(); download('example_taxonomy.tsv', ex.taxonomy); }}>taxonomy</a> ·{' '}
+            <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a>
+          </span>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2>{ds.name}</h2>
+        {ds.notes.map((n, i) => <div key={i} className="note info">{n}</div>)}
+        <div className="grid3" style={{ marginTop: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+          <div className="stat"><b>{ds.samples.length}</b><span>samples imported</span></div>
+          <div className="stat"><b>{ds.features.length}</b><span>features</span></div>
+          <div className="stat"><b>{proc.taxa.length}</b><span>{proc.rank.toLowerCase()}-level taxa kept</span></div>
+          <div className="stat"><b>{ds.isRelative ? '—' : Math.round(Math.min(...proc.depth)).toLocaleString()}</b><span>min. reads/sample</span></div>
+          <div className="stat"><b>{ds.isRelative ? '—' : Math.round(proc.depth.reduce((a, b) => a + b, 0) / proc.depth.length).toLocaleString()}</b><span>mean reads/sample</span></div>
+          <div className="stat"><b>{ds.metaFields.length}</b><span>metadata fields</span></div>
+        </div>
+        <h3>Taxonomy resolved per rank</h3>
+        <div className="row">
+          {RANKS.map((r, i) => (
+            <span key={r} className="pill" title={`${Math.round(rankCoverage[i] * 100)}% of features have a ${r} name`}>
+              {r} <b>{Math.round(rankCoverage[i] * 100)}%</b>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="card"><TaxonomyBrowser ctx={ctx} /></div>
+
+      {!ds.isRelative && (
+        <div className="card">
+          <Rarefaction ctx={ctx} />
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Sample metadata</h2>
+        <p className="lede">Untick a sample to leave it out of every analysis (for example a failed library or a duplicate); metadata rules are set under <b>Filter samples</b> in the sidebar. {proc.samples.length} of {ctx.dsAll.samples.length} samples analysed{proc.dropped.samples.length ? ` (${proc.dropped.samples.length} below the depth cut-off)` : ''}.</p>
+        <div className="scroll">
+          <table className="data">
+            <thead><tr><th title="Include in the analysis">use</th><th>sample</th><th>reads</th>{ctx.dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
+            <tbody>
+              {ctx.dsAll.samples.map((s, k) => {
+                const excluded = (ctx.st.excluded ?? []).includes(s);
+                const byRule = !excluded && !ctx.ds.samples.includes(s);
+                const j = proc.samples.indexOf(s);
+                const reads = ctx.dsAll.counts.reduce((a, r) => a + r[k], 0);
+                return (
+                  <tr key={s} style={{ opacity: excluded || byRule || j < 0 ? 0.45 : 1 }} title={byRule ? 'Removed by a sidebar filter rule' : j < 0 && !excluded ? 'Below the read-depth cut-off' : undefined}>
+                    <td><input type="checkbox" checked={!excluded} disabled={byRule} aria-label={`Use ${s}`}
+                      onChange={(e) => ctx.setSt({ excluded: e.target.checked ? (ctx.st.excluded ?? []).filter((x) => x !== s) : [...(ctx.st.excluded ?? []), s] })} /></td>
+                    <td><b>{s}</b></td><td>{ds.isRelative ? '—' : Math.round(reads).toLocaleString()}</td>
+                    {ctx.dsAll.metaFields.map((f) => <td key={f}>{ctx.dsAll.metadata[s]?.[f]}</td>)}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Expected richness under subsampling (Hurlbert/Heck rarefaction), no randomness needed. */
+function Rarefaction({ ctx }: { ctx: Ctx }) {
+  const { proc } = ctx;
+  const curves = useMemo(() => {
+    const maxD = Math.max(...proc.depth);
+    const steps = Array.from({ length: 24 }, (_, i) => Math.round((maxD * (i + 1)) / 24));
+    return proc.samples.map((_, j) => {
+      const c = proc.counts.map((r) => r[j]).filter((v) => v > 0);
+      const N = c.reduce((a, b) => a + b, 0);
+      const lnCN = (n: number) => lgamma(N + 1) - lgamma(n + 1) - lgamma(N - n + 1);
+      const pts: [number, number][] = [[0, 0]];
+      for (const n of steps) {
+        if (n > N) break;
+        const base = lnCN(n);
+        const s = c.reduce((acc, Ni) => acc + (N - Ni >= n ? 1 - Math.exp(lgamma(N - Ni + 1) - lgamma(n + 1) - lgamma(N - Ni - n + 1) - base) : 1), 0);
+        pts.push([n, s]);
+      }
+      pts.push([N, c.length]);
+      return pts;
+    });
+  }, [proc]);
+  const W = 760, H = 300, m = { l: 48, r: 16, t: 10, b: 38 };
+  const maxX = Math.max(...proc.depth), maxY = Math.max(...curves.map((c) => c[c.length - 1][1]));
+  const x = lin(0, maxX, m.l, W - m.r), y = lin(0, maxY * 1.05, H - m.b, m.t);
+  const minDepth = ctx.st.minDepth;
+  return (
+    <Figure title="Rarefaction curves" name="rarefaction" subtitle={`Expected ${proc.rank.toLowerCase()} richness vs sequencing depth, per sample. Flat curves mean depth is sufficient.`}
+      onCsv={() => download('rarefaction.tsv', toTsv(['sample', 'depth', 'richness'], curves.flatMap((c, j) => c.map(([n, s]) => [proc.samples[j], n, s]))))}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Rarefaction curves">
+        {niceTicks(0, maxY).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
+        {niceTicks(0, maxX, 6).map((t) => <g key={t} className="axis"><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{t >= 1000 ? `${t / 1000}k` : t}</text></g>)}
+        <text x={(m.l + W) / 2} y={H - 4} textAnchor="middle" fontSize={12} className="muted" style={{ fill: 'var(--muted)' }}>reads sampled</text>
+        {minDepth > 0 && <line x1={x(minDepth)} x2={x(minDepth)} y1={m.t} y2={H - m.b} stroke="var(--amber)" strokeDasharray="4 3" />}
+        {curves.map((c, j) => (
+          <path key={j} d={'M' + c.map(([a, b]) => `${x(a).toFixed(1)},${y(b).toFixed(1)}`).join('L')} fill="none" stroke={ctx.groupColor(ctx.sampleGroup(j))} strokeWidth={1.4} opacity={0.75}
+            onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b><br>${esc(ctx.sampleGroup(j))} · ${Math.round(proc.depth[j]).toLocaleString()} reads · ${c[c.length - 1][1]} taxa`)} onMouseLeave={hideTip} />
+        ))}
+        <line x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} stroke="var(--line-strong)" />
+      </svg>
+      <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{trunc(l, 30)}</span>)}</div>
+    </Figure>
+  );
+}

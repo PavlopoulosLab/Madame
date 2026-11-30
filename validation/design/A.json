@@ -1,0 +1,1 @@
+{"main":{"name":"diagnosis","type":"categorical","reference":"Control"},"covariates":[{"name":"age","type":"numeric"},{"name":"sex","type":"categorical"}],"standardise":true,"coef":"diagnosisIBD"}

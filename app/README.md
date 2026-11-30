@@ -1,0 +1,124 @@
+# MADAME prototype (v0.1)
+
+**M**icrobiome **A**nalysis, **D**ata integration, **A**nnotation, **M**eta-analysis and **E**xploration. This is a browser-first prototype of the design in [`../docs/PLAN.md`](../docs/PLAN.md).
+
+Uploaded tables are parsed and analysed **in the browser**, so user data is never uploaded. The dev/preview server only relays public, read-only calls to SRAscout and MGnify, because neither API sends CORS headers.
+
+## Run
+
+```bash
+cd app
+npm install
+npm run dev        # http://localhost:5178 (includes the SRAscout/MGnify proxy)
+npm run build      # static build in dist/
+npm run preview    # serve dist/ on :5179, with the proxy
+npm run api        # REST API on :8787 (npm run dev forwards /api to it)
+npm start          # production: web app + REST API + SRAscout/MGnify relay on :8787 (run npm run build first)
+npm test           # stats and parser self-test (Node)
+```
+
+On first load it opens a built-in **simulated** IBD vs control 16S dataset (50 samples, 61 genera, SILVA 138 names). Two more simulated examples load from the Data tab: an antibiotic time course (16 subjects × 6 days) and a low-biomass study with blanks and mock communities. It is not real data. Effect directions follow the IBD literature, so every view has something to show.
+
+## What works
+
+| Area | Status |
+|---|---|
+| **Home** | Landing page (the default route): what MADAME is, a live consensus volcano of the loaded dataset, how it works, feature cards linking to each view, the SRAscout → MGnify route, principles, sibling tools. |
+| **Inputs** | TSV/CSV (features × samples, optional taxonomy column), BIOM-TSV, BIOM 1.0 JSON, QIIME 2 exports (feature table, `taxonomy.tsv`, metadata with `#q2:types`), MetaPhlAn merged tables, DADA2 seqtab (auto-transposed), MGnify taxonomy tables, Kraken/Bracken-style combined tables. 20 MB limit per file. |
+| **Sample subsetting** | Sidebar → *Filter samples*: keep samples by metadata rules (pick levels of a categorical field with live counts and an invert option, or a numeric range); rules combine with AND. Data tab: untick individual samples to exclude them. The subset is applied **before** filtering and normalisation, so prevalence filters, CLR, diversity, PERMANOVA, differential tests, enrichment, networks and longitudinal views all use only the kept samples. Comparison groups that disappear are re-picked automatically. The subset travels with share links, is described in the generated R script, and is accepted by the REST API (`settings.filters`, `settings.excluded`). |
+| **Harmonisation** | Lineage parsing (Greengenes/GG2, SILVA 132/138, GTDB `d__`, MetaPhlAn `\|`, MGnify `sk__`, positional). Uninformative names (uncultured, `g__`, …) become “unclassified <parent>”. Collapse to any rank; prevalence, detection and depth filters (the default depth cut-off adapts to the data); relative / CLR / rarefied / raw. |
+| **QC** | Per-rank taxonomy coverage, rarefaction curves (expected richness, Hurlbert), metadata table. |
+| **QC (contamination)** | Auto-detects the sample-type field (blanks / negative controls, mocks / positive controls), DNA concentration and batch; click a value to change its role. Contaminant scores follow **decontam** (Davis et al. 2018): prevalence (one-sided `prop.test`, mid-p Fisher for small counts), frequency (1/DNA-concentration model F-ratio), combined (Fisher), either/both; per-batch with minimum combination. Views: library sizes by sample type, score histogram, prevalence in blanks vs samples, frequency vs DNA concentration with both model fits, a score table with manual overrides, **mock-community QC** (ZymoBIOMICS D6300 preset or a custom expected composition: detected members, share of unexpected reads, Bray–Curtis to expected) and a ready-to-copy methods sentence (taxa removed and their read share, as the 2025 low-biomass guidelines ask). One click **removes the flagged taxa** (feature-level, so it works at any rank) and/or **excludes the controls** from every other tab. The QC view itself always uses the full data. Built-in **low-biomass QC example** (36 samples, 8 blanks, 4 Zymo mocks, 2 batches, 9 spiked reagent contaminants). **Validated**: scores identical to decontam 1.32 (differences around 1e-12), identical calls for prevalence / frequency / combined, with and without batches (`../validation/decontam/REPORT.md`). |
+| **Composition** | Stacked bars (samples or group means), heatmap (CLR or log10; top, differential or selected taxa; rows ordered by the **taxonomy tree** or **clustered** (average linkage, 1 − Pearson), samples by group or **clustered** (Aitchison), with dendrograms drawn), and a **Hierarchy** card that switches between treemap, icicle and a Pavian-style Sankey (all samples or one group; abundance cut-off). |
+| **Krona** | Zoomable sunburst. Two panels side by side (any group or sample) with synchronised zoom and a breadcrumb. |
+| **Alpha diversity** | Observed, Shannon, Simpson, Chao1, Pielou; box + jitter plots; Kruskal–Wallis and pairwise Wilcoxon. |
+| **Beta diversity** | Bray–Curtis, Jaccard, Aitchison; PCoA (axes 1–3); PERMANOVA (999 permutations, pseudo-F, R², p); group dispersion. |
+| **Sample clustering** | Hierarchical clustering of samples (UPGMA, complete, single or Ward) on Bray–Curtis, Jaccard or Aitchison distance, drawn as a rectangular or circular dendrogram with group-coloured leaves. |
+| **Differential abundance** | 4 methods: CLR + Welch t; Wilcoxon on proportions; ALDEx2-like (ALDEx2's algorithm: 128 Dirichlet instances, log2 CLR, expected BH, `diff.btw`); LinDA-like (MicrobiomeStat::linda's algorithm: winsorisation, pseudocount, log2 CLR, OLS, mean-shift bias). **Validated** against the R packages on 4 datasets: CLR-t, Wilcoxon and LinDA-like are numerically identical to R; ALDEx2-like agrees within ALDEx2's own seed-to-seed noise (`../validation/REPORT.md`, rerun with `../validation/run_all.sh`). BH FDR per method. **Consensus** = at least half the methods call the taxon in the same direction, plus Robust Rank Aggregation. Volcano (box-select), UpSet, methods × taxa heatmap, sortable table, and **Alternative views** of the same results: diverging bars, bubble grid (size = −log10 FDR), bump chart (per-method ranks) and forest plot (per-method effect with approximate 95% interval), each with Top N, order-by and hits/all/selected controls. |
+| **Design formulas** | Sidebar → Model → *Design formula*. Choose a variable of interest (categorical: level B vs reference A, with all levels in the model; numeric: log2 fold change per SD), any covariates (numeric or categorical), and an optional pairing / repeated-measures block (subject ID, fitted as a fixed blocking factor). Samples with missing values are dropped and counted. Four covariate-adjusted methods replace the two-group set: CLR linear model (MaAsLin-style), ALDEx2-glm-like (`aldex.glm`), LinDA with the formula, and a prevalence logistic model with log read depth (MaAsLin 3-style; votes but is not averaged into the effect). Same vote + RRA consensus. Diversity adds a multi-term PERMANOVA for the design (adonis2 `by = "terms"`, permutations within blocks) and a **variance explained by metadata** chart (single-variable R² for every field). The Code tab's R script uses the same formula (`ancombc2`, MaAsLin 2 with random effects, `linda` with `(1 | block)`, `adonis2` with strata). **Validated**: CLR-LM, prevalence and LinDA identical to `lm`, `glm` and `linda(formula)`; ALDEx2-glm-like within `aldex.glm`'s own seed noise; PERMANOVA R²/F identical to `adonis2` (`../validation/design/REPORT.md`). |
+| **R backend (optional)** | Differential tab → *Reference R packages*: run **ANCOM-BC2**, **MaAsLin 3** (abundance and prevalence), **LinDA** with a random intercept and **ALDEx2** `aldex.glm` on exactly the current analysis (kept samples, rank, design formula or two-group contrast) on the MADAME server. Results join the consensus as extra methods (columns, UpSet, volcano). ANCOM-BC2 taxa failing its pseudo-count sensitivity analysis count as not significant. Opt-in: the processed table and model variables leave the browser only after an explicit consent tick; job files are deleted when the job ends and results kept in memory for 1 h. No user text is evaluated in R: fields, levels, samples and taxa are replaced by safe tokens and a fixed script (`server/r/run_methods.R`) builds the formulas. Jobs run one at a time with a timeout. API: `GET /api/v1/r/status`, `POST /api/v1/r/jobs`, `GET /api/v1/r/jobs/{id}`. Configure with `MADAME_R=off`, `MADAME_RSCRIPT`, `MADAME_R_LIBS` (defaults to `../validation/Rlib` when present) and `MADAME_R_TIMEOUT_S`. Needs R ≥ 4.4 with ANCOMBC, maaslin3, MicrobiomeStat, ALDEx2, phyloseq and jsonlite (`../validation/install.R`, then `BiocManager::install("maaslin3")`). |
+| **Meta-analysis** | A workspace of studies (add the current dataset with its comparison, or load the built-in **4-cohort IBD example**; each study's comparison field and levels are editable). Each study is analysed separately at the same rank: log2 effect = difference of mean CLR with a Welch SE, optionally LinDA bias-corrected (default). Taxa are matched across studies by harmonised names (SILVA suffixes, split genera, synonyms) and pooled with a **random-effects model** (REML or DerSimonian–Laird, z-test, as `metafor::rma`) when present in ≥ k studies. Output: pooled log2FC with 95% CI, BH FDR, Q, I², τ², sign consistency and **leave-one-study-out** robustness. Views: summary forest plot, per-taxon forest plot with study weights, a studies × taxa effect heatmap, a **study vs condition batch check** (PCoA and PERMANOVA R² of study and of condition on the pooled data), a full table with TSV export, and a methods paragraph. **Validated**: pooling identical to metafor 5.2.1 (DL to 1e-14; REML to 1e-9 at full precision), and the whole pipeline identical to an independent R recomputation (`../validation/meta/REPORT.md`). Studies are kept in memory for the session (not in share links). |
+| **Machine learning** | Compare → *Machine learning*: SIAMCAT-style classifier of group B vs A. Features are filtered by abundance, `log.std` normalised (log10 with pseudocount 1e-5, z-score with the 10% SD quantile floor), and fitted by elastic-net logistic regression (coordinate descent, identical to glmnet) with lambda chosen by inner 5-fold CV on AUROC. Repeated stratified (or subject-blocked) outer CV; ROC and precision–recall curves, AUROC with DeLong 95% CI (identical to pROC), average precision, per-sample predictions, feature weights with robustness across folds, a confounder screen of the metadata, and cross-study train/test and leave-one-study-out using the meta-analysis workspace. A DOME-style reporting paragraph is generated. Validation: `../validation/ml/REPORT.md`. |
+| **Enrichment** | Taxon-set enrichment, TaxSEA-style: a two-sided Kolmogorov–Smirnov test of each set's members against the ranking of annotated taxa (exact p with ties), plus one-sided Fisher over-representation among consensus ↑/↓ calls, with BH within each library. **Validated: identical to the TaxSEA R package** (`../validation/enrichment/REPORT.md`). Libraries: **BugSigDB v1.4.0** (11,918 signatures, CC BY 4.0), turned into condition-level sets (taxa reported in ≥ N signatures, filterable by host and body site), and Madin et al. 2020 genus traits (oxygen, Gram stain, sporulation, motility). Views: dot plot, GSEA-style running-score/barcode plot, all-sets table, a **replication view** (how often each of your taxa is reported up or down for the matching condition, with an agreement %), the **most similar published signatures** (direction-aware Fisher, linked to BugSigDB and PubMed) and community trait profiles. Name harmonisation covers SILVA/Greengenes vs current NCBI names. Libraries are rebuilt with `../enrichment/build_libraries.py`. |
+| **Lists** | Up to 10 taxon lists, built from the selection, consensus ↑/↓, each method's hits, top-abundant taxa, “all methods agree”, or pasted lists. Rename, select or delete them, or export them as CSV; they are kept in the browser. Compare 2 or more lists with UpSet, a Venn diagram (2–3 lists), a Jaccard similarity heatmap or a **list–taxon network**. Set operations: union, intersection, in exactly one list, only in list X. Results can be copied, downloaded, selected in all views or saved as a new list. A membership matrix shows abundance and the differential call per taxon. Ideas borrowed from Flame's multi-list comparison. |
+| **Longitudinal** | Subject, time and between-subject group are auto-detected (editable), and the baseline can be chosen. Views: sampling-design matrix; **taxa over time** (small multiples, thin subject lines and group mean ± SE; CLR, % or change from baseline); alpha diversity over time; **distance from baseline** (disturbance and recovery) and **volatility** (first distances with ± 2/3 SD control limits, as q2-longitudinal); **PCoA trajectories** (per subject with arrows, or group centroids per time point); composition over time (stacked areas per group); a **taxon dynamics** table (individuality ICC, volatility, maximum change from baseline). One click sets up within-subject tests in the design-formula engine (`~ time + subject`, as a trend or each time point vs baseline). Built-in **time-course example**: simulated antibiotic vs placebo, 16 subjects × 6 days. **Validated**: distances identical to `vegan`, ICC equal to the `lme4` variance-component ICC, trend test identical to `lm` (`../validation/longitudinal/REPORT.md`). |
+| **Heat tree** | Radial or tidy tree from kingdom to the chosen rank. Size = abundance, colour = log2 median ratio, grey = not significant (Wilcoxon at every node, metacoder style). |
+| **Cladogram** | LEfSe-style circular cladogram: rank rings, nodes coloured by the group they are enriched in, significant clades shaded and lettered with a key, and an effect-size cut-off. |
+| **Taxonomy browser** | (Data tab) Collapsible, searchable taxonomy tree with abundance bars, per-group means, "expand to rank" and TSV export. |
+| **Network** | Co-occurrence networks: Pearson or Spearman on CLR (BH FDR) or proportionality ρ; prevalence filter, with CLR recomputed among the kept taxa. Modules by label propagation; hubs table. Interactive viewer: force, circle or grouped layout, zoom/pan/drag, neighbour highlighting, colour by module, phylum or differential call, size by abundance or degree. **Side-by-side group networks** on a shared layout, with shared and group-specific edge counts. Exports: edge list, Cytoscape JSON, GraphML, NORMA network + annotation (modules or phyla). |
+| **Shared links** | A **Share** button in the top bar. Settings links (the default) put the analysis state in the URL; snapshot links (opt-in) store the data on the server. See *Shared links* below. |
+| **Linked selection** | Clicking taxa anywhere (bars, heatmap, Krona leaves, volcano, UpSet bars, heat tree, tables) updates one shared selection. Copy it from the sidebar. |
+| **Public data** | Live SRAscout search (filters, presets, paging; queued to 1 request per 5 s and cached per session); links to SRAscout, NCBI and PubMed. **Check MGnify** looks the BioProject up in MGnify. **Load** imports MGnify's taxonomy TSV plus sample metadata (joined on run accession) with no upload. |
+| **Reproducibility** | Downloads of the processed counts, taxonomy, metadata, relative abundances and CLR values. Generated R script (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin 2, LinDA) and Python script (scikit-bio, scipy), plus a methods paragraph matching the current settings. |
+| **Figures** | An Export dialog on every figure: PNG, SVG, vector PDF (jsPDF + svg2pdf), JPEG and WebP. Resolution 96–1200 dpi (the DPI is written into the PNG); width natural, 85, 120 or 180 mm (journal columns); background white, theme or transparent; “light colours” renders print-ready figures even from dark mode. Choices are remembered. TSV of the data behind each figure. Colour palettes for all figures: MADAME, colour-blind safe (Okabe–Ito + Tol), vivid, pastel, grayscale. |
+| **UI** | Light theme by default (dark and follow-the-system on the theme button); works at phone width (settings collapse; wide figures scroll inside their card). |
+
+## Stubbed or not done yet (marked “coming next” in the UI)
+
+- Disbiome / GMrepo / gutMGene libraries (BugSigDB and traits are in); a licence check of the Madin trait data before public deployment.
+- curatedMetagenomicData, HMP2, Qiita importers; knowledge-based taxon lists.
+- Flame / NORMA / Arena3D bridges.
+- QIIME 2 `.qza` and BIOM 2 (HDF5) in the browser. The app shows how to export them.
+- UniFrac and phylogenetic trees (needs a Newick upload), NMDS, CSS/TMM normalisation, SparCC/SPIEC-EASI networks (MADAME uses CLR correlations or proportionality).
+- Mixed models (random intercepts) run through the optional R backend or the generated R script; in the browser a block is a fixed effect, which matches a paired design but not unbalanced repeated measures.
+- The SRAscout/MGnify relay runs in `npm run dev`, `npm run preview` and `npm start`. Hosting `dist/` alone as static files leaves it out.
+
+## REST API
+
+`server/` is a dependency-free Node HTTP server, bundled with esbuild into `server-dist/`. It imports the same `src/lib` code as the browser, so API and UI give identical numbers. On the example, both report 26 consensus taxa (9 up, 17 down). It is stateless: uploads are analysed in memory and never stored. Limits: 25 MB per request; CORS open.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/v1` · `/health` · `/openapi.json` | index, liveness, OpenAPI 3.1 |
+| GET | `/api/v1/example/{table,taxonomy,metadata}` | the simulated example files |
+| POST | `/api/v1/summary` | samples/taxa kept, depth, taxonomy coverage, groups, the settings used |
+| POST | `/api/v1/composition` | top-N relative abundance per sample and group (`?all=true`) |
+| POST | `/api/v1/alpha` | alpha metrics per sample, Kruskal–Wallis, Wilcoxon |
+| POST | `/api/v1/beta` | distance, PCoA, PERMANOVA, dispersion |
+| POST | `/api/v1/differential` | 4 methods + consensus vote + RRA |
+| POST | `/api/v1/heat-tree` | per-node Wilcoxon and log2 median ratio |
+| POST | `/api/v1/report` | all of the above |
+| GET | `/api/v1/public/srascout/projects?…` | SRAscout relay (1 request per 5.2 s, one retry on 429, cached 10 min) |
+| GET | `/api/v1/public/mgnify/{accession}` | MGnify study + taxonomic tables |
+| POST | `/api/v1/share` | store an opt-in snapshot → `{id, url, path, expiresAt, deleteToken}` |
+| GET · DELETE | `/api/v1/share/{id}` | fetch a snapshot; delete it with `Authorization: Bearer <deleteToken>` |
+
+A body can be JSON `{table, taxonomy, metadata, settings}` or `{"example": true}`, multipart (`-F table=@t.tsv -F metadata=@m.tsv -F groupField=diagnosis`), or a raw table. Settings can also go in the query string. `?format=tsv` returns a flat table for composition, alpha, beta, differential and heat-tree. Errors come back as `{error, status}` with 400/404/405/413/422.
+
+```bash
+curl -X POST localhost:8787/api/v1/differential -H "Content-Type: application/json" -d '{"example": true}'
+curl -X POST "localhost:8787/api/v1/differential?format=tsv" -F table=@feature-table.tsv -F metadata=@metadata.tsv -F groupField=diagnosis
+```
+
+The **API** tab in the app has the endpoint list, copyable curl, Python and R examples, and a live "Try it" button.
+
+## Shared links
+
+The **Share** button in the top bar offers two kinds of link.
+
+- **Settings link** (the default; nothing is uploaded): the state is compressed into the URL hash as `#s=1.<deflate+base64url>`. It holds the dataset reference, every sidebar setting, the active view, selected taxa, saved lists and the palette; the example dataset gives a link of about 400 characters, with a QR code.
+  - **Built-in example:** reproduced exactly.
+  - **Public MGnify study:** the link stores the accession and table URL, and the recipient's browser re-downloads it.
+  - **Uploaded data:** the link carries settings only. The recipient sees a banner asking them to load the same files, then clicks *Apply shared settings*.
+- **Full snapshot** (opt-in, server-side): after an explicit warning and a consent checkbox, `POST /api/v1/share` stores the parsed dataset plus state, up to 20 MB, under a random 144-bit ID in `server-data/shares/` (gitignored, file mode 600). It expires after `MADAME_SHARE_DAYS` (default 30), and expired files are swept hourly. The link is `/#share=<id>` or the short form `/s/<id>`. Deletion uses a separate token, shown only once; only its SHA-256 is stored.
+  - The delete link (`#share=<id>&delete=<token>`) only *offers* deletion; nothing is deleted without a click.
+  - Snapshots need the API server (`npm run api` or `npm start`).
+
+Shared lists are added next to the recipient's own lists, never replacing them. Per-figure toggles, such as the heatmap scale, are not included yet.
+Environment variables: `MADAME_SHARE_DAYS`, `MADAME_SHARE_MAX_MB` (default 20), `MADAME_SHARE_DIR`.
+
+## Layout
+
+```
+src/app/        App.tsx (state and routing), context.ts (Ctx shared by every view), navigation.ts (sections and views), Sidebar.tsx
+src/features/   one folder per theme: home, data, qc, setup (filters, design), explore, network, compare (DA, R backend, enrichment, ML),
+                studies (longitudinal, meta-analysis), lists, share, reproduce (code, API)
+src/lib/core/   types, taxonomy parsing, file parsers, processing, subsetting, defaults
+src/lib/stats/  general statistics, linear models, diversity, PERMANOVA, clustering
+src/lib/methods/ differential abundance, design-formula DA, enrichment, contamination, longitudinal, meta-analysis, ML, networks
+src/lib/io/     figure export, remote APIs (SRAscout, MGnify), share links
+src/ui/         palette, tooltip, formatting, scales, controls, Figure + ExportPanel, Logo (import from 'src/ui')
+src/data/       simulated example datasets and validation summaries
+src/test/       Node self-test (npm test)
+server/         REST API (index.ts: HTTP, multipart, relay, static; analysis.ts: endpoints; share.ts: snapshot store; rbackend.ts + r/: R jobs; openapi.ts)
+```

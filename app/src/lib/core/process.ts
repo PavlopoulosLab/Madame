@@ -1,0 +1,106 @@
+import { RANKS, type Dataset, type Processed, type Settings } from './types';
+import { labelAt } from './taxonomy';
+import { mulberry32 } from '../stats/stats';
+
+export function clrColumn(col: number[], pseudo: number): number[] {
+  const logs = col.map((v) => Math.log(v + pseudo));
+  const g = logs.reduce((s, x) => s + x, 0) / logs.length;
+  return logs.map((l) => l - g);
+}
+
+/** Collapse to rank, filter samples/taxa, normalise. */
+export function processDataset(ds: Dataset, st: Settings): Processed {
+  const rankIdx = RANKS.indexOf(st.rank);
+  // 1. drop shallow samples
+  const depthAll = ds.samples.map((_, j) => ds.counts.reduce((s, r) => s + r[j], 0));
+  const minDepth = ds.isRelative ? 0 : st.minDepth;
+  const keepS = ds.samples.map((_, j) => depthAll[j] >= minDepth && depthAll[j] > 0);
+  const samples = ds.samples.filter((_, j) => keepS[j]);
+  const droppedSamples = ds.samples.filter((_, j) => !keepS[j]);
+  const sIdx = ds.samples.map((_, j) => j).filter((j) => keepS[j]);
+
+  // 2. collapse to rank
+  const anyTax = ds.features.some((f) => ds.taxonomy[f]?.some((x) => x));
+  const groups = new Map<string, { label: string; path: string[]; row: number[] }>();
+  ds.features.forEach((f, i) => {
+    const lin = ds.taxonomy[f] || ['', '', '', '', '', '', ''];
+    const hasAny = lin.some((x) => x);
+    // features without any lineage: "Unassigned" when the table has taxonomy elsewhere (e.g. MGnify's Root row), else keep the ID
+    const { label, path } = hasAny ? labelAt(lin, rankIdx) : anyTax ? labelAt(['', '', '', '', '', '', ''], rankIdx) : { label: f, path: [...Array(rankIdx).fill('Unassigned'), f] };
+    const key = path.join('|');
+    let g = groups.get(key);
+    if (!g) { g = { label, path, row: new Array(sIdx.length).fill(0) }; groups.set(key, g); }
+    sIdx.forEach((j, k) => (g!.row[k] += ds.counts[i][j]));
+  });
+  let entries = [...groups.values()];
+  const depth = sIdx.map((_, k) => entries.reduce((s, e) => s + e.row[k], 0));
+
+  // 3. prevalence/abundance filter (on relative abundance)
+  const before = entries.length;
+  entries = entries.filter((e) => {
+    let detected = 0;
+    e.row.forEach((v, k) => { if (depth[k] > 0 && v / depth[k] > st.minRelAbundance) detected++; });
+    return detected / Math.max(1, samples.length) >= st.minPrevalence && e.row.some((v) => v > 0);
+  });
+
+  // unique labels
+  const labelCount = new Map<string, number>();
+  entries.forEach((e) => labelCount.set(e.label, (labelCount.get(e.label) || 0) + 1));
+  const taxa = entries.map((e) => (labelCount.get(e.label)! > 1 ? `${e.label} (${e.path[Math.max(0, rankIdx - 1)]})` : e.label));
+
+  const totals = sIdx.map((_, k) => entries.reduce((s, e) => s + e.row[k], 0) || 1);
+  const rel = entries.map((e) => e.row.map((v, k) => v / totals[k]));
+  // relative-abundance inputs → pseudo-counts at depth 10,000 so count-based methods still run
+  const counts = ds.isRelative ? rel.map((r) => r.map((v) => Math.round(v * 1e4))) : entries.map((e) => e.row);
+  // CLR with pseudocount 0.5 on counts, or half the minimum non-zero proportion for relative data
+  const minNZ = Math.min(...rel.flat().filter((v) => v > 0), 1);
+  const clrCols = sIdx.map((_, k) => (ds.isRelative ? clrColumn(rel.map((r) => r[k]), minNZ / 2) : clrColumn(counts.map((r) => r[k]), 0.5)));
+  const clr = entries.map((_, i) => clrCols.map((c) => c[i]));
+
+  let norm: number[][];
+  if (st.normalisation === 'clr') norm = clr;
+  else if (st.normalisation === 'none') norm = counts;
+  else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, Math.max(1, Math.min(...totals)));
+  else norm = rel;
+
+  return {
+    rank: st.rank, samples, taxa, lineage: entries.map((e) => e.path), counts, rel, clr, norm,
+    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, isRelative: ds.isRelative,
+  };
+}
+
+/** Rarefy columns to depth `d` without replacement (seeded). */
+export function rarefy(counts: number[][], d: number, seed = 42): number[][] {
+  const rng = mulberry32(seed);
+  const out = counts.map((r) => r.map(() => 0));
+  const nS = counts[0]?.length ?? 0;
+  for (let j = 0; j < nS; j++) {
+    const pool: number[] = [];
+    counts.forEach((r, i) => { for (let c = 0; c < r[j]; c++) pool.push(i); });
+    const take = Math.min(d, pool.length);
+    for (let k = 0; k < take; k++) {
+      const r = k + Math.floor(rng() * (pool.length - k));
+      [pool[k], pool[r]] = [pool[r], pool[k]];
+      out[pool[k]][j]++;
+    }
+  }
+  return out;
+}
+
+export function groupsOf(ds: Dataset, samples: string[], field: string): Map<string, number[]> {
+  const m = new Map<string, number[]>();
+  samples.forEach((s, j) => {
+    const v = ds.metadata[s]?.[field] ?? 'NA';
+    if (!m.has(v)) m.set(v, []);
+    m.get(v)!.push(j);
+  });
+  return m;
+}
+
+/** Fields with 2–12 distinct values, good for grouping. */
+export function categoricalFields(ds: Dataset): string[] {
+  return ds.metaFields.filter((f) => {
+    const vals = new Set(Object.values(ds.metadata).map((m) => m[f]));
+    return vals.size >= 2 && vals.size <= 12;
+  });
+}

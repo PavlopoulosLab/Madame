@@ -1,0 +1,62 @@
+feature	shift	true_da
+Faecalibacterium	-1.8	down
+Subdoligranulum	-1.2	down
+Ruminococcus	-1.4	down
+Ruminococcaceae UCG-002	-1.6	down
+Fournierella	-0.6	down
+Oscillibacter	-1.3	down
+UCG-005	-1.5	down
+Flavonifractor	0.9	up
+Roseburia	-1.6	down
+Blautia	0	ns
+Coprococcus	-1.5	down
+Lachnospira	-1.2	down
+Dorea	0.2	ns
+Anaerostipes	-0.5	down
+Agathobacter	-1	down
+[Ruminococcus] gnavus group	2	up
+[Ruminococcus] torques group	0.6	up
+Fusicatenibacter	-0.8	down
+Lachnoclostridium	1	up
+Hungatella	1.1	up
+Christensenellaceae R-7 group	-2	down
+Romboutsia	-0.4	ns
+Intestinibacter	0.3	ns
+Clostridium sensu stricto 1	0.1	ns
+Streptococcus	1.6	up
+Enterococcus	2.2	up
+Lactobacillus	1.2	up
+Holdemanella	-0.4	ns
+Turicibacter	-0.3	ns
+Erysipelatoclostridium	1.1	up
+Veillonella	1.8	up
+Dialister	-0.9	down
+Phascolarctobacterium	-0.7	down
+Megamonas	0	ns
+Bacteroides	0.4	ns
+Prevotella	-0.8	down
+Paraprevotella	-0.5	down
+Alistipes	-1.3	down
+Parabacteroides	0	ns
+Barnesiella	-1	down
+Odoribacter	-1.1	down
+Muribaculaceae	-0.8	down
+Escherichia-Shigella	2.4	up
+Klebsiella	1.8	up
+Haemophilus	1.6	up
+Sutterella	0.2	ns
+Parasutterella	-0.2	ns
+Bilophila	-0.6	down
+Desulfovibrio	-0.8	down
+Bifidobacterium	0.5	up
+Collinsella	-0.6	down
+Eggerthella	1.4	up
+Actinomyces	1.3	up
+Akkermansia	-1.1	down
+Fusobacterium	2	up
+Methanobrevibacter	-1.8	down
+Cloacibacillus	-0.5	down
+unclassified Ruminococcaceae	-0.9	down
+unclassified Lachnospiraceae	0	ns
+unclassified Clostridia UCG-014	-1.2	down
+unclassified Bacteroidales	0	ns
