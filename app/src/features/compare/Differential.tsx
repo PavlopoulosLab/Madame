@@ -255,7 +255,7 @@ function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         </div>
       </div>
       <div className="scroll">
-        <table className="data">
+        <table className="data" data-nosort>
           <thead><tr>{th('taxon', 'Taxon')}{th('meanA', ctx.contrast.a)}{th('meanB', ctx.contrast.b)}{th('consensusEffect', 'log2FC')}{METHODS.map((m) => <th key={m.id} onClick={() => setSort({ k: m.id, dir: sort.k === m.id ? (-sort.dir as 1 | -1) : 1 })} title={m.desc}>{m.short} q</th>)}{th('nSig', 'agree')}{th('rra', 'RRA q')}<th>call</th></tr></thead>
           <tbody>
             {rows.map((r) => (

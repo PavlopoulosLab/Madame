@@ -165,7 +165,7 @@ function GroupTest({ ctx }: { ctx: Ctx }) {
           </svg>
           <div className="scroll" style={{ maxHeight: 260 }}>
             <table className="data"><thead><tr><th>drug class</th><th>{trunc(st.groupA, 10)}</th><th>{trunc(st.groupB, 10)}</th><th>log2FC</th><th>q</th></tr></thead>
-              <tbody>{rows.map((r, i) => <tr key={r.name} style={{ fontWeight: i === 0 ? 700 : 400 }}><td>{r.name}</td><td>{Math.round(r.ma).toLocaleString()}</td><td>{Math.round(r.mb).toLocaleString()}</td><td style={{ color: r.q < st.alpha ? (r.fc > 0 ? 'var(--coral)' : 'var(--teal)') : undefined }}>{r.fc.toFixed(2)}</td><td>{fmtP(r.q)}</td></tr>)}</tbody></table>
+              <tbody>{rows.map((r, i) => <tr key={r.name} data-pin={i === 0 ? '' : undefined} style={{ fontWeight: i === 0 ? 700 : 400 }}><td>{r.name}</td><td>{Math.round(r.ma).toLocaleString()}</td><td>{Math.round(r.mb).toLocaleString()}</td><td style={{ color: r.q < st.alpha ? (r.fc > 0 ? 'var(--coral)' : 'var(--teal)') : undefined }}>{r.fc.toFixed(2)}</td><td>{fmtP(r.q)}</td></tr>)}</tbody></table>
           </div>
         </div>
       </Figure>

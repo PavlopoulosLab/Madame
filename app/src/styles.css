@@ -746,3 +746,9 @@ a.tool-mark:hover { box-shadow: 0 0 0 1px var(--line-strong); }
 .masthead-tools { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 46%; }
 .help-topic-head .tool-marks { margin-left: auto; margin-right: 8px; }
 @media (max-width: 760px) { .masthead { flex-wrap: wrap; } .masthead-tools { max-width: 100%; order: 3; justify-content: flex-start; } }
+
+/* sortable tables */
+table.data:not([data-nosort]) thead th { cursor: pointer; user-select: none; }
+table.data:not([data-nosort]) thead th:hover { color: var(--ink); }
+table.data thead th.sort-asc::after { content: ' ▲'; font-size: 9px; color: var(--accent, var(--teal)); }
+table.data thead th.sort-desc::after { content: ' ▼'; font-size: 9px; color: var(--accent, var(--teal)); }
