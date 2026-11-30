@@ -31,7 +31,7 @@ export const HELP: HelpTopic[] = [
       '**1. Load data** on Data › Load data: your own files, one of six real published datasets, a simulated tutorial dataset, or a public study imported from MGnify.',
       '**2. Check the settings bar** under the menu. It always shows what every figure is based on: the dataset and sample filters (**Data**), the comparison (**Compare**), the taxonomic level, filters and normalisation (**Features**), the FDR threshold (**Results**), the selected taxa and the colours. Click a chip to change it; every view updates.',
       '**3. Follow the themes** in the menu: Explore (who is there, who lives together, where they come from), Compare (what differs, and what it means), Time & studies (change over time, replication across cohorts, sample size), Functions and Genomes & viruses (views for functional, resistance, multi-omics, genome and viral data), and Reproduce. Small captions in the second row group related views.',
-      '**4. Collect results**: every figure has Style, Colours, Export (PNG, SVG, PDF…), TSV (the data behind it) and full screen. Reproduce › R / Python code gives a methods paragraph with references that follows your settings, and scripts that rerun the analysis.',
+      '**4. Collect results**: every figure has Style, Colours, Export (PNG, SVG, PDF…; every export asks whether the background should be transparent), TSV (the data behind it) and full screen. Reproduce › R / Python code gives a methods paragraph with references that follows your settings, and scripts that rerun the analysis.',
     ],
     points: [
       'Click a taxon in any figure to select it everywhere (shown under **Selected**).',

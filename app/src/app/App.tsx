@@ -18,7 +18,7 @@ import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { moduleHasData, parentOf, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import { moduleHasData, parentOf, RELATED, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import PageNav from './PageNav';
 import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
 import ContextBar from './ContextBar';
@@ -319,13 +319,22 @@ export default function App() {
           </label>
           <button className="icon-btn share-btn" title="Share this analysis as a link" onClick={() => setShareOpen(true)} aria-label="Share this analysis">⤴<span className="share-label"> Share</span></button>
           <button className="icon-btn" aria-label={`Theme: ${theme}`} title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
-            {theme === 'auto' ? '◐ auto' : theme === 'light' ? '☀ light' : '☾ dark'}
+            {theme === 'auto' ? '◐' : theme === 'light' ? '☀' : '☾'}<span className="share-label"> {theme}</span>
           </button>
         </div>
         {section.tabs.length > 1 && (
           <div className="subnav" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
             <div className="subnav-inner">
               <span className="subnav-title" title={section.blurb}>{section.question}</span>
+              {/* phones: one dropdown instead of a row that scrolls sideways; groups become option groups */}
+              <select className="subselect" aria-label={`${section.label} views`} value={parentOf(tab)} onChange={(e) => goto(e.target.value as TabId)}>
+                {[...new Set((section.tabs as readonly { parent?: string; group?: string }[]).filter((t) => !t.parent).map((t) => t.group ?? ''))].map((g) => {
+                  const opts = (section.tabs as readonly { id: TabId; label: string; parent?: string; group?: string }[]).filter((t) => !t.parent && (t.group ?? '') === g)
+                    .map((t) => <option key={t.id} value={t.id}>{t.label}{moduleHasData(t.id, dsAll) ? '' : ' (no data loaded)'}</option>);
+                  return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
+                })}
+                {(RELATED[section.id as SectionId] ?? []).map((r) => <optgroup key={r.id} label={r.caption}><option value={r.id}>{r.label}</option></optgroup>)}
+              </select>
               <nav className="subtabs" aria-label={`${section.label} views`}>
                 {(section.tabs as readonly { id: TabId; label: string; blurb: string; parent?: string; group?: string }[]).filter((t) => !t.parent).map((t, i, arr) => {
                   const has = moduleHasData(t.id, dsAll);
@@ -333,6 +342,10 @@ export default function App() {
                   const caption = t.group && t.group !== arr[i - 1]?.group ? <span className="subgroup" aria-hidden>{t.group}</span> : null;
                   return <Fragment key={t.id}>{caption}<button className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} aria-label={t.group ? `${t.label} (${t.group})` : undefined} onClick={() => goto(t.id)}>{t.label}</button></Fragment>;
                 })}
+                {(RELATED[section.id as SectionId] ?? []).map((r) => (
+                  <Fragment key={r.id}><span className="subgroup subgroup-related" aria-hidden>{r.caption}</span>
+                    <button className="subtab subtab-related" title={`${TABS.find((t) => t.id === r.id)?.blurb ?? ''} (under ${sectionOf(r.id).label})`} onClick={() => goto(r.id)}>{r.label}</button></Fragment>
+                ))}
               </nav>
             </div>
           </div>

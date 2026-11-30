@@ -69,7 +69,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
       <div className="home">
         <section>
           <div className="eyebrow">One workflow</div>
-          <h2 className="home-h2">Follow the questions, not the menus.</h2>
+          <h2 className="home-h2">One menu, in the order an analysis runs.</h2>
           <div className="journey">
             {SECTIONS.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
               <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.blurb}>

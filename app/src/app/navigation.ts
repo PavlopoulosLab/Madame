@@ -93,6 +93,12 @@ export type SectionId = Section['id'];
 export type TabId = Section['tabs'][number]['id'];
 export interface TabDef { id: TabId; label: string; blurb: string; parent?: TabId; /** thematic caption that separates runs of tabs in the second menu row */ group?: string }
 
+/** Cross-links shown at the end of a section's second row, for views that live in another section but are often
+ * looked for here (sample size is planned from a comparison, but belongs with study design under Time & studies). */
+export const RELATED: Partial<Record<SectionId, { id: TabId; label: string; caption: string }[]>> = {
+  differs: [{ id: 'power', label: 'Sample size ↗', caption: 'Planning a study?' }],
+};
+
 /** every view, in menu order */
 export const TABS: readonly TabDef[] = SECTIONS.flatMap((s) => s.tabs as readonly TabDef[]);
 

@@ -775,3 +775,99 @@ table.data thead th[tabindex]:focus-visible { outline-offset: -2px; }
 
 /* nine top-level sections: tighten them on laptop widths so Help never scrolls out of view */
 @media (max-width: 1560px) { nav.tabs .tab { padding-left: 9px; padding-right: 9px; } }
+/* laptops (≤ 1440 px): drop the brand subtitle and the second-row question (the page header repeats it) so the nine
+   sections and their thematic captions fit without scrolling */
+@media (max-width: 1440px) { .brand-sub { display: none; } .subnav-title { display: none; } }
+@media (max-width: 1300px) { .share-label { display: none; } nav.tabs .tab { padding-left: 7px; padding-right: 7px; } }
+/* tablets: the nine sections get their own full-width row under the logo and buttons, as on phones */
+@media (min-width: 641px) and (max-width: 1180px) { .topbar-inner { flex-wrap: wrap; row-gap: 4px; } .tabs { order: 3; flex-basis: 100%; } }
+/* cross-link to a view in another section (e.g. Sample size from Compare) */
+.subgroup-related { text-transform: none; letter-spacing: 0; font-weight: 600; font-style: italic; }
+.subtab-related { color: var(--accent, var(--teal)); font-weight: 600; }
+/* phones: the second row becomes a dropdown */
+.subselect { display: none; }
+@media (max-width: 640px) {
+  .subtabs { display: none; }
+  .subselect { display: block; width: 100%; font: inherit; font-weight: 600; font-size: 15px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); min-height: 44px; }
+}
+
+/* ======================================================================================================================
+   Friendly look: warm paper background, soft white cards, a rounded typeface (Nunito, bundled), pill-shaped controls,
+   gentle shadows instead of hard borders, and pastel tints of each section's accent. Tokens first, then components.
+   ==================================================================================================================== */
+:root {
+  --bg: #faf7f2; --panel: #ffffff; --panel-2: #f6f1ea; --ink: #1f2430; --muted: #5d6473;
+  --line: #ece5da; --line-strong: #dcd3c5; --grid: #efe9df; --heat-mid: #fbf8f3; --teal-soft: #d5f5ee;
+  --radius: 20px; --radius-sm: 12px;
+  --shadow: 0 1px 2px rgba(60, 45, 20, 0.05), 0 10px 28px -16px rgba(60, 45, 20, 0.18);
+  --shadow-hover: 0 2px 4px rgba(60, 45, 20, 0.06), 0 16px 36px -16px rgba(60, 45, 20, 0.26);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #15161b; --panel: #1d1f26; --panel-2: #252832; --ink: #f1ede6; --muted: #a9a59d; --line: #2e313b; --line-strong: #3b3f4b;
+    --grid: #2a2d36; --heat-mid: #22252d; --teal-soft: #173f3b; --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 30px -18px rgba(0, 0, 0, 0.6);
+    --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 18px 36px -18px rgba(0, 0, 0, 0.7);
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #15161b; --panel: #1d1f26; --panel-2: #252832; --ink: #f1ede6; --muted: #a9a59d; --line: #2e313b; --line-strong: #3b3f4b;
+  --grid: #2a2d36; --heat-mid: #22252d; --teal-soft: #173f3b; --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 30px -18px rgba(0, 0, 0, 0.6);
+  --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 18px 36px -18px rgba(0, 0, 0, 0.7);
+}
+
+body { font-family: 'Nunito Variable', 'Nunito', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 14.5px; letter-spacing: 0.005em; }
+h1, h2, h3, .masthead-title, .brand-word { font-weight: 800; }
+
+/* header: soft frosted paper, no hard rule */
+.topbar { background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom: 0; box-shadow: 0 1px 0 var(--line), 0 6px 18px -14px rgba(60, 45, 20, 0.25); }
+.tab { border-radius: 999px; padding-top: 7px; padding-bottom: 7px; font-weight: 700; }
+.tab.active { background: color-mix(in srgb, var(--accent, var(--teal)) 16%, var(--panel)); color: color-mix(in srgb, var(--accent, var(--teal)) 80%, var(--ink)); }
+.subnav { border-bottom: 0; }
+.subtab { border-radius: 999px; border-bottom: 0; font-weight: 700; padding: 5px 12px; }
+.subtab.active { border-radius: 999px; border-bottom: 0; background: color-mix(in srgb, var(--accent, var(--teal)) 14%, var(--panel)); color: color-mix(in srgb, var(--accent, var(--teal)) 85%, var(--ink)); }
+.subgroup { letter-spacing: 0.05em; }
+.ctx-chip { background: var(--panel); border-color: var(--line); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.04); }
+.ctx-chip:hover, .ctx-chip.on { border-color: color-mix(in srgb, var(--accent, var(--teal)) 45%, var(--line)); }
+.icon-btn { border-radius: 999px; }
+
+/* page */
+.layout { gap: 22px; background: radial-gradient(1100px 320px at 50% -140px, color-mix(in srgb, var(--accent, var(--teal)) 9%, transparent), transparent 72%); }
+.main { gap: 22px; }
+.card, .main .card { border-radius: var(--radius); border-color: color-mix(in srgb, var(--line) 70%, transparent); box-shadow: var(--shadow); padding: 20px 22px; }
+.main .card h2, .figure-head h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.005em; }
+.main .card h3 { letter-spacing: 0.05em; }
+.masthead { border-radius: 24px; border-color: color-mix(in srgb, var(--accent, var(--teal)) 18%, var(--line));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent, var(--teal)) 11%, var(--panel)), var(--panel) 65%); box-shadow: var(--shadow); }
+.masthead-icon { border-radius: 16px; }
+.masthead-help { border-radius: 999px; }
+.main .stat, .stat { border-radius: 16px; background: color-mix(in srgb, var(--accent, var(--teal)) 4%, var(--panel)); border-color: color-mix(in srgb, var(--line) 80%, transparent); }
+.main .stat::before { top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; }
+.main .stat b { font-weight: 800; }
+.note, .main .note { border-radius: 14px; border-left-width: 4px; }
+.main .result { border-radius: 16px; }
+.main .result:hover, .main .card.hoverable:hover { box-shadow: var(--shadow-hover); }
+.main .drop { border-radius: 18px; }
+
+/* controls: pills */
+.btn { border-radius: 999px; padding: 7px 16px; font-weight: 700; transition: transform 0.12s, box-shadow 0.12s, background 0.12s, border-color 0.12s; }
+.btn.small { padding: 4px 12px; }
+.btn.big { border-radius: 999px; padding: 11px 22px; }
+.btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--teal) 88%, #fff), var(--teal)); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--teal) 70%, transparent); }
+.btn.primary:hover:not(:disabled) { color: #fff; transform: translateY(-1px); box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--teal) 80%, transparent); }
+.btn:not(.primary):not(.glow):not(.glass):hover:not(:disabled) { background: color-mix(in srgb, var(--teal) 6%, var(--panel)); }
+.seg { border-radius: 999px; background: var(--panel-2); border-color: var(--line); padding: 2px; gap: 2px; }
+.seg button { border-radius: 999px; background: transparent; font-weight: 700; }
+.seg button + button { border-left: 0; }
+.seg button.on { background: var(--panel); color: var(--teal); box-shadow: 0 1px 3px rgba(60, 45, 20, 0.15); }
+.input, select, textarea { border-radius: var(--radius-sm); }
+.figure-tools .btn, .figure-tools select, .figure-tools .input { border-radius: 999px; }
+.pill { font-weight: 600; }
+
+/* tables: softer rules */
+table.data th { color: var(--muted); letter-spacing: 0.04em; }
+table.data th, table.data td { border-bottom-color: color-mix(in srgb, var(--line) 85%, transparent); padding: 6px 9px; }
+.subselect { border-radius: 14px; }
+.btn.small.fig-max-btn { padding: 0; }
+.fig-max.figure .btn.small.fig-max-btn { padding: 0 12px; }
+/* export dialog: the transparent-background question comes first and stands out */
+.export-ask { padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: color-mix(in srgb, var(--teal) 7%, var(--panel)); border: 1px solid color-mix(in srgb, var(--teal) 25%, var(--line)); }

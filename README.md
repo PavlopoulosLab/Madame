@@ -32,7 +32,7 @@ The menu is grouped by theme, in the order an analysis runs: **Data** (load, che
 Across all views:
 
 - **One linked taxon selection**: click a taxon in any figure to select it everywhere.
-- **Every figure has the same toolbar**: **Style** (label, axis and legend sizes, font, bold, point size, line width, opacity, gridlines, legend position, width), **Colours** (its own palette or hand-picked colours per series; app-wide palettes and heatmap scales), **Export** (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths), **TSV** (the data behind it) and full screen. Style and colours are remembered per figure and carried into exports.
+- **Every figure has the same toolbar**: **Style** (label, axis and legend sizes, font, bold, point size, line width, opacity, gridlines, legend position, width), **Colours** (its own palette or hand-picked colours per series; app-wide palettes and heatmap scales), **Export** (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths; every export asks whether the background should be transparent), **TSV** (the data behind it) and full screen. Style and colours are remembered per figure and carried into exports.
 - **Help**: a searchable manual with every input format (with downloadable examples and the commands that produce the files), every analysis, an FAQ and a glossary; each view links to its own help.
 - **Phones and tablets**: the header slides away while scrolling, charts keep a readable size and scroll sideways or open full screen, and controls are finger-sized.
 - **Sessions**: ⤓ Save writes one `.madame.json` file with the data, settings, selections, lists and figure styles; ⤒ Open restores it on any computer, without uploading anything.

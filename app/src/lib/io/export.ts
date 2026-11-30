@@ -116,9 +116,6 @@ export async function exportFigure(svg: SVGSVGElement, o: ExportOptions) {
   download(`${o.name}.${o.format === 'jpeg' ? 'jpg' : o.format}`, blob);
 }
 
-// Quick one-click helpers (kept for callers that do not need options)
-export const exportSvg = (svg: SVGSVGElement, name: string) => exportFigure(svg, { ...DEFAULT_EXPORT, format: 'svg', name });
-export const exportPng = (svg: SVGSVGElement, name: string) => exportFigure(svg, { ...DEFAULT_EXPORT, format: 'png', name });
 
 /** Write a pHYs chunk so the PNG carries its DPI (journals check this). */
 async function setPngDpi(blob: Blob, dpi: number): Promise<Blob> {

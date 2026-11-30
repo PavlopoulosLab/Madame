@@ -13,6 +13,7 @@
     "start": "npm run build:server && node server-dist/index.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.0",
     "cytoscape": "^3.35.0",
     "cytoscape-avsdf": "^1.0.0",
     "cytoscape-cise": "^2.0.1",

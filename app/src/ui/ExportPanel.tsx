@@ -1,4 +1,6 @@
 // Figure export dialog: PNG/SVG/PDF/JPEG/WebP, DPI, physical width, background, light colours.
+// Every export asks whether the background should be transparent: the answer is never remembered, and Download stays
+// disabled until it is given. A solid background's colour (white or the theme's) is remembered.
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXPORT, exportFigure, exportPixels, type Background, type ExportOptions, type ImageFormat } from '../lib/io/export';
 import { Field, Seg } from './controls';
@@ -11,6 +13,9 @@ function loadExportPrefs(): Omit<ExportOptions, 'name'> {
 /** Export dialog: format, resolution, physical width, background, light colours. */
 export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
   const [o, setO] = useState(loadExportPrefs);
+  // asked every time: null = not answered yet
+  const [transparent, setTransparent] = useState<boolean | null>(null);
+  const solid: Background = o.background === 'transparent' ? 'white' : o.background;
   const [file, setFile] = useState(name);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -30,11 +35,23 @@ export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGEle
     const s = getSvg();
     if (!s) return;
     setBusy(true); setErr('');
-    try { await exportFigure(s, { ...o, name: file || name }); onClose(); } catch (e) { setErr((e as Error).message); }
+    if (transparent === null) return;
+    try { await exportFigure(s, { ...o, background: transparent ? 'transparent' : solid, name: file || name }); onClose(); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
   return (
     <div className="export-panel" ref={ref} role="dialog" aria-label="Export figure">
+      <div className="export-ask" role="group" aria-label="Transparent background?">
+        <div className="lbl" style={{ marginTop: 0 }}>Transparent background?</div>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className={'btn small' + (transparent === true ? ' primary' : '')} aria-pressed={transparent === true} onClick={() => setTransparent(true)}>Yes, transparent</button>
+          <button type="button" className={'btn small' + (transparent === false ? ' primary' : '')} aria-pressed={transparent === false} onClick={() => setTransparent(false)}>No, solid</button>
+        </div>
+        {transparent === false && (
+          <div style={{ marginTop: 6 }}><Seg value={solid} options={[{ value: 'white', label: 'White' }, { value: 'theme', label: 'Theme colour' }] as { value: Background; label: string }[]} onChange={(b) => set({ background: b })} /></div>
+        )}
+        {transparent && o.format === 'jpeg' && <div className="small" style={{ marginTop: 6, color: 'var(--amber)' }}>JPEG cannot be transparent and will get a white background. Choose PNG, WebP, SVG or PDF to keep it transparent.</div>}
+      </div>
       <div className="lbl">Format</div>
       <Seg value={o.format} options={[{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }, { value: 'pdf', label: 'PDF' }, { value: 'jpeg', label: 'JPEG' }, { value: 'webp', label: 'WebP' }] as { value: ImageFormat; label: string }[]} onChange={(f) => set({ format: f })} />
       <div className="small muted" style={{ margin: '4px 0 8px' }}>{o.format === 'svg' || o.format === 'pdf' ? 'Vector: sharp at any size, editable in Illustrator or Inkscape.' : 'Raster image.'}</div>
@@ -53,14 +70,12 @@ export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGEle
           </select>
         </Field>
       </div>
-      <Field label="Background">
-        <Seg value={o.background} options={[{ value: 'white', label: 'White' }, { value: 'theme', label: 'Theme' }, { value: 'transparent', label: 'None' }] as { value: Background; label: string }[]} onChange={(b) => set({ background: b })} />
-      </Field>
       <label className="small" style={{ display: 'block', marginBottom: 8 }}><input type="checkbox" checked={o.lightTheme} onChange={(e) => set({ lightTheme: e.target.checked })} /> Light colours (recommended for print, even in dark mode)</label>
       <Field label="File name"><input type="text" value={file} onChange={(e) => setFile(e.target.value)} /></Field>
       {px && <div className="small muted" style={{ marginBottom: 8 }}>{px.width.toLocaleString()} × {px.height.toLocaleString()} px</div>}
+      {transparent === null && <div className="small muted" style={{ marginBottom: 6 }}>Choose whether the background is transparent to enable Download.</div>}
       {err && <div className="note">{err}</div>}
-      <div className="row"><button className="btn primary" disabled={busy} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
+      <div className="row"><button className="btn primary" disabled={busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
     </div>
   );
 }
