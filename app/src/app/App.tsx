@@ -30,7 +30,6 @@ import MarkerGenes from '../features/qc/MarkerGenes';
 import BatchCorrection from '../features/qc/BatchCorrection';
 import CommunityTypes from '../features/types/CommunityTypes';
 import SourceTracking from '../features/types/SourceTracking';
-import Report from '../features/report/Report';
 import Integration from '../features/integrate/Integration';
 import { useDiversity } from './usePhylo';
 import Enrichment from '../features/compare/Enrichment';
@@ -48,6 +47,7 @@ import Differential from '../features/compare/Differential';
 import HeatTree from '../features/explore/HeatTree';
 import CodeTab from '../features/reproduce/CodeTab';
 import ApiTab from '../features/reproduce/ApiTab';
+import Help from '../features/help/Help';
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
 import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
 import { importMgnify } from '../lib/io/remote';
@@ -82,7 +82,7 @@ export default function App() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const goto = (t: TabId) => { location.hash = t; setTab(t); window.scrollTo({ top: 0 }); };
+  const goto = (t: TabId, topic?: string) => { location.hash = topic ? `${t}/${topic}` : t; setTab(t); window.scrollTo({ top: 0 }); };
   // remember the last view opened in each section, so switching sections returns to it
   const [lastInSection, setLastInSection] = useState<Partial<Record<SectionId, TabId>>>({});
   const section = sectionOf(tab);
@@ -292,6 +292,7 @@ export default function App() {
                   return <button key={t.id} className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
                 })}
               </nav>
+              {tab !== 'help' && <a className="subnav-help" href={`#help/${parentOf(tab)}`} title="Help on this view">? Help</a>}
             </div>
           </div>
         )}
@@ -333,12 +334,12 @@ export default function App() {
           {tab === 'batch' && <BatchCorrection ctx={ctx} />}
           {tab === 'types' && <CommunityTypes ctx={ctx} />}
           {tab === 'sources' && <SourceTracking ctx={ctx} />}
-          {tab === 'report' && <Report ctx={ctx} />}
           {tab === 'integration' && <Integration ctx={ctx} />}
           {tab === 'lists' && <Lists ctx={ctx} />}
           {tab === 'heattree' && <HeatTree ctx={ctx} />}
           {tab === 'code' && <CodeTab ctx={ctx} />}
           {tab === 'api' && <ApiTab ctx={ctx} />}
+          {tab === 'help' && <Help ctx={ctx} />}
           </ErrorBoundary>
           </div>
         </main>

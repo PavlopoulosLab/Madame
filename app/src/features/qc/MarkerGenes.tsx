@@ -32,7 +32,7 @@ export default function MarkerGenes({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <h2>Marker genes: what was sequenced</h2>
-        <p className="lede">Amplicon-specific clean-up for 16S, 18S and ITS tables. Each option acts on every view and is written into the methods paragraph of the report.</p>
+        <p className="lede">Amplicon-specific clean-up for 16S, 18S and ITS tables. Each option acts on every view and is written into the methods paragraph (R / Python code view).</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
           <div className="stat"><b>{marker === 'unknown' ? '?' : marker}</b><span>{MARKER_TEXT[marker]}</span></div>
           <div className="stat"><b>{dsAll.features.length.toLocaleString()}</b><span>{idKind(dsAll) === 'md5' ? 'ASVs (QIIME 2 MD5 IDs)' : 'features'}</span></div>

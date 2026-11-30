@@ -22,6 +22,7 @@ const SECTION_ICON: Record<string, ReactNode> = {
   time: <g fill="none" strokeWidth="2.2"><path d="M3 17l5-6 4 3 5-7 4 4" /></g>,
   modules: <g fill="none" strokeWidth="2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></g>,
   report: <g fill="none" strokeWidth="2"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h7M9 8h3" /></g>,
+  help: <g fill="none" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01" /></g>,
 };
 
 export default function Home({ ctx }: { ctx: Ctx }) {
@@ -79,7 +80,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           <div className="eyebrow">One workflow</div>
           <h2 className="home-h2">Follow the questions, not the menus.</h2>
           <div className="journey">
-            {SECTIONS.filter((s) => s.id !== 'start').map((s, i) => (
+            {SECTIONS.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
               <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.blurb}>
                 <span className="journey-n">{i + 1}</span>
                 <svg viewBox="0 0 24 24" width="26" height="26" className="journey-icon" aria-hidden>{SECTION_ICON[s.id]}</svg>
@@ -119,9 +120,9 @@ export default function Home({ ctx }: { ctx: Ctx }) {
               <b>Multi-omics</b>
               <span>Link taxa to metabolites or host genes: correlations, Mantel and Procrustes, sparse PLS.</span>
             </button>
-            <button className="tile" onClick={() => ctx.goto('report')}>
-              <b>A report in one click</b>
-              <span>Pin figures, get a methods paragraph with citations, export HTML or PDF, plus R and Python code.</span>
+            <button className="tile" onClick={() => ctx.goto('code')}>
+              <b>Reproducible by design</b>
+              <span>A methods paragraph with citations that follows your settings, plus R and Python code that reruns the analysis.</span>
             </button>
             <div className="tile tile-dark">
               <b>Private by design</b>

@@ -1,6 +1,6 @@
 // Style controls for one figure: text, axis and legend sizes, font, bold, point size, line width, mark opacity,
 // gridlines, legend position and figure width. Applied to the rendered figure (so they reach SVG/PNG/PDF exports and
-// the report), remembered per figure, and optionally saved as the default for every figure.
+// share links), remembered per figure, and optionally saved as the default for every figure.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 export interface FigStyle {
@@ -178,7 +178,7 @@ export function FigureStylePanel({ fs, onClose }: { fs: ReturnType<typeof useFig
         <button className="btn small" title="Use these settings for every figure that has no style of its own" onClick={fs.saveAsDefault}>Use for all figures</button>
         {fs.hasDefault && <button className="btn small" onClick={fs.clearDefault}>Clear default</button>}
       </div>
-      <p className="small muted" style={{ margin: '8px 0 0' }}>Saved for this figure in this browser; included in exports and in the report.</p>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>Saved for this figure in this browser; included in exports.</p>
     </div>
   );
 }

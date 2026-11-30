@@ -133,7 +133,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
 
         {source === 'files' && (
           <div className="seg-panel">
-            <p className="small muted" style={{ marginTop: 0 }}>Processed tables only (no FASTQ), up to {MAX_MB} MB per file. Only the abundance table is required; add the others to unlock more views.</p>
+            <p className="small muted" style={{ marginTop: 0 }}>Processed tables only (no FASTQ), up to {MAX_MB} MB per file. Only the abundance table is required; add the others to unlock more views. <a href="#help/format-table">Accepted formats and examples</a> · <a href="#help/format-qiime2">QIIME 2</a> · <a href="#help/format-dada2">DADA2</a> · <a href="#help/format-metaphlan">MetaPhlAn</a> · <a href="#help/format-functions">HUMAnN / PICRUSt2</a> · <a href="#help/format-metadata">metadata</a></p>
             <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
               <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
               <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} done={pending.names.meta} />

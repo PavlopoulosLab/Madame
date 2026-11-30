@@ -62,13 +62,16 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'report', label: 'Report', question: 'Share and reproduce', blurb: 'Collect results and reproduce the analysis elsewhere',
+    id: 'report', label: 'Reproduce', question: 'Rerun and reuse', blurb: 'Save taxon lists and reproduce the analysis elsewhere',
     tabs: [
-      { id: 'report', label: 'Report', question: 'Share and reproduce', blurb: 'Figures you pinned, an auto-written methods paragraph and references: HTML or PDF' },
       { id: 'lists', label: 'Taxon lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
       { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
+  },
+  {
+    id: 'help', label: 'Help', question: 'How it works', blurb: 'Getting started, input formats, every analysis, FAQ',
+    tabs: [{ id: 'help', label: 'Help', blurb: 'Getting started, input file formats with examples, every analysis explained, FAQ and glossary' }],
   },
 ] as const;
 
@@ -91,7 +94,7 @@ export const parentOf = (tab: TabId): TabId => TABS.find((t) => t.id === tab)?.p
 export const viewsOf = (tab: TabId): TabDef[] => { const p = parentOf(tab); return TABS.filter((t) => t.id === p || t.parent === p); };
 
 export function tabFromHash(hash: string): TabId {
-  const h = hash.replace('#', '');
+  const h = hash.replace('#', '').split('/')[0]; // #help/<topic> opens Help at a topic
   return TABS.find((t) => t.id === h)?.id ?? 'home';
 }
 

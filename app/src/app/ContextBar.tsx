@@ -13,8 +13,8 @@ import { DIV_SCALES, Field, PALETTES, SEQ_SCALES, colorStore, diverging, sequent
 import type { Ctx, TabId } from './context';
 
 // Which settings each page uses; the bar shows only those (progressive disclosure). Data and colours are always shown.
-const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'report', 'lists', 'code', 'api'];
-const NO_FEATURES: TabId[] = ['public', 'mapping', 'report', 'lists', 'api'];
+const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'lists', 'code', 'api'];
+const NO_FEATURES: TabId[] = ['public', 'mapping', 'lists', 'api'];
 const USES_FDR: TabId[] = ['differential', 'heattree', 'enrichment', 'network', 'integration', 'functions', 'virome', 'mags', 'longitudinal', 'meta', 'code'];
 const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 'functions', 'virome', 'mags', 'longitudinal', 'types', 'diversity'];
 

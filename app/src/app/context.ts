@@ -41,7 +41,7 @@ export interface Ctx {
   sampleGroup: (j: number) => string;
   loadDataset: (ds: Dataset) => void;
   setSt: (patch: Partial<Settings>) => void;
-  goto: (tab: TabId) => void;
+  goto: (tab: TabId, topic?: string) => void;
   lists: TaxonList[];
   setLists: (l: TaxonList[]) => void;
   palette: string;

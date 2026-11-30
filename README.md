@@ -19,7 +19,7 @@ MADAME belongs to the [Pavlopoulos lab](https://github.com/PavlopoulosLab) tools
 
 ## What it does
 
-The interface is organised by task. Each section in the top bar opens one or more views. The left sidebar holds the settings in the order an analysis is set up: **samples → comparison → taxa and normalisation → results and appearance**.
+The menu follows the questions of an analysis: **Data** (load and check) → **Describe** (what is there?) → **Compare** (what differs?) → **Structure** (who lives together, and where do they come from?) → **Time & studies** → **Data types** (functions, MAGs, viruses, multi-omics; dimmed when the loaded data do not have them) → **Reproduce**, plus **Help**. A settings bar under the menu always shows what the figures are based on (**Data · Compare · Features · Results · Selected · Colours**); each chip opens a drawer with its settings, and each page shows only the chips it uses. Long pages have an "On this page" bar.
 
 | Section | Views | Highlights |
 |---|---|---|
@@ -27,9 +27,32 @@ The interface is organised by task. Each section in the top bar opens one or mor
 | **Describe · Structure · Data types** | Composition (with Krona) · Diversity · Networks · Community types · Source tracking · Functions · MAGs · Viruses · Multi-omics | Stacked bars and clustered heatmaps at any rank; synchronised Krona sunbursts; alpha diversity (incl. Faith's PD) and breakaway richness estimates with betta group tests, PCoA with Bray–Curtis, Jaccard, Aitchison and UniFrac (uploaded Newick phylogeny, or a taxonomy tree), multi-term PERMANOVA with strata; robust Aitchison PCA biplots (gemelli RPCA) and db-RDA with metadata arrows; Dirichlet-multinomial community types; MAG quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates; heat trees and LEfSe-style cladograms with iTOL export; co-occurrence networks (SparCC with permutation FDR, CLR correlation, proportionality) with modules, hubs, differential networks between groups and twelve layouts (d3 and cytoscape.js); functional profiles from HUMAnN and PICRUSt2 with per-taxon contributions; viromes: vOTU tables (e.g. CoverM) annotated with geNomad (ICTV hierarchy realm → family → vOTU), CheckV (MIUViG quality filter), iPHoP (hosts), BACPHLIP or PhaTYP (lifestyle) and vConTACT2 (clusters), with viral abundance by host, a host-level table for every view, the temperate-phage fraction, virus–host coupling against the bacteriome, a virus–host network and its structure (NODF nestedness and modularity against null models; host ranges from iPHoP, CRISPR pairs or host-range matrices). |
 | **Compare** | Differential abundance (with heat tree) · Enrichment · Prediction | CLR + Welch t, Wilcoxon, ALDEx2-like and LinDA-like tests with a vote and Robust Rank Aggregation; design formulas with covariates and blocking; optional ANCOM-BC2, MaAsLin 3, LinDA and ALDEx2 runs in R. Taxon-set enrichment against BugSigDB and microbial traits. SIAMCAT-style elastic-net classifiers with cross-validated ROC and PR curves, feature weights, a confounder screen and cross-study validation. |
 | **Time & studies** | Longitudinal · Meta-analysis | FEAST source tracking. A second table on the same samples (metabolites, host genes, proteins): Mantel and Procrustes agreement, taxon–feature correlations (heatmap and bipartite network) and sparse PLS. Trajectories, volatility, distance to baseline and ICC for repeated measures. Random-effects meta-analysis (REML or DerSimonian–Laird) across cohorts, with I², forest plots and leave-one-out. |
-| **Report** | Report · Taxon lists · R / Python code · API | Every figure has a Colours menu (its own palette or hand-picked colours; app-wide palettes and heatmap scales). UpSet and Venn comparison of taxon lists; a one-click report (pinned figures, an auto-written methods paragraph and references, as HTML or PDF); “Open in” Arena3D and NORMA through their APIs, and file exports to Arena3D (multilayer) and NORMA, from every network-shaped result (co-occurrence, group comparison, lists, enrichment sets, function–taxon, multi-omics) and to iTOL for trees (zip bundle, or direct upload with an iTOL API key); generated R (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin, LinDA) and Python scripts with a methods paragraph; an interactive REST API explorer. |
+| **Reproduce** | Taxon lists · R / Python code · API | Every figure has a Colours menu (its own palette or hand-picked colours; app-wide palettes and heatmap scales). UpSet and Venn comparison of taxon lists; “Open in” Arena3D and NORMA through their APIs, and file exports to Arena3D (multilayer) and NORMA, from every network-shaped result (co-occurrence, group comparison, lists, enrichment sets, function–taxon, multi-omics) and to iTOL for trees (zip bundle, or direct upload with an iTOL API key); generated R (phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin, LinDA) and Python scripts with an auto-written methods paragraph and its references; an interactive REST API explorer. |
 
-Across all views: one linked taxon selection, publication-quality export of every figure (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths), colour palettes, light and dark themes, and share links that carry the analysis settings (or, opt-in, a stored snapshot of the data).
+Across all views:
+
+- **One linked taxon selection**: click a taxon in any figure to select it everywhere.
+- **Every figure has the same toolbar**: **Style** (label, axis and legend sizes, font, bold, point size, line width, opacity, gridlines, legend position, width), **Colours** (its own palette or hand-picked colours per series; app-wide palettes and heatmap scales), **Export** (PNG with DPI, SVG, vector PDF, JPEG, WebP at journal column widths), **TSV** (the data behind it) and full screen. Style and colours are remembered per figure and carried into exports.
+- **Help**: a searchable manual with every input format (with downloadable examples and the commands that produce the files), every analysis, an FAQ and a glossary; each view links to its own help.
+- **Phones and tablets**: the header slides away while scrolling, charts keep a readable size and scroll sideways or open full screen, and controls are finger-sized.
+- **Share links** that carry the analysis settings (or, opt-in, a stored snapshot of the data); light and dark themes.
+
+## Input formats
+
+Processed tables only (no FASTQ), up to 20 MB per file. Only the abundance table is required. The in-app **Help** page has an example of each format and the commands that produce it.
+
+| Data | Accepted files |
+|---|---|
+| Abundance table | TSV/CSV (features × samples, optional `taxonomy` column), BIOM 1.0 JSON, QIIME 2 exports, DADA2 `seqtab` (samples as rows; sequence IDs become QIIME 2 MD5 IDs), merged MetaPhlAn, Kraken 2/Bracken (e.g. via `kraken-biom`), MGnify, CoverM |
+| Taxonomy | QIIME 2 `taxonomy.tsv` (with Confidence), one column per rank (DADA2), lineages from SILVA, Greengenes(2), GTDB, UNITE, PR2, MetaPhlAn |
+| Sample metadata | One row per sample; ID column `sample-id`, `#SampleID`, `sample` or the first column; QIIME 2 `#q2:types` rows are ignored |
+| Phylogeny | Newick with feature IDs as tips (enables UniFrac and Faith's PD) |
+| Sequences | FASTA of ASVs/OTUs |
+| Functions | HUMAnN pathway and gene-family tables (stratified rows give per-taxon contributions), PICRUSt2 unstratified and contribution tables |
+| Viruses | geNomad, CheckV, iPHoP, BACPHLIP, PhaTYP, vConTACT2 tables for vOTUs |
+| MAGs | CheckM2/CheckM, GTDB-Tk, dRep, DRAM `product.tsv`, CoPTR/iRep growth rates |
+| Read mapping, assembly | CoverM breadth of coverage, samtools/MultiQC mapping rates, QUAST `report.tsv` |
+| Second omics table | Any numeric table on the same samples (metabolites, host genes, proteins) |
 
 ## Quick start
 
@@ -42,7 +65,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5178. A simulated IBD vs control dataset loads on first visit; two more examples (an antibiotic time course and a low-biomass study with blanks and mocks) are on the Data page.
+Open http://localhost:5178. A simulated IBD vs control dataset loads on first visit. Data › Load offers six real published datasets (one click each) and seven simulated tutorial datasets, one per module (time course, low biomass with blanks and mocks, functions, multi-omics, virome, MAGs). The **Help** page documents every input format.
 
 To build once and serve the app, the REST API and the public-data relay together on http://localhost:8787:
 

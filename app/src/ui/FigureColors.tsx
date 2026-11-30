@@ -1,6 +1,6 @@
 // Colours for one figure: another palette for just this figure, a custom colour for any series, and the app-wide
 // palette and heatmap scales. Per-figure choices are applied to the rendered figure (SVG attributes and legend
-// swatches), so they also reach PNG/SVG/PDF exports and the report, and they are remembered per figure.
+// swatches), so they also reach PNG/SVG/PDF exports, and they are remembered per figure.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { DIV_SCALES, OTHER_COLOR, PALETTES, SEQ_SCALES, TAXON_COLORS, colorStore, diverging, sequential } from './palette';
 
