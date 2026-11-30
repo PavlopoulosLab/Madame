@@ -16,6 +16,8 @@ export interface HelpTopic {
   refs?: string[];
   /** view this topic describes */
   open?: string;
+  /** tools (logo ids, see ui/ToolMark) */
+  tools?: string[];
 }
 
 const TSV = (rows: string[][]) => rows.map((r) => r.join('\t')).join('\n') + '\n';
@@ -71,7 +73,7 @@ export const HELP: HelpTopic[] = [
     example: { name: 'example_feature-table.tsv', content: TSV([['#OTU ID', 'S1', 'S2', 'S3', 'taxonomy'], ['ASV1', '1203', '88', '450', 'd__Bacteria; p__Bacillota; c__Clostridia; o__Lachnospirales; f__Lachnospiraceae; g__Blautia'], ['ASV2', '15', '930', '312', 'd__Bacteria; p__Bacteroidota; c__Bacteroidia; o__Bacteroidales; f__Bacteroidaceae; g__Bacteroides'], ['ASV3', '0', '41', '7', 'd__Bacteria; p__Pseudomonadota; c__Gammaproteobacteria; o__Enterobacterales; f__Enterobacteriaceae; g__Escherichia-Shigella']]) },
   },
   {
-    id: 'format-qiime2', group: 'Input formats', title: 'QIIME 2 artifacts',
+    id: 'format-qiime2', tools: ['qiime2'], group: 'Input formats', title: 'QIIME 2 artifacts',
     body: ['`.qza` archives are not read directly: export them once with QIIME 2, then load the files. The feature table can be loaded as BIOM-JSON or TSV, the taxonomy as `taxonomy.tsv` (its Confidence column enables the confidence filter on Marker genes), and the rooted tree as Newick.'],
     commands: `qiime tools export --input-path table.qza --output-path out          # feature-table.biom (HDF5)
 biom convert -i out/feature-table.biom -o table.json --to-json             # or --to-tsv
@@ -79,12 +81,12 @@ qiime tools export --input-path taxonomy.qza --output-path out             # tax
 qiime tools export --input-path rooted-tree.qza --output-path out          # tree.nwk`,
   },
   {
-    id: 'format-biom', group: 'Input formats', title: 'BIOM',
+    id: 'format-biom', tools: ['qiime2'], group: 'Input formats', title: 'BIOM',
     body: ['BIOM 1.0 (JSON) is read directly, including taxonomy stored as observation metadata. BIOM 2 (HDF5) cannot be read in the browser: convert it to JSON or TSV with the `biom` command (shown below).'],
     commands: 'biom convert -i table.biom -o table.json --to-json',
   },
   {
-    id: 'format-dada2', group: 'Input formats', title: 'DADA2',
+    id: 'format-dada2', tools: ['dada2', 'pr2'], group: 'Input formats', title: 'DADA2',
     body: [
       'Save the sequence table and the taxonomy from R. ASVs named by their sequence are renamed to the MD5 of the sequence (as QIIME 2 does), so DADA2 and QIIME 2 tables of the same primers match; the sequences are kept and can be downloaded as FASTA from Marker genes.',
       'The taxonomy from `assignTaxonomy` / `addSpecies` has one column per rank (Kingdom … Species), which MADAME reads directly; PR2 columns (Domain, Supergroup, Division, Subdivision, Class …) are mapped to seven ranks.',
@@ -93,17 +95,17 @@ qiime tools export --input-path rooted-tree.qza --output-path out          # tre
 write.table(taxa, "taxonomy.tsv", sep = "\\t", quote = FALSE, col.names = NA)  # ASV × ranks`,
   },
   {
-    id: 'format-metaphlan', group: 'Input formats', title: 'MetaPhlAn',
+    id: 'format-metaphlan', tools: ['metaphlan'], group: 'Input formats', title: 'MetaPhlAn',
     body: ['A merged MetaPhlAn table (`merge_metaphlan_tables.py`), with `clade_name` lineages such as `k__Bacteria|p__Firmicutes|…|s__Faecalibacterium_prausnitzii`. MADAME keeps the deepest complete level (species, otherwise genus) and treats the values as relative abundances.'],
     commands: 'merge_metaphlan_tables.py profiles/*.txt > merged_abundance_table.txt',
   },
   {
-    id: 'format-kraken', group: 'Input formats', title: 'Kraken 2 / Bracken',
+    id: 'format-kraken', tools: ['kraken2', 'bracken'], group: 'Input formats', title: 'Kraken 2 / Bracken',
     body: ['Combine the per-sample reports into one table with lineages, for example as BIOM with `kraken-biom` (then convert to JSON) or as a Bracken combined table with a lineage column. Read counts are used as counts.'],
     commands: `kraken-biom reports/*.bracken.report --fmt json -o kraken.biom.json`,
   },
   {
-    id: 'format-functions', group: 'Input formats', title: 'Functional profiles: HUMAnN and PICRUSt2',
+    id: 'format-functions', tools: ['humann', 'picrust2'], group: 'Input formats', title: 'Functional profiles: HUMAnN and PICRUSt2',
     body: [
       '**HUMAnN**: a joined `pathabundance` or `genefamilies` table (first header `# Pathway` or `# Gene Family`). Stratified rows such as `PWY-5100|g__Bacteroides.s__Bacteroides_vulgatus` become per-taxon contributions shown on the Functions view.',
       '**PICRUSt2**: `path_abun_unstrat.tsv`, `pred_metagenome_unstrat.tsv` (KO, EC) with a first column `pathway` or `function`, and the long `pred_metagenome_contrib.tsv` (sample, function, taxon, taxon_function_abun) for contributions. EC numbers are grouped into their classes.',
@@ -112,7 +114,7 @@ write.table(taxa, "taxonomy.tsv", sep = "\\t", quote = FALSE, col.names = NA)  #
 humann_renorm_table -i pathabundance.tsv -o pathabundance_relab.tsv -u relab   # optional`,
   },
   {
-    id: 'format-taxonomy', group: 'Input formats', title: 'Taxonomy file and lineage formats',
+    id: 'format-taxonomy', tools: ['silva', 'gtdb', 'unite', 'pr2'], group: 'Input formats', title: 'Taxonomy file and lineage formats',
     body: [
       'A separate taxonomy file is matched to the table by feature ID: QIIME 2 `taxonomy.tsv` (Feature ID, Taxon, Confidence), or one column per rank (`Kingdom`/`Domain`, `Phylum`/`Division`, `Class`, `Order`, `Family`, `Genus`, `Species`).',
       'Lineage strings from SILVA (`D_0__` and `d__` prefixes), Greengenes and Greengenes2, GTDB, UNITE (ITS), PR2 (18S), MetaPhlAn, MGnify and plain semicolon lists are all parsed into seven ranks. Uninformative names (uncultured, unidentified, metagenome, Incertae sedis placeholders) are treated as missing, so the feature is reported as "unclassified <parent>".',
@@ -138,13 +140,13 @@ humann_renorm_table -i pathabundance.tsv -o pathabundance_relab.tsv -u relab   #
     example: { name: 'example_dna-sequences.fasta', content: '>ASV1\nTACGTAGGGGGCAAGCGTTATCCGGATTTACTGGGTGTAAAGGGAGCGTAGACGGCATGGCAAGTCTGAAGTGAAAGGCCGGGGCTCAACCCCGG\n' },
   },
   {
-    id: 'format-virome', group: 'Input formats', title: 'Viral annotations',
+    id: 'format-virome', tools: ['genomad', 'checkv', 'iphop', 'bacphlip', 'vcontact2'], group: 'Input formats', title: 'Viral annotations',
     body: [
       'A vOTU abundance table (e.g. CoverM `contig` mode) plus any of the usual annotation tables, added one at a time on the Load page: **geNomad** `*_virus_summary.tsv` (ICTV taxonomy), **CheckV** `quality_summary.tsv` (completeness, contamination, MIUViG quality, provirus), **iPHoP** `Host_prediction_to_genus_*.csv` (hosts), **BACPHLIP** or **PhaTYP** (lifestyle) and **vConTACT2** (viral clusters). IDs must match the table\'s contig names.',
     ],
   },
   {
-    id: 'format-mapping', group: 'Input formats', title: 'Read mapping and assembly',
+    id: 'format-mapping', tools: ['coverm', 'quast'], group: 'Input formats', title: 'Read mapping and assembly',
     body: [
       '**CoverM** output with breadth of coverage enables the detection filter (a feature counts as present only when enough of its length is covered) and length normalisation. Load it as the abundance table, or add a covered-fraction table on Mapping QC.',
       '**Mapping rates**: a table with sample, total and mapped reads (samtools flagstat summaries, MultiQC general statistics). **Assembly**: QUAST `report.tsv`.',
@@ -152,7 +154,7 @@ humann_renorm_table -i pathabundance.tsv -o pathabundance_relab.tsv -u relab   #
     commands: 'coverm contig -b mapped/*.bam -m count covered_fraction length -o coverm.tsv',
   },
   {
-    id: 'format-mags', group: 'Input formats', title: 'Genome-resolved metagenomics (MAGs)',
+    id: 'format-mags', tools: ['checkm2', 'gtdb', 'drep', 'dram', 'coptr'], group: 'Input formats', title: 'Genome-resolved metagenomics (MAGs)',
     body: [
       'Load the genome abundance table (CoverM `genome` mode, or any genome × sample table), then add on the MAGs view: **CheckM2** `quality_report.tsv` (or CheckM), **GTDB-Tk** summary (taxonomy, novelty), **dRep** cluster tables, **DRAM** `product.tsv` or any genome × function table, and growth rates from **CoPTR** (log2 PTR) or **iRep**. Genome IDs are matched without FASTA extensions.',
     ],
@@ -166,27 +168,27 @@ humann_renorm_table -i pathabundance.tsv -o pathabundance_relab.tsv -u relab   #
 
   // ---------------- analyses ----------------
   { id: 'data', open: 'data', group: 'Analyses', title: 'Load', body: ['Choose where the data come from: your files, a real published dataset, a simulated tutorial dataset (each built to show one module; not for reporting), or public studies. Below, the loaded dataset is summarised: per-rank taxonomy resolution, a taxonomy browser, rarefaction curves and the sample table, where you can untick samples to leave them out.'] },
-  { id: 'public', open: 'public', group: 'Analyses', title: 'Public studies (SRAscout → MGnify)', body: ['Search the Sequence Read Archive by body site, disease or assay with SRAscout, check whether MGnify has already analysed a study, and import its taxonomy table and sample metadata in one click. Useful to add a public comparison cohort or to explore data without your own files. Only studies that MGnify has processed can be imported.'] },
-  { id: 'marker', open: 'marker', group: 'Analyses', title: 'Marker genes (16S, 18S, ITS)', body: ['Detects the marker from the taxonomy and offers amplicon-specific clean-up: removal of chloroplast, mitochondrial, unassigned and off-target features; a classification-confidence filter; 16S copy-number correction with rrnDB 5.10 means (approximate: report results with and without it); ASV identifiers and matching ASVs with another study that used the same primers.'], refs: ['Stoddard et al. 2015, Nucleic Acids Res (rrnDB)', 'Louca et al. 2018, Microbiome (limits of copy-number correction)'] },
+  { id: 'public', tools: ['mgnify'], open: 'public', group: 'Analyses', title: 'Public studies (SRAscout → MGnify)', body: ['Search the Sequence Read Archive by body site, disease or assay with SRAscout, check whether MGnify has already analysed a study, and import its taxonomy table and sample metadata in one click. Useful to add a public comparison cohort or to explore data without your own files. Only studies that MGnify has processed can be imported.'] },
+  { id: 'marker', tools: ['silva', 'unite', 'pr2', 'rrndb'], open: 'marker', group: 'Analyses', title: 'Marker genes (16S, 18S, ITS)', body: ['Detects the marker from the taxonomy and offers amplicon-specific clean-up: removal of chloroplast, mitochondrial, unassigned and off-target features; a classification-confidence filter; 16S copy-number correction with rrnDB 5.10 means (approximate: report results with and without it); ASV identifiers and matching ASVs with another study that used the same primers.'], refs: ['Stoddard et al. 2015, Nucleic Acids Res (rrnDB)', 'Louca et al. 2018, Microbiome (limits of copy-number correction)'] },
   { id: 'mapping', open: 'mapping', group: 'Analyses', title: 'Mapping QC', body: ['For read-mapping based tables: breadth-of-coverage detection filter (a few reads on a conserved region are not a detection), length normalisation, mapping rates per sample and assembly statistics.'] },
   { id: 'qc', open: 'qc', group: 'Analyses', title: 'Contamination', body: ['decontam-style contaminant scores from DNA concentration (frequency method) and from blanks (prevalence method), and mock-community checks. Flagged features can be removed from every analysis.'], refs: ['Davis et al. 2018, Microbiome (decontam)'] },
   { id: 'batch', open: 'batch', group: 'Analyses', title: 'Batch correction', body: ['MMUPHin-style location–scale correction of log relative abundances for technical batches (runs, kits, centres or studies), protecting the biological variables you name. Never use the variable you want to test as the batch. Ordinations before and after show the effect.'], refs: ['Ma et al. 2022, Genome Biol (MMUPHin)'] },
-  { id: 'composition', open: 'composition', group: 'Analyses', title: 'Composition and Krona', body: ['Stacked bars per sample or group mean, clustered CLR heatmaps and hierarchical views at any rank; Krona sunbursts of two groups side by side. Composition shows what is there; it does not test differences (use Differential abundance).'] },
+  { id: 'composition', tools: ['krona'], open: 'composition', group: 'Analyses', title: 'Composition and Krona', body: ['Stacked bars per sample or group mean, clustered CLR heatmaps and hierarchical views at any rank; Krona sunbursts of two groups side by side. Composition shows what is there; it does not test differences (use Differential abundance).'] },
   { id: 'diversity', open: 'diversity', group: 'Analyses', title: 'Diversity and ordination', body: ['Alpha diversity (observed, Shannon, Simpson, Chao1, Pielou, Faith\'s PD) with group tests; breakaway richness estimates with betta tests; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PCoA and PERMANOVA (multi-term, strata), robust Aitchison PCA biplots, db-RDA and variance explained by metadata. Richness depends on depth: rarefy or use breakaway when depths differ.'], refs: ['Anderson 2001 (PERMANOVA)', 'Willis & Bunge 2015 (breakaway)', 'Martino et al. 2019 (RPCA)'] },
   { id: 'differential', open: 'differential', group: 'Analyses', title: 'Differential abundance', body: ['Four methods run side by side (CLR + Welch t, Wilcoxon, ALDEx2-like, LinDA-like), each validated against its R reference; a taxon is a **consensus hit** when at least half call it at the FDR threshold in the same direction, and ranks are combined with Robust Rank Aggregation. Use a design formula for covariates, numeric variables or paired samples. Optional server runs of ANCOM-BC2, MaAsLin 3, LinDA and ALDEx2 join the consensus. Heat trees and cladograms show the changes on the taxonomy.'], refs: ['Fernandes et al. 2014 (ALDEx2)', 'Zhou et al. 2022 (LinDA)', 'Nearing et al. 2022 (method disagreement)'] },
-  { id: 'enrichment', open: 'enrichment', group: 'Analyses', title: 'Enrichment', body: ['Ranks taxa by their differential effect and tests whether published signatures (BugSigDB) or microbial traits are enriched among them (KS test, Fisher). Interprets a list of hits against prior studies.'], refs: ['Geistlinger et al. 2024, Nat Biotechnol (BugSigDB)'] },
-  { id: 'ml', open: 'ml', group: 'Analyses', title: 'Prediction (machine learning)', body: ['SIAMCAT-style penalised logistic regression with nested cross-validation (normalisation fitted on training folds only), ROC and precision–recall curves, feature weights and a confounder screen. A high AUROC does not prove causation; check confounders and validate on another cohort.'], refs: ['Wirbel et al. 2021, Genome Biol (SIAMCAT)'] },
-  { id: 'network', open: 'network', group: 'Analyses', title: 'Networks', body: ['Co-occurrence networks from SparCC, CLR correlations or proportionality, with FDR control, modules, hubs, twelve layouts and differential networks between groups. Networks are hypotheses: correlation is not interaction. Open any network in NORMA, Arena3D or Cytoscape.'], refs: ['Friedman & Alm 2012 (SparCC)'] },
+  { id: 'enrichment', tools: ['bugsigdb'], open: 'enrichment', group: 'Analyses', title: 'Enrichment', body: ['Ranks taxa by their differential effect and tests whether published signatures (BugSigDB) or microbial traits are enriched among them (KS test, Fisher). Interprets a list of hits against prior studies.'], refs: ['Geistlinger et al. 2024, Nat Biotechnol (BugSigDB)'] },
+  { id: 'ml', tools: ['siamcat'], open: 'ml', group: 'Analyses', title: 'Prediction (machine learning)', body: ['SIAMCAT-style penalised logistic regression with nested cross-validation (normalisation fitted on training folds only), ROC and precision–recall curves, feature weights and a confounder screen. A high AUROC does not prove causation; check confounders and validate on another cohort.'], refs: ['Wirbel et al. 2021, Genome Biol (SIAMCAT)'] },
+  { id: 'network', tools: ['norma', 'arena3d', 'cytoscape'], open: 'network', group: 'Analyses', title: 'Networks', body: ['Co-occurrence networks from SparCC, CLR correlations or proportionality, with FDR control, modules, hubs, twelve layouts and differential networks between groups. Networks are hypotheses: correlation is not interaction. Open any network in NORMA, Arena3D or Cytoscape.'], refs: ['Friedman & Alm 2012 (SparCC)'] },
   { id: 'types', open: 'types', group: 'Analyses', title: 'Community types', body: ['Dirichlet-multinomial mixtures group samples into community types (enterotypes, community state types) and choose their number by the Laplace approximation.'], refs: ['Holmes et al. 2012, PLoS ONE'] },
   { id: 'sources', open: 'sources', group: 'Analyses', title: 'Source tracking', body: ['FEAST estimates which share of each sink sample comes from each source (e.g. mother, environment, blanks) and how much is unknown.'], refs: ['Shenhav et al. 2019, Nat Methods (FEAST)'] },
   { id: 'longitudinal', open: 'longitudinal', group: 'Analyses', title: 'Longitudinal', body: ['Trajectories per subject, volatility, distance to baseline and intraclass correlation. Set the subject and time fields; use a design formula with the subject as block for tests.'], refs: ['Bokulich et al. 2018, mSystems (q2-longitudinal)'] },
   { id: 'meta', open: 'meta', group: 'Analyses', title: 'Meta-analysis', body: ['Load each cohort in turn, set its comparison and add it; MADAME combines per-taxon effects with random-effects meta-analysis (REML or DerSimonian–Laird), with I², forest plots and leave-one-out.'], refs: ['Viechtbauer 2010 (metafor)'] },
-  { id: 'functions', open: 'functions', group: 'Analyses', title: 'Functions', body: ['Pathway and gene-family profiles (HUMAnN, PICRUSt2) analysed like taxa, plus which taxa contribute to each function. PICRUSt2 profiles are predictions from marker genes, not measurements.'] },
-  { id: 'mags', open: 'mags', group: 'Analyses', title: 'MAGs', body: ['Genome quality (CheckM2, MIMAG classes and a quality filter), novelty (GTDB-Tk), metabolic potential (DRAM) of the community, and growth rates (CoPTR, iRep).'], refs: ['Bowers et al. 2017 (MIMAG)'] },
-  { id: 'virome', open: 'virome', group: 'Analyses', title: 'Viruses', body: ['vOTU quality (CheckV), ICTV taxonomy (geNomad), predicted hosts (iPHoP) and lifestyles, viral abundance by host, virus–host coupling against the bacteriome, and virus–host network structure (nestedness, modularity).'] },
+  { id: 'functions', tools: ['humann', 'picrust2'], open: 'functions', group: 'Analyses', title: 'Functions', body: ['Pathway and gene-family profiles (HUMAnN, PICRUSt2) analysed like taxa, plus which taxa contribute to each function. PICRUSt2 profiles are predictions from marker genes, not measurements.'] },
+  { id: 'mags', tools: ['checkm2', 'gtdb', 'dram'], open: 'mags', group: 'Analyses', title: 'MAGs', body: ['Genome quality (CheckM2, MIMAG classes and a quality filter), novelty (GTDB-Tk), metabolic potential (DRAM) of the community, and growth rates (CoPTR, iRep).'], refs: ['Bowers et al. 2017 (MIMAG)'] },
+  { id: 'virome', tools: ['genomad', 'checkv', 'iphop'], open: 'virome', group: 'Analyses', title: 'Viruses', body: ['vOTU quality (CheckV), ICTV taxonomy (geNomad), predicted hosts (iPHoP) and lifestyles, viral abundance by host, virus–host coupling against the bacteriome, and virus–host network structure (nestedness, modularity).'] },
   { id: 'integration', open: 'integration', group: 'Analyses', title: 'Multi-omics', body: ['Links taxa to a second table on the same samples: Mantel and Procrustes agreement, taxon–feature correlations (heatmap and bipartite network) and sparse PLS.'], refs: ['Lê Cao et al. 2009 (sPLS)'] },
   { id: 'lists', open: 'lists', group: 'Analyses', title: 'Taxon lists', body: ['Save selections and results as named lists and compare them with UpSet and Venn diagrams.'] },
-  { id: 'code', open: 'code', group: 'Analyses', title: 'R / Python code and methods text', body: ['A methods paragraph with references that describes exactly your settings, and scripts that reproduce the current analysis with phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin and LinDA in R, or with Python, including the filters you set.'] },
+  { id: 'code', tools: ['r', 'bioconductor', 'phyloseq'], open: 'code', group: 'Analyses', title: 'R / Python code and methods text', body: ['A methods paragraph with references that describes exactly your settings, and scripts that reproduce the current analysis with phyloseq, vegan, ALDEx2, ANCOM-BC2, MaAsLin and LinDA in R, or with Python, including the filters you set.'] },
   { id: 'api', open: 'api', group: 'Analyses', title: 'REST API', body: ['A stateless API (OpenAPI description at /api/v1/openapi.json) to process a table and get diversity, differential abundance and the consensus as JSON, for pipelines and notebooks. Try every endpoint in the API view.'] },
 
   // ---------------- questions ----------------

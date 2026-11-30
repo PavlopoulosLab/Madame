@@ -8,3 +8,24 @@ itol.png            iTOL (Interactive Tree Of Life), biobyte solutions / EMBL �
 cytoscape.svg       Cytoscape Consortium — https://cytoscape.org/images/logo/cy3logoOrange.svg
 
 Downloaded 2026-11-30.
+
+qiime2.svg          QIIME 2, QIIME 2 development team — https://raw.githubusercontent.com/qiime2/logos/master/vector/qiime2.svg, BSD-3-Clause
+qiime2-inv.svg      QIIME 2 (inverted, for dark backgrounds), QIIME 2 development team — https://raw.githubusercontent.com/qiime2/logos/master/vector/qiime2-inv.svg, BSD-3-Clause
+dada2.png           DADA2, Callahan lab — https://benjjneb.github.io/dada2/images/DADA2_Logo_Text_noVer_640px.png
+biobakery.png       bioBakery, Huttenhower lab — https://raw.githubusercontent.com/biobakery/biobakery/master/images/2814622477-biobakery_logo.png
+kraken2.png         Kraken 2, JHU Center for Computational Biology — https://ccb.jhu.edu/software/kraken2/kraken2-logo.png
+mgnify.svg          MGnify, EMBL-EBI — https://raw.githubusercontent.com/EBI-Metagenomics/ebi-metagenomics-client/main/public/images/mgnify_logo_reverse.svg
+mgnify-white.svg    MGnify (white, for dark backgrounds), EMBL-EBI — https://raw.githubusercontent.com/EBI-Metagenomics/ebi-metagenomics-client/main/public/images/mgnify_logo.svg
+gtdb.svg            GTDB / GTDB-Tk, Ecogenomics (Univ. Queensland) — https://ecogenomics.github.io/GTDBTk/_static/GTDBTk.svg
+dram.png            DRAM (DRAM2 logo), Wrighton lab — https://raw.githubusercontent.com/WrightonLabCSU/DRAM/dev/assets/images/DRAM2_large.png
+genomad.svg         geNomad, A. Camargo et al. — https://raw.githubusercontent.com/apcamargo/genomad/main/docs/_source/_static/figures/logo_light.svg
+genomad-dark.svg    geNomad (dark-mode variant), A. Camargo et al. — https://raw.githubusercontent.com/apcamargo/genomad/main/docs/_source/_static/figures/logo_dark.svg
+bugsigdb.png        BugSigDB, Waldron lab — https://raw.githubusercontent.com/waldronlab/BugSigDB/master/_resources/logo.png (also https://bugsigdb.org/w/logo.png)
+silva.svg           SILVA rRNA database, SILVA team / DSMZ — https://www.arb-silva.de/typo3conf/ext/ff_sitepackage_silva/Resources/Public/Images/silva.svg
+unite.svg           UNITE community — https://unite.ut.ee/img/unite-logo-web.svg
+pr2.png             PR2 database, PR2 team — https://raw.githubusercontent.com/pr2database/pr2database/master/inst/img/pr2_logo.png
+bioconductor.svg    Bioconductor project — https://www.bioconductor.org/images/logo/svg/Logo.svg
+r.svg               R project, The R Foundation — https://www.r-project.org/logo/Rlogo.svg, CC-BY-SA 4.0
+phyloseq.png        phyloseq, P. McMurdie — https://joey711.github.io/phyloseq/phyloseq.png
+siamcat.png         SIAMCAT, Zeller lab (EMBL) — https://raw.githubusercontent.com/zellerlab/siamcat/master/man/figures/logo.png
+krona.png           Krona, Ondov et al. (marbl) — https://raw.githubusercontent.com/marbl/Krona/master/KronaTools/img/logo-med.png

@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Ctx, TabId } from '../../app/context';
 import { download } from '../../lib/io/export';
+import { ToolMarks } from '../../ui';
 import { HELP, HELP_GROUPS, type HelpTopic } from './helpContent';
 
 /** **bold** and `code` in help text */
@@ -68,6 +69,7 @@ function TopicCard({ t, ctx, on }: { t: HelpTopic; ctx: Ctx; on: boolean }) {
     <article id={`help-${t.id}`} className={'card help-topic' + (on ? ' on' : '')}>
       <div className="help-topic-head">
         <h3>{t.title}</h3>
+        {t.tools && <ToolMarks ids={t.tools} h={18} link />}
         {t.open && <button className="btn small" onClick={() => ctx.goto(t.open as TabId)}>Open this view →</button>}
       </div>
       {t.body.map((p, i) => <p key={i}>{rich(p)}</p>)}

@@ -15,11 +15,12 @@ import { buildDesign, type Design } from '../lib/stats/lm';
 import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
-import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, colorStore } from '../ui';
+import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
 import { moduleHasData, parentOf, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import PageNav from './PageNav';
+import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
 import ContextBar from './ContextBar';
 import { useTask } from '../workers/useTask';
 import Functions from '../features/explore/Functions';
@@ -283,7 +284,7 @@ export default function App() {
           </button>
         </div>
         {section.tabs.length > 1 && (
-          <div className="subnav">
+          <div className="subnav" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
             <div className="subnav-inner">
               <span className="subnav-title" title={section.blurb}>{section.question}</span>
               <nav className="subtabs" aria-label={`${section.label} views`}>
@@ -292,7 +293,6 @@ export default function App() {
                   return <button key={t.id} className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
                 })}
               </nav>
-              {tab !== 'help' && <a className="subnav-help" href={`#help/${parentOf(tab)}`} title="Help on this view">? Help</a>}
             </div>
           </div>
         )}
@@ -310,8 +310,19 @@ export default function App() {
       {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
       {tab === 'home' ? <Home ctx={ctx} /> : (
-      <div className="layout">
+      <div className="layout" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
         <main className="main">
+          {tab !== 'help' && (
+            <div className="masthead">
+              <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[section.id]}</svg></span>
+              <div className="masthead-text">
+                <div className="masthead-crumb">{section.label}{section.question ? <span> · {section.question}</span> : null}</div>
+                <div className="masthead-title">{TABS.find((t) => t.id === parentOf(tab))?.label}<span className="masthead-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span></div>
+              </div>
+              {VIEW_TOOLS[tab] && <span className="masthead-tools"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={18} link />)}</span>}
+              <a className="masthead-help" href={`#help/${parentOf(tab)}`} title="Help on this view">? Help</a>
+            </div>
+          )}
           <PageNav tab={tab} goto={goto} body={pageRef} />
           <div className="page" ref={pageRef}>
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>

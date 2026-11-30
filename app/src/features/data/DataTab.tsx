@@ -12,6 +12,7 @@ import { multiOmicsExample } from '../../data/multiomics';
 import { viromeExample } from '../../data/virome';
 import { magsExample } from '../../data/mags';
 import { detectMarker } from '../../lib/core/marker';
+import { checkMetadata, checkTable, checkTaxonomy, checkTree, sniff, type Issue } from '../../lib/core/validate';
 import { moduleHasData, TABS, type TabId } from '../../app/navigation';
 import { applyVirome, mergeAnnotations, parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
 import { matchTree } from '../../lib/stats/phylo';
@@ -19,7 +20,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import TaxonomyBrowser from './TaxonomyBrowser';
-import { Figure, esc, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 const MAX_MB = 20;
 
@@ -28,7 +29,7 @@ function readFile(f: File): Promise<string> {
   return f.text();
 }
 
-function Drop(props: { label: string; hint: string; accept?: string; onFile: (f: File) => void; done?: string }) {
+function Drop(props: { label: string; hint: string; accept?: string; onFile: (f: File) => void; done?: string; tools?: string[] }) {
   const [over, setOver] = useState(false);
   return (
     <label className={'drop' + (over ? ' over' : '')}
@@ -37,6 +38,7 @@ function Drop(props: { label: string; hint: string; accept?: string; onFile: (f:
       <input type="file" accept={props.accept} onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFile(f); e.target.value = ''; }} />
       <b>{props.label}</b>
       <span className="small muted">{props.done ? `✓ ${props.done}` : props.hint}</span>
+      {props.tools && !props.done && <ToolMarks ids={props.tools} h={15} />}
     </label>
   );
 }
@@ -46,21 +48,46 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; confidence?: Record<string, number> | null; meta?: ReturnType<typeof parseMetadata>; tree?: string; viral?: ViromeAnnotation; names: Record<string, string> }>({ names: {} });
 
+  // file checks: per-file issues found when a file is dropped, and cross-file checks (IDs that must match)
+  const [fileIssues, setFileIssues] = useState<Partial<Record<string, Issue[]>>>({});
+  const [texts, setTexts] = useState<Partial<Record<string, string>>>({});
   const handle = (kind: 'table' | 'taxonomy' | 'meta' | 'tree' | 'viral') => async (f: File) => {
     setErr('');
+    let text = '';
+    try { text = await readFile(f); } catch (e) { setFileIssues((m) => ({ ...m, [kind]: [{ severity: 'error', file: f.name, text: (e as Error).message }] })); return; }
+    const bad = sniff(text, f.name, kind);
+    if (bad) { setFileIssues((m) => ({ ...m, [kind]: [bad] })); setPending((p) => { const n = { ...p, names: { ...p.names } }; delete n.names[kind]; delete (n as Record<string, unknown>)[kind === 'meta' ? 'meta' : kind]; return n; }); return; }
     try {
-      const text = await readFile(f);
       const next = { ...pending, names: { ...pending.names, [kind]: f.name } };
-      if (kind === 'table') next.table = parseAnyAbundance(text, f.name);
+      let issues: Issue[] = [];
+      if (kind === 'table') { next.table = parseAnyAbundance(text, f.name); issues = checkTable(text, f.name, next.table); }
       if (kind === 'taxonomy') { next.taxonomy = parseTaxonomyFile(text); next.confidence = parseTaxonomyConfidence(text); }
       if (kind === 'meta') next.meta = parseMetadata(text);
       if (kind === 'viral') { const a = parseViralAnnotation(text, f.name); next.viral = mergeAnnotations(pending.viral ?? {}, a.records); next.names.viral = [pending.names.viral, `${a.tool} (${Object.keys(a.records).length})`].filter(Boolean).join(' + '); }
       if (kind === 'tree') { const t = parseNewick(text); next.tree = text; next.names.tree = `${f.name} (${t.tips.length} tips${t.hasLengths ? '' : ', no branch lengths'})`; }
+      setTexts((m) => ({ ...m, [kind]: text }));
+      setFileIssues((m) => { const n = { ...m }; if (issues.length) n[kind] = issues; else delete n[kind]; return n; });
       setPending(next);
     } catch (e) {
-      setErr((e as Error).message);
+      setFileIssues((m) => ({ ...m, [kind]: [{ severity: 'error', file: f.name, text: `Could not read this file: ${(e as Error).message}`, help: 'format-table' }] }));
     }
   };
+  const issues = useMemo(() => {
+    const out: Issue[] = [...(fileIssues.table ?? [])];
+    const t = pending.table;
+    // without a new table, extra files are matched against the data already loaded
+    const target = t ?? (pending.tree || pending.viral ? ctx.dsAll : undefined);
+    if (fileIssues.meta) out.push(...fileIssues.meta);
+    else if (pending.meta && texts.meta) out.push(...checkMetadata(texts.meta, pending.names.meta ?? 'metadata', pending.meta, t?.samples));
+    if (fileIssues.taxonomy) out.push(...fileIssues.taxonomy);
+    else if (pending.taxonomy) out.push(...checkTaxonomy(pending.names.taxonomy ?? 'taxonomy', pending.taxonomy, t?.features));
+    if (fileIssues.tree) out.push(...fileIssues.tree);
+    else if (pending.tree) out.push(...checkTree(pending.names.tree ?? 'tree', pending.tree, target?.features));
+    if (fileIssues.viral) out.push(...fileIssues.viral);
+    if ((pending.meta || pending.taxonomy) && !t) out.push({ severity: 'warning', file: pending.names.meta ?? pending.names.taxonomy ?? '', text: 'Metadata and taxonomy files are loaded together with an abundance table (slot 1).' });
+    return out;
+  }, [fileIssues, pending, texts, ctx.dsAll]);
+  const blocking = issues.some((i) => i.severity === 'error');
 
   const treeNoteFor = (d: Dataset, text: string) => {
     const m = matchTree(parseNewick(text), d);
@@ -135,15 +162,25 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
           <div className="seg-panel">
             <p className="small muted" style={{ marginTop: 0 }}>Processed tables only (no FASTQ), up to {MAX_MB} MB per file. Only the abundance table is required; add the others to unlock more views. <a href="#help/format-table">Accepted formats and examples</a> · <a href="#help/format-qiime2">QIIME 2</a> · <a href="#help/format-dada2">DADA2</a> · <a href="#help/format-metaphlan">MetaPhlAn</a> · <a href="#help/format-functions">HUMAnN / PICRUSt2</a> · <a href="#help/format-metadata">metadata</a></p>
             <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-              <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
+              <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} tools={['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify']} />
               <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} done={pending.names.meta} />
-              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv (with Confidence), DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
-              <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
-              <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} />
+              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv (with Confidence), DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)" onFile={handle('taxonomy')} done={pending.names.taxonomy} tools={['silva', 'gtdb', 'unite', 'pr2']} />
+              <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} tools={['qiime2']} />
+              <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} tools={['genomad', 'checkv', 'iphop']} />
             </div>
             {err && <div className="note">{err}</div>}
+            {issues.length > 0 && (
+              <ul className="issues" aria-live="polite">
+                {issues.map((i, k) => (
+                  <li key={k} className={'issue ' + i.severity}>
+                    <span className="issue-tag">{i.severity === 'error' ? 'Error' : i.severity === 'warning' ? 'Check' : 'OK'}</span>
+                    <span><b>{i.file}</b>: {i.text}{i.help && <> <a href={`#help/${i.help}`}>Format help</a></>}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
-              <button className="btn primary" disabled={!pending.table && !pending.tree && !pending.viral} onClick={apply}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load these files'}</button>
+              <button className="btn primary" disabled={blocking || (!pending.table && !pending.tree && !pending.viral)} title={blocking ? 'Fix the errors above first' : undefined} onClick={() => { apply(); setFileIssues({}); setTexts({}); }}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load these files'}</button>
               <span className="small muted">Want to see the expected format? Download the example&nbsp;
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a>,{' '}
                 <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a> and{' '}
