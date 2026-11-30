@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import PublicData from './PublicData';
 import type { Ctx } from '../../app/context';
 import { exampleDataset, makeExample } from '../../data/example';
 import { timecourseDataset } from '../../data/timecourse';
 import { lowBiomassDataset } from '../../data/lowbiomass';
-import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../../lib/core/parse';
+import { parseAnyAbundance, parseMetadata, parseTaxonomyConfidence, parseTaxonomyFile } from '../../lib/core/parse';
 import { parseNewick } from '../../lib/core/newick';
 import { functionsDataset } from '../../data/functions';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { multiOmicsExample } from '../../data/multiomics';
 import { viromeExample } from '../../data/virome';
 import { magsExample } from '../../data/mags';
+import { detectMarker } from '../../lib/core/marker';
 import { moduleHasData, TABS, type TabId } from '../../app/navigation';
 import { applyVirome, mergeAnnotations, parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
 import { matchTree } from '../../lib/stats/phylo';
@@ -39,10 +41,10 @@ function Drop(props: { label: string; hint: string; accept?: string; onFile: (f:
   );
 }
 
-export default function DataTab({ ctx }: { ctx: Ctx }) {
+export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: boolean }) {
   const { ds, proc } = ctx;
   const [err, setErr] = useState('');
-  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; meta?: ReturnType<typeof parseMetadata>; tree?: string; viral?: ViromeAnnotation; names: Record<string, string> }>({ names: {} });
+  const [pending, setPending] = useState<{ table?: Dataset; taxonomy?: Record<string, string[]>; confidence?: Record<string, number> | null; meta?: ReturnType<typeof parseMetadata>; tree?: string; viral?: ViromeAnnotation; names: Record<string, string> }>({ names: {} });
 
   const handle = (kind: 'table' | 'taxonomy' | 'meta' | 'tree' | 'viral') => async (f: File) => {
     setErr('');
@@ -50,7 +52,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       const text = await readFile(f);
       const next = { ...pending, names: { ...pending.names, [kind]: f.name } };
       if (kind === 'table') next.table = parseAnyAbundance(text, f.name);
-      if (kind === 'taxonomy') next.taxonomy = parseTaxonomyFile(text);
+      if (kind === 'taxonomy') { next.taxonomy = parseTaxonomyFile(text); next.confidence = parseTaxonomyConfidence(text); }
       if (kind === 'meta') next.meta = parseMetadata(text);
       if (kind === 'viral') { const a = parseViralAnnotation(text, f.name); next.viral = mergeAnnotations(pending.viral ?? {}, a.records); next.names.viral = [pending.names.viral, `${a.tool} (${Object.keys(a.records).length})`].filter(Boolean).join(' + '); }
       if (kind === 'tree') { const t = parseNewick(text); next.tree = text; next.names.tree = `${f.name} (${t.tips.length} tips${t.hasLengths ? '' : ', no branch lengths'})`; }
@@ -89,6 +91,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
       let hit = 0;
       d.features.forEach((f) => { if (pending.taxonomy![f]) { d.taxonomy[f] = pending.taxonomy![f]; hit++; } });
       d.notes.push(`Taxonomy file matched ${hit} of ${d.features.length} features.`);
+      if (pending.confidence) d.taxConfidence = pending.confidence;
     }
     if (pending.meta) {
       d.metadata = { ...d.metadata, ...pending.meta.metadata };
@@ -109,7 +112,11 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
   const rankCoverage = useMemo(() => RANKS.map((r, i) => ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / Math.max(1, ds.features.length)), [ds]);
   const ex = useMemo(() => makeExample(), []);
 
-  const [source, setSource] = useState<'files' | 'real' | 'tutorial'>('files');
+  type Source = 'files' | 'real' | 'tutorial' | 'public';
+  const [source, setSourceRaw] = useState<Source>(publicView ? 'public' : 'files');
+  useEffect(() => { setSourceRaw((s) => (publicView ? 'public' : s === 'public' ? 'files' : s)); }, [publicView]);
+  // public studies keep their own address (#public), so links to them still work
+  const setSource = (s: Source) => { if (s === 'public') ctx.goto('public'); else { if (publicView) ctx.goto('data'); setSourceRaw(s); } };
 
   return (
     <>
@@ -117,12 +124,11 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
         <h2>Load data</h2>
         <p className="lede">Choose where the data come from. Everything is parsed in your browser; nothing is uploaded.</p>
         <div className="src-seg" role="tablist" aria-label="Data source">
-          {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module']] as const).map(([id, label, sub]) => (
+          {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module'], ['public', 'Public studies', 'Search SRAscout, import from MGnify']] as const).map(([id, label, sub]) => (
             <button key={id} role="tab" aria-selected={source === id} className={'src-btn' + (source === id ? ' on' : '')} onClick={() => setSource(id)}>
               <b>{label}</b><span>{sub}</span>
             </button>
           ))}
-          <button className="src-btn" onClick={() => ctx.goto('public')}><b>Public studies →</b><span>Search SRAscout, import from MGnify</span></button>
         </div>
 
         {source === 'files' && (
@@ -131,7 +137,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
             <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
               <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
               <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} done={pending.names.meta} />
-              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
+              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv (with Confidence), DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
               <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
               <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} />
             </div>
@@ -151,6 +157,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
         {source === 'tutorial' && <Tutorials ctx={ctx} />}
       </div>
 
+      {source === 'public' ? <PublicData ctx={ctx} /> : <>
       <NextSteps ctx={ctx} />
 
       <div className="card">
@@ -207,6 +214,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
           </table>
         </div>
       </div>
+      </>}
     </>
   );
 }
@@ -319,6 +327,7 @@ function NextSteps({ ctx }: { ctx: Ctx }) {
   const d = ctx.dsAll;
   const steps: { tab: TabId; why: string }[] = [];
   if (d.coverage || d.mapping) steps.push({ tab: 'mapping', why: 'check mapping and breadth of coverage' });
+  if (detectMarker(d) !== 'unknown') steps.push({ tab: 'marker', why: `${detectMarker(d)} table: remove organelles, check confidence` });
   if (d.samples.some((s) => /blank|negative|control_neg|ntc/i.test(Object.values(d.metadata[s] ?? {}).join(' ')))) steps.push({ tab: 'qc', why: 'blanks found: check for contaminants' });
   steps.push({ tab: 'composition', why: 'who is there' }, { tab: 'diversity', why: 'how diverse, how samples differ' });
   if (ctx.st.groupField && ctx.st.groupA && ctx.st.groupB) steps.push({ tab: 'differential', why: `${ctx.st.groupB} vs ${ctx.st.groupA}` });

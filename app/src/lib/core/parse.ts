@@ -1,6 +1,7 @@
 // Client-side parsers. Nothing here sends data anywhere.
 import type { Dataset } from './types';
 import { looksLikeLineage, parseLineage } from './taxonomy';
+import { hashKeys, hashSequenceIds, parseConfidence } from './marker';
 import { isFunctionalGrid, parseFunctional } from './functional';
 import { coverMDataset, parseCoverM } from './coverage';
 
@@ -160,14 +161,14 @@ export function parseTaxonomyFile(text: string): Record<string, string[]> {
   const g = parseGrid(text);
   const out: Record<string, string[]> = {};
   const taxCol = g.header.findIndex((h) => TAX_COL.test(h));
-  const rankCols = ['kingdom|domain', 'phylum', 'class', 'order', 'family', 'genus', 'species'].map((r) => g.header.findIndex((h) => new RegExp(`^(${r})$`, 'i').test(h)));
+  const rankCols = ['kingdom|domain', 'phylum|division', 'class', 'order', 'family', 'genus', 'species'].map((r) => g.header.findIndex((h) => new RegExp(`^(${r})$`, 'i').test(h)));
   for (const r of g.rows) {
     if (!r[0]) continue;
     if (taxCol >= 0) out[r[0]] = parseLineage(r[taxCol]);
     else if (rankCols.some((c) => c >= 0)) out[r[0]] = rankCols.map((c) => (c >= 0 ? (r[c] || '').replace(/^[a-z]__/i, '').replace(/_/g, ' ') : ''));
     else out[r[0]] = parseLineage(r[1] || '');
   }
-  return out;
+  return hashKeys(out);
 }
 
 export function parseMetadata(text: string): { metadata: Record<string, Record<string, string>>; fields: string[] } {
@@ -188,7 +189,14 @@ export function parseMetadata(text: string): { metadata: Record<string, Record<s
 export function parseAnyAbundance(text: string, filename: string): Dataset {
   const t = text.trimStart();
   if (/\.qza$/i.test(filename)) throw new Error('QIIME 2 .qza archives are not read in the browser yet: export with `qiime tools export` and upload the TSV/BIOM-JSON.');
-  if (t.startsWith('{')) return parseBiomJson(text, filename);
   if (t.startsWith('\u0089HDF')) throw new Error('This is BIOM 2 (HDF5). Convert with `biom convert -i table.biom -o table.json --to-json` or export TSV.');
-  return parseAbundanceTable(text, filename);
+  // DADA2 names ASVs by sequence: switch to QIIME 2-style MD5 IDs, keeping the sequences
+  return hashSequenceIds(t.startsWith('{') ? parseBiomJson(text, filename) : parseAbundanceTable(text, filename));
+}
+
+/** Classification confidence from a QIIME 2 taxonomy.tsv (null when the file has none). */
+export function parseTaxonomyConfidence(text: string): Record<string, number> | null {
+  const g = parseGrid(text);
+  const c = parseConfidence(g.header, g.rows);
+  return c && hashKeys(c);
 }

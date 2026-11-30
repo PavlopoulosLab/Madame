@@ -4,6 +4,7 @@ import type { Dataset, SampleFilter, Settings } from './types';
 import { viralFilterDrops } from './virome';
 import { applyCoverage } from './coverage';
 import { magFilterDrops } from './mags';
+import { applyMarker, describeMarker } from './marker';
 
 export function sampleMatches(ds: Dataset, sample: string, f: SampleFilter): boolean {
   const v = ds.metadata[sample]?.[f.field] ?? '';
@@ -22,9 +23,9 @@ export function keptSamples(ds: Dataset, st: Pick<Settings, 'filters' | 'exclude
 }
 
 /** A view of the dataset restricted to the kept samples (same object when nothing is filtered). */
-export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'viralFilter' | 'minBreadth' | 'lengthNorm' | 'magQuality'>): Dataset {
-  // read-mapping detection threshold and length normalisation act on the counts before anything else
-  const ds = applyCoverage(ds0, st.minBreadth, st.lengthNorm);
+export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'viralFilter' | 'minBreadth' | 'lengthNorm' | 'magQuality' | 'marker'>): Dataset {
+  // read-mapping detection threshold, length normalisation and marker-gene filters act on the counts before anything else
+  const ds = applyMarker(applyCoverage(ds0, st.minBreadth, st.lengthNorm), st.marker);
   const viral = new Set([...viralFilterDrops(ds, st.viralFilter), ...magFilterDrops(ds, st.magQuality)]);
   if (!(st.filters?.length || st.excluded?.length || st.removedFeatures?.length || viral.size)) return ds;
   const keep = keptSamples(ds, st);
@@ -41,21 +42,26 @@ export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excl
 }
 
 /** Human-readable description of the rules, e.g. "group ∈ {antibiotic}; day 0–28; 2 samples excluded". */
-export function describeFilters(st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures'>): string {
+export function describeFilters(st: Pick<Settings, 'filters' | 'excluded' | 'removedFeatures' | 'marker'>): string {
   const parts = (st.filters ?? []).map((f) => (f.kind === 'range'
     ? `${f.field} ${f.min ?? '−∞'}–${f.max ?? '∞'}`
     : `${f.field} ∈ {${f.values.join(', ')}}`));
   if (st.excluded?.length) parts.push(`${st.excluded.length} sample${st.excluded.length > 1 ? 's' : ''} excluded by hand`);
   if (st.removedFeatures?.length) parts.push(`${st.removedFeatures.length} contaminant feature${st.removedFeatures.length > 1 ? 's' : ''} removed`);
+  parts.push(...describeMarker(st.marker));
   return parts.join('; ');
 }
 
 /** R (phyloseq) lines reproducing the subset. */
-export function filtersToR(st: Pick<Settings, 'filters' | 'excluded'>): string[] {
+export function filtersToR(st: Pick<Settings, 'filters' | 'excluded' | 'marker'>): string[] {
   const q = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
   const lines = (st.filters ?? []).map((f) => (f.kind === 'range'
     ? `ps <- subset_samples(ps, ${[f.min !== undefined && f.min !== null ? `as.numeric(${f.field}) >= ${f.min}` : '', f.max !== undefined && f.max !== null ? `as.numeric(${f.field}) <= ${f.max}` : ''].filter(Boolean).join(' & ') || 'TRUE'})`
     : `ps <- subset_samples(ps, ${f.field} %in% c(${f.values.map(q).join(', ')}))`));
   if (st.excluded?.length) lines.push(`ps <- prune_samples(!(sample_names(ps) %in% c(${st.excluded.map(q).join(', ')})), ps)`);
+  const mk = st.marker;
+  if (mk?.organelles) lines.push('ps <- prune_taxa(!apply(tax_table(ps), 1, function(x) any(grepl("^(chloroplast|mitochondria)$", x, ignore.case = TRUE))), ps)  # organelles');
+  if (mk?.unassigned) lines.push('ps <- prune_taxa(!is.na(tax_table(ps)[, 1]) & !grepl("^(unassigned|unclassified)$", tax_table(ps)[, 1], ignore.case = TRUE), ps)');
+  if (mk?.copyNumber) lines.push('# 16S copy-number correction (rrnDB 5.10 means) was applied in MADAME; in R see e.g. the rrnDB "estimate" tool or PICRUSt2 16S predictions');
   return lines;
 }

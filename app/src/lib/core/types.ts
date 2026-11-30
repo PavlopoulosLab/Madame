@@ -38,6 +38,12 @@ export interface Dataset {
   /** metagenome-assembled genomes: quality (CheckM2), size, cluster, novelty; metabolic potential and growth */
   mags?: import('./mags').MagAnnotation;
   magFunctions?: import('./mags').MagFunctions;
+  /** classification confidence of each feature's deepest rank (QIIME 2 taxonomy.tsv "Confidence") */
+  taxConfidence?: Record<string, number>;
+  /** representative sequences (ASV / OTU id → DNA) */
+  sequences?: Record<string, string>;
+  /** 16S rRNA copy numbers looked up in rrnDB (per feature) */
+  copyNumbers?: Record<string, import('./marker').CopyNumber>;
   growth?: import('./mags').GrowthRates;
   /** batch correction applied to the counts (MMUPHin-style), with the original counts kept for undo */
   batchCorrection?: { field: string; covariates: string[]; nAdjusted: number; original: number[][] };
@@ -101,6 +107,8 @@ export interface Settings {
   lengthNorm?: boolean;
   /** MAG quality filter (MIMAG): keep medium or high-quality genomes only */
   magQuality?: 'medium' | 'high';
+  /** marker-gene filters: non-target reads, classification confidence, 16S copy-number correction */
+  marker?: import('./marker').MarkerSettings;
 }
 
 /** Keep samples whose field is one of `values` (categorical), or within [min, max] (numeric). */

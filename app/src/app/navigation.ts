@@ -6,38 +6,39 @@
 
 export const SECTIONS = [
   {
-    id: 'start', label: 'Home', blurb: '',
+    id: 'start', label: 'Home', question: '', blurb: '',
     tabs: [{ id: 'home', label: 'Home', blurb: 'Overview and quick start' }],
   },
   {
-    id: 'data', label: 'Data', blurb: 'Load your data or an example, then check its quality',
+    id: 'data', label: 'Data', question: 'Load and check', blurb: 'Load your data or an example, then check its quality',
     tabs: [
       { id: 'data', label: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
-      { id: 'public', label: 'Public studies', blurb: 'Find studies with SRAscout and import MGnify analyses' },
+      { id: 'public', label: 'Public studies', parent: 'data', blurb: 'Find studies with SRAscout and import MGnify analyses' },
+      { id: 'marker', label: 'Marker genes', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
       { id: 'mapping', label: 'Mapping QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
       { id: 'qc', label: 'Contamination', blurb: 'decontam-style contaminant detection and mock-community checks' },
       { id: 'batch', label: 'Batch correction', blurb: 'Remove technical batch effects while protecting biological variables (MMUPHin)' },
     ],
   },
   {
-    id: 'what', label: 'What is there?', blurb: 'Who is in the communities, how much, how diverse',
+    id: 'what', label: 'Describe', question: 'What is there?', blurb: 'Who is in the communities, how much, how diverse',
     tabs: [
       { id: 'composition', label: 'Composition', blurb: 'Stacked bars, heatmaps and hierarchies' },
-      { id: 'krona', label: 'Krona', blurb: 'Interactive taxonomic sunburst' },
+      { id: 'krona', label: 'Krona', parent: 'composition', blurb: 'Interactive taxonomic sunburst' },
       { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
     ],
   },
   {
-    id: 'differs', label: 'What differs?', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
+    id: 'differs', label: 'Compare', question: 'What differs?', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
     tabs: [
       { id: 'differential', label: 'Differential abundance', blurb: 'Several methods, consensus, design formulas and R packages' },
-      { id: 'heattree', label: 'Heat tree', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
+      { id: 'heattree', label: 'Heat tree', parent: 'differential', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
       { id: 'enrichment', label: 'Enrichment', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
       { id: 'ml', label: 'Prediction', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
     ],
   },
   {
-    id: 'organised', label: 'How is it organised?', blurb: 'Who co-occurs, which community types exist, where the microbes come from',
+    id: 'organised', label: 'Structure', question: 'Who lives together, and where do they come from?', blurb: 'Who co-occurs, which community types exist, where the microbes come from',
     tabs: [
       { id: 'network', label: 'Networks', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
       { id: 'types', label: 'Community types', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
@@ -45,14 +46,14 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'time', label: 'Time & studies', blurb: 'Follow subjects over time and combine cohorts',
+    id: 'time', label: 'Time & studies', question: 'How does it change, and does it replicate?', blurb: 'Follow subjects over time and combine cohorts',
     tabs: [
       { id: 'longitudinal', label: 'Longitudinal', blurb: 'Trajectories, volatility and distances to baseline' },
       { id: 'meta', label: 'Meta-analysis', blurb: 'Random-effects meta-analysis across cohorts' },
     ],
   },
   {
-    id: 'modules', label: 'Data types', blurb: 'Views for functional, genome-resolved, viral and multi-omics data',
+    id: 'modules', label: 'Data types', question: 'Views for specific data', blurb: 'Views for functional, genome-resolved, viral and multi-omics data',
     tabs: [
       { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
       { id: 'mags', label: 'MAGs', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
@@ -61,9 +62,9 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'report', label: 'Report', blurb: 'Collect results and reproduce the analysis elsewhere',
+    id: 'report', label: 'Report', question: 'Share and reproduce', blurb: 'Collect results and reproduce the analysis elsewhere',
     tabs: [
-      { id: 'report', label: 'Report', blurb: 'Figures you pinned, an auto-written methods paragraph and references: HTML or PDF' },
+      { id: 'report', label: 'Report', question: 'Share and reproduce', blurb: 'Figures you pinned, an auto-written methods paragraph and references: HTML or PDF' },
       { id: 'lists', label: 'Taxon lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
       { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
@@ -74,7 +75,7 @@ export const SECTIONS = [
 type Section = (typeof SECTIONS)[number];
 export type SectionId = Section['id'];
 export type TabId = Section['tabs'][number]['id'];
-export interface TabDef { id: TabId; label: string; blurb: string }
+export interface TabDef { id: TabId; label: string; blurb: string; parent?: TabId }
 
 /** every view, in menu order */
 export const TABS: readonly TabDef[] = SECTIONS.flatMap((s) => s.tabs as readonly TabDef[]);
@@ -82,6 +83,12 @@ export const TABS: readonly TabDef[] = SECTIONS.flatMap((s) => s.tabs as readonl
 export function sectionOf(tab: TabId) {
   return SECTIONS.find((s) => (s.tabs as readonly TabDef[]).some((t) => t.id === tab)) ?? SECTIONS[0];
 }
+
+/** Some views live inside another page (Krona in Composition, the heat tree in Differential abundance, public
+ * studies in Load): they keep their own URL but are reached through that page's view switch, not the menu. */
+export const parentOf = (tab: TabId): TabId => TABS.find((t) => t.id === tab)?.parent ?? tab;
+/** the views of a page (itself first), for its view switch */
+export const viewsOf = (tab: TabId): TabDef[] => { const p = parentOf(tab); return TABS.filter((t) => t.id === p || t.parent === p); };
 
 export function tabFromHash(hash: string): TabId {
   const h = hash.replace('#', '');

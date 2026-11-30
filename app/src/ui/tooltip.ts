@@ -5,6 +5,9 @@ function el() {
     tipEl = document.createElement('div');
     tipEl.id = 'tip';
     document.body.appendChild(tipEl);
+    // touch screens have no mouseleave: hide the tooltip when the page scrolls or another spot is touched
+    window.addEventListener('scroll', hideTip, { passive: true });
+    window.addEventListener('touchstart', (e) => { if (!(e.target as Element)?.closest?.('svg')) hideTip(); }, { passive: true });
   }
   return tipEl;
 }

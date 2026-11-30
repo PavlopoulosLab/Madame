@@ -10,3 +10,5 @@ export * from './Logo';
 export * from './TaskProgress';
 export * from './ToolLogo';
 export * from './ErrorBoundary';
+export * from './FigureColors';
+export * from './FigureStyle';

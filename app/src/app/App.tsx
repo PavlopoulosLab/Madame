@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exampleDataset } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { lowBiomassDataset } from '../data/lowbiomass';
@@ -15,16 +15,18 @@ import { buildDesign, type Design } from '../lib/stats/lm';
 import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
-import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, setPalette } from '../ui';
+import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { moduleHasData, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import { moduleHasData, parentOf, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import PageNav from './PageNav';
 import ContextBar from './ContextBar';
 import { useTask } from '../workers/useTask';
 import Functions from '../features/explore/Functions';
 import Virome from '../features/virome/Virome';
 import MAGs from '../features/mags/MAGs';
 import MappingQC from '../features/qc/MappingQC';
+import MarkerGenes from '../features/qc/MarkerGenes';
 import BatchCorrection from '../features/qc/BatchCorrection';
 import CommunityTypes from '../features/types/CommunityTypes';
 import SourceTracking from '../features/types/SourceTracking';
@@ -44,7 +46,6 @@ import Krona from '../features/explore/Krona';
 import Diversity from '../features/explore/Diversity';
 import Differential from '../features/compare/Differential';
 import HeatTree from '../features/explore/HeatTree';
-import PublicData from '../features/data/PublicData';
 import CodeTab from '../features/reproduce/CodeTab';
 import ApiTab from '../features/reproduce/ApiTab';
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
@@ -63,9 +64,9 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lists, setListsRaw] = useState<TaxonList[]>(() => { try { return JSON.parse(localStorage.getItem('madame-lists') || '[]'); } catch { return []; } });
   const setLists = (l: TaxonList[]) => { setListsRaw(l); try { localStorage.setItem('madame-lists', JSON.stringify(l)); } catch { /* private mode */ } };
-  const [palette, setPaletteState] = useState<string>(() => { let p = 'madame'; try { p = localStorage.getItem('madame-palette') || 'madame'; if (!Object.prototype.hasOwnProperty.call(PALETTES, p)) p = 'madame'; } catch { /* ignore */ } setPalette(p); return p; });
-  const choosePalette = (raw: string) => {
-    const p = Object.prototype.hasOwnProperty.call(PALETTES, raw) ? raw : 'madame'; setPalette(p); setPaletteState(p); try { localStorage.setItem('madame-palette', p); } catch { /* ignore */ } };
+  // palette and heatmap scales live in a store shared with every figure's colour panel; the app re-renders on change
+  const { palette, version: colorVersion } = useSyncExternalStore(colorStore.subscribe, colorStore.get);
+  const choosePalette = (raw: string) => colorStore.set({ palette: Object.prototype.hasOwnProperty.call(PALETTES, raw) ? raw : 'madame' });
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => {
     // light by default; 'auto' (follow the OS) and 'dark' are opt-in via the theme button
     try { return (localStorage.getItem('madame-theme-choice') as 'auto' | 'light' | 'dark') || 'light'; } catch { return 'light'; }
@@ -87,6 +88,27 @@ export default function App() {
   const section = sectionOf(tab);
   useEffect(() => setLastInSection((m) => (m[section.id] === tab ? m : { ...m, [section.id]: tab })), [tab, section.id]);
 
+  const pageRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const h = headerRef.current;
+    if (!h) return;
+    const root = document.documentElement;
+    let hidden = false, lastY = window.scrollY;
+    const apply = () => root.style.setProperty('--hdr-vis', hidden ? '0px' : `${h.offsetHeight}px`);
+    const ro = new ResizeObserver(() => { root.style.setProperty('--hdr', `${h.offsetHeight}px`); apply(); });
+    ro.observe(h);
+    // phones: the header slides away while scrolling down and comes back on the way up, so figures get the screen
+    const small = window.matchMedia('(max-width: 760px)');
+    const onScroll = () => {
+      const y = window.scrollY, dy = y - lastY;
+      lastY = y;
+      const next = small.matches && y > 140 && dy > 0 ? true : dy < -4 || y <= 140 || !small.matches ? false : hidden;
+      if (next !== hidden) { hidden = next; h.classList.toggle('hdr-hidden', hidden); apply(); }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { ro.disconnect(); window.removeEventListener('scroll', onScroll); };
+  }, []);
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
   const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
   const patchDataset = (d: Dataset) => setDs(d);
@@ -156,7 +178,7 @@ export default function App() {
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
-  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality]);
+  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker]);
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
@@ -219,7 +241,7 @@ export default function App() {
     const m = new Map<string, string>();
     levels.forEach((l, i) => m.set(l, GROUP_COLORS[i % GROUP_COLORS.length]));
     return m;
-  }, [levels, palette]);
+  }, [levels, palette, colorVersion]);
   const sampleGroupArr = useMemo(() => {
     const arr: string[] = new Array(proc.samples.length).fill('');
     groups.forEach((idx, g) => idx.forEach((j) => (arr[j] = g)));
@@ -240,7 +262,7 @@ export default function App() {
 
   return (
     <>
-      <header className="topbar">
+      <header className="topbar" ref={headerRef}>
         <div className="topbar-inner">
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }} style={{ color: 'var(--ink)' }}>
             <Logo />
@@ -263,18 +285,17 @@ export default function App() {
         {section.tabs.length > 1 && (
           <div className="subnav">
             <div className="subnav-inner">
-              <span className="subnav-title" title={section.blurb}>{section.label}</span>
+              <span className="subnav-title" title={section.blurb}>{section.question}</span>
               <nav className="subtabs" aria-label={`${section.label} views`}>
-                {section.tabs.map((t) => {
+                {(section.tabs as readonly { id: TabId; label: string; blurb: string; parent?: string }[]).filter((t) => !t.parent).map((t) => {
                   const has = moduleHasData(t.id, dsAll);
-                  return <button key={t.id} className={'subtab' + (tab === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
+                  return <button key={t.id} className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
                 })}
               </nav>
-              <span className="subnav-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span>
             </div>
           </div>
         )}
-        {tab !== 'home' && <ContextBar ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
+        {tab !== 'home' && <ContextBar tab={tab} ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
       </header>
       {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
@@ -290,8 +311,10 @@ export default function App() {
       {tab === 'home' ? <Home ctx={ctx} /> : (
       <div className="layout">
         <main className="main">
+          <PageNav tab={tab} goto={goto} body={pageRef} />
+          <div className="page" ref={pageRef}>
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
-          {tab === 'data' && <DataTab ctx={ctx} />}
+          {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
           {tab === 'krona' && <Krona ctx={ctx} />}
           {tab === 'diversity' && <Diversity ctx={ctx} />}
@@ -306,6 +329,7 @@ export default function App() {
           {tab === 'virome' && <Virome ctx={ctx} />}
           {tab === 'mags' && <MAGs ctx={ctx} />}
           {tab === 'mapping' && <MappingQC ctx={ctx} />}
+          {tab === 'marker' && <MarkerGenes ctx={ctx} />}
           {tab === 'batch' && <BatchCorrection ctx={ctx} />}
           {tab === 'types' && <CommunityTypes ctx={ctx} />}
           {tab === 'sources' && <SourceTracking ctx={ctx} />}
@@ -313,10 +337,10 @@ export default function App() {
           {tab === 'integration' && <Integration ctx={ctx} />}
           {tab === 'lists' && <Lists ctx={ctx} />}
           {tab === 'heattree' && <HeatTree ctx={ctx} />}
-          {tab === 'public' && <PublicData ctx={ctx} />}
           {tab === 'code' && <CodeTab ctx={ctx} />}
           {tab === 'api' && <ApiTab ctx={ctx} />}
           </ErrorBoundary>
+          </div>
         </main>
       </div>
       )}

@@ -11,6 +11,8 @@ export function cleanName(raw: string): string {
   s = s.replace(/^\[([^\]]*)\]$/, '$1');
   if (UNINFORMATIVE.test(s)) return '';
   if (/^uncultured\b/i.test(s) || /\bmetagenome$/i.test(s)) return '';
+  // UNITE placeholders such as Ascomycota_ord_Incertae_sedis
+  if (/[ _](phy|cls|ord|fam|gen)[ _]incertae[ _]sedis$/i.test(s)) return '';
   return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -18,7 +20,11 @@ export function cleanName(raw: string): string {
 export function parseLineage(str: string): string[] {
   const out = ['', '', '', '', '', '', ''];
   if (!str) return out;
-  const parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => p.length && !/^root$/i.test(p));
+  let parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => p.length && !/^root$/i.test(p));
+  // PR2 (18S): Domain;Supergroup;Division;[Subdivision;]Class;Order;Family;Genus;Species without prefixes
+  if (!parts.some((x) => /^[a-z]{1,2}__|^D_\d__/i.test(x)) && /^(eukaryota|bacteria|archaea)$/i.test(parts[0] ?? '') && (parts.length === 8 || parts.length === 9)) {
+    parts = (parts.length === 8 ? [0, 2, 3, 4, 5, 6, 7] : [0, 2, 4, 5, 6, 7, 8]).map((i) => parts[i]);
+  }
   let positional = 0;
   let sawPrefix = false;
   for (const part of parts) {

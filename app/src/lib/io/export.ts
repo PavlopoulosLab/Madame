@@ -1,6 +1,6 @@
 // Figure and table export, entirely client-side.
 
-const STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-family', 'font-weight', 'stroke-dasharray', 'stroke-linecap', 'paint-order'];
+const STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-family', 'font-weight', 'stroke-dasharray', 'stroke-linecap', 'paint-order', 'display'];
 
 export type ImageFormat = 'png' | 'jpeg' | 'webp' | 'svg' | 'pdf';
 export type Background = 'white' | 'theme' | 'transparent';

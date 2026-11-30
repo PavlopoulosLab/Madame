@@ -20,6 +20,7 @@ export const reportStore = {
 
 // ---------- citations ----------
 export const REFS: Record<string, string> = {
+  rrndb: 'Stoddard SF, et al. rrnDB: improved tools for interpreting rRNA gene abundance in bacteria and archaea and a new foundation for future development. Nucleic Acids Res 43:D593–D598 (2015).',
   madame: 'MADAME: Microbiome Analysis, Data integration, Annotation, Meta-analysis & Exploration. Pavlopoulos lab (2026). https://github.com/PavlopoulosLab/Madame',
   bh: 'Benjamini Y, Hochberg Y. Controlling the false discovery rate. J R Stat Soc B 57:289–300 (1995).',
   aitchison: 'Aitchison J. The statistical analysis of compositional data. J R Stat Soc B 44:139–177 (1982).',
@@ -104,8 +105,15 @@ export function methodsFor(names: string[], c: Omit<MethodsContext, 'distances'>
   const { ds, proc, st } = c;
   const filt = `Features were collapsed to ${st.rank.toLowerCase()} level; taxa detected (relative abundance > ${st.minRelAbundance}) in fewer than ${Math.round(st.minPrevalence * 100)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}${st.minBreadth ? `, and a feature was counted as present only when at least ${Math.round(st.minBreadth * 100)}% of its length was covered by reads` : ''}, leaving ${proc.taxa.length} taxa in ${proc.samples.length} samples.`;
   const used = names.length ? RULES.filter((r) => names.some((n) => r.test.test(n))) : RULES.slice(0, 4);
-  const refKeys = ['madame', ...new Set(used.flatMap((r) => r.refs))];
-  const text = [`Microbiome data (${ds.name}) were analysed with MADAME [1].`, filt, ...used.map((r) => r.text(ctx))].join(' ');
+  const mk = st.marker ?? {};
+  const removed = [mk.organelles && 'chloroplast and mitochondrial', mk.unassigned && 'unassigned', mk.offTarget && 'off-target'].filter(Boolean);
+  const marker = [
+    removed.length ? `Before filtering, ${removed.join(', ')} features were removed.` : '',
+    mk.minConfidence && ds.taxConfidence ? `Taxonomic assignments with a classification confidence below ${mk.minConfidence} were truncated to the next higher rank.` : '',
+  ].filter(Boolean).join(' ');
+  const cnText = mk.copyNumber && ds.copyNumbers ? 'Read counts were divided by the 16S rRNA gene copy number of the lowest matching rank in rrnDB 5.10 and rescaled to the original library sizes.' : '';
+  const refKeys = ['madame', ...(cnText ? ['rrndb'] : []), ...new Set(used.flatMap((r) => r.refs))];
+  const text = [`Microbiome data (${ds.name}) were analysed with MADAME [1].`, marker, cnText ? `${cnText} [2]` : '', filt, ...used.map((r) => r.text(ctx))].filter(Boolean).join(' ');
   // number citations in order of first mention
   let out = text;
   const numbered = refKeys.map((k, i) => ({ k, n: i + 1 }));

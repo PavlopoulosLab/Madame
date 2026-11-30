@@ -7,20 +7,27 @@ import DesignPanel from '../features/setup/DesignPanel';
 import FilterPanel from '../features/setup/FilterPanel';
 import { categoricalFields } from '../lib/core/process';
 import { describeFilters } from '../lib/core/subset';
+import { describeMarker } from '../lib/core/marker';
 import { RANKS, type Settings } from '../lib/core/types';
-import { Field, PALETTES } from '../ui';
-import type { Ctx } from './context';
+import { DIV_SCALES, Field, PALETTES, SEQ_SCALES, colorStore, diverging, sequential } from '../ui';
+import type { Ctx, TabId } from './context';
+
+// Which settings each page uses; the bar shows only those (progressive disclosure). Data and colours are always shown.
+const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'report', 'lists', 'code', 'api'];
+const NO_FEATURES: TabId[] = ['public', 'mapping', 'report', 'lists', 'api'];
+const USES_FDR: TabId[] = ['differential', 'heattree', 'enrichment', 'network', 'integration', 'functions', 'virome', 'mags', 'longitudinal', 'meta', 'code'];
+const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 'functions', 'virome', 'mags', 'longitudinal', 'types', 'diversity'];
 
 export interface DesignSummary { formula: string; n: number; dropped: number; label: string; error?: string }
-type Panel = 'data' | 'compare' | 'taxa' | 'display' | 'selection';
+type Panel = 'data' | 'compare' | 'taxa' | 'display' | 'selection' | 'colours';
 
 const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts' };
 
-export default function ContextBar({ ctx, design, choosePalette }: { ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
+export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: TabId; ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
   const [open, setOpen] = useState<Panel | null>(null);
   const { ds, dsAll, st, proc, selected } = ctx;
   const rankLabel = ds.rankNames ? ds.rankNames[RANKS.indexOf(st.rank)] : st.rank;
-  const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0);
+  const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0) + describeMarker(st.marker).length;
   const compareText = design
     ? design.error ? 'Design formula: needs attention' : `Model: ${design.label}`
     : st.groupField && st.groupA && st.groupB ? `${st.groupB} vs ${st.groupA}` : 'No comparison set';
@@ -45,18 +52,20 @@ export default function ContextBar({ ctx, design, choosePalette }: { ctx: Ctx; d
       <div className="ctxbar" role="region" aria-label="Analysis settings">
         <div className="ctxbar-inner">
           {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
-          {chip('compare', 'Compare', compareText, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
-          {chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Math.round(st.minPrevalence * 100)}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
-          {chip('display', 'Results', `FDR ${st.alpha} · top ${st.topN} · ${PALETTES[ctx.palette]?.label ?? ''}`, { title: 'Significance threshold and appearance' })}
+          {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', compareText, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
+          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Math.round(st.minPrevalence * 100)}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
+          {(USES_FDR.includes(tab) || USES_TOPN.includes(tab)) && chip('display', 'Results', [USES_FDR.includes(tab) && `FDR ${st.alpha}`, USES_TOPN.includes(tab) && `top ${st.topN} taxa`].filter(Boolean).join(' · '), { title: 'Significance threshold and number of taxa shown' })}
           {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
+          {chip('colours', 'Colours', <span className="ctx-swatch">{PALETTES[ctx.palette]?.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</span>, { title: `Colour palette: ${PALETTES[ctx.palette]?.label ?? ''}` })}
         </div>
       </div>
       {open && (
-        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results and appearance', selection: 'Selected taxa' }[open]} onClose={() => setOpen(null)}>
+        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)}>
           {open === 'data' && <DataPanel ctx={ctx} close={() => setOpen(null)} nFilters={nFilters} />}
           {open === 'compare' && <ComparePanel ctx={ctx} design={design} />}
           {open === 'taxa' && <TaxaPanel ctx={ctx} />}
-          {open === 'display' && <DisplayPanel ctx={ctx} choosePalette={choosePalette} />}
+          {open === 'display' && <DisplayPanel ctx={ctx} />}
+          {open === 'colours' && <ColoursPanel ctx={ctx} choosePalette={choosePalette} />}
           {open === 'selection' && <SelectionPanel ctx={ctx} />}
         </Drawer>
       )}
@@ -168,8 +177,8 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function DisplayPanel({ ctx, choosePalette }: { ctx: Ctx; choosePalette: (p: string) => void }) {
-  const { st, setSt, palette } = ctx;
+function DisplayPanel({ ctx }: { ctx: Ctx }) {
+  const { st, setSt } = ctx;
   return (
     <>
       <div className="row">
@@ -180,10 +189,27 @@ function DisplayPanel({ ctx, choosePalette }: { ctx: Ctx; choosePalette: (p: str
           <select value={st.topN} onChange={(e) => setSt({ topN: +e.target.value })}>{[8, 10, 15, 20, 30].map((v) => <option key={v}>{v}</option>)}</select>
         </Field>
       </div>
+    </>
+  );
+}
+
+function ColoursPanel({ ctx, choosePalette }: { ctx: Ctx; choosePalette: (p: string) => void }) {
+  const { palette } = ctx;
+  return (
+    <>
       <Field label="Colour palette (all figures)">
         <select value={palette} onChange={(e) => choosePalette(e.target.value)}>{Object.entries(PALETTES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
       </Field>
       <div className="palette-swatch">{PALETTES[palette].colors.slice(0, 12).map((c) => <i key={c} style={{ background: c }} />)}</div>
+      <Field label="Heatmap scale (abundance, correlation magnitude)">
+        <select value={colorStore.get().seq} onChange={(e) => colorStore.set({ seq: e.target.value })}>{Object.entries(SEQ_SCALES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+      </Field>
+      <div className="cp-grad" style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map(sequential).join(', ')})` }} />
+      <Field label="Diverging scale (fold changes, CLR, correlations)">
+        <select value={colorStore.get().div} onChange={(e) => colorStore.set({ div: e.target.value })}>{Object.entries(DIV_SCALES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+      </Field>
+      <div className="cp-grad" style={{ background: `linear-gradient(90deg, ${[-1, -0.5, 0, 0.5, 1].map(diverging).join(', ')})` }} />
+      <p className="small muted">Each figure also has a <b>Colours ▾</b> button: give one figure its own palette, or pick any series' colour by hand.</p>
     </>
   );
 }
