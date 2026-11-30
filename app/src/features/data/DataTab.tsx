@@ -151,7 +151,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
         <h2>Load data</h2>
         <p className="lede">Choose where the data come from. Everything is parsed in your browser; nothing is uploaded.</p>
         <div className="src-seg" role="tablist" aria-label="Data source">
-          {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module'], ['public', 'Public studies', 'Search SRAscout, import from MGnify']] as const).map(([id, label, sub]) => (
+          {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module'], ['public', 'Public studies', 'Search and load MGnify studies']] as const).map(([id, label, sub]) => (
             <button key={id} role="tab" aria-selected={source === id} className={'src-btn' + (source === id ? ' on' : '')} onClick={() => setSource(id)}>
               <b>{label}</b><span>{sub}</span>
             </button>

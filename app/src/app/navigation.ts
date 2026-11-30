@@ -13,7 +13,7 @@ export const SECTIONS = [
     id: 'data', label: 'Data', question: 'Load and check', blurb: 'Load your data or an example, then check its quality',
     tabs: [
       { id: 'data', label: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
-      { id: 'public', label: 'Public studies', parent: 'data', blurb: 'Find studies with SRAscout and import MGnify analyses' },
+      { id: 'public', label: 'Public studies', parent: 'data', blurb: 'Search MGnify\'s analysed studies by keyword and biome and load their tables' },
       { id: 'marker', label: 'Marker genes', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
       { id: 'mapping', label: 'Mapping QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
       { id: 'qc', label: 'Contamination', blurb: 'decontam-style contaminant detection and mock-community checks' },

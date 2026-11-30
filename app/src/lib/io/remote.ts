@@ -72,11 +72,38 @@ export function searchSrascout(f: Filters): Promise<SrascoutPage> {
   });
 }
 
+export interface MgnifyHit { accession: string; name: string; samples: number; biomes: string[]; bioproject: string; secondary: string; centre: string; updated: string; abstract: string }
+export interface MgnifyPage { count: number; page: number; pages: number; results: MgnifyHit[] }
+const biomeLabel = (id: string) => id.replace(/^root:/, '').split(':').slice(-2).join(' › ');
+
+/** MGnify study search: free text and biome lineage; studies MGnify has analysed, so their tables can be imported. */
+export function searchMgnify(p: { search?: string; lineage?: string; ordering?: string; page?: number; pageSize?: number }): Promise<MgnifyPage> {
+  const q = new URLSearchParams();
+  if (p.search) q.set('search', p.search);
+  if (p.lineage) q.set('lineage', p.lineage);
+  q.set('ordering', p.ordering || '-last_update');
+  q.set('page', String(p.page ?? 1));
+  q.set('page_size', String(p.pageSize ?? 15));
+  const url = `${MGNIFY_API}/studies?${q}`;
+  return cached(url, async () => {
+    const j = await getJson(url);
+    return {
+      count: j.meta?.pagination?.count ?? 0, page: j.meta?.pagination?.page ?? 1, pages: j.meta?.pagination?.pages ?? 1,
+      results: (j.data as any[]).map((d) => ({
+        accession: d.id, name: d.attributes['study-name'] || d.id, samples: d.attributes['samples-count'] ?? 0,
+        biomes: [...new Set<string>((d.relationships?.biomes?.data ?? []).map((b: any) => biomeLabel(b.id)))],
+        bioproject: d.attributes.bioproject || '', secondary: d.attributes['secondary-accession'] || '', centre: d.attributes['centre-name'] || '',
+        updated: (d.attributes['last-update'] || '').slice(0, 10), abstract: d.attributes['study-abstract'] || '',
+      })),
+    };
+  });
+}
+
 export interface MgnifyStudy { accession: string; name: string; samples: number; biome: string; downloads: { label: string; pipeline: string; url: string; file: string }[] }
 
 /** Look a BioProject/SRA study up in MGnify and list its taxonomic abundance tables. */
 export function mgnifyLookup(acc: string): Promise<MgnifyStudy | null> {
-  return cached(`mgnify:${acc}`, async () => {
+  return cached(`mgnify2:${acc}`, async () => {
     const r = await fetch(`${MGNIFY_API}/studies/${encodeURIComponent(acc)}`, { headers: { Accept: 'application/json' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`MGnify: ${r.status}`);
@@ -84,7 +111,7 @@ export function mgnifyLookup(acc: string): Promise<MgnifyStudy | null> {
     const s = (await r.json()).data;
     const dl = await getJson(`${MGNIFY_API}/studies/${s.id}/downloads?page_size=100`);
     const downloads = (dl.data as any[])
-      .filter((d) => d.attributes['group-type'] === 'Taxonomic analysis' && /tsv/i.test(d.attributes['file-format']?.name || ''))
+      .filter((d) => d.attributes['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(d.attributes['file-format']?.name || ''))
       .map((d) => {
         const url: string = d.links.self;
         return { label: d.attributes.description?.label || d.id, pipeline: d.relationships?.pipeline?.data?.id || '', url: url.replace(MGNIFY_DIRECT, MGNIFY_API), file: url.split('/').pop() || d.id };

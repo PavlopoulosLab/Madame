@@ -165,7 +165,7 @@ async function mgnifyStudy(acc: string) {
   const study = JSON.parse(s.body.toString()).data;
   const d = await upstream(`${MGNIFY}/studies/${study.id}/downloads?page_size=100`, false);
   const downloads = (JSON.parse(d.body.toString()).data as any[])
-    .filter((x) => x.attributes['group-type'] === 'Taxonomic analysis' && /tsv/i.test(x.attributes['file-format']?.name || ''))
+    .filter((x) => x.attributes['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(x.attributes['file-format']?.name || ''))
     .map((x) => ({ label: x.attributes.description?.label, pipeline: x.relationships?.pipeline?.data?.id, file: String(x.links.self).split('/').pop(), url: x.links.self }));
   return {
     accession: study.id, query: acc, name: study.attributes['study-name'], bioproject: study.attributes.bioproject, secondaryAccession: study.attributes['secondary-accession'],
