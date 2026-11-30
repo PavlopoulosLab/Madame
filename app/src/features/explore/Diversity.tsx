@@ -92,7 +92,7 @@ function Alpha({ ctx }: { ctx: Ctx }) {
               ))}
             </tbody>
           </table>
-          <p className="small muted">Observed = richness; Shannon = entropy (ln); Simpson = 1 − Σp²; Chao1 uses singletons, so it is hidden for relative-abundance inputs; Pielou = evenness. Richness depends on depth: rarefy (sidebar) before comparing it if depths differ a lot.</p>
+          <p className="small muted">Observed = richness; Shannon = entropy (ln); Simpson = 1 − Σp²; Chao1 uses singletons, so it is hidden for relative-abundance inputs; Pielou = evenness. Richness depends on depth: rarefy (Features ▾ in the bar above) before comparing it if depths differ a lot.</p>
         </div>
       </div>
     </Figure>

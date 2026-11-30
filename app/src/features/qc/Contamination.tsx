@@ -100,7 +100,7 @@ export default function Contamination({ ctx }: { ctx: Ctx }) {
           <button className="btn primary" disabled={!flagged.length} onClick={remove}>Remove {flagged.length} flagged taxa from the analysis</button>
           {removedNow > 0 && <button className="btn" onClick={() => ctx.setSt({ removedFeatures: [] })}>Restore {removedNow} removed feature{removedNow > 1 ? 's' : ''}</button>}
           <button className="btn" disabled={!field || (!nNeg && !nMock) || controlsExcluded} onClick={excludeControls}>{controlsExcluded ? 'Controls excluded' : 'Exclude controls and mocks from the analysis'}</button>
-          <span className="small muted">Both act on every other tab (sidebar shows what is applied); this QC view always uses the full data.</span>
+          <span className="small muted">Both act on every other tab (the Data ▾ chip shows what is applied); this QC view always uses the full data.</span>
         </div>
       </div>
 

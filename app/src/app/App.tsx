@@ -18,8 +18,8 @@ import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, setPalette } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
-import Sidebar from './Sidebar';
+import { moduleHasData, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import ContextBar from './ContextBar';
 import { useTask } from '../workers/useTask';
 import Functions from '../features/explore/Functions';
 import Virome from '../features/virome/Virome';
@@ -265,14 +265,16 @@ export default function App() {
             <div className="subnav-inner">
               <span className="subnav-title" title={section.blurb}>{section.label}</span>
               <nav className="subtabs" aria-label={`${section.label} views`}>
-                {section.tabs.map((t) => (
-                  <button key={t.id} className={'subtab' + (tab === t.id ? ' active' : '')} title={t.blurb} onClick={() => goto(t.id)}>{t.label}</button>
-                ))}
+                {section.tabs.map((t) => {
+                  const has = moduleHasData(t.id, dsAll);
+                  return <button key={t.id} className={'subtab' + (tab === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} onClick={() => goto(t.id)}>{t.label}</button>;
+                })}
               </nav>
               <span className="subnav-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span>
             </div>
           </div>
         )}
+        {tab !== 'home' && <ContextBar ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
       </header>
       {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
@@ -287,8 +289,6 @@ export default function App() {
 
       {tab === 'home' ? <Home ctx={ctx} /> : (
       <div className="layout">
-        <Sidebar ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />
-
         <main className="main">
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
           {tab === 'data' && <DataTab ctx={ctx} />}

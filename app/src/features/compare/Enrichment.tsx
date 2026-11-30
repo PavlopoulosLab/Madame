@@ -72,7 +72,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
   }, [lib, userKeys, proc]);
 
   if (!da && ctx.daStatus.busy) return <div className="card"><h2>Enrichment</h2><TaskProgress label="Waiting for the differential abundance results" progress={ctx.daStatus.progress} /></div>;
-  if (!da) return <div className="card"><h2>Enrichment</h2><p className="muted">Pick two groups with at least 2 samples each in the sidebar: enrichment ranks taxa by their differential-abundance effect.</p></div>;
+  if (!da) return <div className="card"><h2>Enrichment</h2><p className="muted">Pick two groups with at least 2 samples each under Compare ▾ in the bar above: enrichment ranks taxa by their differential-abundance effect.</p></div>;
 
   const pickedRes = results.find((r) => r.set.id === picked) ?? results[0];
 
@@ -110,7 +110,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
           {coverage && <span className="pill" title="Your taxa whose names (after harmonisation) occur in BugSigDB">{coverage.hit}/{coverage.total} of your taxa found in BugSigDB</span>}
           <span className="pill">{sets.length} sets · {results.length} testable</span>
         </div>
-        {!rankOk && <div className="note">Enrichment works at phylum, family, genus or species level; switch the rank in the sidebar.</div>}
+        {!rankOk && <div className="note">Enrichment works at phylum, family, genus or species level; switch the level under Features ▾ in the bar above.</div>}
         {!lib && !err && <p className="muted small">Loading taxon-set libraries…</p>}
       </div>
 

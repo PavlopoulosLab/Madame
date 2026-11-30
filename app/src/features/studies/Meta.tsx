@@ -44,7 +44,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           <button className="btn primary" onClick={addCurrent}>Add the current dataset</button>
           <button className="btn" onClick={addExample}>Load 4-cohort IBD example</button>
           {studies.length > 0 && <button className="btn" onClick={() => setStudies([])}>Clear all</button>}
-          <span className="small muted">Load each study on the Data tab (upload, example or MGnify import), set its comparison in the sidebar, then add it here. Studies stay in this browser session.</span>
+          <span className="small muted">Load each study on the Data › Load page (upload, example or MGnify import), set its comparison with <b>Compare ▾</b> in the bar above, then add it here. Studies stay in this browser session.</span>
         </div>
         {studies.length > 0 && (
           <div className="scroll" style={{ maxHeight: 280 }}>

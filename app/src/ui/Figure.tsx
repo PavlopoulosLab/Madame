@@ -24,7 +24,7 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
             {open && <ExportPanel getSvg={svg} name={props.name} onClose={() => setOpen(false)} />}
           </span>
           {props.onCsv && <button className="btn small" title="Download the data behind this figure" onClick={props.onCsv}>TSV</button>}
-          <button className="btn small" title="Add this figure (vector) to the report: Lists & reproduce → Report" onClick={() => {
+          <button className="btn small" title="Add this figure (vector) to the report: Report → Report" onClick={() => {
             const el = svg();
             if (!el) return;
             reportStore.add({ name: props.name, title: props.title, caption: capRef.current?.textContent ?? '', svg: serializeSvg(el, { background: 'white', lightTheme: true }), view: location.hash.replace('#', '') });

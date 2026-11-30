@@ -1,4 +1,7 @@
-// Thematic navigation: every view belongs to one section, shown as a two-level menu.
+// Navigation grouped by the question each analysis answers (not by when it was added), in the order an analysis runs:
+// load and check the data → what is there → what differs → how it is organised → time and studies → report.
+// Data-type modules (functions, MAGs, viruses, multi-omics) form their own section; a module whose data are not
+// loaded stays visible but dimmed, so it can still be opened to add files or load an example.
 // The URL hash names the view (#differential, #ml, …), so old links keep working.
 
 export const SECTIONS = [
@@ -7,51 +10,61 @@ export const SECTIONS = [
     tabs: [{ id: 'home', label: 'Home', blurb: 'Overview and quick start' }],
   },
   {
-    id: 'data', label: 'Data', blurb: 'Bring data in and check it before analysing',
+    id: 'data', label: 'Data', blurb: 'Load your data or an example, then check its quality',
     tabs: [
-      { id: 'data', label: 'Import', blurb: 'Upload tables and metadata, browse the taxonomy' },
+      { id: 'data', label: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
       { id: 'public', label: 'Public studies', blurb: 'Find studies with SRAscout and import MGnify analyses' },
-      { id: 'mapping', label: 'Mapping & assembly QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
+      { id: 'mapping', label: 'Mapping QC', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
+      { id: 'qc', label: 'Contamination', blurb: 'decontam-style contaminant detection and mock-community checks' },
       { id: 'batch', label: 'Batch correction', blurb: 'Remove technical batch effects while protecting biological variables (MMUPHin)' },
-      { id: 'qc', label: 'Contamination QC', blurb: 'decontam-style contaminant detection and mock-community checks' },
     ],
   },
   {
-    id: 'explore', label: 'Explore', blurb: 'Describe the communities: who is there, how much, how diverse',
+    id: 'what', label: 'What is there?', blurb: 'Who is in the communities, how much, how diverse',
     tabs: [
       { id: 'composition', label: 'Composition', blurb: 'Stacked bars, heatmaps and hierarchies' },
       { id: 'krona', label: 'Krona', blurb: 'Interactive taxonomic sunburst' },
-      { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, ordination and PERMANOVA' },
-      { id: 'heattree', label: 'Heat tree', blurb: 'Taxonomic trees coloured by abundance or change' },
-      { id: 'network', label: 'Network', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
-      { id: 'types', label: 'Community types', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
-      { id: 'mags', label: 'MAGs', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
-      { id: 'virome', label: 'Virome', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
-      { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
+      { id: 'diversity', label: 'Diversity', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
     ],
   },
   {
-    id: 'compare', label: 'Compare', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
+    id: 'differs', label: 'What differs?', blurb: 'Test groups or variables, interpret the hits, predict the outcome',
     tabs: [
       { id: 'differential', label: 'Differential abundance', blurb: 'Several methods, consensus, design formulas and R packages' },
+      { id: 'heattree', label: 'Heat tree', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
       { id: 'enrichment', label: 'Enrichment', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
-      { id: 'ml', label: 'Machine learning', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
+      { id: 'ml', label: 'Prediction', blurb: 'Cross-validated classifiers, ROC curves and feature weights' },
     ],
   },
   {
-    id: 'studies', label: 'Integrate', blurb: 'Combine data types, time points and studies',
+    id: 'organised', label: 'How is it organised?', blurb: 'Who co-occurs, which community types exist, where the microbes come from',
     tabs: [
-      { id: 'integration', label: 'Multi-omics', blurb: 'Link taxa to metabolites, host genes or any second table' },
+      { id: 'network', label: 'Networks', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
+      { id: 'types', label: 'Community types', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
       { id: 'sources', label: 'Source tracking', blurb: 'FEAST: how much of each sample comes from each source (blanks, mother, environment)' },
+    ],
+  },
+  {
+    id: 'time', label: 'Time & studies', blurb: 'Follow subjects over time and combine cohorts',
+    tabs: [
       { id: 'longitudinal', label: 'Longitudinal', blurb: 'Trajectories, volatility and distances to baseline' },
       { id: 'meta', label: 'Meta-analysis', blurb: 'Random-effects meta-analysis across cohorts' },
     ],
   },
   {
-    id: 'reproduce', label: 'Lists & reproduce', blurb: 'Collect taxon lists and rerun the analysis elsewhere',
+    id: 'modules', label: 'Data types', blurb: 'Views for functional, genome-resolved, viral and multi-omics data',
     tabs: [
-      { id: 'lists', label: 'Lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
+      { id: 'functions', label: 'Functions', blurb: 'Pathway and gene-family profiles (HUMAnN, PICRUSt2) and the taxa that contribute to them' },
+      { id: 'mags', label: 'MAGs', blurb: 'Genome quality (CheckM2, MIMAG), novelty (GTDB-Tk), metabolic potential (DRAM) and growth rates' },
+      { id: 'virome', label: 'Viruses', blurb: 'Viral OTUs: ICTV taxonomy, CheckV quality, predicted hosts, lifestyles and virus–host coupling' },
+      { id: 'integration', label: 'Multi-omics', blurb: 'Link taxa to metabolites, host genes or any second table' },
+    ],
+  },
+  {
+    id: 'report', label: 'Report', blurb: 'Collect results and reproduce the analysis elsewhere',
+    tabs: [
       { id: 'report', label: 'Report', blurb: 'Figures you pinned, an auto-written methods paragraph and references: HTML or PDF' },
+      { id: 'lists', label: 'Taxon lists', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
       { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
@@ -73,4 +86,13 @@ export function sectionOf(tab: TabId) {
 export function tabFromHash(hash: string): TabId {
   const h = hash.replace('#', '');
   return TABS.find((t) => t.id === h)?.id ?? 'home';
+}
+
+/** Whether the loaded dataset carries the data a module needs (modules without data are shown dimmed). */
+export function moduleHasData(tab: TabId, ds: { kind?: string; contrib?: unknown; mags?: unknown; virome?: unknown; omics?: unknown[] }): boolean {
+  if (tab === 'functions') return ds.kind === 'functions' || !!ds.contrib;
+  if (tab === 'mags') return !!ds.mags;
+  if (tab === 'virome') return ds.kind === 'virome' || !!ds.virome;
+  if (tab === 'integration') return !!ds.omics?.length;
+  return true;
 }

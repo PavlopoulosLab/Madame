@@ -14,7 +14,7 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
   const { da, st } = ctx;
   if (!da && ctx.daStatus.busy) return <div className="card"><h2>Differential abundance</h2><TaskProgress label="Running the differential abundance methods" progress={ctx.daStatus.progress} /></div>;
   if (!da) {
-    return <div className="card"><h2>Differential abundance</h2><p className="muted">{st.design?.enabled ? 'The design formula could not be fitted: check the sidebar (variable of interest, covariates, missing values).' : 'Pick a grouping field and two groups with at least 2 samples each in the sidebar.'}</p></div>;
+    return <div className="card"><h2>Differential abundance</h2><p className="muted">{st.design?.enabled ? 'The design formula could not be fitted: check Compare ▾ in the bar above (variable of interest, covariates, missing values).' : 'Pick a grouping field and two groups with at least 2 samples each under Compare ▾ in the bar above.'}</p></div>;
   }
   const nA = ctx.idxA.length, nB = ctx.idxB.length;
   const sigBy = (m: MethodId) => da.filter((r) => r.methods[m].q < st.alpha).length;
@@ -26,7 +26,7 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
         {ctx.design ? (
           <p className="lede">Design <code>{ctx.design.d.formula}</code>, coefficient <b>{ctx.design.label}</b>{ctx.contrast.numeric && ctx.st.design?.standardise ? ' (log2 fold change per standard deviation)' : ''}; {ctx.design.d.samples.length} samples with complete metadata{ctx.design.d.dropped ? ` (${ctx.design.d.dropped} dropped)` : ''}, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four covariate-adjusted methods{ctx.design.d.terms.some((t) => t.type === 'block') ? ' with the block as a fixed effect (paired design)' : ''}; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. The prevalence model votes but its log-odds effect is not averaged into the consensus effect size.</p>
         ) : (
-          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four methods run side by side; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch the sidebar to <b>Design formula</b>.</p>
+          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four methods run side by side; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch <b>Compare ▾</b> (bar above) to <b>Design formula</b>.</p>
         )}
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
           {METHODS.map((m) => <div key={m.id} className="stat" title={m.desc}><b>{sigBy(m.id)}</b><span>{m.name}</span></div>)}

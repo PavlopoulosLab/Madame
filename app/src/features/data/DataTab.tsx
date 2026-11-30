@@ -9,6 +9,8 @@ import { functionsDataset } from '../../data/functions';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { multiOmicsExample } from '../../data/multiomics';
 import { viromeExample } from '../../data/virome';
+import { magsExample } from '../../data/mags';
+import { moduleHasData, TABS, type TabId } from '../../app/navigation';
 import { applyVirome, mergeAnnotations, parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
 import { matchTree } from '../../lib/stats/phylo';
 import { download, toTsv } from '../../lib/io/export';
@@ -107,36 +109,49 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
   const rankCoverage = useMemo(() => RANKS.map((r, i) => ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / Math.max(1, ds.features.length)), [ds]);
   const ex = useMemo(() => makeExample(), []);
 
+  const [source, setSource] = useState<'files' | 'real' | 'tutorial'>('files');
+
   return (
     <>
       <div className="card">
-        <h2>Bring your data, or start from public studies</h2>
-        <p className="lede">Processed tables only (no FASTQ). Files are parsed in your browser and never leave it. Up to {MAX_MB} MB per file.</p>
-        <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-          <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
-          <Drop label="2 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
-          <Drop label="3 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK)" onFile={handle('meta')} done={pending.names.meta} />
-          <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips (QIIME 2 rooted-tree export, FastTree, IQ-TREE): enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
-          <Drop label="5 · Viral annotation (optional)" hint="vOTU tables: geNomad virus summary, CheckV quality, iPHoP hosts, BACPHLIP / PhaTYP lifestyle, vConTACT2 clusters. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} />
+        <h2>Load data</h2>
+        <p className="lede">Choose where the data come from. Everything is parsed in your browser; nothing is uploaded.</p>
+        <div className="src-seg" role="tablist" aria-label="Data source">
+          {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module']] as const).map(([id, label, sub]) => (
+            <button key={id} role="tab" aria-selected={source === id} className={'src-btn' + (source === id ? ' on' : '')} onClick={() => setSource(id)}>
+              <b>{label}</b><span>{sub}</span>
+            </button>
+          ))}
+          <button className="src-btn" onClick={() => ctx.goto('public')}><b>Public studies →</b><span>Search SRAscout, import from MGnify</span></button>
         </div>
-        {err && <div className="note">{err}</div>}
-        <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary" disabled={!pending.table && !pending.tree && !pending.viral} onClick={apply}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load uploaded files'}</button>
-          <button className="btn" onClick={() => ctx.loadDataset(exampleDataset())}>Load IBD example</button>
-          <button className="btn" onClick={() => { ctx.loadDataset(timecourseDataset()); ctx.goto('longitudinal'); }}>Load time-course example</button>
-          <button className="btn" onClick={() => { ctx.loadDataset(lowBiomassDataset()); ctx.goto('qc'); }}>Load low-biomass QC example</button>
-          <button className="btn" onClick={() => { ctx.loadDataset(functionsDataset()); ctx.goto('functions'); }}>Load functional (pathways) example</button>
-          <button className="btn" onClick={() => { ctx.loadDataset(multiOmicsExample()); ctx.goto('integration'); }}>Load multi-omics example</button>
-          <button className="btn" onClick={() => { ctx.loadDataset(viromeExample()); ctx.goto('virome'); }}>Load virome example</button>
-          <button className="btn" onClick={() => ctx.goto('public')}>Find public studies (SRAscout → MGnify)</button>
-          <span className="small muted">Example files:&nbsp;
-            <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a> ·{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); download('example_taxonomy.tsv', ex.taxonomy); }}>taxonomy</a> ·{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a>
-          </span>
-        </div>
-      <RealExamples ctx={ctx} />
+
+        {source === 'files' && (
+          <div className="seg-panel">
+            <p className="small muted" style={{ marginTop: 0 }}>Processed tables only (no FASTQ), up to {MAX_MB} MB per file. Only the abundance table is required; add the others to unlock more views.</p>
+            <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+              <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} />
+              <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} done={pending.names.meta} />
+              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv, or one column per rank" onFile={handle('taxonomy')} done={pending.names.taxonomy} />
+              <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} />
+              <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} />
+            </div>
+            {err && <div className="note">{err}</div>}
+            <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
+              <button className="btn primary" disabled={!pending.table && !pending.tree && !pending.viral} onClick={apply}>{!pending.table && (pending.tree || pending.viral) ? `Add the ${[pending.tree && 'tree', pending.viral && 'viral annotation'].filter(Boolean).join(' and ')} to the current data` : 'Load these files'}</button>
+              <span className="small muted">Want to see the expected format? Download the example&nbsp;
+                <a href="#" onClick={(e) => { e.preventDefault(); download('example_feature-table.tsv', ex.table); }}>table</a>,{' '}
+                <a href="#" onClick={(e) => { e.preventDefault(); download('example_metadata.tsv', ex.metadata); }}>metadata</a> and{' '}
+                <a href="#" onClick={(e) => { e.preventDefault(); download('example_taxonomy.tsv', ex.taxonomy); }}>taxonomy</a>.
+                {' '}MAG, coverage and multi-omics files are added on the <a href="#mags">MAGs</a>, <a href="#mapping">Mapping QC</a> and <a href="#integration">Multi-omics</a> pages.
+              </span>
+            </div>
+          </div>
+        )}
+        {source === 'real' && <RealExamples ctx={ctx} />}
+        {source === 'tutorial' && <Tutorials ctx={ctx} />}
       </div>
+
+      <NextSteps ctx={ctx} />
 
       <div className="card">
         <h2>{ds.name}</h2>
@@ -169,7 +184,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
 
       <div className="card">
         <h2>Sample metadata</h2>
-        <p className="lede">Untick a sample to leave it out of every analysis (for example a failed library or a duplicate); metadata rules are set under <b>Filter samples</b> in the sidebar. {proc.samples.length} of {ctx.dsAll.samples.length} samples analysed{proc.dropped.samples.length ? ` (${proc.dropped.samples.length} below the depth cut-off)` : ''}.</p>
+        <p className="lede">Untick a sample to leave it out of every analysis (for example a failed library or a duplicate); metadata rules are set under <b>Data ▾</b> in the bar above. {proc.samples.length} of {ctx.dsAll.samples.length} samples analysed{proc.dropped.samples.length ? ` (${proc.dropped.samples.length} below the depth cut-off)` : ''}.</p>
         <div className="scroll">
           <table className="data">
             <thead><tr><th title="Include in the analysis">use</th><th>sample</th><th>reads</th>{ctx.dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
@@ -180,7 +195,7 @@ export default function DataTab({ ctx }: { ctx: Ctx }) {
                 const j = proc.samples.indexOf(s);
                 const reads = ctx.dsAll.counts.reduce((a, r) => a + r[k], 0);
                 return (
-                  <tr key={s} style={{ opacity: excluded || byRule || j < 0 ? 0.45 : 1 }} title={byRule ? 'Removed by a sidebar filter rule' : j < 0 && !excluded ? 'Below the read-depth cut-off' : undefined}>
+                  <tr key={s} style={{ opacity: excluded || byRule || j < 0 ? 0.45 : 1 }} title={byRule ? 'Removed by a sample filter rule (Data ▾)' : j < 0 && !excluded ? 'Below the read-depth cut-off' : undefined}>
                     <td><input type="checkbox" checked={!excluded} disabled={byRule} aria-label={`Use ${s}`}
                       onChange={(e) => ctx.setSt({ excluded: e.target.checked ? (ctx.st.excluded ?? []).filter((x) => x !== s) : [...(ctx.st.excluded ?? []), s] })} /></td>
                     <td><b>{s}</b></td><td>{ds.isRelative ? '—' : Math.round(reads).toLocaleString()}</td>
@@ -246,14 +261,13 @@ function RealExamples({ ctx }: { ctx: Ctx }) {
   const [err, setErr] = useState('');
   const load = async (id: string, open: string) => {
     setBusy(id); setErr('');
-    try { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open as Parameters<typeof ctx.goto>[0]); }
+    try { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open as TabId); }
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(null); }
   };
   return (
-    <div className="card">
-      <h2>Real public datasets</h2>
-      <p className="lede">Published studies, ready to explore. Data come from R packages that redistribute them (phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial); please cite the original studies.</p>
+    <div className="seg-panel">
+      <p className="small muted" style={{ marginTop: 0 }}>Published studies, ready to explore. Data come from R packages that redistribute them (phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial); please cite the original studies.</p>
       <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
         {PUBLIC_EXAMPLES.map((e) => (
           <div key={e.id} className="result">
@@ -261,11 +275,62 @@ function RealExamples({ ctx }: { ctx: Ctx }) {
             <div className="small muted">{e.study}</div>
             <div className="small">{e.type} · {e.size}</div>
             <div className="small" style={{ margin: '4px 0 8px' }}>Good for: {e.goodFor}</div>
-            <button className="btn small primary" disabled={busy !== null} onClick={() => load(e.id, e.open)}>{busy === e.id ? 'Loading…' : 'Load'}</button>
+            <button className="btn small primary" disabled={busy !== null} onClick={() => load(e.id, e.open)}>{busy === e.id ? 'Loading…' : `Load and open ${tabLabel(e.open)}`}</button>
           </div>
         ))}
       </div>
       {err && <div className="note">{err}</div>}
+    </div>
+  );
+}
+
+const tabLabel = (id: string) => TABS.find((t) => t.id === id)?.label ?? id;
+
+/** Simulated datasets, each built to demonstrate one module. */
+const TUTORIALS: { id: string; title: string; what: string; open: TabId; make: () => Dataset }[] = [
+  { id: 'ibd', title: 'IBD vs healthy (16S genera)', what: 'The general tour: composition, diversity, differential abundance, enrichment, prediction, networks.', open: 'differential', make: exampleDataset },
+  { id: 'timecourse', title: 'Antibiotic time course', what: '16 subjects × 6 time points: trajectories, volatility, recovery; design formulas with subject as block.', open: 'longitudinal', make: timecourseDataset },
+  { id: 'lowbiomass', title: 'Low-biomass study with blanks', what: 'Extraction blanks, mock communities and DNA concentrations for contaminant detection.', open: 'qc', make: lowBiomassDataset },
+  { id: 'functions', title: 'Pathway profiles (HUMAnN-like)', what: 'MetaCyc pathways with the genera that contribute to each one.', open: 'functions', make: functionsDataset },
+  { id: 'multiomics', title: 'Taxa + stool metabolome', what: 'A second table on the same samples: correlations, Mantel/Procrustes, sparse PLS.', open: 'integration', make: multiOmicsExample },
+  { id: 'virome', title: 'IBD virome (vOTUs)', what: 'geNomad/CheckV/iPHoP/BACPHLIP-style annotations, host range and virus–host coupling.', open: 'virome', make: viromeExample },
+  { id: 'mags', title: 'Genome-resolved (MAGs)', what: 'CheckM2 quality, GTDB lineages, DRAM modules, growth rates, breadth of coverage and assembly QC.', open: 'mags', make: magsExample },
+];
+
+function Tutorials({ ctx }: { ctx: Ctx }) {
+  return (
+    <div className="seg-panel">
+      <p className="small muted" style={{ marginTop: 0 }}>Simulated data, <b>not measurements</b>: each set is built so that one module has a clear signal to show. Names are real; use the real datasets for anything you report.</p>
+      <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
+        {TUTORIALS.map((t) => (
+          <div key={t.id} className="result">
+            <h4>{t.title} <span className="pill" style={{ marginLeft: 4 }}>simulated</span></h4>
+            <div className="small" style={{ margin: '4px 0 8px' }}>{t.what}</div>
+            <button className="btn small" onClick={() => { ctx.loadDataset(t.make()); ctx.goto(t.open); }}>Load and open {tabLabel(t.open)}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** After loading: what this dataset supports, in the order an analysis usually runs. */
+function NextSteps({ ctx }: { ctx: Ctx }) {
+  const d = ctx.dsAll;
+  const steps: { tab: TabId; why: string }[] = [];
+  if (d.coverage || d.mapping) steps.push({ tab: 'mapping', why: 'check mapping and breadth of coverage' });
+  if (d.samples.some((s) => /blank|negative|control_neg|ntc/i.test(Object.values(d.metadata[s] ?? {}).join(' ')))) steps.push({ tab: 'qc', why: 'blanks found: check for contaminants' });
+  steps.push({ tab: 'composition', why: 'who is there' }, { tab: 'diversity', why: 'how diverse, how samples differ' });
+  if (ctx.st.groupField && ctx.st.groupA && ctx.st.groupB) steps.push({ tab: 'differential', why: `${ctx.st.groupB} vs ${ctx.st.groupA}` });
+  for (const m of ['functions', 'mags', 'virome', 'integration'] as const) if (moduleHasData(m, d)) steps.push({ tab: m, why: 'available in these data' });
+  return (
+    <div className="card next-steps">
+      <span className="small muted"><b>Next steps for {d.name}:</b></span>
+      {steps.map((s, i) => (
+        <button key={s.tab} className="btn small" onClick={() => ctx.goto(s.tab)} title={TABS.find((t) => t.id === s.tab)?.blurb}>
+          {i + 1}. {tabLabel(s.tab)} <span className="muted">· {s.why}</span>
+        </button>
+      ))}
     </div>
   );
 }

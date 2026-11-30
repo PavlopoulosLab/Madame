@@ -51,7 +51,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>Machine learning: predict {ctx.contrast.b} vs {ctx.contrast.a}</h2>
         <p className="lede">Can the microbiome tell the groups apart, and which taxa drive the prediction? Follows SIAMCAT (Wirbel et al. 2021): log-standardised abundances, penalised logistic regression, λ tuned by inner cross-validation, repeated outer cross-validation with normalisation fitted only on training folds (no information leaks from test samples). {block ? <>Samples of the same <b>{block}</b> are kept in the same fold.</> : 'For repeated samples of the same subject, set a blocking field so they never split across folds.'}</p>
-        {ctx.contrast.numeric && <div className="note">The variable of interest is numeric. Classification needs two groups: switch to a categorical comparison in the sidebar.</div>}
+        {ctx.contrast.numeric && <div className="note">The variable of interest is numeric. Classification needs two groups: switch to a categorical comparison under Compare ▾ in the bar above.</div>}
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value as Model)}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
           <Field label="Features"><Seg value={norm} options={[{ value: 'log.std', label: 'log.std' }, { value: 'clr.std', label: 'CLR, standardised' }]} onChange={setNorm} /></Field>
@@ -164,7 +164,7 @@ function Confounders({ conf, ctx }: { conf: ReturnType<typeof confounderScreen>;
   return (
     <>
       <h2>Confounder screen</h2>
-      <p className="lede">Metadata variables associated with the label can make a classifier learn the confounder instead of the disease (Wirbel et al. 2021; e.g. medication, country, sequencing batch). Numeric: Welch t-test; categorical: χ² test.{flagged.length ? <> <b style={{ color: 'var(--coral)' }}>{flagged.length} variable(s) differ between {ctx.contrast.a} and {ctx.contrast.b}</b>: check that the prediction holds within their levels (filter samples in the sidebar) before interpreting it.</> : ' None of the metadata variables differs significantly between the groups.'}</p>
+      <p className="lede">Metadata variables associated with the label can make a classifier learn the confounder instead of the disease (Wirbel et al. 2021; e.g. medication, country, sequencing batch). Numeric: Welch t-test; categorical: χ² test.{flagged.length ? <> <b style={{ color: 'var(--coral)' }}>{flagged.length} variable(s) differ between {ctx.contrast.a} and {ctx.contrast.b}</b>: check that the prediction holds within their levels (filter samples under Data ▾ in the bar above) before interpreting it.</> : ' None of the metadata variables differs significantly between the groups.'}</p>
       <div className="scroll" style={{ maxHeight: 260 }}>
         <table className="data">
           <thead><tr><th>Variable</th><th>type</th><th>summary</th><th>p</th></tr></thead>

@@ -1,4 +1,4 @@
-// Sidebar: subset samples by metadata rules (and see manual exclusions from the Data tab).
+// Data drawer: subset samples by metadata rules (and see manual exclusions from the Data tab).
 import { useMemo, useState } from 'react';
 import type { Dataset, SampleFilter, Settings } from '../../lib/core/types';
 import { describeFilters, keptSamples, sampleMatches } from '../../lib/core/subset';
@@ -81,7 +81,7 @@ export default function FilterPanel({ dsAll, st, setSt, kept }: { dsAll: Dataset
             </select>
             {(filters.length > 0 || (st.excluded?.length ?? 0) > 0) && <button className="btn small" onClick={() => apply([], [])}>Reset</button>}
           </div>
-          {(st.excluded?.length ?? 0) > 0 && <div className="small muted" style={{ marginTop: 4 }}>{st.excluded!.length} sample(s) excluded by hand on the Data tab. <button className="link-btn" onClick={() => apply(filters, [])}>restore</button></div>}
+          {(st.excluded?.length ?? 0) > 0 && <div className="small muted" style={{ marginTop: 4 }}>{st.excluded!.length} sample(s) excluded by hand on the Data › Load page. <button className="link-btn" onClick={() => apply(filters, [])}>restore</button></div>}
           <div className="small muted" style={{ marginTop: 4 }}>Rules apply before filtering and normalisation; every tab, test and export uses the kept samples.</div>
         </div>
       )}

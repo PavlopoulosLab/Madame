@@ -1,0 +1,204 @@
+// The analysis context, always visible as one line under the menu: which data, what is compared, how taxa are
+// filtered and normalised, how results are shown, what is selected. Each chip opens a drawer with its settings.
+// The drawer does not block the page: figures update behind it while you change a setting.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import DesignPanel from '../features/setup/DesignPanel';
+import FilterPanel from '../features/setup/FilterPanel';
+import { categoricalFields } from '../lib/core/process';
+import { describeFilters } from '../lib/core/subset';
+import { RANKS, type Settings } from '../lib/core/types';
+import { Field, PALETTES } from '../ui';
+import type { Ctx } from './context';
+
+export interface DesignSummary { formula: string; n: number; dropped: number; label: string; error?: string }
+type Panel = 'data' | 'compare' | 'taxa' | 'display' | 'selection';
+
+const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts' };
+
+export default function ContextBar({ ctx, design, choosePalette }: { ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
+  const [open, setOpen] = useState<Panel | null>(null);
+  const { ds, dsAll, st, proc, selected } = ctx;
+  const rankLabel = ds.rankNames ? ds.rankNames[RANKS.indexOf(st.rank)] : st.rank;
+  const nFilters = (st.filters?.length ?? 0) + (st.excluded?.length ?? 0);
+  const compareText = design
+    ? design.error ? 'Design formula: needs attention' : `Model: ${design.label}`
+    : st.groupField && st.groupA && st.groupB ? `${st.groupB} vs ${st.groupA}` : 'No comparison set';
+  const compareWarn = !!design?.error || (!design && !(st.groupField && st.groupA && st.groupB));
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const chip = (id: Panel, label: string, value: ReactNode, opts: { warn?: boolean; title?: string } = {}) => (
+    <button className={'ctx-chip' + (open === id ? ' on' : '') + (opts.warn ? ' warn' : '')} aria-expanded={open === id} aria-controls="ctx-drawer"
+      title={opts.title} onClick={() => setOpen(open === id ? null : id)}>
+      <span className="ctx-label">{label}</span><span className="ctx-value">{value}</span><span className="ctx-caret" aria-hidden>▾</span>
+    </button>
+  );
+
+  return (
+    <>
+      <div className="ctxbar" role="region" aria-label="Analysis settings">
+        <div className="ctxbar-inner">
+          {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
+          {chip('compare', 'Compare', compareText, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
+          {chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Math.round(st.minPrevalence * 100)}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
+          {chip('display', 'Results', `FDR ${st.alpha} · top ${st.topN} · ${PALETTES[ctx.palette]?.label ?? ''}`, { title: 'Significance threshold and appearance' })}
+          {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
+        </div>
+      </div>
+      {open && (
+        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results and appearance', selection: 'Selected taxa' }[open]} onClose={() => setOpen(null)}>
+          {open === 'data' && <DataPanel ctx={ctx} close={() => setOpen(null)} nFilters={nFilters} />}
+          {open === 'compare' && <ComparePanel ctx={ctx} design={design} />}
+          {open === 'taxa' && <TaxaPanel ctx={ctx} />}
+          {open === 'display' && <DisplayPanel ctx={ctx} choosePalette={choosePalette} />}
+          {open === 'selection' && <SelectionPanel ctx={ctx} />}
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, [title]);
+  // rendered into <body>: the sticky header's backdrop-filter would otherwise trap position: fixed
+  return createPortal(
+    <aside id="ctx-drawer" className="drawer" role="dialog" aria-label={title} tabIndex={-1} ref={ref}>
+      <div className="drawer-head">
+        <h3>{title}</h3>
+        <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close (Esc)">✕</button>
+      </div>
+      <div className="drawer-body">{children}</div>
+      <div className="drawer-foot small muted">Changes apply at once to every view. Esc closes this panel.</div>
+    </aside>,
+    document.body,
+  );
+}
+
+function DataPanel({ ctx, close, nFilters }: { ctx: Ctx; close: () => void; nFilters: number }) {
+  const { ds, dsAll, st, setSt, proc } = ctx;
+  return (
+    <>
+      <div style={{ fontWeight: 700 }}>{ds.name}</div>
+      <div className="row small muted" style={{ margin: '6px 0 10px' }}>
+        <span className="pill">{proc.samples.length} samples analysed</span>
+        <span className="pill">{dsAll.features.length} features</span>
+        <span className="pill">{dsAll.metaFields.length} metadata fields</span>
+      </div>
+      <button className="btn small" onClick={() => { close(); ctx.goto('data'); }}>Load other data…</button>
+      <h4 className="drawer-sub">Which samples</h4>
+      <FilterPanel dsAll={dsAll} st={st} setSt={setSt} kept={ds.samples.length} />
+      {nFilters > 0 && <div className="small muted" style={{ marginTop: 6 }}>{describeFilters(st) || `${st.excluded?.length ?? 0} sample(s) excluded by hand on the Load page.`}</div>}
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the read-depth cut-off (Features panel) are also left out.</div>}
+    </>
+  );
+}
+
+function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null }) {
+  const { ds, st, setSt } = ctx;
+  const cats = categoricalFields(ds);
+  const allLevels = st.groupField ? [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? 'NA'))].sort() : [];
+  return (
+    <>
+      <p className="small muted" style={{ marginTop: 0 }}>Used by differential abundance, enrichment, prediction and every group colour.</p>
+      <Field label="Group samples by">
+        <select value={st.groupField} onChange={(e) => {
+          const f = e.target.value;
+          const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? 'NA'))].sort();
+          setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '' });
+        }}>
+          {cats.length === 0 && <option value="">(no metadata)</option>}
+          {cats.map((f) => <option key={f}>{f}</option>)}
+        </select>
+      </Field>
+      <div className="row">
+        <Field label="Reference (A)">
+          <select value={st.groupA} onChange={(e) => setSt({ groupA: e.target.value })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+        </Field>
+        <Field label="Compared (B)">
+          <select value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+        </Field>
+      </div>
+      <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />
+    </>
+  );
+}
+
+function TaxaPanel({ ctx }: { ctx: Ctx }) {
+  const { ds, st, setSt, proc, setSelected } = ctx;
+  return (
+    <>
+      <Field label={ds.rankNames ? 'Collapse to level' : 'Collapse to rank'} hint={ds.kind === 'functions' ? 'Functional profile: the last level is the function itself; EC numbers also collapse to their classes' : undefined}>
+        <select value={st.rank} onChange={(e) => { setSt({ rank: e.target.value as Settings['rank'] }); setSelected(new Set()); }}>
+          {RANKS.map((r, i) => ({ r, i })).slice(1)
+            .filter(({ i }) => !ds.rankNames || i === RANKS.length - 1 || (ds.rankNames[i] !== ds.rankNames[i - 1] && ds.features.some((f) => ds.taxonomy[f]?.[i] !== ds.taxonomy[f]?.[0])))
+            .map(({ r, i }) => <option key={r} value={r}>{ds.rankNames ? ds.rankNames[i] : r}</option>)}
+        </select>
+      </Field>
+      <Field label={`Keep taxa present in ≥ ${Math.round(st.minPrevalence * 100)}% of samples`} hint="Prevalence filter">
+        <input type="range" min={0} max={0.8} step={0.05} value={st.minPrevalence} onChange={(e) => setSt({ minPrevalence: +e.target.value })} />
+      </Field>
+      <div className="row">
+        <Field label="Detection ≥ (rel.)" hint="A taxon counts as present in a sample above this relative abundance">
+          <select value={st.minRelAbundance} onChange={(e) => setSt({ minRelAbundance: +e.target.value })}>
+            {[0, 0.0001, 0.001, 0.005, 0.01].map((v) => <option key={v} value={v}>{v === 0 ? '> 0' : `${v * 100}%`}</option>)}
+          </select>
+        </Field>
+        <Field label="Min. reads/sample">
+          <input type="number" min={0} step={500} value={st.minDepth} disabled={ds.isRelative} onChange={(e) => setSt({ minDepth: +e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Normalisation (composition & heatmap)">
+        <select value={st.normalisation} onChange={(e) => setSt({ normalisation: e.target.value as Settings['normalisation'] })}>
+          <option value="relative">Relative abundance</option>
+          <option value="clr">CLR (centred log-ratio)</option>
+          <option value="rarefy" disabled={ds.isRelative}>Rarefy to min. depth</option>
+          <option value="none">Raw counts</option>
+        </select>
+      </Field>
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off were removed.</div>}
+      <div className="small muted">{proc.taxa.length} kept; filters removed {proc.dropped.taxa}. Statistics use detected taxa only.</div>
+    </>
+  );
+}
+
+function DisplayPanel({ ctx, choosePalette }: { ctx: Ctx; choosePalette: (p: string) => void }) {
+  const { st, setSt, palette } = ctx;
+  return (
+    <>
+      <div className="row">
+        <Field label="FDR threshold">
+          <select value={st.alpha} onChange={(e) => setSt({ alpha: +e.target.value })}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v}>{v}</option>)}</select>
+        </Field>
+        <Field label="Top taxa shown">
+          <select value={st.topN} onChange={(e) => setSt({ topN: +e.target.value })}>{[8, 10, 15, 20, 30].map((v) => <option key={v}>{v}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Colour palette (all figures)">
+        <select value={palette} onChange={(e) => choosePalette(e.target.value)}>{Object.entries(PALETTES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+      </Field>
+      <div className="palette-swatch">{PALETTES[palette].colors.slice(0, 12).map((c) => <i key={c} style={{ background: c }} />)}</div>
+    </>
+  );
+}
+
+function SelectionPanel({ ctx }: { ctx: Ctx }) {
+  const { selected, setSelected } = ctx;
+  if (!selected.size) return <div className="small muted">Click taxa in any view (or drag on the volcano plot) to select them; the selection is shared by every view.</div>;
+  return (
+    <>
+      <div className="taglist">{[...selected].slice(0, 60).map((t) => <span key={t} className="chip on" onClick={() => ctx.toggle(t)} title="Remove">{t} ×</span>)}</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn small" onClick={() => navigator.clipboard?.writeText([...selected].join('\n'))}>Copy list</button>
+        <button className="btn small" onClick={() => setSelected(new Set())}>Clear</button>
+        <button className="btn small" onClick={() => ctx.goto('lists')}>Save as a list…</button>
+      </div>
+    </>
+  );
+}

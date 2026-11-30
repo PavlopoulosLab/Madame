@@ -33,7 +33,7 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
           <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => setSpec({ ...spec, group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f}>{f}</option>)}</select></Field>
           <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => setSpec({ ...spec, baseline: e.target.value })}><option value="">each subject's first sample</option>{L?.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
         </div>
-        {!spec.subject || !spec.time ? <div className="note">Choose the subject and time fields. No repeated measures in this dataset? Load the <a href="#data" onClick={(e) => { e.preventDefault(); ctx.goto('data'); }}>time-course example</a> on the Data tab.</div> : !ok ? <div className="note">Fewer than two subjects have two or more samples: nothing to follow over time.</div> : null}
+        {!spec.subject || !spec.time ? <div className="note">Choose the subject and time fields. No repeated measures in this dataset? Load the <a href="#data" onClick={(e) => { e.preventDefault(); ctx.goto('data'); }}>time-course example</a> on the Data › Load page.</div> : !ok ? <div className="note">Fewer than two subjects have two or more samples: nothing to follow over time.</div> : null}
         {ok && L && <SamplingDesign L={L} gcol={gcol} />}
       </div>
       {ok && L && (

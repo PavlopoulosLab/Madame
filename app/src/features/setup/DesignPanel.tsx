@@ -1,4 +1,4 @@
-// Sidebar controls for design formulas: variable of interest, covariates, pairing/blocking.
+// Comparison-drawer controls for design formulas: variable of interest, covariates, pairing/blocking.
 import { useMemo } from 'react';
 import type { Dataset, Settings, DesignSettings } from '../../lib/core/types';
 import { fieldType, type VarType } from '../../lib/stats/lm';
