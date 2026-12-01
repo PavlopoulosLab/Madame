@@ -1,0 +1,16 @@
+key	value
+measure	deviance
+nlambda	100
+lambda_min	0.06628170732928064
+lambda_1se	0.2675803964175517
+i1se	1
+imin	31
+intercept	0.02739897418811441
+apparent	0.5
+cv_auc	0.5
+cv_cor	NaN
+ntaxa	0
+nratios	0
+ms	626
+own_folds_ntaxa	0
+own_folds_cv	0.5

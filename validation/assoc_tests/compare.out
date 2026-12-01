@@ -1,0 +1,50 @@
+D2K Bray–Curtis: max |K − MiRKAT::D2K| = 8.60e-16 (max |K| 0.316); 15 negative eigenvalues set to 0 (6.1% of |λ|)
+D2K Jaccard: max |K − MiRKAT::D2K| = 8.05e-16 (max |K| 0.040); 29 negative eigenvalues set to 0 (23.0% of |λ|)
+D2K Aitchison: max |K − MiRKAT::D2K| = 6.82e-13 (max |K| 271.050); 0 negative eigenvalues set to 0 (0.0% of |λ|)
+MiRKAT binary IBD vs Control ~ age + sex + country (n = 50, 5 covariate df):
+  Bray–Curtis: Q 20.84192320 vs 20.84192320 (rel diff 2.7e-15); R² 0.45336439 vs 0.45336439; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  Jaccard: Q 0.6125774736 vs 0.6125774736 (rel diff 9.2e-15); R² 0.043360222 vs 0.043360222; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  Aitchison: Q 8466.967237 vs 8466.967237 (rel diff 8.6e-16); R² 0.11946479 vs 0.11946479; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  omnibus p (R's permutations) 0.001 vs 0.001
+  MC Bray–Curtis: p 0.0001 (own RNG, 9999 perms) vs MiRKAT 0.0001 (seed 2, 9999); |Δ| 0.0000, 0.00 SE
+  MC Jaccard: p 0.0001 (own RNG, 9999 perms) vs MiRKAT 0.0002 (seed 2, 9999); |Δ| 0.0001, 0.50 SE
+  MC Aitchison: p 0.0001 (own RNG, 9999 perms) vs MiRKAT 0.0001 (seed 2, 9999); |Δ| 0.0000, 0.00 SE
+  MC omnibus: p 0.0001 vs 0.0001; |Δ| 0.0000, 0.29 SE
+MiRKAT binary antibiotics_6m (no covariates) (n = 50, 0 covariate df):
+  Bray–Curtis: Q 4.712818755 vs 4.712818755 (rel diff 1.1e-15); R² 0.032546146 vs 0.032546146; p (R's 999 permutations) 0.0030000000000000027 vs 0.003
+  Jaccard: Q 0.3005240131 vs 0.3005240131 (rel diff 8.3e-15); R² 0.014123654 vs 0.014123654; p (R's 999 permutations) 0.049000000000000044 vs 0.049
+  Aitchison: Q 3903.164623 vs 3903.164623 (rel diff 2.2e-15); R² 0.035681497 vs 0.035681497; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  omnibus p (R's permutations) 0.002 vs 0.002
+  MC Bray–Curtis: p 0.0027 (own RNG, 9999 perms) vs MiRKAT 0.0034 (seed 2, 9999); |Δ| 0.0007, 0.85 SE
+  MC Jaccard: p 0.0421 (own RNG, 9999 perms) vs MiRKAT 0.0439 (seed 2, 9999); |Δ| 0.0018, 0.62 SE
+  MC Aitchison: p 0.0002 (own RNG, 9999 perms) vs MiRKAT 0.0006 (seed 2, 9999); |Δ| 0.0004, 1.15 SE
+  MC omnibus: p 0.0004 vs 0.0014; |Δ| 0.0010, 1.95 SE
+MiRKAT continuous bmi ~ age + sex (n = 50, 2 covariate df):
+  Bray–Curtis: Q 6.380999354 vs 6.380999354 (rel diff 1.3e-15); R² 0.0023178897 vs 0.0023178897; p (R's 999 permutations) 0.501 vs 0.501
+  Jaccard: Q 0.5376690792 vs 0.5376690792 (rel diff 8.3e-16); R² 0.0016304956 vs 0.0016304956; p (R's 999 permutations) 0.888 vs 0.888
+  Aitchison: Q 6111.913975 vs 6111.913975 (rel diff 3.9e-15); R² 0.0038332323 vs 0.0038332323; p (R's 999 permutations) 0.853 vs 0.853
+  omnibus p (R's permutations) 0.768 vs 0.768
+  MC Bray–Curtis: p 0.4951 (own RNG, 9999 perms) vs MiRKAT 0.4862 (seed 2, 9999); |Δ| 0.0089, 1.26 SE
+  MC Jaccard: p 0.8861 (own RNG, 9999 perms) vs MiRKAT 0.8852 (seed 2, 9999); |Δ| 0.0009, 0.20 SE
+  MC Aitchison: p 0.8464 (own RNG, 9999 perms) vs MiRKAT 0.8469 (seed 2, 9999); |Δ| 0.0005, 0.10 SE
+  MC omnibus: p 0.7410 vs 0.7343; |Δ| 0.0067, 1.06 SE
+MiRKAT continuous age (no covariates) (n = 50, 0 covariate df):
+  Bray–Curtis: Q 8.053931781 vs 8.053931781 (rel diff 8.8e-16); R² 0.0036636331 vs 0.0036636331; p (R's 999 permutations) 0.32799999999999996 vs 0.328
+  Jaccard: Q 0.6172196925 vs 0.6172196925 (rel diff 5.2e-15); R² 0.0022962874 vs 0.0022962874; p (R's 999 permutations) 0.8240000000000001 vs 0.824
+  Aitchison: Q 6655.638140 vs 6655.638140 (rel diff 1.9e-15); R² 0.0039989569 vs 0.0039989569; p (R's 999 permutations) 0.817 vs 0.817
+  omnibus p (R's permutations) 0.555 vs 0.555
+  MC Bray–Curtis: p 0.3216 (own RNG, 9999 perms) vs MiRKAT 0.3187 (seed 2, 9999); |Δ| 0.0029, 0.44 SE
+  MC Jaccard: p 0.8240 (own RNG, 9999 perms) vs MiRKAT 0.8258 (seed 2, 9999); |Δ| 0.0018, 0.34 SE
+  MC Aitchison: p 0.8060 (own RNG, 9999 perms) vs MiRKAT 0.8044 (seed 2, 9999); |Δ| 0.0016, 0.29 SE
+  MC omnibus: p 0.5445 vs 0.5470; |Δ| 0.0024, 0.34 SE
+ANOSIM ibd_sim subtype (Control/CD/UC), Bray–Curtis: R 0.615753376723 vs vegan 0.615753376723 (|Δ| 5.6e-16); p (vegan's 999 permutations) 0.001 vs 0.001; MC p 0.0001 vs vegan 0.0001 (9999 perms each, 0.00 SE)
+  rank boxes vs boxplot(dis.rank ~ class.vec) (plot.anosim), classes Between/CD/Control/UC: max |Δ| of stats and outlier counts 0 (4 outliers)
+ANOSIM ibd_sim diagnosis, Jaccard: R 0.165274755749 vs vegan 0.165274755749 (|Δ| 3.6e-16); p (vegan's 999 permutations) 0.001 vs 0.001; MC p 0.0001 vs vegan 0.0001 (9999 perms each, 0.00 SE)
+  rank boxes vs boxplot(dis.rank ~ class.vec) (plot.anosim), classes Between/Control/IBD: max |Δ| of stats and outlier counts 0 (8 outliers)
+ANOSIM ibd_sim country (4 groups), Aitchison: R 0.00229011028104 vs vegan 0.00229011028104 (|Δ| 1.9e-16); p (vegan's 999 permutations) 0.422 vs 0.422; MC p 0.4398 vs vegan 0.4428 (9999 perms each, 0.43 SE)
+  rank boxes vs boxplot(dis.rank ~ class.vec) (plot.anosim), classes Between/Germany/Greece/Netherlands/Spain: max |Δ| of stats and outlier counts 0 (0 outliers)
+ANOSIM dietswap AAM vs AFR, Bray–Curtis: R 0.406065316300 vs vegan 0.406065316300 (|Δ| 6.1e-16); p (vegan's 999 permutations) 0.001 vs 0.001; MC p 0.0002 vs vegan 0.0001 (9999 perms each, 0.71 SE)
+  rank boxes vs boxplot(dis.rank ~ class.vec) (plot.anosim), classes Between/AAM/AFR: max |Δ| of stats and outlier counts 0 (18 outliers)
+ANOSIM dietswap AAM vs AFR, Jaccard (tied distances): R 0.331082722106 vs vegan 0.331082722106 (|Δ| 6.1e-16); p (vegan's 999 permutations) 0.001 vs 0.001; MC p 0.0001 vs vegan 0.0001 (9999 perms each, 0.00 SE)
+  rank boxes vs boxplot(dis.rank ~ class.vec) (plot.anosim), classes Between/AAM/AFR: max |Δ| of stats and outlier counts 0 (0 outliers)
+Worker pipeline (6 distances incl. 3 UniFrac, 33 of 50 samples): ANOSIM max |Δ R|,|Δ p| vs full-matrix subset 0; MiRKAT max rel |Δ Q|,|Δ p| 0.0e+0, omnibus 0.005 vs 0.005; errors: none / none

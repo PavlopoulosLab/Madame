@@ -51,6 +51,7 @@ import Home from '../features/home/Home';
 import Composition from '../features/explore/Composition';
 import Krona from '../features/explore/Krona';
 import Core from '../features/explore/Core';
+import NeutralModel from '../features/explore/NeutralModel';
 import Patterns from '../features/network/Patterns';
 import Diversity from '../features/explore/Diversity';
 import Differential from '../features/compare/Differential';
@@ -383,7 +384,7 @@ export default function App() {
           {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
           {tab === 'krona' && <Krona ctx={ctx} />}
-          {tab === 'core' && <Core ctx={ctx} />}
+          {tab === 'core' && <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>}
           {tab === 'patterns' && <Patterns ctx={ctx} />}
           {tab === 'diversity' && <Diversity ctx={ctx} />}
           {tab === 'differential' && <Differential ctx={ctx} />}

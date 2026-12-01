@@ -8,6 +8,7 @@ import type { BasicDistance } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
 import { Field, Figure, TaskProgress, diverging, esc, fmtP, hideTip, showTip, trunc } from '../../ui';
+import IndicatorSpecies from './IndicatorSpecies';
 
 export default function Groups({ ctx }: { ctx: Ctx }) {
   const { ds, proc, st } = ctx;
@@ -55,6 +56,7 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
       </div>
       <PairwisePermanova ctx={ctx} field={field} groups={groups} />
       <GroupTime ctx={ctx} field={field} />
+      <IndicatorSpecies ctx={ctx} field={field} />
     </>
   );
 }

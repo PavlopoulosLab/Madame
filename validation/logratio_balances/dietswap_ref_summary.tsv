@@ -1,0 +1,15 @@
+key	value
+measure	Binomial Deviance
+nlambda	100
+i1se	45
+i1se_tight	46
+imin	100
+imin_tight	100
+intercept	0.245463522634649
+ntaxa	21
+nratios	22
+apparent	1
+cv_auc	0.966386554621849
+cv_cor	NA
+coda_taxa	Bacteroides vulgatus et rel.;Faecalibacterium prausnitzii et rel.;Clostridium cellulosi et rel.;Clostridium symbiosum et rel.;Bacteroides fragilis et rel.;Parabacteroides distasonis et rel.;Bryantella formatexigens et rel.;Bacteroides uniformis et rel.;Akkermansia;Lachnospira pectinoschiza et rel.;Anaerostipes caccae et rel.;Bacteroides plebeius et rel.;Lachnobacillus bovis et rel.;Ruminococcus bromii et rel.;Papillibacter cinnamivorans et rel.;Mitsuokella multiacida et rel.;Megasphaera elsdenii et rel.;Clostridium (sensu stricto);Clostridium difficile et rel.;Eubacterium hallii et rel.;Eubacterium ventriosum et rel.
+coda_coef	-0.07955795;0.25441876;-0.052209768;-0.015083233;-0.11932145;-0.0032763353;-0.058391078;-0.055953884;-6.9477999e-06;-0.021639372;-0.30135134;0.02897226;0.010478412;0.029157326;0.037525182;0.19295541;0.027463361;0.013592361;0.13017256;0.27526436;-0.29320865

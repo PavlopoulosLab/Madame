@@ -1,0 +1,16 @@
+key	value
+measure	mse
+nlambda	100
+lambda_min	0.18405780387209666
+lambda_1se	0.26703635876439924
+i1se	35
+imin	43
+intercept	5.1171394301155875
+apparent	0.9075373400636882
+cv_auc	NaN
+cv_cor	0.9014961369448705
+ntaxa	16
+nratios	17
+ms	1281
+own_folds_ntaxa	15
+own_folds_cv	0.883208352906352

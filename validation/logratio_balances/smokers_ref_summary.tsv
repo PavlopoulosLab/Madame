@@ -1,0 +1,15 @@
+key	value
+measure	Binomial Deviance
+nlambda	100
+i1se	1
+i1se_tight	1
+imin	31
+imin_tight	31
+intercept	0.0273989741881144
+ntaxa	0
+nratios	0
+apparent	0.5
+cv_auc	0.328828828828829
+cv_cor	NA
+coda_taxa	
+coda_coef	

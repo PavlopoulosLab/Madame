@@ -1,0 +1,61 @@
+taxon	coef	coef_tight	coef_min_tight
+Prevotella melaninogenica et rel.	0	0	0
+Bacteroides vulgatus et rel.	-0.201158926473435	-0.204344808949343	-0.507280063065465
+Oscillospira guillermondii et rel.	0	0	0
+Prevotella oralis et rel.	0	0	0
+Faecalibacterium prausnitzii et rel.	0.643287130299213	0.654302937070437	0.965768468365368
+Clostridium cellulosi et rel.	-0.132010199398198	-0.136491773092213	-0.224133502503439
+Clostridium symbiosum et rel.	-0.0381373189541073	-0.041534887694951	-0.354053323056404
+Allistipes et rel.	0	0	0
+Sporobacter termitidis et rel.	0	0	0.0541812398438841
+Subdoligranulum variable at rel.	0	0	0
+Clostridium orbiscindens et rel.	0	0	0
+Ruminococcus obeum et rel.	0	0	0
+Dialister	0	0	0
+Butyrivibrio crossotus et rel.	0	0	0
+Bacteroides fragilis et rel.	-0.301699264474955	-0.314071911017142	-0.750814913750704
+Uncultured Clostridiales I	0	0	-0.268034431832084
+Parabacteroides distasonis et rel.	-0.00828407592439553	-0.00783957657995788	0
+Bryantella formatexigens et rel.	-0.147639383021815	-0.14988227052481	0
+Bacteroides ovatus et rel.	0	0	0
+Clostridium sphenoides et rel.	0	0	0
+Bacteroides uniformis et rel.	-0.141477040615833	-0.141870130918697	-0.272275709794596
+Ruminococcus callidus et rel.	0	0	0
+Akkermansia	-1.75672195305292e-05	-0.00679670316655769	-0.477756996936567
+Dorea formicigenerans et rel.	0	0	-0.277873482614121
+Clostridium leptum et rel.	0	0	-0.355944736273048
+Bacteroides splachnicus et rel.	0	0	-0.0190922098371984
+Anaerotruncus colihominis et rel.	0	0	0.124231373242649
+Streptococcus bovis et rel.	0	0	0
+Prevotella tannerae et rel.	0	0	0.144258571177394
+Escherichia coli et rel.	0	0	0
+Lachnospira pectinoschiza et rel.	-0.0547142399906762	-0.0568748092360597	-0.164736273565867
+Sutterella wadsworthia et rel.	0	0	0
+Anaerostipes caccae et rel.	-0.761954162406444	-0.77203658978112	-1.47444302150768
+Phascolarctobacterium faecium et rel.	0	0	0
+Bifidobacterium	0	0	0
+Coprococcus eutactus et rel.	0	0	0
+Bacteroides plebeius et rel.	0.0732551393002984	0.0798972051054183	0.631607166098114
+Uncultured Mollicutes	0	0	0
+Lachnobacillus bovis et rel.	0.026494222352432	0.0249937612672476	0
+Streptococcus mitis et rel.	0	0	0
+Eubacterium rectale et rel.	0	0	0
+Outgrouping clostridium cluster XIVa	0	0	0
+Uncultured Clostridiales II	0	0	0
+Ruminococcus bromii et rel.	0.0737230719556056	0.0793728725848603	0.693544468533957
+Clostridium nexile et rel.	0	0	0
+Tannerella et rel.	0	0	0
+Bacteroides stercoris et rel.	0	0	0
+Papillibacter cinnamivorans et rel.	0.0948808414394201	0.112002073702146	1.17977497315515
+Enterobacter aerogenes et rel.	0	0	0
+Mitsuokella multiacida et rel.	0.487879625749026	0.498135752217907	0.929955734455679
+Megasphaera elsdenii et rel.	0.0694399524638601	0.0721990590198165	0.140301222672963
+Eubacterium biforme et rel.	0	0	0
+Ruminococcus gnavus et rel.	0	0	0
+Clostridium colinum et rel.	0	0	-0.114039781210118
+Oxalobacter formigenes et rel.	0	0	0
+Clostridium (sensu stricto)	0.034367712398317	0.0448866556476844	0.25489299840963
+Clostridium difficile et rel.	0.329135847353563	0.329135708083505	0.472247559467719
+Eubacterium hallii et rel.	0.695994349077112	0.705169570870102	1.3676536351502
+Eubacterium ventriosum et rel.	-0.741365713909457	-0.768352134608273	-1.9230752807923
+Klebisiella pneumoniae et rel.	0	0	0.225136316166868

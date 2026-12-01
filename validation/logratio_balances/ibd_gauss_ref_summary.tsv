@@ -1,0 +1,15 @@
+key	value
+measure	Mean-squared Error
+nlambda	100
+i1se	35
+i1se_tight	35
+imin	43
+imin_tight	43
+intercept	5.11571071019632
+ntaxa	16
+nratios	17
+apparent	0.907499336509803
+cv_auc	NA
+cv_cor	0.90161677368781
+coda_taxa	Faecalibacterium;[Ruminococcus] gnavus group;Streptococcus;Ruminococcus;Lachnoclostridium;[Ruminococcus] torques group;Dorea;Anaerostipes;Ruminococcaceae UCG-002;Dialister;Akkermansia;Christensenellaceae R-7 group;Collinsella;Barnesiella;Paraprevotella;unclassified Clostridia UCG-014
+coda_coef	-0.45458777;0.25955934;0.15358461;-0.073996112;0.24964086;0.13757613;0.004029927;0.15958972;-0.030009763;-0.03300859;-0.008573829;-0.086891788;-0.067665828;-0.00069641987;0.036019406;-0.2445699

@@ -1,0 +1,16 @@
+key	value
+measure	auc
+nlambda	100
+lambda_min	0.462962798668132
+lambda_1se	0.462962798668132
+i1se	2
+imin	2
+intercept	0.10551175077067292
+apparent	1
+cv_auc	0.5785256410256412
+cv_cor	NaN
+ntaxa	4
+nratios	2
+ms	263
+own_folds_ntaxa	4
+own_folds_cv	0.9695512820512822

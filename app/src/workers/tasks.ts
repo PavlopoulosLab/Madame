@@ -53,6 +53,16 @@ function brayCurtis(counts: number[][]): number[][] {
 }
 
 export const TASKS = {
+  /** log-ratio balance signature, coda4microbiome coda_glmnet (lib/methods/balances); x: samples × taxa */
+  balances: async (a: { x: number[][]; y: number[]; opts: import('../lib/methods/balances').BalanceOptions }) => (await import('../lib/methods/balances')).codaGlmnet(a.x, a.y, a.opts),
+  /** Sloan neutral community model, optionally on counts rarefied to the smallest sample (lib/methods/neutral) */
+  neutral: async (a: { X: number[][]; taxa: string[]; rarefy: boolean; seed: number }) => (await import('../lib/methods/neutral')).neutralRun(a.X, a.taxa, { rarefy: a.rarefy, seed: a.seed }),
+  /** indicator species analysis, indicspecies::multipatt IndVal.g (lib/methods/indval) */
+  indval: async (a: { X: number[][]; cluster: string[]; levels: string[]; combinations: boolean; maxOrder?: number; perms: number; seed: number }) => (await import('../lib/methods/indval')).indval(a.X, a.cluster, { levels: a.levels, combinations: a.combinations, maxOrder: a.maxOrder, perms: a.perms, seed: a.seed }),
+  /** distances built here (incl. UniFrac), then ANOSIM per distance + MiRKAT kernels and min-p omnibus (lib/stats/assoc) */
+  assocTests: async (a: import('../lib/stats/assoc').AssocArgs) => (await import('../lib/stats/assoc')).assocTests(a),
+  /** PERMDISP: betadisper (centroid) + ANOVA F + permutation of residuals (lib/stats/permdisp) */
+  permdisp: async (a: { D: number[][]; labels: string[]; groups: string[]; perms: number }) => (await import('../lib/stats/permdisp')).permdisp(a.D, a.labels, a.perms, 1, { groups: a.groups }),
   /** robust Aitchison PCA (gemelli rpca) of features × samples counts */
   rpca: (a: { counts: number[][]; k: number }) => rpca(a.counts, a.k),
   /** db-RDA with a permutation F test */

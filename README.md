@@ -36,6 +36,7 @@ Across all views:
 - **Help**: a searchable manual with every input format (with downloadable examples and the commands that produce the files), every analysis, an FAQ and a glossary; each view links to its own help.
 - **Phones and tablets**: the header slides away while scrolling, charts keep a readable size and scroll sideways or open full screen, and controls are finger-sized.
 - **Sessions**: ⤓ Save writes one `.madame.json` file with the data, settings, selections, lists and figure styles; ⤒ Open restores it on any computer, without uploading anything.
+- **Community tests**: PERMDISP, ANOSIM and MiRKAT kernel association tests on the Diversity page; indicator species (IndVal) on Several groups; coda4microbiome-style log-ratio signatures on Prediction; the Sloan neutral community model next to the core microbiome. Each is validated against its R package (`validation/permdisp`, `assoc_tests`, `indval`, `logratio_balances`, `neutral_model`).
 - **Filters**: prevalence, depth, low-count (N reads in a share of samples) and low-variance (IQR, SD, CV) filters, all written into the methods text.
 - **Accessibility**: keyboard-operable controls and sortable tables, a skip link, visible focus, WCAG AA text contrast and reduced motion on request.
 - **Share links** that carry the analysis settings (or, opt-in, a stored snapshot of the data); light and dark themes.

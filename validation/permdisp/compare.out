@@ -1,0 +1,27 @@
+== dietswap: n = 38, groups AAM/AFR (21/17); Bray–Curtis max |Δ| vs vegdist 5.00e-16; 7 ms
+  eigenvalues kept 37 vs 37 (negative 12 vs 12), max |Δλ| 2.66e-15; zeroed 0
+  distances to centroid max |Δ| eigen 1.89e-15, direct O(n²) 7.22e-16
+  group mean distances 0.390723, 0.194594 vs 0.390723, 0.194594 (max |Δ| 7.49e-16)
+  F 24.18804450 vs 24.18804450 (rel Δ 7.34e-16), df 1,36 vs 1,36; parametric p 0.000019289647 vs 0.000019289647 (rel Δ 6.20e-13)
+  permutation p (999) 0.0010 vs 0.0010; (99,999) 0.00001 vs 0.00001 (|Δ| 0.00000, MC SE of the difference 0.00001)
+== ibd_sim: n = 50, groups Control/IBD (24/26); Bray–Curtis max |Δ| vs vegdist 5.00e-16; 6 ms
+  eigenvalues kept 49 vs 49 (negative 15 vs 15), max |Δλ| 3.55e-15; zeroed 0
+  distances to centroid max |Δ| eigen 2.55e-15, direct O(n²) 1.39e-15
+  group mean distances 0.295414, 0.328453 vs 0.295414, 0.328453 (max |Δ| 1.28e-15)
+  F 3.47536273 vs 3.47536273 (rel Δ 6.52e-15), df 1,48 vs 1,48; parametric p 0.068410774 vs 0.068410774 (rel Δ 7.61e-13)
+  permutation p (999) 0.0630 vs 0.0630; (99,999) 0.06830 vs 0.06693 (|Δ| 0.00137, MC SE of the difference 0.00112)
+== ibd_subtype: n = 50, groups CD/Control/UC (14/24/12); Bray–Curtis max |Δ| vs vegdist 5.00e-16; 2 ms
+  eigenvalues kept 49 vs 49 (negative 15 vs 15), max |Δλ| 3.55e-15; zeroed 0
+  distances to centroid max |Δ| eigen 2.89e-15, direct O(n²) 1.39e-15
+  group mean distances 0.288257, 0.295414, 0.339762 vs 0.288257, 0.295414, 0.339762 (max |Δ| 1.33e-15)
+  F 2.95096488 vs 2.95096488 (rel Δ 2.41e-15), df 2,47 vs 2,47; parametric p 0.062046755 vs 0.062046755 (rel Δ 1.63e-12)
+  permutation p (999) 0.0460 vs 0.0700; (99,999) 0.06167 vs 0.06172 (|Δ| 0.00005, MC SE of the difference 0.00108)
+  pair CD-Control: t -0.427156 vs -0.427156 (CD-Control), p_obs 0.671810 vs 0.671810, p_perm 0.670 vs 0.658
+  pair CD-UC: t -2.069741 vs -2.069741 (CD-UC), p_obs 0.0494047 vs 0.0494047, p_perm 0.042 vs 0.046
+  pair Control-UC: t -1.937554 vs -1.937554 (Control-UC), p_obs 0.0610202 vs 0.0610202, p_perm 0.055 vs 0.062
+== smokers: n = 73, groups nonsmoker/smoker (36/37); Bray–Curtis max |Δ| vs vegdist 5.55e-16; 17 ms
+  eigenvalues kept 72 vs 72 (negative 21 vs 21), max |Δλ| 1.02e-14; zeroed 0
+  distances to centroid max |Δ| eigen 2.78e-15, direct O(n²) 1.28e-15
+  group mean distances 0.442943, 0.454382 vs 0.442943, 0.454382 (max |Δ| 1.94e-15)
+  F 0.18249152 vs 0.18249152 (rel Δ 3.35e-14), df 1,71 vs 1,71; parametric p 0.67053349 vs 0.67053349 (rel Δ 4.02e-13)
+  permutation p (999) 0.6870 vs 0.6750; (99,999) 0.66994 vs 0.67140 (|Δ| 0.00146, MC SE of the difference 0.00210)

@@ -1,0 +1,15 @@
+key	value
+measure	AUC
+nlambda	100
+i1se	2
+i1se_tight	2
+imin	2
+imin_tight	2
+intercept	0.105473292395407
+ntaxa	4
+nratios	2
+apparent	1
+cv_auc	0.578525641025641
+cv_cor	NA
+coda_taxa	Faecalibacterium;Escherichia-Shigella;[Ruminococcus] gnavus group;Christensenellaceae R-7 group
+coda_coef	-0.90138017;0.09861983;0.90138017;-0.09861983

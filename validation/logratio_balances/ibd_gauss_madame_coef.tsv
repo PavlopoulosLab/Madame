@@ -1,0 +1,61 @@
+taxon	coef	coef_norm	coef_min
+Bacteroides	0	0	0
+Faecalibacterium	-0.37026402195207686	-0.45489650950358923	-0.39186182241098555
+Escherichia-Shigella	0	0	0
+Blautia	0	0	0
+Prevotella	0	0	0
+[Ruminococcus] gnavus group	0.21142758105042142	0.25975429134476413	0.21695679641242088
+Streptococcus	0.12536231327502095	0.15401679707212673	0.13276865876898902
+Bifidobacterium	0	0	0
+Agathobacter	0	0	0
+unclassified Lachnospiraceae	0	0	0
+Alistipes	0	0	0
+Subdoligranulum	0	0	0
+Roseburia	0	0	0
+Ruminococcus	-0.060331960110678914	-0.07412223829138276	-0.08828892753971879
+Lachnoclostridium	0.20276453534987815	0.24911110427497837	0.22770449869177226
+[Ruminococcus] torques group	0.11143373896845873	0.13690452188802418	0.13130298749695818
+Dorea	0.003635638414143003	0.004466648462606698	0.019787329803991244
+Parabacteroides	0	0	0
+Fusicatenibacter	0	0	0
+Anaerostipes	0.12923998632429964	0.15878080283702203	0.14668555364592512
+Romboutsia	0	0	-0.022377329843850297
+Clostridium sensu stricto 1	0	0	0
+Sutterella	0	0	0
+Ruminococcaceae UCG-002	-0.02483581471333399	-0.030512620060168246	-0.02219838966670488
+Phascolarctobacterium	0	0	0
+Dialister	-0.026936421200555505	-0.033093369207330435	-0.05496672181543393
+Coprococcus	0	0	0
+Akkermansia	-0.007575055019167271	-0.009306510714570136	-0.03134761637547761
+Christensenellaceae R-7 group	-0.07031790624998194	-0.08639070558375105	-0.08319584738401273
+Lachnospira	0	0	0
+unclassified Ruminococcaceae	0	0	0
+Oscillibacter	0	0	0
+Intestinibacter	0	0	0
+Collinsella	-0.053955092985120426	-0.06628778929012334	-0.05457325453249997
+UCG-005	0	0	0
+Odoribacter	0	0	0
+Barnesiella	-0.00026669720844796905	-0.0003276570825804799	0
+Muribaculaceae	0	0	0
+Paraprevotella	0.030088422597917115	0.03696583412047777	0.08319584738401273
+unclassified Clostridia UCG-014	-0.19946924654077608	-0.24506260026650414	-0.20959176263538565
+Fusobacterium	0	0	0
+Hungatella	0	0	0
+Haemophilus	0	0	0
+Fournierella	0	0	0
+Enterococcus	0	0	0
+Eggerthella	0	0	0
+Flavonifractor	0	0	0
+Turicibacter	0	0	0
+Parasutterella	0	0	0
+Desulfovibrio	0	0	0
+Actinomyces	0	0	0
+unclassified Bacteroidales	0	0	0
+Veillonella	0	0	0
+Holdemanella	0	0	0
+Methanobrevibacter	0	0	0
+Cloacibacillus	0	0	0
+Klebsiella	0	0	0
+Megamonas	0	0	0
+Bilophila	0	0	0
+Erysipelatoclostridium	0	0	0

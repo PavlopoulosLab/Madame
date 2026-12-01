@@ -15,6 +15,8 @@ import { hclust, leaves, type Linkage, type TreeNode } from '../../lib/stats/clu
 import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { permanovaDesign, type PermResult } from '../../lib/stats/permanova';
 import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels } from '../../ui';
+import DispersionTest from './DispersionTest';
+import AssocTests from './AssocTests';
 
 export default function Diversity({ ctx }: { ctx: Ctx }) {
   return (
@@ -22,6 +24,7 @@ export default function Diversity({ ctx }: { ctx: Ctx }) {
       <div className="card"><Alpha ctx={ctx} /></div>
       <Richness ctx={ctx} />
       <div className="card"><Beta ctx={ctx} /></div>
+      <AssocTests ctx={ctx} />
       <RpcaCard ctx={ctx} />
       <DbrdaCard ctx={ctx} />
       {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
@@ -126,6 +129,7 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const x = lin(x0, x1, m.l, W - m.r), y = lin(y0, y1, H - m.b, m.t);
 
   return (
+    <>
     <Figure title={isN ? 'Beta diversity (NMDS)' : 'Beta diversity (PCoA)'} name={`${shownM}_${dist}`}
       subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
       tools={<>
@@ -164,15 +168,14 @@ function Beta({ ctx }: { ctx: Ctx }) {
           })()}
         </svg>
         <div>
-          <h3 style={{ marginTop: 0 }}>Group dispersion</h3>
-          <table className="data">
-            <thead><tr><th>Group</th><th>n</th><th>mean dist. to centroid</th></tr></thead>
-            <tbody>{levels.map((l) => <tr key={l}><td><span style={{ color: ctx.groupColor(l) }}>●</span> {l}</td><td>{ctx.groups.get(l)?.length}</td><td>{res.disp[l]?.toFixed(3)}</td></tr>)}</tbody>
-          </table>
+          <h3 style={{ marginTop: 0 }}>Spread of each group</h3>
+          <p className="small" style={{ marginTop: 0 }}>Tested below with PERMDISP (distance of each sample to its group centroid on the same distance).</p>
           <p className="small muted">PERMANOVA is sensitive to differences in spread as well as location; compare dispersions before reading a significant result as a shift in composition. Aitchison = Euclidean distance on CLR values (compositionally valid).</p>
         </div>
       </div>
     </Figure>
+    {levels.length > 1 && <DispersionTest ctx={ctx} distance={dist} />}
+    </>
   );
 }
 
