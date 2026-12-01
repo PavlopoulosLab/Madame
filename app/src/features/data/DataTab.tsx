@@ -24,6 +24,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import TaxonomyBrowser from './TaxonomyBrowser';
+import { FormatPreview, type Slot } from './FormatPreview';
 import { LARGE_CELLS, MAX_FEATURES, cellsOf, reduceLarge } from '../../lib/core/large';
 import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc, AllNone } from '../../ui';
 
@@ -34,9 +35,10 @@ function readFile(f: File): Promise<string> {
   return f.text();
 }
 
-function Drop(props: { label: string; hint: string; accept?: string; onFile: (f: File) => void; done?: string; tools?: string[] }) {
+function Drop(props: { label: string; hint: string; accept?: string; onFile: (f: File) => void; done?: string; tools?: string[]; slot: Slot }) {
   const [over, setOver] = useState(false);
   return (
+    <div className="drop-wrap">
     <label className={'drop' + (over ? ' over' : '')}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) props.onFile(f); }}>
@@ -45,6 +47,8 @@ function Drop(props: { label: string; hint: string; accept?: string; onFile: (f:
       <span className="small muted">{props.done ? `✓ ${props.done}` : props.hint}</span>
       {props.tools && !props.done && <ToolMarks ids={props.tools} h={15} />}
     </label>
+    <FormatPreview slot={props.slot} />
+    </div>
   );
 }
 
@@ -170,11 +174,11 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
           <div className="seg-panel">
             <p className="small muted" style={{ marginTop: 0 }}>Processed tables only (no FASTQ), up to {MAX_MB} MB per file. Only the abundance table is required; add the others to unlock more views. <a href="#help/format-table">Accepted formats and examples</a> · <a href="#help/format-qiime2">QIIME 2</a> · <a href="#help/format-dada2">DADA2</a> · <a href="#help/format-metaphlan">MetaPhlAn</a> · <a href="#help/format-functions">HUMAnN / PICRUSt2</a> · <a href="#help/format-metadata">metadata</a></p>
             <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-              <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} done={pending.names.table} tools={['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify']} />
-              <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} done={pending.names.meta} />
-              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv (with Confidence), DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)" onFile={handle('taxonomy')} done={pending.names.taxonomy} tools={['silva', 'gtdb', 'unite', 'pr2']} />
-              <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} done={pending.names.tree} tools={['qiime2']} />
-              <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} done={pending.names.viral} tools={['genomad', 'checkv', 'iphop']} />
+              <Drop label="1 · Abundance table" hint="TSV/CSV, BIOM-JSON, QIIME 2 export, MetaPhlAn, Kraken/Bracken, MGnify; functional: HUMAnN, PICRUSt2" onFile={handle('table')} slot="table" done={pending.names.table} tools={['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify']} />
+              <Drop label="2 · Sample metadata" hint="First column = sample ID (QIIME 2 format OK). Needed for any group comparison" onFile={handle('meta')} slot="meta" done={pending.names.meta} />
+              <Drop label="3 · Taxonomy (optional)" hint="QIIME 2 taxonomy.tsv (with Confidence), DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)" onFile={handle('taxonomy')} slot="taxonomy" done={pending.names.taxonomy} tools={['silva', 'gtdb', 'unite', 'pr2']} />
+              <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} slot="tree" done={pending.names.tree} tools={['qiime2']} />
+              <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} slot="viral" done={pending.names.viral} tools={['genomad', 'checkv', 'iphop']} />
             </div>
             {err && <div className="note">{err}</div>}
             {issues.length > 0 && (
