@@ -84,8 +84,8 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     for (const e of entries) e.row = e.row.filter((_, k) => remaining[k] > 0);
   }
   const rel = entries.map((e) => e.row.map((v, k) => v / totals[k]));
-  // Legacy pseudo-count representation. Never label this as measured read depth.
-  const counts = ds.isRelative ? rel.map((r) => r.map((v) => Math.round(v * 1e4))) : entries.map((e) => e.row);
+  // Relative input has no measured library size. Keep rare proportions intact.
+  const counts = ds.isRelative ? rel : entries.map(e => e.row);
   // CLR with pseudocount 0.5 on counts, or half the minimum non-zero proportion for relative data
   // a loop, not Math.min(...array): spreading millions of values overflows the call stack on large tables
   let minNZ = 1;

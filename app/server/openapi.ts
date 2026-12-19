@@ -77,7 +77,7 @@ export const openapi = {
     '/composition': analysis('Relative abundance', 'Top taxa (topN) per sample and per group mean.', [{ name: 'all', in: 'query', schema: { type: 'boolean' }, description: 'Return every taxon, not only the top N.' }]),
     '/alpha': analysis('Alpha diversity', 'Observed, Shannon, Simpson, Chao1 (counts only), Pielou per sample; Kruskal–Wallis across groups and Wilcoxon for groupB vs groupA.'),
     '/beta': analysis('Beta diversity', 'Distance (Bray–Curtis, Jaccard, Aitchison), PCoA (3 axes), PERMANOVA and group dispersion.'),
-    '/differential': analysis('Consensus differential abundance', 'Four methods (CLR + Welch t, Wilcoxon, ALDEx2-like, LinDA-like) with BH FDR, a majority-vote consensus and Robust Rank Aggregation.'),
+    '/differential': analysis('Consensus differential abundance', 'CLR with Welch t and Wilcoxon, plus ALDEx2 and LinDA approximations for count inputs. Returns exploratory agreement and Robust Rank Aggregation. Check designChecks in JSON for study design warnings. When a screened metadata field has no shared levels the response includes X-Madame-Design-Warning.'),
     '/heat-tree': analysis('Heat-tree statistics', 'Wilcoxon test and log2 median ratio at every node of the taxonomy, kingdom to the chosen rank.'),
     '/report': analysis('Everything at once', 'summary + alpha + beta + differential (when two groups are defined).'),
     '/public/srascout/projects': { get: { summary: 'Search SRAscout projects (relay)', description: 'Same query parameters as SRAscout /v1/projects (assay_type, tissue, organism, disease_state, tag, accession, limit, offset, sort, …). Spaced to 1 request per 5 s and cached for 10 minutes.', responses: { 200: { description: 'SRAscout response' } } } },

@@ -56,7 +56,7 @@ export function Quick({ctx:c}:{ctx:Ctx}){
  {TABS.filter(t=>matchesTool(t.id,q)).sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id))).map(t=><div key={t.id}><button aria-label={'Favourite '+t.label} aria-pressed={pins.includes(t.id)} onClick={()=>{const a=pins.includes(t.id)?pins.filter(x=>x!==t.id):[...pins,t.id];pin(a);try{localStorage.setItem('madame.tools',JSON.stringify(a))}catch{ /* session only */ }}}>{pins.includes(t.id)?'★':'☆'}</button><button onClick={()=>{ref.current?.close();c.goto(t.id)}}>{t.label}</button></div>)}</dialog></>
 }
 
-export type Snapshot={name:string;settings:Settings;summary:string};
+export type { SavedBranch as Snapshot } from '../../lib/io/session';
 export function Workflow({ctx:c}:{ctx:Ctx}){
  const [name,set]=useState(''),[error,warn]=useState('');
  const s=c.st, {rank,minDepth,minPrevalence,minRelAbundance,alpha}=s;
@@ -70,19 +70,19 @@ export function Workflow({ctx:c}:{ctx:Ctx}){
  return <section className="card review"><h2>Workflow review</h2>
  <h3>1 · Aggregate and filter</h3>
  <label>Rank <select value={rank} onChange={e=>c.setSt({rank:e.target.value as Settings['rank']})}>{RANKS.map(r=><option key={r}>{r}</option>)}</select></label>
- {(['minDepth','minPrevalence','minRelAbundance','alpha'] as const).map((k,i)=><label key={k}>{['Depth','Prevalence','Detection','FDR'][i]} <input type="number" disabled={i===0 && c.proc.isRelative} step={i?0.001:1} min={i===3?0.000001:0} max={i?1:1e9} value={s[k]} onChange={e=>{if(e.target.value&&e.target.validity.rangeOverflow===false&&!e.target.validity.rangeUnderflow&&(i||Number.isInteger(+e.target.value)))c.setSt({[k]:+e.target.value})}}/></label>)}
+ {(['minDepth','minPrevalence','minRelAbundance','alpha'] as const).map((k,i)=><label key={k}>{['Depth','Prevalence','Detection','FDR'][i]} <input type="number" disabled={i===0 && c.proc.isRelative} step={i?0.001:1} min={i===3?0.000001:0} max={i===3?0.999999:i?1:1e9} value={s[k]} onChange={e=>{if(e.target.value&&e.target.validity.rangeOverflow===false&&!e.target.validity.rangeUnderflow&&(i||Number.isInteger(+e.target.value)))c.setSt({[k]:+e.target.value})}}/></label>)}
  <p>Recipes transfer only these five controls. {c.proc.isRelative && 'Depth is ignored for relative inputs.'}</p><button onClick={()=>download('recipe.json',JSON.stringify(recipe))}>Save recipe</button>
  <label> Load recipe <input type="file" accept=".json" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{
  if(f.size>4096)throw Error();
  const {rank,minDepth,minPrevalence,minRelAbundance,alpha}=JSON.parse(await f.text());
- if(!RANKS.includes(rank)||!Number.isInteger(minDepth)||minDepth<0||minDepth>1e9||![alpha,minPrevalence,minRelAbundance].every(x=>Number.isFinite(x)&&x>=0&&x<=1)||alpha<0.000001)throw Error();
+ if(!RANKS.includes(rank)||!Number.isInteger(minDepth)||minDepth<0||minDepth>1e9||![alpha,minPrevalence,minRelAbundance].every(x=>Number.isFinite(x)&&x>=0&&x<=1)||alpha<0.000001||alpha>=1)throw Error();
  c.setSt({rank,minDepth,minPrevalence,minRelAbundance,alpha});warn('');
  }catch{warn('Invalid recipe. No changes applied.')}}}/></label>{error}
  <h3>2 · Review and compare</h3><p>{summary}</p>
  <button onClick={()=>c.goto('robustness')}>Check robustness</button>
  <input aria-label="Branch name" placeholder="Branch name" value={name} onChange={e=>set(e.target.value)}/>
  <button disabled={!name.trim()||c.snapshots.some(x=>x.name===name.trim())} onClick={()=>{c.saveSnapshot({name:name.trim(),settings:s,summary});set('')}}>Save branch</button>
- <p>Last 20 branches in memory for this dataset. Restoring settings reruns the analysis.</p>
+ <p>The latest 20 branches for this dataset are included in saved sessions. Restoring settings reruns the analysis.</p>
  {c.snapshots.map(x=><p key={x.name}><button onClick={()=>c.restore(x.settings)}>Restore {x.name}</button> {x.summary} Changed settings · {Object.keys({...s,...x.settings}).filter(k=>JSON.stringify(s[k as keyof Settings])!==JSON.stringify(x.settings[k as keyof Settings])).join(', ')||'none'}</p>)}
  <details><summary>Settings history</summary>{c.history().slice().reverse().map(({at,settings},i)=><div key={i}><button onClick={()=>c.restore(settings)}>Restore {at}</button> {settings.rank} · prevalence {settings.minPrevalence}</div>)}</details>
  <h3>3 · Manuscript draft</h3><p>Refresh replaces your edits. Verify methods, covariates and citations before publication. Edits expire on leaving this view.</p>

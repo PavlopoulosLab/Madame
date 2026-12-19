@@ -111,6 +111,6 @@ export function parseFunctional(g: Grid, name: string): Dataset {
   }
   if (contribTaxa.size) ds.contrib = { taxa: [...contribTaxa.keys()], samples: [...ds.samples], rows };
   const types = [...new Set(ds.features.map((f) => ds.taxonomy[f][0]))];
-  ds.notes.unshift(`Functional profile: ${ds.features.length.toLocaleString()} ${types.join(' / ')} features. Values are treated as relative (count-based methods use scaled pseudo-counts).`);
+  ds.notes.unshift(`Functional profile: ${ds.features.length.toLocaleString()} ${types.join(' / ')} features. Values are treated as relative abundances with unknown read depths.`);
   return ds;
 }

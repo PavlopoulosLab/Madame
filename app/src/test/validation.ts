@@ -195,3 +195,51 @@ for (const kind of DISTANCES) {
 }
 assert.throws(()=>sampleDistances({n:3},['Weighted UniFrac']),/needs a tree/);
 console.log('Settings, routing and distance regression checks passed');
+
+import { cooccurrence } from '../lib/methods/network';
+import { metaAnalyse, harmonise, type StudyEffects } from '../lib/methods/meta';
+import { buildContext } from '../../server/analysis';
+for(const alpha of [NaN,Infinity,-1,0,1,2]) {
+  assert.throws(()=>checkSettings({...settings,alpha}),/alpha/);
+  assert.throws(()=>runDA(countData,idxA,idxB,alpha),/Alpha/);
+}
+assert.throws(()=>runDA(countData,idxA,[0,13]),/non-overlapping/);
+assert.throws(()=>checkSettings({filters:[{kind:'range',field:'age',min:5,max:2}]}));
+assert.throws(()=>buildContext({example:true,settings:{groupA:'A',groupB:'A'}}),/must differ/);
+const savedState={madame:'session',version:1,dataset:relative,settings,snapshots:[{name:'A',settings,summary:'baseline'}]};
+assert.equal(parseSession(JSON.stringify(savedState)).snapshots?.[0].name,'A');
+for(const invalid of [{alpha:2},{groupA:'B'}, {minPrevalence:-1},{topN:2.5},{filters:[{}]},{design:{enabled:true}}]){
+  const broken={...settings,...invalid};
+  assert.throws(()=>parseSession(JSON.stringify({...savedState,settings:broken})));
+  assert.throws(()=>parseSession(JSON.stringify({...savedState,snapshots:[{name:'A',settings:broken,summary:''}]})));
+}
+const networkOptions={minPrev:1,minAbs:0,alpha:0.05};
+const net=cooccurrence(noCounts,idxA,{...networkOptions,method:'rho'});
+assert.equal(net.nodes.length,3,'Retain taxa present below 0.005%');
+assert.ok(net.edges.length>0 && net.edges.every(e=>Number.isNaN(e.q)));
+assert.throws(()=>cooccurrence(noCounts,idxA,{...networkOptions,method:'sparcc'}),/original counts/);
+const first:StudyEffects={study:'first',proc:rp,idxA,idxB,taxa:['Bacteroides'],effect:[1],se:[0.1],prevalence:[1],nA:12,nB:12};
+const second={...first,study:'second'};
+const pooled=metaAnalyse([first,second],'Genus','REML',2,.1);
+assert.equal(pooled.length,1);
+assert.equal(pooled[0].robust,null);
+assert.equal(metaAnalyse([first,{...second,nB:1}],'Genus','REML',2,.1).length,0);
+assert.deepEqual(harmonise([{...first,taxa:['Bacteroides','Bacteroides']},second],'Genus')[0].members,[null,0]);
+console.log('Invalid settings, overlapping groups, session branches, rare features and meta-analysis passed');
+
+import { detectLongitudinal } from '../lib/methods/longitudinal';
+import { foldWarning } from '../lib/methods/ml';
+import { exampleDataset } from '../data/example';
+import { timecourseDataset } from '../data/timecourse';
+assert.equal(detectLongitudinal(exampleDataset()).subject, undefined);
+assert.equal(detectLongitudinal(timecourseDataset()).subject, 'subject');
+assert.equal(foldWarning(labels, 5, ids), '');
+assert.match(foldWarning(labels, 10, ids), /independent blocks/);
+assert.match(foldWarning(labels, 3, ['']), /nonempty/);
+const mixed = makeFolds([0,1,0,0,1,1],3,mulberry32(11),['a','a','b','c','d','e']);
+assert.equal(mixed[0],mixed[1]);
+assert.deepEqual(new Set(mixed.slice(2)),new Set([1,2]));
+assert.deepEqual(alphaDiversity(noCounts).Observed,alphaDiversity(rp).Observed);
+assert.equal(rp.counts[2][0],rp.rel[2][0]);
+assert.throws(()=>parseSession(JSON.stringify({...session,settings:{...settings,groupField:'unknown'}})), /Missing metadata/);
+console.log('Subject detection, mixed blocks and measurement checks passed');

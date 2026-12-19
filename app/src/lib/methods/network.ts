@@ -48,16 +48,24 @@ const variance = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.l
  */
 export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null; sparccFn?: (counts: number[][]) => number[][] }): Net {
   const n = samples.length;
-  const keep = p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => p.counts[i][j] > 0).length / Math.max(1, n) >= o.minPrev);
+  if (p.isRelative && o.method==='sparcc') throw Error('SparCC requires original counts in MADAME.');
+  const input = p.isRelative ? p.rel : p.counts;
+  const keep = p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => input[i][j] > 0).length / Math.max(1, n) >= o.minPrev);
   // recompute CLR within the kept taxa so the network is not driven by the filtered tail
+  let smallest=Infinity;
+  if (p.isRelative) for(const i of keep) for(const j of samples) {
+    const v=input[i][j];
+    if(v>0 && v<smallest) smallest=v;
+  }
+  const offset = Number.isFinite(smallest) ? Math.max(Number.MIN_VALUE,smallest/2) : .5;
   const clr = keep.map(() => new Array(n).fill(0));
   samples.forEach((j, k) => {
-    const logs = keep.map((i) => Math.log(p.counts[i][j] + 0.5));
+    const logs = keep.map((i) => Math.log(input[i][j] + offset));
     const g = logs.reduce((a, b) => a + b, 0) / Math.max(1, logs.length);
     keep.forEach((_, t) => (clr[t][k] = logs[t] - g));
   });
   const vecs = o.method === 'spearman' ? clr.map((r) => standardise(ranks(r))) : clr.map(standardise);
-  const scCounts = keep.map((i) => samples.map((j) => p.counts[i][j]));
+  const scCounts = o.method!=='sparcc' ? [] : keep.map((i) => samples.map((j) => p.counts[i][j]));
   const sc = o.method === 'sparcc' && keep.length > 2 && n > 2 ? (o.sparccFn ? o.sparccFn(scCounts) : sparcc(scCounts, { iter: 20 })) : null;
   const pairs: { a: number; b: number; w: number; p: number }[] = [];
   for (let a = 0; a < keep.length; a++)
@@ -79,10 +87,10 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
       pairs.push({ a, b, w, p: pv });
     }
   const tested = !NO_TEST.includes(o.method) || (o.method === 'sparcc' && !!o.perm);
-  const q = tested ? bh(pairs.map((x) => x.p)) : pairs.map(() => 0);
+  const q = tested ? bh(pairs.map((x) => x.p)) : pairs.map(() => NaN);
   const edges: NetEdge[] = [];
   pairs.forEach((x, k) => {
-    if (Math.abs(x.w) >= o.minAbs && q[k] < o.alpha) edges.push({ source: p.taxa[keep[x.a]], target: p.taxa[keep[x.b]], weight: x.w, q: q[k] });
+    if (Math.abs(x.w) >= o.minAbs && (!tested || q[k] < o.alpha)) edges.push({ source: p.taxa[keep[x.a]], target: p.taxa[keep[x.b]], weight: x.w, q: q[k] });
   });
   const deg = new Map<string, number>();
   edges.forEach((e) => { deg.set(e.source, (deg.get(e.source) || 0) + 1); deg.set(e.target, (deg.get(e.target) || 0) + 1); });
@@ -172,7 +180,7 @@ export function modules(ids: string[], edges: { source: string; target: string; 
 
 // ---------- export formats ----------
 export function edgeListTsv(net: { edges: NetEdge[] }) {
-  return ['source\ttarget\tweight\tq', ...net.edges.map((e) => `${e.source}\t${e.target}\t${e.weight.toFixed(4)}\t${e.q.toPrecision(4)}`)].join('\n');
+  return ['source\ttarget\tweight\tq', ...net.edges.map((e) => `${e.source}\t${e.target}\t${e.weight.toFixed(4)}\t${Number.isFinite(e.q) ? e.q.toPrecision(4) : 'NA'}`)].join('\n');
 }
 /** NORMA: unweighted network file (two tab-separated columns). */
 export function normaNetwork(net: { edges: NetEdge[] }) {

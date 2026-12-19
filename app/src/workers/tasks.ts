@@ -66,6 +66,14 @@ export const TASKS = {
   ordination: (a: {D: number[][]; k: number}) => pcoa(a.D, a.k),
   clusterSamples: async (a: {D: number[][]; samples: string[]; link: import('../lib/stats/cluster').Linkage}) =>
     (await import('../lib/stats/cluster')).hclust(a.D, a.samples, a.link),
+  heatmapCluster: async (a: { rows: string[]; samples: string[]; indices: number[]; matrix: number[][]; log: boolean }) => {
+    const { hclust, correlationDistance, euclidean } = await import('../lib/stats/cluster');
+    const values = a.log ? a.matrix.map(row => row.map(v => Math.log10(v + 1e-5))) : a.matrix;
+    return {
+      rows: a.rows.length ? hclust(correlationDistance(a.indices.map(i => values[i])), a.rows) : null,
+      samples: a.samples.length ? hclust(euclidean(a.samples.map((_, j) => values.map(row => row[j]))), a.samples) : null,
+    };
+  },
   preview: async (a: {ds: import('../lib/core/types').Dataset; st: Settings}) => {
     const p = (await import('../lib/core/process')).processDataset(a.ds, a.st);
     return {samples: p.samples.length, taxa: p.taxa.length};
@@ -183,8 +191,11 @@ export const TASKS = {
   crossValidate: (a: { rel: Float64Array[]; y: number[]; opts: MLOptions }) => crossValidate(a.rel, a.y, a.opts),
   /** machine learning across studies: within-study CV, study-to-study transfer, leave-one-study-out */
   crossStudy: async (a: { studies: Study[]; settings: Settings; rank: string; opts: MLOptions }) => {
-    const eff = a.studies.map((s) => studyEffects(s, { ...a.settings, minPrevalence: 0, minRelAbundance: 0 }, 'clr'));
+    const eff = a.studies.map((s) => studyEffects(s, { ...a.settings, minPrevalence: 0, minRelAbundance: 0, minCount:0, varDrop:0 }, 'clr'));
+    if(a.studies.some(s=>s.a===s.b)||eff.some(e=>Math.min(e.nA,e.nB)<a.opts.folds))
+      throw Error('Each study needs distinct groups and at least one sample per group per fold.');
     const groups = harmonise(eff, a.rank).filter((g) => g.members.every((m) => m !== null));
+    if(!groups.length) throw Error('No unambiguous features are shared across studies.');
     const data = eff.map((e, s) => {
       const idx = [...e.idxA, ...e.idxB];
       return { rel: idx.map((j) => Float64Array.from(groups.map((g) => e.proc.rel[g.members[s]!][j]))), y: idx.map((j) => (e.idxB.includes(j) ? 1 : 0)) };

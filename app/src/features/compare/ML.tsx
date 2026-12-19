@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { groupsOf, processDataset } from '../../lib/core/process';
+import { idOf } from '../../workers/useTask';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { Ctx } from '../../app/context';
 import { Calibration } from '../review/Profiles';
 import RandomForest from './RandomForest';
 import Balances from './Balances';
-import { confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
+import { foldWarning, confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
 import { detectLongitudinal } from '../../lib/methods/longitudinal';
 import { download, toTsv } from '../../lib/io/export';
 import { Field, Figure, GROUP_COLORS, Seg, diverging, esc, fmtP, hideTip, lin, showTip, trunc, TaskProgress } from '../../ui';
@@ -14,27 +16,37 @@ const ALPHA: Record<Model, number> = { lasso: 1, enet: 0.5, ridge: 0 };
 const MODEL_NAME: Record<Model, string> = { lasso: 'LASSO (α = 1)', enet: 'Elastic net (α = 0.5)', ridge: 'Ridge (α = 0)' };
 
 export default function ML({ ctx }: { ctx: Ctx }) {
-  const { proc, st, ds } = ctx;
+  const { st, ds } = ctx;
+  // Retain explicit cohort restrictions, but leave feature selection to the training folds.
+  const proc=useMemo(()=> processDataset(ds,{...st,minPrevalence:0,minRelAbundance:0,minCount:0,varDrop:0,normalisation:'relative'}),[ds,st.rank,st.minDepth]);
+  const groups=useMemo(()=>groupsOf(ds,proc.samples,st.groupField),[ds,proc,st.groupField]);
+  const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [], idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
   const [model, setModel] = useState<Model>('lasso');
   const [norm, setNorm] = useState<Norm>('log.std');
   const [folds, setFolds] = useState(5);
   const [repeats, setRepeats] = useState(5);
   const [seed, setSeed] = useState(1);
   const guessBlock = useMemo(() => detectLongitudinal(ds).subject ?? '', [ds]);
-  const [block, setBlock] = useState(guessBlock);
+  const [block, setBlock] = useState(st.design?.enabled && st.design.block ? st.design.block : guessBlock);
+  const [failure, setFailure] = useState('');
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const cancelRef = useRef<(() => void) | null>(null);
   const [res, setRes] = useState<{ cv: CVResult; key: string; feats: number[]; samples: number[]; y: number[]; opts: MLOptions } | null>(null);
 
-  const samples = useMemo(() => [...ctx.idxA, ...ctx.idxB], [ctx.idxA, ctx.idxB]);
-  const y = useMemo(() => samples.map((j) => (ctx.idxB.includes(j) ? 1 : 0)), [samples, ctx.idxB]);
+  useEffect(()=>()=>cancelRef.current?.(),[]);
+  const samples = useMemo(() => [...idxA, ...idxB], [idxA, idxB]);
+  const y = useMemo(() => samples.map((_, i) => Number(i >= idxA.length)), [samples, idxA.length]);
   const feats = useMemo(() => proc.taxa.map((_, i) => i), [proc]);
   const key = JSON.stringify([ctx.analysisKey, samples, y, model, norm, folds, repeats, seed, block]);
-  const canRun = ctx.idxA.length >= folds && ctx.idxB.length >= folds && !ctx.contrast.numeric;
+  const blocks = useMemo(() => block ? samples.map(j => ds.metadata[proc.samples[j]]?.[block] ?? '') : undefined,
+    [block, samples, ds, proc]);
+  const warning = foldWarning(y, folds, blocks);
+  useEffect(() => setFailure(''), [key]);
+  const canRun = !!st.groupField && st.groupA!==st.groupB && !!feats.length && !warning && !ctx.contrast.numeric;
 
   const run = async () => {
     const rel = samples.map((j) => Float64Array.from(feats.map((i) => proc.rel[i][j])));
-    const blocks = block ? samples.map((j) => ds.metadata[proc.samples[j]]?.[block] ?? '') : undefined;
+    setFailure('');
     const opts: MLOptions = { alpha: ALPHA[model], folds, repeats, innerFolds: 5, nLambda: 30, norm, seed, blocks };
     const total = folds * repeats;
     setProgress([0, total]);
@@ -42,31 +54,33 @@ export default function ML({ ctx }: { ctx: Ctx }) {
     const t = runTask('crossValidate', { rel, y, opts }, (f) => setProgress([Math.round(f * total), total]));
     cancelRef.current = t.cancel;
     try { const cv = await t.promise; setRes({ cv, key, feats, samples, y, opts }); }
-    catch (e) { if (!(e instanceof Cancelled)) alert(`Training failed: ${(e as Error).message}`); }
+    catch (e) { if (!(e instanceof Cancelled)) setFailure(`Training failed: ${(e as Error).message}`); }
     finally { setProgress(null); cancelRef.current = null; }
   };
   const current = res && res.key === key ? res : null;
   const conf = useMemo(() => confounderScreen(samples.map((j) => ds.metaFields.map((f) => ds.metadata[proc.samples[j]]?.[f] ?? '')), ds.metaFields, y).filter((c) => c.field !== st.groupField), [samples, ds, y, st.groupField]);
-  const blockFields = ds.metaFields.filter((f) => { const v = new Set(ds.samples.map((s) => ds.metadata[s]?.[f])); return v.size > 2 && v.size < ds.samples.length; });
+  const blockFields = ds.metaFields.filter((f) => { const v = new Set(ds.samples.map((s) => ds.metadata[s]?.[f])); return f === block || (v.size >= 2 && v.size < ds.samples.length && f !== st.groupField); });
 
   return (
     <>
       <div className="card">
         <h2>Machine learning: predict {ctx.contrast.b} vs {ctx.contrast.a}</h2>
         <p className="lede">Can the microbiome tell the groups apart, and which taxa drive the prediction? Follows SIAMCAT (Wirbel et al. 2021): log-standardised abundances, penalised logistic regression, λ tuned by inner cross-validation, repeated outer cross-validation with normalisation fitted only on training folds (no information leaks from test samples). {block ? <>Samples of the same <b>{block}</b> are kept in the same fold.</> : 'For repeated samples of the same subject, set a blocking field so they never split across folds.'}</p>
-        <p className="small muted">Validation is conditional on workspace filters. For a predictive performance estimate, avoid data-driven filtering before validation and keep repeated observations of a subject together.</p>
+        <p className="small muted">This logistic model keeps sample restrictions, minimum depth and explicit exclusions. It bypasses workspace prevalence, detection, count and variance screens so validation samples cannot select features. Keep repeated observations together. The DeLong interval is approximate because training sets overlap.</p>
         {ctx.contrast.numeric && <div className="note">The variable of interest is numeric. Classification needs two groups: switch to a categorical comparison under Compare ▾ in Settings.</div>}
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value as Model)}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
           <Field label="Features"><Seg value={norm} options={[{ value: 'log.std', label: 'log.std' }, { value: 'clr.std', label: 'CLR, standardised' }]} onChange={setNorm} /></Field>
-          <Field label="Outer folds × repeats"><div className="row"><select value={folds} onChange={(e) => setFolds(+e.target.value)}>{[3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select><span className="small">×</span><select value={repeats} onChange={(e) => setRepeats(+e.target.value)}>{[1, 3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></div></Field>
-          <Field label="Keep together (block)"><select value={block} onChange={(e) => setBlock(e.target.value)}><option value="">none</option>{blockFields.map((f) => <option key={f}>{f}</option>)}</select></Field>
+          <Field label="Outer folds × repeats"><div className="row"><select aria-label="Outer folds" value={folds} onChange={(e) => setFolds(+e.target.value)}>{[3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select><span className="small">×</span><select aria-label="Repeats" value={repeats} onChange={(e) => setRepeats(+e.target.value)}>{[1, 3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></div></Field>
+          <Field label="Keep together (block)"><select aria-label="Keep together (block)" value={block} onChange={(e) => setBlock(e.target.value)}><option value="">none</option>{blockFields.map((f) => <option key={f}>{f}</option>)}</select></Field>
           <Field label="Random seed"><input type="number" value={seed} onChange={(e) => setSeed(+e.target.value || 1)} /></Field>
         </div>
         <div className="row">
           {progress ? <button className="btn" onClick={() => cancelRef.current?.()}>Cancel ({progress[0]}/{progress[1]} models)</button> : <button className="btn primary" disabled={!canRun} onClick={run}>{current ? 'Re-run' : 'Train and evaluate'}</button>}
-          <span className="small muted">{samples.length} samples ({ctx.idxB.length} {ctx.contrast.b}, {ctx.idxA.length} {ctx.contrast.a}) · {feats.length} {proc.rank.toLowerCase()} candidate features (0.1% screen fitted in each training fold after workspace filtering) · {folds * repeats} outer models, each tuned by up to 5-fold inner CV over 30 λ values</span>
+          <span className="small muted">{samples.length} samples ({idxB.length} {ctx.contrast.b}, {idxA.length} {ctx.contrast.a}) · {feats.length} {proc.rank.toLowerCase()} candidate features (0.1% screen fitted in each training fold before scaling) · {folds * repeats} outer models, each tuned by up to 5-fold inner CV over 30 λ values</span>
         </div>
+        {warning && !ctx.contrast.numeric && <p className="note" role="status">{warning}</p>}
+        {failure && <p className="note" role="alert">{failure}</p>}
         {progress && <div className="progress"><i style={{ width: `${(100 * progress[0]) / progress[1]}%` }} /></div>}
         {res && !current && <div className="small muted">Settings or data changed since the last run; re-run to update.</div>}
       </div>
@@ -74,24 +88,24 @@ export default function ML({ ctx }: { ctx: Ctx }) {
       {current && (
         <>
           <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-            <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{current.cv.auc.ci[0].toFixed(2)}–{current.cv.auc.ci[1].toFixed(2)}] (DeLong)</span></div>
+            <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{current.cv.auc.ci[0].toFixed(2)}–{current.cv.auc.ci[1].toFixed(2)}] (approximate DeLong)</span></div>
             <div className="stat"><b>{Math.min(...current.cv.aucRepeats).toFixed(2)}–{Math.max(...current.cv.aucRepeats).toFixed(2)}</b><span>AUROC range over {repeats} repeats</span></div>
             <div className="stat"><b>{current.cv.ap.toFixed(3)}</b><span>average precision (baseline {current.cv.prevalence.toFixed(2)})</span></div>
             <div className="stat"><b>{current.cv.weights.filter((w) => w.robustness >= 0.5).length}</b><span>features selected in ≥ 50% of models</span></div>
           </div>
           <div className="grid2">
             <div className="card"><Curves cv={current.cv} y={current.y} /></div>
-            <div className="card"><Predictions ctx={ctx} cv={current.cv} y={current.y} /></div>
+            <div className="card"><Predictions ids={current.samples.map(i=>proc.samples[i])} ctx={ctx} cv={current.cv} y={current.y} /></div>
           </div>
           <Calibration pred={current.cv.pred} y={current.y} />
-          <div className="card"><Weights ctx={ctx} cv={current.cv} feats={current.feats} model={model} /></div>
+          <div className="card"><Weights ctx={{...ctx,proc}} cv={current.cv} feats={current.feats} model={model} /></div>
           <div className="card"><Reporting ctx={ctx} cur={current} model={model} conf={conf} /></div>
         </>
       )}
       <RandomForest ctx={ctx} />
       <Balances ctx={ctx} />
       <div className="card"><Confounders conf={conf} ctx={ctx} /></div>
-      {ctx.studies.length >= 2 && <div className="card"><CrossStudy ctx={ctx} model={model} norm={norm} /></div>}
+      {ctx.studies.length >= 2 && <div className="card"><CrossStudy key={JSON.stringify([idOf(ctx.studies),model,norm])} ctx={ctx} model={model} norm={norm} /></div>}
     </>
   );
 }
@@ -118,14 +132,14 @@ function Curves({ cv, y }: { cv: CVResult; y: number[] }) {
   );
 }
 
-function Predictions({ ctx, cv, y }: { ctx: Ctx; cv: CVResult; y: number[] }) {
+function Predictions({ ctx, cv, y, ids }: { ids:string[]; ctx: Ctx; cv: CVResult; y: number[] }) {
   const W = 360, H = 300, m = { l: 40, r: 10, t: 10, b: 36 };
   const yy = lin(0, 1, H - m.b, m.t);
   const cols = [ctx.contrast.a, ctx.contrast.b];
   const xc = (c: number) => m.l + (c + 0.5) * ((W - m.l - m.r) / 2);
   return (
     <Figure title="Out-of-fold predictions" name="ml_predictions" subtitle={`Predicted probability of ${ctx.contrast.b} for each sample when it was in the test fold (averaged over repeats).`}
-      onCsv={() => download('ml_predictions.tsv', toTsv(['class', 'probability'], cv.pred.map((p, i) => [cols[y[i]], p])))}>
+      onCsv={() => download('ml_predictions.tsv', toTsv(['sample','class', 'probability'], cv.pred.map((p, i) => [ids[i],cols[y[i]], p])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Predictions by class" style={{ maxWidth: 420 }}>
         {[0, 0.5, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={yy(t)} y2={yy(t)} /><text x={m.l - 4} y={yy(t) + 3} textAnchor="end">{t}</text></g>)}
         {cv.pred.map((p, i) => <circle key={i} cx={xc(y[i]) + ((((i * 9301 + 49297) % 233280) / 233280) - 0.5) * 70} cy={yy(p)} r={3.5} fill={y[i] ? 'var(--coral)' : 'var(--teal)'} fillOpacity={0.7} />)}
@@ -187,6 +201,7 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
   const [busy, setBusy] = useState(false);
   const [csProgress, setCsProgress] = useState(0);
   const csCancel = useRef<(() => void) | null>(null);
+  useEffect(()=>()=>csCancel.current?.(),[]);
   const run = async () => {
     setBusy(true);
     setCsProgress(0);
@@ -200,7 +215,7 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
   const c = 76, m = { l: 170, t: 80 };
   return (
     <Figure title="Cross-study portability" name="ml_cross_study"
-      subtitle={<>Train on one study (rows), test on another (columns), using taxa present in every study of the Meta-analysis workspace ({ctx.studies.length} studies). Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Models that only work within their own study are learning study-specific signals (Pasolli 2016; Wirbel 2019).</>}
+      subtitle={<>Train on one study (rows), test on another (columns), using the intersection of measured taxa in every study of the Meta-analysis workspace ({ctx.studies.length} studies). Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Performance depends on the shared feature panel. Poor transfer may reflect cohort differences (Pasolli 2016; Wirbel 2019).</>}
       tools={busy ? <button className="btn small" onClick={() => csCancel.current?.()}>Cancel</button> : <button className="btn small" onClick={run}>{out ? 'Re-run' : 'Run'}</button>}>
       {busy && <TaskProgress label="Cross-study validation" progress={csProgress} onCancel={() => csCancel.current?.()} />}
       {out && (
@@ -224,7 +239,7 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
 function Reporting({ ctx, cur, model, conf }: { ctx: Ctx; cur: { cv: CVResult; feats: number[]; samples: number[]; y: number[]; opts: MLOptions }; model: Model; conf: ReturnType<typeof confounderScreen> }) {
   const o = cur.opts;
   const nB = cur.y.filter((v) => v === 1).length;
-  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} ${ctx.proc.rank.toLowerCase()}-level features with maximum relative abundance ≥ 0.1%. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (95% CI ${cur.cv.auc.ci[0].toFixed(3)}–${cur.cv.auc.ci[1].toFixed(3)}, DeLong), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No metadata variable was associated with the label.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021).`;
+  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} ${ctx.proc.rank.toLowerCase()}-level candidate features before training-fold screening for maximum relative abundance ≥ 0.1%. Workspace prevalence, detection, count and variance filters were bypassed. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by up to 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (approximate internal 95% CI ${cur.cv.auc.ci[0].toFixed(3)}–${cur.cv.auc.ci[1].toFixed(3)}, DeLong), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No screened metadata variable reached unadjusted P < 0.05. Confounding remains possible.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021).`;
   return (
     <>
       <div className="figure-head"><h2>Reporting (DOME)</h2><button className="btn small" onClick={() => navigator.clipboard?.writeText(text)}>Copy</button></div>

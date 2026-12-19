@@ -14,6 +14,11 @@ const CLS_LABEL: Record<NeutralClass, string> = { above: 'above prediction', wit
 const fmtNum = (x: number) => (Math.abs(x) >= 1000 || Math.abs(x) < 0.01 ? x.toExponential(2) : x.toPrecision(3));
 
 export default function NeutralModel({ ctx }: { ctx: Ctx }) {
+  if(ctx.proc.isRelative) return <section className="card"><h2>Neutral community models</h2><p role="status">Original read counts are required. Relative abundances do not preserve library size.</p><button className="btn" onClick={()=>ctx.goto('data')}>Load counts</button></section>;
+  return <CountAnalysis ctx={ctx}/>;
+}
+
+function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const { proc, levels, groups, st } = ctx;
   const ALL = '\u0000all'; // cannot be a metadata value
   const [scope, setScope] = useState(ALL);
@@ -91,7 +96,7 @@ export default function NeutralModel({ ctx }: { ctx: Ctx }) {
         </>)}
       </Figure>
       {fit && (
-        <p className="small muted" style={{ marginBottom: 0 }}>m is the probability that a lost individual is replaced by an immigrant from the pool rather than by local reproduction; higher R² means occurrence is well explained by abundance alone. A poor fit or many off-curve taxa point to selection or dispersal limitation, but the model is a null expectation, not a test of mechanism: depth, the taxonomic rank and the grouping {st.groupField ? `(${st.groupField})` : ''} all change it. The pool is taken to be the mean of these samples, as in Burns et al. 2016, so abundance is pooled (mean count ÷ mean depth), not the mean of per-sample proportions; the two differ when depths differ, which Rarefied removes. The fit uses the counts after MADAME's taxon filters (prevalence, abundance, variance): filtering lowers N and drops the rare, low-occurrence taxa at the left of the curve.{proc.isRelative ? ' Input is relative, so N is a nominal 10,000 reads per sample and a taxon below 0.005% in a sample (under half a pseudo-read) counts as absent there.' : ''}{run?.rounded ? ' Non-integer counts were rounded to whole reads before rarefying.' : ''}</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>m is the probability that a lost individual is replaced by an immigrant from the pool rather than by local reproduction; higher R² means occurrence is well explained by abundance alone. A poor fit or many off-curve taxa point to selection or dispersal limitation, but the model is a null expectation, not a test of mechanism: depth, the taxonomic rank and the grouping {st.groupField ? `(${st.groupField})` : ''} all change it. The pool is taken to be the mean of these samples, as in Burns et al. 2016, so abundance is pooled (mean count ÷ mean depth), not the mean of per-sample proportions; the two differ when depths differ, which Rarefied removes. The fit uses the counts after MADAME's taxon filters (prevalence, abundance, variance): filtering lowers N and drops the rare, low-occurrence taxa at the left of the curve.{run?.rounded ? ' Non-integer counts were rounded to whole reads before rarefying.' : ''}</p>
       )}
     </div>
   );

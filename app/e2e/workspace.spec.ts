@@ -97,6 +97,13 @@ test('relative input excludes count models from results and exports',async({page
   expect(JSON.parse(strFromU8(files['processed.json'])).counts).toBeUndefined();
   expect(JSON.parse(strFromU8(files['manifest.json'])).methods).toEqual(['clr_t','wilcox']);
   expect(strFromU8(files['methods.txt'])).toContain('Count models were excluded');
+  await page.goto('/#network');
+  await expect(page.getByText(/Prevalence uses observed proportions/)).toBeVisible();
+  await expect(page.getByLabel('Association method').locator('option[value=sparcc]')).toBeDisabled();
+  for (const id of ['types', 'core']) {
+    await page.goto('/#' + id);
+    await expect(page.getByText(/Original read counts are required/)).toBeVisible();
+  }
 });
 
 function fixture(tab: string, n = 12) {
@@ -241,4 +248,146 @@ test('settings links reopen the selected tutorial instead of the default example
   await page.goto(link);
   await expect(page).toHaveURL(/#strains$/);
   await expect(page.locator('.work-status span')).toHaveText(title);
+});
+
+test('save and reopen a named branch, rejecting an invalid import',async({page})=>{
+ await page.goto('/#workflow');
+ await page.getByLabel('Branch name').fill('Study baseline');
+ await page.getByRole('button',{name:'Save branch'}).click();
+ const saved=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Save session'}).click();
+ const session=JSON.parse(readFileSync(await (await saved).path(),'utf8'));
+ expect(session.snapshots[0].settings.alpha).toBe(0.05);
+ await page.reload();
+ const load=()=>page.locator('input[type=file]').first().setInputFiles({name:'test.madame.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(session))});
+ await load();
+ await expect(page.getByRole('button',{name:'Restore Study baseline'})).toBeVisible();
+ session.settings.alpha=2;
+ await load();
+ await expect(page.getByText(/Invalid analysis setting/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Restore Study baseline'})).toBeVisible();
+});
+
+test('comparison selectors swap groups without overlapping',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/#differential');
+ await page.getByRole('button',{name:/^Compare /}).first().click();
+ const a=page.getByLabel('Reference group',{exact:true}),b=page.getByLabel('Comparison group',{exact:true});
+ const oldA=await a.inputValue(),oldB=await b.inputValue();
+ await a.selectOption(oldB);
+ await expect(b).toHaveValue(oldA);
+ await expect(a).toHaveValue(oldB);
+});
+
+test('taxon evidence and prediction on the example',async({page})=>{
+  await page.goto('/#taxon');
+  await expect(page.getByText(/Leave-one-out direction/)).toBeVisible();
+  await page.goto('/#ml');
+  const block = page.getByLabel('Keep together (block)');
+  await expect(block).toHaveValue('');
+  await block.selectOption('country');
+  await expect(page.getByText(/Both classes need at least/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Train and evaluate',exact:true})).toBeDisabled();
+  await block.selectOption('');
+  await page.getByRole('button',{name:'Train and evaluate',exact:true}).click();
+  await expect(page.getByText(/approximate DeLong/).first()).toBeVisible({timeout:20000});
+});
+
+test('edited metadata stays local and survives reopening the comparison', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/#metadata');
+  await page.getByRole('button',{name:'Add diagnosis_clean'}).click();
+  await page.getByRole('button',{name:/^Compare IBD vs Control/}).click();
+  await page.getByLabel('Group samples by').selectOption('diagnosis_clean');
+  await page.keyboard.press('Escape');
+  await page.goto('/#differential');
+  await page.getByRole('button',{name:'Share this analysis'}).click();
+  await expect(page.getByText(/would omit your local edits/)).toBeVisible();
+  await expect(page.getByRole('textbox',{name:/Link ·/})).toHaveCount(0);
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Save local session'}).click();
+  const saved = JSON.parse(readFileSync(await (await pending).path(),'utf8'));
+  expect(saved.settings.groupField).toBe('diagnosis_clean');
+  await page.reload();
+  await restore(page,saved);
+  await expect(page.getByText(/Opened the session saved/)).toBeVisible();
+  await expect(page.getByRole('button',{name:/Compare IBD vs Control · 26 vs 24/})).toBeVisible();
+  const link = {v:1, dataset:{kind:'example',name:saved.dataset.name,samples:50,features:saved.dataset.features.length},
+    settings:saved.settings,tab:'differential',selected:[],lists:[],created:saved.created};
+  await page.goto('/#s=0.'+Buffer.from(JSON.stringify(link)).toString('base64url'));
+  await expect(page.getByText(/Missing metadata field “diagnosis_clean”/)).toBeVisible();
+  await expect(page.getByRole('button',{name:/Compare IBD vs Control · 26 vs 24/})).toBeVisible();
+});
+
+test('scales control bar and heatmap exports, including raw counts and rarefaction', async ({page}) => {
+  await page.goto('/#data');
+  const input = fixture('composition');
+  await restore(page,input);
+  const scale = page.getByLabel('Plot scale',{exact:true});
+  async function tsv(name: RegExp) {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('group',{name}).getByRole('button',{name:'TSV'}).click();
+    return readFileSync(await (await pending).path(),'utf8').trim().split('\n').map(line=>line.split('\t'));
+  }
+  for (const [mode,unit] of [['relative','Relative abundance'],['none','Raw counts'],['rarefy','Rarefied counts'],['clr','Centred log-ratio']]) {
+    await scale.selectOption(mode);
+    const [barHeader,...bars] = await tsv(/^Composition:.* actions/);
+    const [header,...heat] = await tsv(/^Heatmap actions/);
+    expect(barHeader[0]).toContain(mode==='clr'?'Relative abundance':unit);
+    expect(header[0]).toContain(unit);
+    for(const [sample,...values] of bars) {
+      const j = input.dataset.samples.indexOf(sample);
+      const depth = input.dataset.counts.reduce((sum,row)=>sum+row[j],0);
+      const total = mode==='none'?depth:mode==='rarefy'?38:1;
+      expect(values.reduce((sum,v)=>sum+Number(v),0)).toBeCloseTo(total);
+      const col = header.indexOf(sample);
+      expect(heat.reduce((sum,row)=>sum+Number(row[col]),0)).toBeCloseTo(mode==='clr'?0:total);
+      if (mode==='none') for (const row of heat) expect(Number(row[col])).toBe(input.dataset.counts[input.dataset.features.indexOf(row[0])][j]);
+    }
+  }
+  await page.getByLabel('Column order').selectOption('cluster');
+  await expect(page.getByText(/Samples clustered by Euclidean distance/)).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('empty samples have no invalid statistics and can be restored', async ({page}) => {
+  await page.goto('/#data');
+  const study = fixture('data');
+  study.settings.minDepth = 10000;
+  await restore(page, study);
+  await expect(page.getByText(/No samples remain/)).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/NaN|∞|Infinity/);
+  await page.goto('/#composition');
+  await expect(page.getByRole('heading',{name:'Analysis paused'})).toBeVisible();
+  await page.getByRole('button',{name:'restore dataset defaults'}).click();
+  await expect(page.getByRole('img',{name:'Stacked bar chart'})).toBeVisible();
+});
+
+test('keyboard users can filter samples, inspect chart controls and return from Share', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/#composition');
+  await page.getByRole('button',{name:/^Data .*50 samples/}).click();
+  await page.getByRole('button',{name:'Filter samples'}).press('Enter');
+  await page.getByLabel('Add a filter rule').selectOption('diagnosis');
+  const control = page.getByRole('button',{name:/^Control 24/});
+  await expect(control).toHaveAttribute('aria-pressed','true');
+  await control.press('Space');
+  await expect(control).toHaveAttribute('aria-pressed','false');
+  await page.getByRole('button',{name:'Remove filter on diagnosis'}).press('Enter');
+  await page.keyboard.press('Escape');
+  const actions = page.getByRole('group',{name:/^Composition:.* actions/});
+  for (const name of [/Style/,/Colours/,/Export/]) {
+    const trigger = actions.getByRole('button',{name});
+    await trigger.press('Enter');
+    await expect(actions.getByRole('dialog')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  }
+  const share = page.getByRole('button',{name:'Share this analysis'});
+  await share.press('Enter');
+  const dialog = page.getByRole('dialog',{name:'Share this analysis'});
+  await expect(dialog.getByRole('button',{name:'Close',exact:true})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(share).toBeFocused();
 });

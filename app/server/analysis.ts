@@ -1,3 +1,5 @@
+import { diagnostics } from '../src/lib/core/diagnostics';
+import { checkSettings, checkFields, assertContrast } from '../src/lib/core/settings';
 // REST analysis layer: turns a request (files + settings) into JSON results.
 // It reuses exactly the same code as the web app (src/lib), so API and UI give identical numbers.
 import { exampleDataset, makeExample } from '../src/data/example';
@@ -62,18 +64,38 @@ export function loadDataset(input: AnalysisInput): Dataset {
 }
 
 export function buildContext(input: AnalysisInput): Context {
+  if(input.settings!==undefined && (!input.settings || typeof input.settings!=='object' || Array.isArray(input.settings))) throw new ApiError(400,'Settings must be an object.');
   const raw = { ...(input.settings || {}) } as Record<string, unknown>;
   for (const k of ['filters', 'excluded']) if (typeof raw[k] === 'string') { try { raw[k] = JSON.parse(raw[k] as string); } catch { throw new ApiError(400, `${k} must be JSON`); } }
+  try {
+    for (const k of NUM_KEYS) {
+      if (raw[k]===undefined) continue;
+      const v=raw[k];
+      if (typeof v!=='number' && !(typeof v==='string' && v.trim())) throw Error('Invalid '+k+'.');
+      raw[k]=Number(v);
+    }
+    const perms=raw.permutations as number|undefined;
+    if(perms!==undefined && (!Number.isInteger(perms)||perms<9||perms>9999)) throw Error('Permutations must be an integer from 9 to 9999.');
+    if(raw.distance!==undefined && typeof raw.distance!=='string') throw Error('Distance must be a name.');
+    const { distance, permutations, ...settings } = raw;
+    checkSettings(settings);
+  } catch(e) { throw new ApiError(400,(e as Error).message); }
   const full = loadDataset(input);
-  const ds = subsetDataset(full, { filters: raw.filters as SampleFilter[] | undefined, excluded: raw.excluded as string[] | undefined });
+  const subset = { filters: raw.filters as SampleFilter[] | undefined, excluded: raw.excluded as string[] | undefined };
+  try { checkFields(full, subset); } catch (e) { throw new ApiError(400, (e as Error).message); }
+  const ds = subsetDataset(full, subset);
   if (!ds.samples.length) throw new ApiError(422, 'No samples left after applying filters / excluded.');
-  for (const k of NUM_KEYS) if (raw[k] !== undefined && raw[k] !== '') raw[k] = Number(raw[k]);
+
   const st: Settings = { ...defaultSettings(ds) };
   for (const k of Object.keys(st) as (keyof Settings)[]) if (raw[k] !== undefined && raw[k] !== '') (st as unknown as Record<string, unknown>)[k] = raw[k];
-  if (raw.groupField && raw.groupA === undefined) {
-    const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? 'NA'))].sort();
-    st.groupA = lv[0] ?? ''; st.groupB = lv[1] ?? '';
+  if (raw.groupField && (raw.groupA === undefined || raw.groupB === undefined)) {
+    const levels = [...new Set(ds.samples.map(s => ds.metadata[s]?.[st.groupField] ?? ''))].filter(Boolean).sort();
+    if (raw.groupA === undefined) st.groupA = levels.find(x => x !== raw.groupB) ?? '';
+    if (raw.groupB === undefined) st.groupB = levels.find(x => x !== st.groupA) ?? '';
   }
+  if (subset.filters) st.filters = subset.filters;
+  if (subset.excluded) st.excluded = subset.excluded;
+  try { checkSettings(st, ds.isRelative); } catch(e) { throw new ApiError(400,(e as Error).message); }
   if (!RANKS.includes(st.rank)) throw new ApiError(400, `rank must be one of ${RANKS.join(', ')}`);
   if (!['relative', 'clr', 'rarefy', 'none'].includes(st.normalisation)) throw new ApiError(400, 'normalisation must be relative, clr, rarefy or none');
   if (st.groupField && !ds.metaFields.includes(st.groupField)) throw new ApiError(400, `groupField "${st.groupField}" is not in the metadata (fields: ${ds.metaFields.join(', ') || 'none'})`);
@@ -85,7 +107,7 @@ export function buildContext(input: AnalysisInput): Context {
   const proc = processDataset(ds, st);
   if (!proc.samples.length) throw new ApiError(422, 'No samples left after filtering (lower minDepth).');
   const groups = st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]]);
-  return { ds, st, proc, groups, idxA: groups.get(st.groupA) ?? [], idxB: groups.get(st.groupB) ?? [], extra: { distance: dist, permutations } };
+  return { ds, st, proc, groups, idxA: st.groupA ? groups.get(st.groupA) ?? [] : [], idxB: st.groupB ? groups.get(st.groupB) ?? [] : [], extra: { distance: dist, permutations } };
 }
 
 const r6 = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(6)) : null);
@@ -154,18 +176,20 @@ export function beta(c: Context) {
 }
 
 function needTwoGroups(c: Context) {
-  if (c.idxA.length < 2 || c.idxB.length < 2)
-    throw new ApiError(422, `Differential tests need two groups with at least 2 samples each (groupField "${c.st.groupField}", groupA "${c.st.groupA}" n=${c.idxA.length}, groupB "${c.st.groupB}" n=${c.idxB.length}).`);
+  try { assertContrast(c.idxA,c.idxB,c.proc.samples.length); } catch(e) { throw new ApiError(422,(e as Error).message); }
+
 }
 
 export function differential(c: Context) {
   needTwoGroups(c);
   const { proc, st } = c;
   const METHODS = twoGroupMethods(proc.isRelative);
+  const { warnings, disjointFields, confounding } = diagnostics({ ...c, design: null });
   const rows = runDA(proc, c.idxA, c.idxB, st.alpha).sort((a, b) => a.rra - b.rra);
   return {
     comparison: { field: st.groupField, reference: st.groupA, compared: st.groupB, nReference: c.idxA.length, nCompared: c.idxB.length },
     rank: proc.rank, fdr: st.alpha,
+    designChecks: { warnings, disjointFields, confounding },
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
     consensus: { rule: `exploratory agreement by at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({

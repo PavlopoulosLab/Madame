@@ -4,6 +4,7 @@ import { mean, variance, tTwoSided, welchT } from '../stats/stats';
 
 export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processed; ds: Dataset; st: Settings; idxA: number[]; idxB: number[]; design: {d: Design} | null }) {
   const warnings: string[] = [];
+  const disjointFields: string[] = [];
   const n = Math.min(idxA.length, idxB.length);
   const indices = design ? design.d.samples : [...idxA, ...idxB];
   const samples = indices.map(j => proc.samples[j]);
@@ -28,8 +29,10 @@ export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processe
           warnings.push('Repeated IDs in ' + f + '. Review pairing and consider a subject block.');
         if (v.every(Boolean) && distinct.size > 1 && distinct.size <= Math.min(20, samples.length/2)) {
           const left = new Set(v.slice(0, idxA.length));
-          if (v.slice(idxA.length).every(x => !left.has(x)))
+          if (v.slice(idxA.length).every(x => !left.has(x))) {
+            disjointFields.push(f);
             warnings.push(f + ' has no levels shared across groups. Check for confounding or a duplicate group label.');
+          }
         }
       }
     }
@@ -40,7 +43,8 @@ export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processe
   const cells = proc.taxa.length * indices.length;
   const sparsity = cells ? zeros / cells : null;
   if (sparsity !== null && sparsity > 0.8) warnings.push('Over 80% of entries are zero. Review prevalence and sensitivity to filtering.');
-  return { warnings, sparsity, samples };
+  const confounding = disjointFields.length ? 'Groups have no overlap for at least one metadata field. If that field is a batch, group and batch effects cannot be separated from these data.' : null;
+  return { warnings, sparsity, samples, disjointFields, confounding };
 }
 
 // Unadjusted pointwise interval and leave-one-out direction stability for the independent CLR contrast only.

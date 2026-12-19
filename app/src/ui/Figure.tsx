@@ -26,6 +26,20 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
   // full-screen view (phones and tablets: turn sideways for a wide figure)
   const container = useRef<HTMLDivElement>(null);
   const [max, setMax] = useState(false);
+  // All figure panels share the same focus behaviour, including in full screen.
+  useEffect(() => {
+    if (!open && !styleOpen && !colOpen) return;
+    const trigger = container.current?.querySelector<HTMLButtonElement>('.plot-actions button[aria-expanded=true]');
+    const panel = container.current?.querySelector<HTMLElement>('.export-panel');
+    if (!panel) return;
+    panel.tabIndex = -1;
+    panel.focus();
+    const restore = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') trigger?.focus();
+    };
+    panel.addEventListener('keydown', restore);
+    return () => panel.removeEventListener('keydown', restore);
+  }, [open, styleOpen, colOpen]);
   useEffect(() => {
     if (!max) return;
     const trigger = container.current?.querySelector<HTMLButtonElement>('.fig-max-btn');

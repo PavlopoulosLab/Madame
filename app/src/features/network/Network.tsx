@@ -18,11 +18,13 @@ const EMPTY_NET: Net = { nodes: [], edges: [], nSamples: 0, tested: 0, pairs: []
 
 export default function Network({ ctx }: { ctx: Ctx }) {
   const { proc, st, da, selected } = ctx;
-  const [method, setMethod] = useState<Assoc>('clr-pearson');
+  const [chosen, setMethod] = useState<Assoc>('clr-pearson');
+  const method=proc.isRelative && chosen==='sparcc' ? 'clr-pearson' : chosen;
   const [minAbs, setMinAbs] = useState(0.5);
   const [alpha, setAlpha] = useState(0.05);
   const [minPrev, setMinPrev] = useState(0.3);
-  const [scope, setScope] = useState<Scope>('all');
+  const [requestedScope, setScope] = useState<Scope>('all');
+  const scope=requestedScope==='compare' && Math.min(ctx.idxA.length,ctx.idxB.length)<4 ? 'all' : requestedScope;
   const [layout, setLayout] = useState<Layout>('force');
   const [colorBy, setColorBy] = useState<ColorBy>('module');
   const [sizeBy, setSizeBy] = useState<'abundance' | 'degree'>('abundance');
@@ -115,15 +117,16 @@ export default function Network({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <h2>Co-occurrence network</h2>
-        <p className="lede">Taxa linked by compositionally aware associations (SparCC, correlations on CLR-transformed counts, or proportionality ρ), FDR-controlled where a test exists. Modules are found by label propagation on positive edges. Hubs are the most connected taxa. Treat networks as hypotheses: correlation is not interaction.</p>
+        {proc.isRelative && <p className="note">Relative input. Prevalence uses observed proportions. The CLR offset is half the smallest positive proportion in each network. SparCC needs original counts.</p>}
+        <p className="lede">Taxa linked by compositionally aware associations (SparCC, correlations on CLR-transformed abundances, or proportionality ρ), FDR-controlled where a test exists. Modules are found by label propagation on positive edges. Hubs are the most connected taxa. Treat networks as hypotheses: correlation is not interaction.</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-          <Field label="Association"><select value={method} onChange={(e) => setMethod(e.target.value as Assoc)}>{(Object.keys(ASSOC_LABEL) as Assoc[]).map((k) => <option key={k} value={k}>{ASSOC_LABEL[k]}</option>)}</select></Field>
+          <Field label="Association"><select aria-label="Association method" value={method} onChange={(e) => setMethod(e.target.value as Assoc)}>{(Object.keys(ASSOC_LABEL) as Assoc[]).map((k) => <option key={k} value={k} disabled={proc.isRelative && k==='sparcc'}>{ASSOC_LABEL[k]}</option>)}</select></Field>
           <Field label={`|association| ≥ ${minAbs.toFixed(2)}`}><input type="range" min={0.2} max={0.9} step={0.05} value={minAbs} onChange={(e) => setMinAbs(+e.target.value)} /></Field>
           <Field label="Edge FDR" hint={method === 'sparcc' && !usePerm ? 'SparCC: run the permutation test below to filter by FDR' : undefined}><select value={alpha} disabled={NO_TEST.includes(method) && !usePerm} onChange={(e) => setAlpha(+e.target.value)}>{[0.001, 0.01, 0.05, 0.1].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
           <Field label={`Taxa in ≥ ${Math.round(minPrev * 100)}% of samples`}><input type="range" min={0.1} max={0.9} step={0.05} value={minPrev} onChange={(e) => setMinPrev(+e.target.value)} /></Field>
           <Field label="Samples">
-            <select value={scope} onChange={(e) => { const v = e.target.value as Scope; setScope(v); if (v !== 'all' && minAbs >= 0.5) { setMinAbs(0.35); setAlpha(0.1); } }}>
-              <option value="all">All samples</option><option value="A">{st.groupA} only</option><option value="B">{st.groupB} only</option><option value="compare">{st.groupA} vs {st.groupB} (side by side)</option>
+            <select value={scope} onChange={(e) => { setScope(e.target.value as Scope); }}>
+              <option value="all">All samples</option><option value="A">{st.groupA} only</option><option value="B">{st.groupB} only</option><option value="compare" disabled={Math.min(ctx.idxA.length,ctx.idxB.length)<4}>{st.groupA} vs {st.groupB} (side by side)</option>
             </select>
           </Field>
         </div>

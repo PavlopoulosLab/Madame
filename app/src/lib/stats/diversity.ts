@@ -14,9 +14,9 @@ export function alphaDiversity(p: Processed): Record<(typeof ALPHA_METRICS)[numb
   const observed = new Uint32Array(n), singles = new Uint32Array(n), doubles = new Uint32Array(n);
   const logs = new Float64Array(n), squares = new Float64Array(n);
   for (let i = 0; i < p.rel.length; i++) {
-    const rel = p.rel[i], counts = p.counts[i];
+    const rel = p.rel[i], counts = p.isRelative ? null : p.counts[i];
     for (let j = 0; j < n; j++) {
-      const x = rel[j], c = counts[j];
+      const x = rel[j], c = counts?.[j] ?? 0;
       if ((p.isRelative ? x : c) > 0) observed[j]++;
       if (x > 0) logs[j] += x * Math.log(x);
       squares[j] += x * x;

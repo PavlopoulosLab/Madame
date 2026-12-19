@@ -15,7 +15,7 @@ export default function FilterPanel({ dsAll, st, setSt, kept }: { dsAll: Dataset
     const keep = keptSamples(dsAll, { filters: next, excluded });
     const patch: Partial<Settings> = { filters: next, excluded };
     if (st.groupField) {
-      const lv = [...new Set(keep.map((s) => dsAll.metadata[s]?.[st.groupField] ?? 'NA'))].sort();
+      const lv = [...new Set(keep.map((s) => dsAll.metadata[s]?.[st.groupField] ?? ''))].filter(Boolean).sort();
       if (!lv.includes(st.groupA) || !lv.includes(st.groupB)) {
         const a = lv.includes(st.groupA) ? st.groupA : lv[0] ?? '';
         patch.groupA = a; patch.groupB = lv.includes(st.groupB) && st.groupB !== a ? st.groupB : lv.find((l) => l !== a) ?? '';
@@ -43,7 +43,7 @@ export default function FilterPanel({ dsAll, st, setSt, kept }: { dsAll: Dataset
     <div className="filter-panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <span className="small"><b>{kept}</b> of {dsAll.samples.length} samples used</span>
-        <button className="btn small" onClick={() => setOpen(!open)}>{open ? 'Hide filters' : filters.length ? `Filters (${filters.length})` : 'Filter samples'}</button>
+        <button className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide filters' : filters.length ? `Filters (${filters.length})` : 'Filter samples'}</button>
       </div>
       {!open && desc && <div className="small muted" style={{ marginTop: 4 }}>{desc}</div>}
       {open && (
@@ -54,23 +54,23 @@ export default function FilterPanel({ dsAll, st, setSt, kept }: { dsAll: Dataset
               <div key={f.field} className="filter-rule">
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <b className="small">{f.field}</b>
-                  <span className="small muted">{n} match <button className="link-btn" title="Remove rule" onClick={() => apply(filters.filter((_, i) => i !== k))}>✕</button></span>
+                  <span className="small muted">{n} match <button className="link-btn" aria-label={'Remove filter on ' + f.field} title="Remove rule" onClick={() => apply(filters.filter((_, i) => i !== k))}>✕</button></span>
                 </div>
                 {f.kind === 'in' ? (
                   <div className="taglist" style={{ marginTop: 4 }}>
                     {levels(f.field).map(([v, c]) => {
                       const on = f.values.includes(v);
-                      return <span key={v} className={'chip' + (on ? ' on' : '')} onClick={() => update(k, { ...f, values: on ? f.values.filter((x) => x !== v) : [...f.values, v] })}>{v || '(missing)'} <span style={{ opacity: 0.7 }}>{c}</span></span>;
+                      return <button type="button" key={v} aria-pressed={on} className={'chip' + (on ? ' on' : '')} onClick={() => update(k, { ...f, values: on ? f.values.filter((x) => x !== v) : [...f.values, v] })}>{v || '(missing)'} <span style={{ opacity: 0.7 }}>{c}</span></button>;
                     })}
-                    <span className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v) })} title="Keep every value">all</span>
-                    <span className="chip" onClick={() => update(k, { ...f, values: [] })} title="Keep no value (then tick the ones you want)">none</span>
-                    <span className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v).filter((v) => !f.values.includes(v)) })} title="Invert selection">invert</span>
+                    <button type="button" className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v) })} title="Keep every value">all</button>
+                    <button type="button" className="chip" onClick={() => update(k, { ...f, values: [] })} title="Keep no value (then tick the ones you want)">none</button>
+                    <button type="button" className="chip" onClick={() => update(k, { ...f, values: levels(f.field).map(([v]) => v).filter((v) => !f.values.includes(v)) })} title="Invert selection">invert</button>
                   </div>
                 ) : (
                   <div className="row" style={{ marginTop: 4 }}>
-                    <input className="input" type="number" style={{ width: 90 }} value={f.min ?? ''} placeholder="min" onChange={(e) => update(k, { ...f, min: e.target.value === '' ? null : +e.target.value })} />
+                    <input className="input" type="number" style={{ width: 90 }} aria-label={f.field + ' minimum'} value={f.min ?? ''} placeholder="min" onChange={(e) => update(k, { ...f, min: e.target.value === '' ? null : +e.target.value })} />
                     <span className="small">to</span>
-                    <input className="input" type="number" style={{ width: 90 }} value={f.max ?? ''} placeholder="max" onChange={(e) => update(k, { ...f, max: e.target.value === '' ? null : +e.target.value })} />
+                    <input className="input" type="number" style={{ width: 90 }} aria-label={f.field + ' maximum'} value={f.max ?? ''} placeholder="max" onChange={(e) => update(k, { ...f, max: e.target.value === '' ? null : +e.target.value })} />
                   </div>
                 )}
               </div>

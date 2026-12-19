@@ -10,7 +10,7 @@ import { mean } from '../../lib/stats/stats';
 
 export function Robustness({ctx}:{ctx:Ctx}) {
   const {st,ds}=ctx;
-  const [query,search]=useState('');
+  const [query,search]=useState(ctx.focused.taxa);
   const [axis,setAxis]=useState('prevalence');
   const [choice,setMetric]=useState('consensus');
   const metric=ds.isRelative && ['aldex','linda'].includes(choice)?'consensus':choice;

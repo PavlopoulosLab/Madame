@@ -64,6 +64,8 @@ export interface Dataset {
   newick?: string;
   /** where the data came from, so a shared link can re-load it without uploading anything */
   ref?: DatasetRef;
+  /** Local changes cannot be reconstructed by fetching the original source. */
+  edited?: boolean;
 }
 
 export interface OmicsLayer {
@@ -146,7 +148,7 @@ export interface Processed {
   samples: string[];
   taxa: string[]; // display labels (unique)
   lineage: string[][]; // per taxon, ranks down to `rank` (unique-ified path)
-  counts: number[][]; // taxa × samples (raw or pseudo-counts)
+  counts: number[][]; // taxa × samples (observed counts, or proportions when isRelative)
   rel: number[][]; // taxa × samples, columns sum to 1
   clr: number[][]; // taxa × samples
   norm: number[][]; // according to chosen normalisation

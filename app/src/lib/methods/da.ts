@@ -1,3 +1,4 @@
+import { assertContrast, validateAlpha } from '../core/settings';
 // Differential abundance: several methods + consensus (Robust Rank Aggregation and vote counting).
 import type { Processed } from '../core/types';
 import { clrColumn } from '../core/process';
@@ -43,6 +44,8 @@ const LOG2 = Math.log(2);
 
 export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05, seed = 11): DARow[] {
   const nT = p.taxa.length;
+  validateAlpha(alpha);
+  assertContrast(idxA,idxB,p.samples.length);
   const pick = (row: number[], idx: number[]) => idx.map((j) => row[j]);
   const res: Record<string, MethodResult[]> = { clr_t: [], wilcox: [], aldex: [], linda: [] };
 
@@ -128,6 +131,7 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
 export interface TreeNodeStat { id: string; name: string; depth: number; parent: string | null; meanAll: number; log2fc: number; q: number }
 
 export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNodeStat[] {
+  assertContrast(idxA,idxB,p.samples.length);
   const nodes = new Map<string, { name: string; depth: number; parent: string | null; row: number[] }>();
   p.lineage.forEach((path, i) => {
     for (let d = 0; d < path.length; d++) {

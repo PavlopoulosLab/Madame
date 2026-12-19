@@ -153,6 +153,15 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
     setPending({ names: {} });
   };
 
+  const excludedIds = useMemo(() => new Set(ctx.st.excluded), [ctx.st.excluded]);
+  const includedIds = useMemo(() => new Set(ds.samples), [ds.samples]);
+  const retainedIds = useMemo(() => new Set(proc.samples), [proc.samples]);
+  const readTotals = useMemo(() => {
+    const totals = new Float64Array(ctx.dsAll.samples.length);
+    if (!ctx.dsAll.isRelative) for (const row of ctx.dsAll.counts)
+      for (let j = 0; j < totals.length; j++) totals[j] += row[j];
+    return totals;
+  }, [ctx.dsAll]);
   const rankCoverage = useMemo(() => RANKS.map((r, i) => ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / Math.max(1, ds.features.length)), [ds]);
   const ex = useMemo(() => makeExample(), []);
 
@@ -227,8 +236,8 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
           <div className="stat"><b>{ds.samples.length}</b><span>samples imported</span></div>
           <div className="stat"><b>{ds.features.length}</b><span>features</span></div>
           <div className="stat"><b>{proc.taxa.length}</b><span>{proc.rank.toLowerCase()}-level taxa kept</span></div>
-          <div className="stat"><b>{ds.isRelative ? '—' : Math.round(Math.min(...proc.depth)).toLocaleString()}</b><span>min. reads/sample</span></div>
-          <div className="stat"><b>{ds.isRelative ? '—' : Math.round(proc.depth.reduce((a, b) => a + b, 0) / proc.depth.length).toLocaleString()}</b><span>mean reads/sample</span></div>
+          <div className="stat"><b>{ds.isRelative || !proc.depth.length ? '—' : Math.round(proc.depth.reduce((a,b) => Math.min(a,b), Infinity)).toLocaleString()}</b><span>min. reads/sample</span></div>
+          <div className="stat"><b>{ds.isRelative || !proc.depth.length ? '—' : Math.round(proc.depth.reduce((a, b) => a + b, 0) / proc.depth.length).toLocaleString()}</b><span>mean reads/sample</span></div>
           <div className="stat"><b>{ds.metaFields.length}</b><span>metadata fields</span></div>
         </div>
         <h3>Taxonomy resolved per rank</h3>
@@ -243,7 +252,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
 
       <div className="card"><TaxonomyBrowser ctx={ctx} /></div>
 
-      {!ds.isRelative && (
+      {!ds.isRelative && proc.samples.length > 0 && (
         <div className="card">
           <Rarefaction ctx={ctx} />
         </div>
@@ -257,12 +266,12 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
             <thead><tr><th title="Include in the analysis" data-nosort>use <AllNone onAll={() => ctx.setSt({ excluded: [] })} extra={[{ label: 'invert', title: 'Swap used and excluded samples (at least one stays in)', on: () => { const ex = new Set(ctx.st.excluded ?? []); const next = ctx.dsAll.samples.filter((s) => !ex.has(s)); if (next.length < ctx.dsAll.samples.length) ctx.setSt({ excluded: next }); } }]} /></th><th>sample</th><th>reads</th>{ctx.dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
             <tbody>
               {ctx.dsAll.samples.map((s, k) => {
-                const excluded = (ctx.st.excluded ?? []).includes(s);
-                const byRule = !excluded && !ctx.ds.samples.includes(s);
-                const j = proc.samples.indexOf(s);
-                const reads = ctx.dsAll.counts.reduce((a, r) => a + r[k], 0);
+                const excluded = excludedIds.has(s);
+                const byRule = !excluded && !includedIds.has(s);
+                const retained = retainedIds.has(s);
+                const reads = readTotals[k];
                 return (
-                  <tr key={s} style={{ opacity: excluded || byRule || j < 0 ? 0.45 : 1 }} title={byRule ? 'Removed by a sample filter rule (Data ▾)' : j < 0 && !excluded ? 'Below the read-depth cut-off' : undefined}>
+                  <tr key={s} style={{ opacity: excluded || byRule || !retained ? 0.45 : 1 }} title={byRule ? 'Removed by a sample filter rule (Data ▾)' : !retained && !excluded ? 'Below the depth threshold or empty after filtering' : undefined}>
                     <td><input type="checkbox" checked={!excluded} disabled={byRule} aria-label={`Use ${s}`}
                       onChange={(e) => ctx.setSt({ excluded: e.target.checked ? (ctx.st.excluded ?? []).filter((x) => x !== s) : [...(ctx.st.excluded ?? []), s] })} /></td>
                     <td><b>{s}</b></td><td>{ds.isRelative ? '—' : Math.round(reads).toLocaleString()}</td>

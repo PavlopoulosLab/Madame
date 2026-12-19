@@ -53,14 +53,14 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
               <thead><tr><th>Study</th><th>samples</th><th>compare by</th><th>reference (A)</th><th>compared (B)</th><th>n A / n B</th><th /></tr></thead>
               <tbody>{studies.map((s, k) => {
                 const fields = categoricalFields(s.ds), lv = levelsOf(s.ds, s.field);
-                const e = eff.find((x) => x.study === s.name);
+                const e = eff[ready.indexOf(s)];
                 return (
                   <tr key={s.id}>
                     <td><span style={{ color: GROUP_COLORS[k % GROUP_COLORS.length] }}>■</span> <input className="list-name" value={s.name} onChange={(ev) => update(s.id, { name: ev.target.value })} /></td>
                     <td>{s.ds.samples.length}</td>
                     <td><select className="input" value={s.field} onChange={(ev) => { const l = levelsOf(s.ds, ev.target.value); update(s.id, { field: ev.target.value, a: l[0] ?? '', b: l[1] ?? '' }); }}>{fields.map((f) => <option key={f}>{f}</option>)}</select></td>
-                    <td><select className="input" value={s.a} onChange={(ev) => update(s.id, { a: ev.target.value })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
-                    <td><select className="input" value={s.b} onChange={(ev) => update(s.id, { b: ev.target.value })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
+                    <td><select className="input" value={s.a} onChange={(ev) => update(s.id, { a: ev.target.value,b:ev.target.value===s.b?s.a:s.b })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
+                    <td><select className="input" value={s.b} onChange={(ev) => update(s.id, { b: ev.target.value,a:ev.target.value===s.a?s.b:s.a })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
                     <td>{e ? `${e.nA} / ${e.nB}` : <span className="muted">—</span>}</td>
                     <td><button className="link-btn" onClick={() => setStudies(studies.filter((x) => x.id !== s.id))}>remove</button></td>
                   </tr>
@@ -81,7 +81,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
             <div className="stat"><b>{eff.reduce((a, e) => a + e.nA + e.nB, 0)}</b><span>samples compared</span></div>
             <div className="stat"><b>{rows.length}</b><span>{st.rank.toLowerCase()} taxa meta-analysed</span></div>
             <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{sig.length}</b><span>FDR &lt; {st.alpha} ({sig.filter((r) => r.fit.est > 0).length}↑ {sig.filter((r) => r.fit.est < 0).length}↓)</span></div>
-            <div className="stat"><b>{sig.filter((r) => r.robust).length}</b><span>robust to leaving out any study</span></div>
+            <div className="stat"><b>{sig.filter((r) => r.robust).length}</b><span>pass leave-one-out among {sig.filter(r=>r.robust!==null).length} assessable significant features</span></div>
             <div className="stat"><b>{sig.filter((r) => r.fit.I2 > 50).length}</b><span>significant but heterogeneous (I² &gt; 50%)</span></div>
           </div>
         )}
@@ -90,6 +90,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
       </div>
       {rows.length > 0 && (
         <>
+          <p className="note">Each estimate requires at least two observations per group. Multiple features matching one taxon within a study are omitted from that study. Leave-one-out requires three contributing studies and checks direction and raw P &lt; 0.05.</p>
           <Replication rows={rows} names={eff.map(s=>s.study)} pick={setPicked}/>
           <div className="split" style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr)' }}>
             <div className="card"><SummaryForest ctx={ctx} rows={rows} picked={pickedRow?.taxon} onPick={setPicked} /></div>
@@ -121,9 +122,9 @@ function SummaryForest({ ctx, rows, picked, onPick }: { ctx: Ctx; rows: MetaRow[
           const y = m.t + i * rh + rh / 2, sig = r.q < ctx.st.alpha, col = r.fit.est > 0 ? 'var(--coral)' : 'var(--teal)';
           return (
             <g key={r.taxon} style={{ cursor: 'pointer' }} onClick={() => onPick(r.taxon)}
-              onMouseMove={(e) => showTip(e, `<b>${esc(r.taxon)}</b><br>pooled log2FC ${r.fit.est.toFixed(2)} [${r.fit.ci[0].toFixed(2)}, ${r.fit.ci[1].toFixed(2)}]<br>p ${fmtP(r.fit.p)} · FDR ${fmtP(r.q)} · k = ${r.k}<br>I² ${r.fit.I2.toFixed(0)}% · τ² ${r.fit.tau2.toFixed(3)}${r.robust ? '' : '<br><i>not robust to leaving out a study</i>'}`)} onMouseLeave={hideTip}>
+              onMouseMove={(e) => showTip(e, `<b>${esc(r.taxon)}</b><br>pooled log2FC ${r.fit.est.toFixed(2)} [${r.fit.ci[0].toFixed(2)}, ${r.fit.ci[1].toFixed(2)}]<br>p ${fmtP(r.fit.p)} · FDR ${fmtP(r.q)} · k = ${r.k}<br>I² ${r.fit.I2.toFixed(0)}% · τ² ${r.fit.tau2.toFixed(3)}${r.robust===null?'<br>Leave-one-out requires three studies':r.robust ? '' : '<br><i>not robust to leaving out a study</i>'}`)} onMouseLeave={hideTip}>
               {r.taxon === picked && <rect x={4} y={y - rh / 2} width={W - 8} height={rh} rx={4} fill="var(--teal-soft)" />}
-              <text x={m.l - 8} y={y + 4} textAnchor="end" fontSize={11} fontWeight={sig ? 700 : 400}>{trunc(r.taxon, 28)}{r.robust ? '' : ' †'}</text>
+              <text x={m.l - 8} y={y + 4} textAnchor="end" fontSize={11} fontWeight={sig ? 700 : 400}>{trunc(r.taxon, 28)}{r.robust===null?' —':r.robust ? '' : ' †'}</text>
               <line x1={x(r.fit.ci[0])} x2={x(r.fit.ci[1])} y1={y} y2={y} stroke={col} strokeWidth={1.6} />
               <rect x={x(r.fit.est) - 4} y={y - 4} width={8} height={8} transform={`rotate(45 ${x(r.fit.est)} ${y})`} fill={sig ? col : 'var(--panel)'} stroke={col} strokeWidth={1.5} />
               <text x={W - m.r + 8} y={y + 4} fontSize={10} style={{ fill: r.fit.I2 > 50 ? 'var(--amber)' : 'var(--muted)' }}>{r.k} · {r.fit.I2.toFixed(0)}%</text>
@@ -240,7 +241,7 @@ function MetaTable({ ctx, rows, studies, method, kind, onPick }: { ctx: Ctx; row
         <div className="figure-tools">
           <button className="btn small" onClick={() => ctx.setSelected(new Set(sig.map((r) => r.taxon)))}>Select significant ({sig.length})</button>
           <button className="btn small" onClick={() => navigator.clipboard?.writeText(methodsText)}>Copy methods text</button>
-          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'SE', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, r.labels.join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], r.fit.se, r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust ? 'yes' : 'no', ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
+          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'SE', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, r.labels.join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], r.fit.se, r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust===null?'NA':r.robust ? 'yes' : 'no', ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
         </div>
       </div>
       <div className="scroll" style={{ maxHeight: 420 }}>
@@ -253,7 +254,7 @@ function MetaTable({ ctx, rows, studies, method, kind, onPick }: { ctx: Ctx; row
               <td style={{ color: r.fit.est > 0 ? 'var(--coral)' : 'var(--teal)' }}>{r.fit.est.toFixed(2)} [{r.fit.ci[0].toFixed(2)}, {r.fit.ci[1].toFixed(2)}]</td>
               <td>{fmtP(r.fit.p)}</td><td style={{ fontWeight: r.q < ctx.st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td>
               <td style={{ color: r.fit.I2 > 50 ? 'var(--amber)' : undefined }}>{r.fit.I2.toFixed(0)}%</td><td>{r.fit.tau2.toFixed(3)}</td>
-              <td>{r.consistent}/{r.k}</td><td>{r.robust ? '✓' : '✗'}</td>
+              <td>{r.consistent}/{r.k}</td><td>{r.robust===null?'Not assessed':r.robust ? '✓' : '✗'}</td>
             </tr>
           ))}</tbody>
         </table>

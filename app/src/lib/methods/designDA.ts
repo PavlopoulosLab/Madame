@@ -1,3 +1,4 @@
+import { validateAlpha } from '../core/settings';
 // Differential abundance under a design formula (covariates, continuous predictors, multi-level factors, blocking).
 // Four methods, each following a published algorithm, combined with the same vote + RRA consensus as the two-group mode.
 import type { Processed } from '../core/types';
@@ -17,6 +18,7 @@ const LOG2 = Math.log(2);
 
 /** Run all design methods for one coefficient (column `col` of the design matrix). */
 export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, seed = 11): DARow[] {
+  validateAlpha(alpha);
   const X = d.X, n = X.length, nT = p.taxa.length;
   const S = d.samples; // processed-sample indices in model order
   const basis = olsBasis(X);

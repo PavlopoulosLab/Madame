@@ -14,14 +14,22 @@ export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
   const vals = (f: string) => ds.samples.map((s) => ds.metadata[s]?.[f] ?? '');
   const n = ds.samples.length;
   const cand = ds.metaFields.map((f) => { const v = vals(f); const u = new Set(v.filter(Boolean)); return { f, v, u: u.size, type: fieldType(v) }; });
-  const subject = cand.filter((c) => c.u >= 3 && c.u <= n / 2 && /subj|patient|participant|host|individual|donor|mouse|animal|person|^id$|_id$|pair/i.test(c.f)).sort((a, b) => b.u - a.u)[0]
-    ?? cand.filter((c) => c.type === 'categorical' && c.u >= 3 && c.u <= n / 2 && c.v.every((x) => c.v.filter((y) => y === x).length >= 2)).sort((a, b) => b.u - a.u)[0];
+  // Repeated categories such as country or batch are not evidence of repeated subjects.
+  const subject = cand.filter(c => c.u >= 2 && c.u < n &&
+    /^(?:(?:study|sample)[_ .-]?)?(?:subj(?:ect)?|patient|participant|host|individual|donor|mouse|animal|person|pair)(?:[_ .-]?(?:id|code|number|no))?$|^id$/i.test(c.f) &&
+    c.u < c.v.filter(Boolean).length
+  ).sort((a, b) => b.u - a.u)[0];
   const time = cand.filter((c) => c !== subject && /day|time|week|month|visit|age_days|timepoint|hour|year/i.test(c.f) && c.u >= 2).sort((a, b) => (a.type === 'numeric' ? -1 : 1) - (b.type === 'numeric' ? -1 : 1))[0];
-  const group = cand.find((c) => c !== subject && c !== time && c.type === 'categorical' && c.u >= 2 && c.u <= 6 && subject && ds.samples.every((s) => {
-    // constant within subject (a between-subject factor such as treatment arm)
-    const sid = ds.metadata[s]?.[subject.f];
-    return ds.samples.filter((t) => ds.metadata[t]?.[subject.f] === sid).every((t) => ds.metadata[t]?.[c.f] === ds.metadata[s]?.[c.f]);
-  }));
+  const group = cand.find(c => {
+    if (!subject || c === subject || c === time || c.type !== 'categorical' || c.u < 2 || c.u > 6) return false;
+    const assignments = new Map<string, string>();
+    return c.v.every((value, i) => {
+      const id = subject.v[i];
+      if (assignments.has(id)) return assignments.get(id) === value;
+      assignments.set(id, value);
+      return true;
+    });
+  });
   return { subject: subject?.f, time: time?.f, group: group?.f ?? '' };
 }
 

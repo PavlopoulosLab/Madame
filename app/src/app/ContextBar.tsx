@@ -1,3 +1,4 @@
+import { CompositionScale } from '../features/explore/CompositionScale';
 import { PanelSize } from './PanelSize';
 // The analysis context, shown in the collapsible settings panel: which data, what is compared, how taxa are
 // filtered and normalised, how results are shown, what is selected. Each chip opens a drawer with its settings.
@@ -57,19 +58,19 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
         <PanelSize side="right" />
         <div className="ctxbar-inner">
           <div className="work-heading">Analysis settings</div>
-          {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
+          {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples · {proc.isRelative ? 'Relative' : 'Counts'}{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
           {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', <>{compareText}{!design && st.groupField && <> · {ctx.idxB.length} vs {ctx.idxA.length} samples</>}{compareWarn && <> · Review required</>}</>, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
-          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
+          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel}${tab === 'composition' ? ' · ' + NORM_LABEL[st.normalisation] : ''} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: tab === 'composition' ? 'Taxonomic level, filters and normalisation' : 'Taxonomic level and filters' })}
           {(USES_FDR.includes(tab) || USES_TOPN.includes(tab)) && chip('display', 'Results', [USES_FDR.includes(tab) && `FDR ${st.alpha}`, USES_TOPN.includes(tab) && `top ${st.topN} taxa`].filter(Boolean).join(' · '), { title: 'Significance threshold and number of taxa shown' })}
           {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
           {chip('colours', 'Colours', <span className="ctx-swatch">{PALETTES[ctx.palette]?.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</span>, { title: `Colour palette: ${PALETTES[ctx.palette]?.label ?? ''}` })}
         </div>
       </div>
       {open && (
-        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Features: level, filters, normalisation', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)} opener={opener}>
+        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: tab === 'composition' ? 'Features: level, filters, normalisation' : 'Feature filters', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)} opener={opener}>
           {open === 'data' && <DataPanel ctx={ctx} close={() => setOpen(null)} nFilters={nFilters} />}
           {open === 'compare' && <ComparePanel ctx={ctx} design={design} />}
-          {open === 'taxa' && <TaxaPanel ctx={ctx} />}
+          {open === 'taxa' && <TaxaPanel ctx={ctx} composition={tab === 'composition'} />}
           {open === 'display' && <DisplayPanel ctx={ctx} />}
           {open === 'colours' && <ColoursPanel ctx={ctx} choosePalette={choosePalette} />}
           {open === 'selection' && <SelectionPanel ctx={ctx} close={() => setOpen(null)} />}
@@ -132,14 +133,14 @@ function DataPanel({ ctx, close, nFilters }: { ctx: Ctx; close: () => void; nFil
 function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null }) {
   const { ds, st, setSt } = ctx;
   const cats = categoricalFields(ds);
-  const allLevels = st.groupField ? [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? 'NA'))].sort() : [];
+  const allLevels = st.groupField ? [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? ''))].filter(Boolean).sort() : [];
   return (
     <>
       <p className="small muted" style={{ marginTop: 0 }}>Used by differential abundance, enrichment, prediction and every group colour.</p>
       <Field label="Group samples by">
-        <select value={st.groupField} onChange={(e) => {
+        <select aria-label="Group samples by" value={st.groupField} onChange={(e) => {
           const f = e.target.value;
-          const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? 'NA'))].sort();
+          const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter(Boolean).sort();
           setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '' });
         }}>
           {cats.length === 0 && <option value="">(no metadata)</option>}
@@ -148,10 +149,10 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
       </Field>
       <div className="row">
         <Field label="Reference (A)">
-          <select value={st.groupA} onChange={(e) => setSt({ groupA: e.target.value })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+          <select aria-label="Reference group" title="Selecting the other group swaps A and B" value={st.groupA} onChange={(e) => setSt({ groupA: e.target.value, groupB: e.target.value === st.groupB ? st.groupA : st.groupB })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
         </Field>
         <Field label="Compared (B)">
-          <select value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+          <select aria-label="Comparison group" title="Selecting the other group swaps A and B" value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value, groupA: e.target.value === st.groupA ? st.groupB : st.groupA })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
         </Field>
       </div>
       <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />
@@ -159,7 +160,7 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
   );
 }
 
-function TaxaPanel({ ctx }: { ctx: Ctx }) {
+function TaxaPanel({ ctx, composition }: { ctx: Ctx; composition: boolean }) {
   const { ds, st, setSt, proc, setSelected } = ctx;
   const [preview, setPreview] = useState<{value: number; source: Settings} | null>(null);
   const draft = preview?.source === st ? preview : null;
@@ -224,15 +225,9 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           </select>
         </Field>
       </div>
-      <Field label="Normalisation (composition & heatmap)">
-        <select value={st.normalisation} onChange={(e) => setSt({ normalisation: e.target.value as Settings['normalisation'] })}>
-          <option value="relative">Relative abundance</option>
-          <option value="clr">CLR (centred log-ratio)</option>
-          <option value="rarefy" disabled={ds.isRelative}>Rarefy to min. depth</option>
-          <option value="none" disabled={ds.isRelative}>Raw counts</option>
-          <option value="absolute" disabled={!st.absolute}>Absolute (set up under Data › Absolute abundance)</option>
-        </select>
-      </Field>
+      {composition && <Field label="Composition and heatmap scale" hint="CLR applies to the heatmap. Stacked bars always need nonnegative values.">
+        <CompositionScale ctx={ctx} label="Composition and heatmap scale" />
+      </Field>}
       {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off or empty after filtering were removed.</div>}
       <div className="small muted">{proc.taxa.length} kept; filters removed {proc.dropped.taxa}. Statistics use detected taxa only.</div>
     </>

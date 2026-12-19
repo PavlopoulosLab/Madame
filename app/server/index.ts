@@ -70,17 +70,21 @@ function parseMultipart(buf: Buffer, contentType: string): Record<string, { valu
   return out;
 }
 
-const SETTING_KEYS = ['rank', 'minPrevalence', 'minRelAbundance', 'minDepth', 'normalisation', 'groupField', 'groupA', 'groupB', 'alpha', 'topN', 'distance', 'permutations'];
+const SETTING_KEYS = ['rank', 'minPrevalence', 'minRelAbundance', 'minDepth', 'normalisation', 'groupField', 'groupA', 'groupB', 'alpha', 'topN', 'distance', 'permutations', 'filters', 'excluded'];
 
 async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput> {
   const ct = req.headers['content-type'] || '';
   const buf = await readBody(req);
+  const measurement = (value: string) => {
+    if (value !== 'true' && value !== 'false') throw new ApiError(400, 'relativeInput must be true or false.');
+    return value === 'true';
+  };
   let input: AnalysisInput = {};
   if (/multipart\/form-data/i.test(ct)) {
     const f = parseMultipart(buf, ct);
-    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, relativeInput: f.relativeInput?.value === 'true', example: f.example?.value === 'true' };
+    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, relativeInput: f.relativeInput ? measurement(f.relativeInput.value) : false, example: f.example?.value === 'true' };
     const settings: Record<string, unknown> = {};
-    if (f.settings?.value) { try { Object.assign(settings, JSON.parse(f.settings.value)); } catch { throw new ApiError(400, 'settings must be JSON'); } }
+    if (f.settings?.value) { try { const value=JSON.parse(f.settings.value); if(!value || typeof value!=='object' || Array.isArray(value)) throw Error(); Object.assign(settings,value); } catch { throw new ApiError(400, 'settings must be JSON'); } }
     for (const k of SETTING_KEYS) if (f[k]) settings[k] = f[k].value;
     input.settings = settings;
   } else if (buf.length) {
@@ -88,6 +92,9 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
     if (/json/i.test(ct) || /^\s*\{/.test(text)) {
       let j: any;
       try { j = JSON.parse(text); } catch { throw new ApiError(400, 'Body is not valid JSON'); }
+      if (!j || typeof j!=='object' || Array.isArray(j)) throw new ApiError(400,'Expected an analysis object.');
+      if (j.settings!==undefined && (!j.settings || typeof j.settings!=='object' || Array.isArray(j.settings))) throw new ApiError(400,'Settings must be an object.');
+      if (j.relativeInput!==undefined && typeof j.relativeInput!=='boolean') throw new ApiError(400,'relativeInput must be true or false.');
       // a raw BIOM 1.0 JSON body is also accepted as the table itself
       if (j.rows && j.columns && j.data) input = { table: text, tableName: 'table.biom' };
       else input = { table: j.table, relativeInput: j.relativeInput === true, tableName: j.tableName, taxonomy: j.taxonomy, metadata: j.metadata, example: !!j.example, settings: j.settings || {} };
@@ -98,7 +105,8 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
   // query-string settings override body settings
   input.settings = { ...(input.settings || {}) };
   for (const k of SETTING_KEYS) { const v = url.searchParams.get(k); if (v !== null) (input.settings as Record<string, unknown>)[k] = v; }
-  if (url.searchParams.get('relativeInput') === 'true') input.relativeInput = true;
+  const relative = url.searchParams.get('relativeInput');
+  if (relative !== null) input.relativeInput = measurement(relative);
   if (url.searchParams.get('example') === 'true') input.example = true;
   return input;
 }
@@ -303,6 +311,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const t0 = performance.now();
       const ctx = buildContext(input);
       const data = fn(ctx, url) as any;
+      // Keep the TSV schema stable and expose a machine-readable warning for scripts.
+      if (data.designChecks?.confounding || data.differential?.designChecks?.confounding) {
+        res.setHeader('X-Madame-Design-Warning', 'potential-confounding');
+        res.setHeader('Access-Control-Expose-Headers', 'X-Madame-Design-Warning');
+      }
       if (url.searchParams.get('format') === 'tsv') {
         const tsv = toTsvTable(name, data);
         if (tsv === null) throw new ApiError(400, `${name} has no TSV form; use JSON.`);

@@ -21,7 +21,7 @@ export default function Contamination({ ctx }: { ctx: Ctx }) {
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
 
   // QC always looks at the full imported data (controls included, nothing removed), at the current rank
-  const proc = useMemo(() => processDataset(dsAll, { ...st, minPrevalence: 0, minRelAbundance: 0, minDepth: 0 }), [dsAll, st.rank]);
+  const proc = useMemo(() => processDataset(dsAll, { ...st, minPrevalence: 0, minRelAbundance: 0, minDepth: 0, minCount:0, varDrop:0, normalisation:"relative" }), [dsAll, st.rank]);
   const typeOf = (s: string) => { const v = dsAll.metadata[s]?.[field] ?? ''; return negV.includes(v) ? 'neg' : mockV.includes(v) ? 'mock' : 'sample'; };
   const types = proc.samples.map(typeOf);
   const nNeg = types.filter((t) => t === 'neg').length, nMock = types.filter((t) => t === 'mock').length;
@@ -91,8 +91,8 @@ export default function Contamination({ ctx }: { ctx: Ctx }) {
           <div className="stat"><b>{nNeg}</b><span>negative controls</span></div>
           <div className="stat"><b>{nMock}</b><span>mock communities</span></div>
           <div className="stat" style={{ background: flagged.length ? 'var(--coral-soft)' : undefined }}><b>{flagged.length}</b><span>flagged contaminants</span></div>
-          <div className="stat"><b>{fmtPct(share(sampleIdx))}</b><span>of sample reads</span></div>
-          <div className="stat"><b>{fmtPct(share(negIdx))}</b><span>of blank reads</span></div>
+          <div className="stat"><b>{fmtPct(share(sampleIdx))}</b><span>of sample abundance</span></div>
+          <div className="stat"><b>{fmtPct(share(negIdx))}</b><span>of blank abundance</span></div>
         </div>
         {result.error && <div className="note">{result.error}</div>}
         {!field && <div className="note">No sample-type field found. Add a metadata column marking blanks (e.g. <code>sample_type = blank</code>) and mock communities, or try the <a href="#data" onClick={(e) => { e.preventDefault(); ctx.goto('data'); }}>low-biomass QC example</a>.</div>}
@@ -107,7 +107,7 @@ export default function Contamination({ ctx }: { ctx: Ctx }) {
       {result.rows.length > 0 && (
         <>
           <div className="grid2">
-            <div className="card"><LibrarySizes ctx={ctx} proc={proc} types={types} /></div>
+            {!proc.isRelative && <div className="card"><LibrarySizes ctx={ctx} proc={proc} types={types} /></div>}
             <div className="card"><ScoreHistogram rows={result.rows} threshold={threshold} method={method} /></div>
           </div>
           <div className="grid2">
@@ -255,7 +255,7 @@ function MockPanel({ proc, mocks }: { proc: ReturnType<typeof processDataset>; m
   const cols = [{ label: 'expected', comp: Object.fromEntries(keys.map((k) => [k, (res[0]?.expected[k] ?? 0)])), other: 0 }, ...res.map((r) => ({ label: r.sample, comp: r.observed, other: r.unexpectedShare }))];
   return (
     <Figure title="Mock communities (positive controls)" name="mock_qc"
-      subtitle={<>Observed composition of each mock vs its expected composition at {proc.rank.toLowerCase()} level. Grey = reads from taxa not in the mock (contamination or cross-talk). {preset === 'zymo' ? 'Expected: ZymoBIOMICS Microbial Community Standard D6300, theoretical 16S composition (8 bacteria).' : 'Expected: your list.'}</>}
+      subtitle={<>Observed composition of each mock vs its expected composition at {proc.rank.toLowerCase()} level. Grey = abundance from taxa not in the mock (contamination or cross-talk). {preset === 'zymo' ? 'Expected: ZymoBIOMICS Microbial Community Standard D6300, theoretical 16S composition (8 bacteria).' : 'Expected: your list.'}</>}
       tools={<Seg value={preset} options={[{ value: 'zymo', label: 'ZymoBIOMICS D6300' }, { value: 'custom', label: 'Custom' }]} onChange={setPreset} />}
       onCsv={() => download('mock_qc.tsv', toTsv(['sample', 'detected', 'expected_taxa', 'unexpected_share', 'bray_curtis_to_expected'], res.map((r) => [r.sample, r.detected, keys.length, r.unexpectedShare, r.bc])))}>
       {preset === 'custom' && <textarea className="input" rows={4} value={custom} onChange={(e) => setCustom(e.target.value)} style={{ marginBottom: 8 }} />}
@@ -275,7 +275,7 @@ function MockPanel({ proc, mocks }: { proc: ReturnType<typeof processDataset>; m
           })}
         </svg>
         <table className="data">
-          <thead><tr><th>Mock</th><th>detected</th><th>unexpected reads</th><th>BC to expected</th></tr></thead>
+          <thead><tr><th>Mock</th><th>detected</th><th>unexpected share</th><th>BC to expected</th></tr></thead>
           <tbody>{res.map((r) => <tr key={r.sample}><td><b>{r.sample}</b></td><td>{r.detected}/{keys.length}</td><td style={{ color: r.unexpectedShare > 0.01 ? 'var(--coral)' : undefined }}>{fmtPct(r.unexpectedShare)}</td><td>{r.bc.toFixed(3)}</td></tr>)}</tbody>
         </table>
       </div>

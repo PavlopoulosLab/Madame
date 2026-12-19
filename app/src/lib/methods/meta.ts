@@ -27,7 +27,7 @@ export function studyEffects(st: Study, settings: Settings, kind: EffectKind): S
     const bias = meanShiftMode(eff.map((e) => Math.sqrt(n) * e)) / Math.sqrt(n);
     for (let i = 0; i < eff.length; i++) eff[i] -= bias;
   }
-  return { study: st.name, taxa: p.taxa, effect: eff, se, prevalence: p.rel.map((r) => r.filter((v) => v > 0).length / Math.max(1, p.samples.length)), nA: A.length, nB: B.length, proc: p, idxA: A, idxB: B };
+  return { study: st.name, taxa: p.taxa, effect: eff, se, prevalence: p.rel.map(r=>[...A,...B].filter(j=>r[j]>0).length/Math.max(1,A.length+B.length)), nA: A.length, nB: B.length, proc: p, idxA: A, idxB: B };
 }
 
 /** Merge taxa across studies: labels that share any harmonised name key (synonyms, split genera, SILVA suffixes) become one meta-taxon. */
@@ -37,12 +37,15 @@ export function harmonise(studies: StudyEffects[], rank: string): { name: string
   const union = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
   const keysOf = studies.map((s) => s.taxa.map((t) => { const k = candidateKeys(t, rank); return k.length ? k : [`__raw:${t}`]; }));
   keysOf.forEach((ks) => ks.forEach((k) => { k.forEach((x) => parent.has(x) || parent.set(x, x)); for (let i = 1; i < k.length; i++) union(k[0], k[i]); }));
+  const ambiguous=new Set<string>();
   const groups = new Map<string, { members: (number | null)[]; labels: string[] }>();
   keysOf.forEach((ks, s) => ks.forEach((k, i) => {
     const root = find(k[0]);
     if (!groups.has(root)) groups.set(root, { members: studies.map(() => null), labels: [] });
     const g = groups.get(root)!;
-    if (g.members[s] === null) g.members[s] = i; // first label of a study that maps here
+    const slot=JSON.stringify([root,s]);
+    if(g.members[s]!==null) ambiguous.add(slot);
+    g.members[s]=ambiguous.has(slot)?null:i;
     g.labels.push(studies[s].taxa[i]);
   }));
   return [...groups.values()].map((g) => {
@@ -103,7 +106,7 @@ export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML'): R
 
 export interface MetaRow {
   taxon: string; labels: string[]; k: number; perStudy: ({ effect: number; se: number; n: number } | null)[];
-  fit: RMA; q: number; loo: { study: string; est: number; p: number }[]; robust: boolean; consistent: number;
+  fit: RMA; q: number; loo: { study: string; est: number; p: number }[]; robust: boolean | null; consistent: number;
 }
 
 /** Meta-analyse every harmonised taxon present (and prevalent) in at least `minStudies` studies. */
@@ -111,19 +114,19 @@ export function metaAnalyse(eff: StudyEffects[], rank: string, method: 'REML' | 
   const groups = harmonise(eff, rank);
   const rows: MetaRow[] = [];
   for (const g of groups) {
-    const per = g.members.map((i, s) => (i === null || eff[s].prevalence[i] < minPrev || !(eff[s].se[i] > 0) ? null : { effect: eff[s].effect[i], se: eff[s].se[i], n: eff[s].nA + eff[s].nB }));
+    const per = g.members.map((i, s) => (i === null || Math.min(eff[s].nA,eff[s].nB)<2 || eff[s].prevalence[i] < minPrev || !(eff[s].se[i] > 0) ? null : { effect: eff[s].effect[i], se: eff[s].se[i], n: eff[s].nA + eff[s].nB }));
     const present = per.map((x, s) => [x, s] as const).filter(([x]) => x !== null) as [{ effect: number; se: number; n: number }, number][];
     if (present.length < minStudies || /^unassigned|^unclassified/i.test(g.name)) continue;
     const y = present.map(([x]) => x.effect), v = present.map(([x]) => x.se ** 2);
     const fit = rma(y, v, method);
     const loo = present.length > 2 ? present.map(([, s], j) => { const f = rma(y.filter((_, i) => i !== j), v.filter((_, i) => i !== j), method); return { study: eff[s].study, est: f.est, p: f.p }; }) : [];
-    rows.push({ taxon: g.name, labels: g.labels, k: present.length, perStudy: per, fit, q: 1, loo, robust: true, consistent: y.filter((e) => Math.sign(e) === Math.sign(fit.est)).length });
+    rows.push({ taxon: g.name, labels: g.labels, k: present.length, perStudy: per, fit, q: 1, loo, robust: null, consistent: y.filter((e) => Math.sign(e) === Math.sign(fit.est)).length });
   }
   const q = bh(rows.map((r) => r.fit.p));
   rows.forEach((r, i) => {
     r.q = q[i];
     // robust: stays significant (raw p < 0.05) and keeps its sign when any single study is left out
-    r.robust = r.loo.length === 0 || r.loo.every((l) => l.p < 0.05 && Math.sign(l.est) === Math.sign(r.fit.est));
+    r.robust = r.loo.length === 0 ? null : r.loo.every((l) => l.p < 0.05 && Math.sign(l.est) === Math.sign(r.fit.est));
   });
   return rows.sort((a, b) => a.fit.p - b.fit.p);
 }

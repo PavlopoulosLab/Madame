@@ -2,14 +2,19 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { mean } from '../../lib/stats/stats';
+import { CompositionScale } from './CompositionScale';
+import { useTask, idOf } from '../../workers/useTask';
 import Hierarchy from './Hierarchy';
-import { correlationDistance, dendrogramPaths, euclidean, hclust, taxonomyTree } from '../../lib/stats/cluster';
+import { dendrogramPaths, taxonomyTree } from '../../lib/stats/cluster';
 import { Figure, OTHER_COLOR, Seg, TAXON_COLORS, diverging, esc, fmtPct, hideTip, sequential, showTip, trunc } from '../../ui';
 
 export default function Composition({ ctx }: { ctx: Ctx }) {
   return (
     <>
-      <div className="card"><StackedBars ctx={ctx} /></div>
+      <div className="card">
+        <label className="composition-scale">Composition and heatmap scale <CompositionScale ctx={ctx} label="Plot scale" /></label>
+        <StackedBars ctx={ctx} />
+      </div>
       <div className="card"><Heatmap ctx={ctx} /></div>
       <div className="card"><Hierarchy ctx={ctx} /></div>
     </>
@@ -42,18 +47,23 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const color = (k: number) => TAXON_COLORS[k % TAXON_COLORS.length];
   const order = useMemo(() => sampleOrder(ctx, top.slice(0, 1)), [ctx.groups, levels, top, proc]);
 
-  // absolute mode (Data › Absolute abundance): bars are amounts, not shares
-  const abs = ctx.st.normalisation === 'absolute' && !!ctx.st.absolute;
-  const src = abs ? proc.norm : proc.rel;
-  const colTot = proc.samples.map((_, j) => (abs ? src.reduce((t, r) => t + r[j], 0) : 1));
+  // Signed CLR values cannot be stacked. Keep bars compositional in CLR mode.
+  const scale = ctx.st.normalisation;
+  const relative = scale === 'relative' || scale === 'clr';
+  const abs = scale === 'absolute';
+  const src = relative ? proc.rel : proc.norm;
+  const colTot = useMemo(() => proc.samples.map((_, j) =>
+    relative ? 1 : src.reduce((total, row) => total + row[j], 0)), [proc, src, relative]);
   const columns = mode === 'samples'
     ? order.map((j) => ({ label: proc.samples[j], group: ctx.sampleGroup(j), vals: top.map((i) => src[i][j]), total: colTot[j] }))
     : levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { label: `${l} (n=${idx.length})`, group: l, vals: top.map((i) => mean(idx.map((j) => src[i][j]))), total: mean(idx.map((j) => colTot[j])) }; });
-  const ymax = abs ? Math.max(...columns.map((c) => c.total), 1e-300) * 1.02 : 1;
+  const ymax = relative ? 1 : columns.reduce((max, c) => Math.max(max, c.total), 1e-300) * 1.02;
   const unit = ctx.st.absolute?.unit || 'absolute';
-  const fmtV = (v: number) => (abs ? `${v.toExponential(2)} ${unit}` : fmtPct(v));
-
-  const m = { l: abs ? 58 : 44, r: 10, t: 22, b: mode === 'samples' ? 70 : 60 };
+  const label = relative ? 'Relative abundance' : abs ? 'Absolute abundance (' + unit + ')' :
+    scale === 'rarefy' ? 'Rarefied counts' : 'Raw counts';
+  const fmtV = (v: number) => relative ? fmtPct(v) : abs ? v.toExponential(2) + ' ' + esc(unit) : v.toLocaleString() + ' reads';
+  const tick = (v: number) => relative ? Math.round(v * 100) + '%' : abs ? v.toExponential(1) : Number(v.toPrecision(3)).toLocaleString();
+  const m = { l: relative ? 44 : 85, r: 10, t: 22, b: mode === 'samples' ? 70 : 60 };
   const bw = mode === 'samples' ? Math.max(9, Math.min(22, 900 / columns.length)) : 70;
   const gap = mode === 'samples' ? 2 : 18;
   const W = Math.max(600, m.l + m.r + columns.length * (bw + gap));
@@ -61,15 +71,15 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const ph = H - m.t - m.b;
   const anySel = selected.size > 0;
 
-  const csv = () => download(`composition_${proc.rank}.tsv`, toTsv(['column', ...top.map((i) => proc.taxa[i]), 'Other'], columns.map((c) => [c.label, ...c.vals, Math.max(0, c.total - c.vals.reduce((a, b) => a + b, 0))])));
+  const csv = () => download(`composition_${proc.rank}_${relative ? 'relative' : scale}.tsv`, toTsv(['column (' + label + ')', ...top.map((i) => proc.taxa[i]), 'Other'], columns.map((c) => [c.label, ...c.vals, Math.max(0, c.total - c.vals.reduce((a, b) => a + b, 0))])));
 
   return (
     <Figure title={`Composition: top ${top.length} ${proc.rank.toLowerCase()}`} name="composition_bars" onCsv={csv}
-      subtitle={abs ? `Absolute abundance (${unit}) per sample: proportion × microbial load. Ordered by group then by the dominant taxon. Click a colour to select that taxon everywhere.` : 'Relative abundance per sample, ordered by group then by the dominant taxon. Click a colour to select that taxon everywhere.'}
+      subtitle={<>{label} {mode === 'samples' ? 'per sample' : 'averaged within groups'}. Ranked by mean relative abundance. {scale === 'clr' && 'CLR values can be negative, so only the heatmap uses CLR.'}</>}
       tools={<Seg value={mode} options={[{ value: 'samples', label: 'Samples' }, { value: 'groups', label: 'Group means' }]} onChange={setMode} />}>
       <svg viewBox={`0 0 ${W} ${H}`} className={W > 1000 ? 'fixed' : ''} width={W > 1000 ? W : undefined} role="img" aria-label="Stacked bar chart">
         {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-          <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={m.t + ph * (1 - t)} y2={m.t + ph * (1 - t)} /><text x={m.l - 6} y={m.t + ph * (1 - t) + 4} textAnchor="end">{abs ? (t * ymax).toExponential(1) : `${t * 100}%`}</text></g>
+          <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={m.t + ph * (1 - t)} y2={m.t + ph * (1 - t)} /><text x={m.l - 6} y={m.t + ph * (1 - t) + 4} textAnchor="end">{tick(t * ymax)}</text></g>
         ))}
         {columns.map((c, k) => {
           const x = m.l + k * (bw + gap) + gap / 2;
@@ -99,7 +109,7 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
       </svg>
       <div className="legend">
         {top.map((i, t) => (
-          <span key={i} className={anySel && !selected.has(proc.taxa[i]) ? 'dim' : ''} onClick={() => ctx.toggle(proc.taxa[i])}><i style={{ background: color(t) }} />{proc.taxa[i]}</span>
+          <button type="button" aria-pressed={selected.has(proc.taxa[i])} key={i} className={anySel && !selected.has(proc.taxa[i]) ? 'dim' : ''} onClick={() => ctx.toggle(proc.taxa[i])}><i style={{ background: color(t) }} />{proc.taxa[i]}</button>
         ))}
         <span><i style={{ background: OTHER_COLOR }} />Other</span>
       </div>
@@ -112,7 +122,11 @@ type ColOrder = 'group' | 'cluster';
 
 function Heatmap({ ctx }: { ctx: Ctx }) {
   const { proc, selected, da } = ctx;
-  const [scale, setScale] = useState<'clr' | 'log'>('clr');
+  const [log, setLog] = useState(false);
+  const scale = ctx.st.normalisation === 'relative' && log ? 'log' : ctx.st.normalisation;
+  const label = { clr: 'Centred log-ratio (CLR)', log: 'log10(relative abundance + 0.00001)',
+    relative: 'Relative abundance (proportion)', none: 'Raw counts', rarefy: 'Rarefied counts',
+    absolute: 'Absolute abundance (' + (ctx.st.absolute?.unit || 'absolute') + ')' }[scale];
   const [rows, setRows] = useState<'top' | 'selected' | 'da'>('top');
   const [rowOrder, setRowOrder] = useState<RowOrder>('taxonomy');
   const [colOrder, setColOrder] = useState<ColOrder>('group');
@@ -122,19 +136,22 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
     if (rows === 'da' && da) return [...da].sort((a, b) => a.rra - b.rra).slice(0, Math.max(ctx.st.topN, 20)).sort((a, b) => b.consensusEffect - a.consensusEffect).map((r) => r.index);
     return top;
   }, [rows, selected, da, top, proc]);
-  const val = (i: number, j: number) => (scale === 'clr' ? proc.clr[i][j] : Math.log10(proc.rel[i][j] + 1e-5));
+  const val = (i: number, j: number) => scale === 'log' ? Math.log10(proc.rel[i][j] + 1e-5) : proc.norm[i][j];
 
-  // row tree: taxonomy (shared lineage) or average-linkage clustering of taxa (1 − Pearson on the shown values)
+  // Keep distance matrices and cubic linkage off the browser's main thread.
+  const clusterRows = rowOrder === 'cluster' && baseRows.length > 1;
+  const clusterCols = colOrder === 'cluster' && proc.samples.length > 1;
+  const task = useTask('heatmapCluster', () => clusterRows || clusterCols ? {
+    rows: clusterRows ? baseRows.map(i => proc.taxa[i]) : [],
+    samples: clusterCols ? proc.samples : [], indices: baseRows,
+    matrix: proc.norm, log: scale === 'log'
+  } : null, JSON.stringify([idOf(proc), scale, clusterRows, clusterCols, baseRows]));
   const rowTree = useMemo(() => {
     if (baseRows.length < 2 || rowOrder === 'abundance') return null;
-    if (rowOrder === 'taxonomy') return taxonomyTree(baseRows.map((i) => proc.lineage[i]), baseRows.map((i) => proc.taxa[i]));
-    return hclust(correlationDistance(baseRows.map((i) => proc.samples.map((_, j) => val(i, j)))), baseRows.map((i) => proc.taxa[i]), 'average');
-  }, [baseRows, rowOrder, scale, proc]);
-  // column tree: average-linkage clustering of samples (Euclidean on CLR = Aitchison, or on log10 values)
-  const colTree = useMemo(() => {
-    if (colOrder !== 'cluster' || proc.samples.length < 2) return null;
-    return hclust(euclidean(proc.samples.map((_, j) => (scale === 'clr' ? proc.clr.map((r) => r[j]) : proc.rel.map((r) => Math.log10(r[j] + 1e-5))))), proc.samples, 'average');
-  }, [colOrder, scale, proc]);
+    if (rowOrder === 'taxonomy') return taxonomyTree(baseRows.map(i => proc.lineage[i]), baseRows.map(i => proc.taxa[i]));
+    return task.data?.rows;
+  }, [baseRows, rowOrder, proc, task.data]);
+  const colTree = task.data?.samples;
 
   const groupOrder = useMemo(() => sampleOrder(ctx, top.slice(0, 1)), [ctx.groups, ctx.levels, top, proc]);
   const cell = Math.max(8, Math.min(18, 860 / proc.samples.length));
@@ -146,9 +163,13 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const rowIdx = rowD ? rowD.order.map((k) => baseRows[k]) : baseRows;
   const order = colD ? colD.order : groupOrder;
 
-  const vals = rowIdx.flatMap((i) => order.map((j) => val(i, j)));
-  const vmax = Math.max(...vals.map(Math.abs), 1e-9);
-  const vmin = Math.min(...vals), vmx = Math.max(...vals);
+  let vmin = Infinity, vmx = -Infinity;
+  for (const i of rowIdx) for (const j of order) {
+    const v = val(i, j);
+    vmin = Math.min(vmin, v);
+    vmx = Math.max(vmx, v);
+  }
+  const vmax = Math.max(Math.abs(vmin), Math.abs(vmx), 1e-9);
   const fill = (v: number) => (scale === 'clr' ? diverging(v / vmax) : sequential((v - vmin) / (vmx - vmin || 1)));
 
   const m = { l: 12 + treeW, t: 26 + colTreeH, r: 230, b: 70 };
@@ -158,11 +179,11 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Heatmap" name="heatmap"
-      subtitle={<>{scale === 'clr' ? 'Centred log-ratio per sample (compositionally valid); coral = above the sample\'s geometric mean.' : 'log10 relative abundance.'} {rowOrder === 'taxonomy' ? 'Rows follow the taxonomy tree.' : rowOrder === 'cluster' ? 'Rows clustered (average linkage, 1 − Pearson).' : ''} {colOrder === 'cluster' ? 'Samples clustered (average linkage, Euclidean' + (scale === 'clr' ? ' = Aitchison).' : ').') : ''}</>}
-      onCsv={() => download('heatmap.tsv', toTsv(['taxon', ...order.map((j) => proc.samples[j])], rowIdx.map((i) => [proc.taxa[i], ...order.map((j) => val(i, j))])))}
+      subtitle={<>{label}. {rowOrder === 'taxonomy' ? 'Rows follow the taxonomy tree.' : rowTree ? 'Rows clustered by correlation.' : ''} {colTree && 'Samples clustered by Euclidean distance across all retained taxa.'}</>}
+      onCsv={() => download('heatmap_' + scale + '.tsv', toTsv(['taxon (' + label + ')', ...order.map((j) => proc.samples[j])], rowIdx.map((i) => [proc.taxa[i], ...order.map((j) => val(i, j))])))}
       tools={<>
         <Seg value={rows} options={[{ value: 'top', label: 'Top' }, { value: 'da', label: 'Differential' }, { value: 'selected', label: `Selected (${selected.size})` }]} onChange={setRows} />
-        <Seg value={scale} options={[{ value: 'clr', label: 'CLR' }, { value: 'log', label: 'log10' }]} onChange={setScale} />
+        {ctx.st.normalisation === 'relative' && <label><input type="checkbox" checked={log} onChange={e => setLog(e.target.checked)} /> log10 heatmap</label>}
         <select className="input" style={{ width: 'auto' }} value={rowOrder} onChange={(e) => setRowOrder(e.target.value as RowOrder)} aria-label="Row order">
           <option value="taxonomy">Rows: taxonomy tree</option><option value="cluster">Rows: clustered</option><option value="abundance">Rows: as listed</option>
         </select>
@@ -170,6 +191,8 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
           <option value="group">Samples: by group</option><option value="cluster">Samples: clustered</option>
         </select>
       </>}>
+      {task.busy && <p role="status">Clustering… <button className="btn small" onClick={() => { task.cancel(); setColOrder('group'); setRowOrder('taxonomy'); }}>Cancel</button></p>}
+      {task.error && <p role="alert">{task.error}</p>}
       {rowIdx.length === 0 ? <p className="muted">No taxa selected yet.</p> : (
         <svg viewBox={`0 0 ${W} ${H}`} className={W > 1000 ? 'fixed' : ''} width={W > 1000 ? W : undefined} role="img" aria-label="Heatmap">
           {rowD && <g transform={`translate(${m.l - 4},${m.t}) rotate(90)`}>{rowD.paths.map((d, k) => <path key={k} d={d} fill="none" stroke="var(--muted)" strokeWidth={1} />)}</g>}
@@ -184,7 +207,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
                 {order.map((j, c) => {
                   const v = val(i, j);
                   return <rect key={j} x={m.l + c * cell} y={m.t + r * ch} width={cell - 0.5} height={ch - 0.5} fill={fill(v)}
-                    onMouseMove={(e) => showTip(e, `<b>${esc(t)}</b><br>${esc(proc.samples[j])} (${esc(ctx.sampleGroup(j))})<br>${scale === 'clr' ? 'CLR' : 'log10 rel.'} ${v.toFixed(2)} · ${fmtPct(proc.rel[i][j])}`)} onMouseLeave={hideTip} />;
+                    onMouseMove={(e) => showTip(e, `<b>${esc(t)}</b><br>${esc(proc.samples[j])} (${esc(ctx.sampleGroup(j))})<br>${esc(label)} ${Number(v.toPrecision(5))} · ${fmtPct(proc.rel[i][j])}`)} onMouseLeave={hideTip} />;
                 })}
               </g>
             );
@@ -192,8 +215,8 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
           {order.map((j, c) => <text key={j} transform={`translate(${m.l + c * cell + cell / 2},${m.t + rowIdx.length * ch + 6}) rotate(-60)`} textAnchor="end" fontSize={9} style={{ fill: 'var(--muted)' }}>{proc.samples[j]}</text>)}
           <defs><linearGradient id="hm-grad">{Array.from({ length: 11 }, (_, k) => <stop key={k} offset={`${k * 10}%`} stopColor={scale === 'clr' ? diverging(k / 5 - 1) : sequential(k / 10)} />)}</linearGradient></defs>
           <rect x={10} y={H - 30} width={150} height={10} fill="url(#hm-grad)" />
-          <text x={10} y={H - 6} fontSize={10}>{scale === 'clr' ? (-vmax).toFixed(1) : vmin.toFixed(1)}</text>
-          <text x={160} y={H - 6} fontSize={10} textAnchor="end">{scale === 'clr' ? vmax.toFixed(1) : vmx.toFixed(1)}</text>
+          <text x={10} y={H - 6} fontSize={10}>{scale === 'clr' ? (-vmax).toFixed(1) : Number(vmin.toPrecision(3))}</text>
+          <text x={160} y={H - 6} fontSize={10} textAnchor="end">{scale === 'clr' ? vmax.toFixed(1) : Number(vmx.toPrecision(3))}</text>
         </svg>
       )}
       <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{l}</span>)}</div>

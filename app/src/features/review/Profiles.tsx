@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { fmtPct, fmtP, Figure } from '../../ui';
 import { download, toTsv } from '../../lib/io/export';
+import { clrEvidence, diagnostics } from '../../lib/core/diagnostics';
 import { mean, variance, tTwoSided, bh } from '../../lib/stats/stats';
 import { calibration, predictionInterval } from '../../lib/methods/explorers';
 import type { MetaRow } from '../../lib/methods/meta';
@@ -28,6 +29,8 @@ export function Taxon({ctx}:{ctx:Ctx}) {
     return all.map((t,k)=>({...t,q:q[k]})).sort((a,b)=>Math.abs(b.r)-Math.abs(a.r)).slice(0,8);
   },[p,i]);
   const da=ctx.da?.find(r=>r.index===i);
+  const review=useMemo(()=>diagnostics(ctx),[p,ds,ctx.st,ctx.idxA,ctx.idxB,ctx.design]);
+  const ci=da && !ctx.st.design?.enabled ? clrEvidence(ctx.idxA.map(j=>p.clr[i][j]),ctx.idxB.map(j=>p.clr[i][j])) : null;
   const data=p.samples.map((s,j)=>({s,j,v:p.rel[i]?.[j]??0,group:ctx.sampleGroup(j),time:ds.metadata[s]?.[time]??''}))
     .sort((a,b)=>time?a.time.localeCompare(b.time,undefined,{numeric:true}):b.v-a.v);
   const scale=data.reduce((m,r)=>Math.max(m,r.v),1e-12);
@@ -54,8 +57,14 @@ export function Taxon({ctx}:{ctx:Ctx}) {
     <details><summary>Inspect samples and exclude from all views</summary><div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Group</th><th>{time}</th><th>Abundance</th><th>Action</th></tr></thead><tbody>
     {data.slice(0,200).map(r=><tr key={r.s}><td>{r.s}</td><td>{r.group}</td><td>{r.time}</td><td>{fmtPct(r.v)}</td><td><button className="btn small" onClick={()=>ctx.setSt({excluded:[...ctx.st.excluded??[],r.s]})}>Exclude {r.s}</button></td></tr>)}</tbody></table></div></details></section>
     <section className="card"><h2>Method agreement · {ctx.contrast.title}</h2>
-      {da?<><p>Exploratory vote · {da.nSig}/{Object.keys(da.methods).length} · {da.call}</p>
-      <table className="data"><thead><tr><th>Method</th><th>Signed effect</th><th>Adjusted p</th></tr></thead><tbody>{Object.entries(da.methods).map(([m,t])=><tr key={m}><td>{m}</td><td>{t.effect.toFixed(3)}</td><td>{fmtP(t.q)}</td></tr>)}</tbody></table></>:<p>No current contrast results.</p>}
+       {da?<><p>{ctx.methods.length>1 ? 'Exploratory vote · '+da.nSig+'/'+ctx.methods.length+' · '+da.call : 'Single model. Agreement cannot be assessed.'}</p>
+      {ci && <p>Pointwise 95% CLR interval in log₂ units · {ci.lower.toFixed(2)} to {ci.upper.toFixed(2)}. Leave-one-out direction stability · {ci.stability===null?'undefined':fmtPct(ci.stability)}. Assumes independent observations.</p>}
+      {review.warnings.length>0 && <details><summary>Review {review.warnings.length} study design warnings</summary><ul>{review.warnings.map(w=><li key={w}>{w}</li>)}</ul></details>}
+      <table className="data"><thead><tr><th>Method</th><th>Signed effect</th><th>Adjusted p</th></tr></thead><tbody>{Object.entries(da.methods).map(([m,t])=><tr key={m}><td>{ctx.methods.find(def=>def.id===m)?.name??m}</td><td>{Number.isFinite(t.effect)?t.effect.toFixed(3):'Unavailable'}</td><td>{fmtP(t.q)}</td></tr>)}</tbody></table></>:<p>No current contrast results.</p>}
+      <div className="row">
+        {!ctx.st.design?.enabled && <button className="btn small" onClick={()=>{ctx.focus('taxa',name);ctx.goto('robustness')}}>Check filter sensitivity</button>}
+        <button className="btn small" onClick={()=>ctx.goto('meta')}>Compare studies</button>
+      </div>
       <h3>Strongest CLR neighbours</h3><p>Pairwise Pearson correlations across all retained samples. Adjustment covers this profile only. Associations do not imply interactions.</p>
       <div className="row">{links.map(t=><button key={t.name} className="btn small" onClick={()=>{search('');choose(t.name);}}>{t.name} · r {t.r.toFixed(2)} · q {fmtP(t.q)}</button>)}</div>
     </section></>}

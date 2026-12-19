@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { exampleDataset } from '../data/example';
 const Contamination = lazy(() => import('../features/qc/Contamination'));
 import { groupsOf, processDataset } from '../lib/core/process';
-import { checkSettings } from '../lib/core/settings';
+import { checkFields, checkSettings } from '../lib/core/settings';
 import { defaultSettings } from '../lib/core/defaults';
 import { consensusRows, twoGroupMethods, type MethodResult } from '../lib/methods/da';
 import { designMethods } from '../lib/methods/designDA';
@@ -11,7 +11,7 @@ import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
-import Lists, { type TaxonList } from '../features/lists/Lists';
+import type { TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
 import { needsDifferential, parentOf, workspaceOf, sectionOf, tabFromHash, TABS } from './navigation';
 import WorkspaceNav from './WorkspaceNav';
@@ -44,6 +44,7 @@ const Meta = lazy(() => import('../features/studies/Meta'));
 const ML = lazy(() => import('../features/compare/ML'));
 import type { Study } from '../lib/methods/meta';
 const Network = lazy(() => import('../features/network/Network'));
+const Lists = lazy(() => import('../features/lists/Lists'));
 const DataTab = lazy(() => import('../features/data/DataTab'));
 import Home from '../features/home/Home';
 const Composition = lazy(() => import('../features/explore/Composition'));
@@ -63,8 +64,6 @@ const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
 const Help = lazy(() => import('../features/help/Help'));
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
 import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
-import { importMgnify } from '../lib/io/remote';
-import { loadPublicExample } from '../lib/io/publicExamples';
 import { buildSession, parseSession, restoreFigurePrefs, sessionFileName } from '../lib/io/session';
 import { download } from '../lib/io/export';
 
@@ -93,11 +92,14 @@ export default function App() {
     try { localStorage.setItem('madame-theme-choice', theme); } catch { /* private mode */ }
   }, [theme]);
   useEffect(() => {
-    const on = () => setTab(tabFromHash(location.hash));
+    // A share token is a pending import. Keep the active view until validation succeeds.
+    const on = () => { if (!parseShareHash(location.hash)) setTab(tabFromHash(location.hash)); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const goto = (t: TabId, topic?: string) => { location.hash = topic ? `${t}/${topic}` : t; setTab(t); window.scrollTo({ top: 0 }); };
+  const activeTab = useRef(tab);
+  activeTab.current = tab;
   const section = sectionOf(tab);
   const workflowSection = workspaceOf(tab);
   const source = datasetRef(dsAll).kind;
@@ -152,18 +154,28 @@ export default function App() {
   }, []);
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
   const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
-  const patchDataset = (d: Dataset) => setDs(d);
+  const patchDataset = (d: Dataset) => setDs({ ...d, edited: true });
+  const [branches, setBranches] = useState<{dataset: Dataset; items: Snapshot[]} | null>(null);
+  const snapshots = branches?.dataset === dsAll ? branches.items : [];
 
   // ---------- session files ----------
   const saveSession = () => {
-    const s = buildSession({ ds: dsAll, st, tab, selected, lists, palette });
+    const s = buildSession({ ds: dsAll, st, tab, selected, lists, palette, snapshots });
     download(sessionFileName(dsAll), JSON.stringify(s), 'application/json');
   };
   const openSession = async (f: File) => {
     try {
       if (f.size > 200 * 1024 * 1024) throw Error('Session exceeds 200 MiB.');
       const j = parseSession(await f.text());
-      const st0 = { ...defaultSettings(j.dataset), ...j.settings }; // before setDs, so a failure leaves the current analysis
+      const defaults = defaultSettings(j.dataset);
+      const st0 = { ...defaults, ...j.settings }; // before setDs, so a failure leaves the current analysis
+      checkSettings(st0, j.dataset.isRelative);
+      const items = (j.snapshots ?? []).map(branch => {
+        const settings = { ...defaults, ...branch.settings };
+        checkSettings(settings, j.dataset.isRelative);
+        return { ...branch, settings };
+      });
+      setBranches({ dataset: j.dataset, items });
       setDs(j.dataset);
       setStRaw(st0);
       setSelected(new Set(j.selected ?? []));
@@ -184,11 +196,13 @@ export default function App() {
   const [pendingShare, setPendingShare] = useState<ShareState | null>(null);
   const applyShared = (state: ShareState, data: Dataset | null) => {
     const base = data ?? dsAll;
-    checkSettings(state.settings, base.isRelative);
+    const merged = { ...defaultSettings(base), ...state.settings };
+    checkSettings(merged, base.isRelative);
+    checkFields(base, merged);
     if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
       throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
     if (data) setDs(data);
-    setStRaw({ ...defaultSettings(base), ...state.settings });
+    setStRaw(merged);
     setSelected(new Set(state.selected || []));
     if (state.lists?.length) {
       // add shared lists next to the recipient's own ones, never replace them
@@ -226,12 +240,16 @@ export default function App() {
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
           } else if (d.kind === 'public') {
             setNotice({ kind: 'loading', text: 'Opening shared analysis: loading the public example…' });
+            const { loadPublicExample } = await import('../lib/io/publicExamples');
+            if (current !== revision) return;
             const dataset = await loadPublicExample(d.id);
             if (current !== revision) return;
             applyShared(state, dataset);
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): a public example dataset with the sender's settings.` });
           } else if (d.kind === 'mgnify') {
             setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
+            const { importMgnify } = await import('../lib/io/remote');
+            if (current !== revision) return;
             const dataset = await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label);
             if (current !== revision) return;
             applyShared(state, dataset);
@@ -245,12 +263,16 @@ export default function App() {
         } else {
           const snap = await getSnapshot(link.id);
           if (current !== revision) return;
-          applyShared(snap.state, { ...snap.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...(snap.dataset.notes || [])] });
+          const checked = parseSession(JSON.stringify({ madame: 'session', version: 1, dataset: snap.dataset, settings: snap.state.settings }));
+          applyShared(snap.state, { ...checked.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...checked.dataset.notes] });
           if (link.del) setNotice({ kind: 'delete-offer', text: `You opened the delete link of this snapshot (stored until ${when(snap.expiresAt)}). Delete it from the server?`, snapshot: { id: link.id, token: link.del } });
           else setNotice({ kind: 'opened', text: `Opened from a shared snapshot (created ${when(snap.createdAt)}, available until ${when(snap.expiresAt)}).` });
         }
       } catch (e) {
-        if (current === revision) setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
+        if (current === revision) {
+          history.replaceState(null, '', '#' + activeTab.current);
+          setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
+        }
       }
     };
     openLink();
@@ -263,8 +285,8 @@ export default function App() {
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
-  const idxA = groups.get(st.groupA) ?? [];
-  const idxB = groups.get(st.groupB) ?? [];
+  const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [];
+  const idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
   const types = useMemo(() => fieldTypes(ds), [ds]);
   // design-formula mode: build the model matrix for the variable of interest + covariates (+ block)
   type DesignInfo = { ok: true; d: Design; col: number; label: string; numeric: boolean; main: string } | { ok: false; error: string } | null;
@@ -340,11 +362,10 @@ export default function App() {
   }, [groups, proc]);
 
   const div = useDiversity(ds, proc, st);
-  const [snapshots,save]=useState<Snapshot[]>([]);
   const [focus,setFocus]=useState({samples:'',taxa:'',revision:0});
-  useEffect(()=>{save([]);setFocus({samples:'',taxa:'',revision:0})},[dsAll]);
+  useEffect(()=>{setBranches(old => old?.dataset === dsAll ? old : null);setFocus({samples:'',taxa:'',revision:0})},[dsAll]);
   const ctx: Ctx = {
-    methods, snapshots,saveSnapshot:x=>save(old=>[x,...old].slice(0,20)),restore:setStRaw,
+    methods, snapshots,saveSnapshot:x=>setBranches({dataset:dsAll,items:[x,...snapshots].slice(0,20)}),restore:setStRaw,
     focused:focus,focus:(k,x)=>setFocus(f=>({...f,[k]:x,revision:f.revision+1})),
     div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, progress: daTask.progress, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
@@ -396,7 +417,7 @@ export default function App() {
             catch (e) { setNotice({ kind: 'error', text: `Could not delete: ${(e as Error).message}` }); }
           } : undefined} />
       )}
-      {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
+      {shareOpen && <ShareDialog saveSession={saveSession} input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
       {tab === 'home' ? <main id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></main> : (
       <div className={'layout workspace' + (navigation ? ' with-nav' : '') + (settings ? ' with-settings' : '')} style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
@@ -419,6 +440,10 @@ export default function App() {
           <div className="page" ref={pageRef}>
           <Suspense fallback={<p role="status">Loading analysis…</p>}>
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
+          {!proc.samples.length && !['data','public','metadata','workflow','help','api','lists','mapping','marker','mags','integration','meta'].includes(tab)
+            ? <div className="card"><h2>Analysis paused</h2><p>Adjust the sample or feature filters to see results.</p>
+              <button className="btn" onClick={() => goto('data')}>Review data</button></div>
+            : <>
           {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
           {tab === 'krona' && <Krona ctx={ctx} />}
@@ -458,6 +483,7 @@ export default function App() {
           {tab === 'code' && <CodeTab ctx={ctx} />}
           {tab === 'api' && <ApiTab ctx={ctx} />}
           {tab === 'help' && <Help ctx={ctx} />}
+          </>}
           </ErrorBoundary>
           </Suspense>
           </div>

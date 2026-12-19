@@ -39,7 +39,7 @@ function Scatter({ ctx, pts, arrows, W = 560, H = 440, xl, yl }: { ctx: Ctx; pts
 
 export function RpcaCard({ ctx }: { ctx: Ctx }) {
   const { proc } = ctx;
-  const task = useTask('rpca', () => (proc.samples.length > 3 && proc.taxa.length > 3 ? { counts: proc.counts, k: 3 } : null), String(idOf(proc)));
+  const task = useTask('rpca', () => (proc.samples.length > 3 && proc.taxa.length > 3 ? { counts: proc.isRelative ? proc.rel : proc.counts, k: 3 } : null), String(idOf(proc)));
   const r = task.data;
   const top = r ? r.features.map((f, i) => ({ i, f, m: Math.hypot(f[0], f[1]) })).sort((a, b) => b.m - a.m).slice(0, 8) : [];
   return (

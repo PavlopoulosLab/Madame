@@ -9,6 +9,11 @@ import { Figure, TAXON_COLORS, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, sh
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function CommunityTypes({ ctx }: { ctx: Ctx }) {
+  if(ctx.proc.isRelative) return <section className="card"><h2>Dirichlet multinomial community types</h2><p role="status">Original read counts are required. Relative abundances do not preserve library size.</p><button className="btn" onClick={()=>ctx.goto('data')}>Load counts</button></section>;
+  return <CountAnalysis ctx={ctx}/>;
+}
+
+function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const { proc, ds, st } = ctx;
   const [maxK, setMaxK] = useState(5);
   const task = useTask('dmm', () => ({ X: proc.samples.map((_, j) => proc.counts.map((r) => Math.round(r[j]))), maxK, seed: 1 }), JSON.stringify([idOf(proc), maxK]), { auto: false });

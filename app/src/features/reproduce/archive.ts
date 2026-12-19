@@ -20,7 +20,7 @@ export async function makeArchive(files: Record<string,string>, manifest: object
 
 export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, includeFigures: boolean) {
   const {dsAll, st, proc, da, palette, lists, selected} = ctx;
-  const session = buildSession({ds:dsAll, st, tab:'code', selected, lists, palette});
+  const session = buildSession({ds:dsAll, st, tab:'code', selected, lists, palette, snapshots:ctx.snapshots});
   const retained = new Set(proc.samples);
   const included = new Set(ctx.ds.samples);
   const excluded = dsAll.samples.filter(s => !retained.has(s)).map(s => ({

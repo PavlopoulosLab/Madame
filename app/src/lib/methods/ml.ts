@@ -139,6 +139,18 @@ function fitNorm(T: Float64Array[]): NormParams {
 const applyNorm = (T: Float64Array[], np: NormParams) => T.map((r) => r.map((v, j) => (v - np.mean[j]) / np.sd[j]));
 
 // ---------- cross-validation ----------
+export function foldWarning(y: number[], k: number, blocks?: string[]): string {
+  if (blocks && (blocks.length !== y.length || blocks.some(b => !b?.trim())))
+    return 'Every sample needs a nonempty subject ID for blocked validation.';
+  const units = [new Set<string | number>(), new Set<string | number>()];
+  y.forEach((v, i) => units[v].add(blocks ? blocks[i].trim() : i));
+  const minimum = Math.min(units[0].size, units[1].size);
+  return minimum < k
+    ? 'Both classes need at least ' + k + ' independent ' + (blocks ? 'blocks' : 'samples') +
+      ' for ' + k + ' folds. The smaller class has ' + minimum + '. Reduce folds or review the study design.'
+    : '';
+}
+
 /** Stratified fold assignment; with blocks (subject IDs) all samples of a block go to the same fold. */
 export function makeFolds(y: number[], k: number, rng: () => number, blocks?: string[]): number[] {
   const n = y.length, fold = new Array(n).fill(0);
@@ -146,13 +158,16 @@ export function makeFolds(y: number[], k: number, rng: () => number, blocks?: st
   if (blocks) {
     if (blocks.length !== n || blocks.some(b => !b?.trim())) throw Error('Every sample needs a nonempty subject ID for blocked validation.');
     const m = new Map<string, number[]>();
-    blocks.forEach((b, i) => { if (!m.has(b)) m.set(b, []); m.get(b)!.push(i); });
-    m.forEach((idx) => units.push({ idx, label: Math.round(idx.reduce((a, i) => a + y[i], 0) / idx.length) }));
+    blocks.forEach((b, i) => { const id = b.trim(); if (!m.has(id)) m.set(id, []); m.get(id)!.push(i); });
+    m.forEach((idx) => units.push({ idx, label: idx.every(i => y[i] === y[idx[0]]) ? y[idx[0]] : 2 }));
   } else for (let i = 0; i < n; i++) units.push({ idx: [i], label: y[i] });
-  for (const lab of [0, 1]) {
+  // Mixed blocks cover both classes. Allocate pure blocks to the remaining folds first.
+  const mixed = units.filter(u => u.label === 2).length;
+  for (const lab of [2, 0, 1]) {
+    const offset = lab === 2 ? 0 : mixed;
     const us = units.filter((u) => u.label === lab);
     for (let i = us.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [us[i], us[j]] = [us[j], us[i]]; }
-    us.forEach((u, k2) => u.idx.forEach((i) => (fold[i] = k2 % k)));
+    us.forEach((u, k2) => u.idx.forEach((i) => (fold[i] = (offset + k2) % k)));
   }
   return fold;
 }
@@ -226,6 +241,12 @@ export interface CVResult {
 /** Repeated k-fold CV. rel: samples × taxa; y ∈ {0,1}. Progress callback for UI chunking. */
 export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptions, onProgress?: (done: number, total: number) => void): Promise<CVResult> {
   const rng = mulberry32(o.seed);
+  if (!Number.isInteger(o.folds) || o.folds<2 || !Number.isInteger(o.repeats) || o.repeats<1 ||
+      !Number.isInteger(o.innerFolds) || o.innerFolds<2 || !Number.isInteger(o.nLambda) || o.nLambda<2 ||
+      y.length!==rel.length || !rel[0]?.length || y.some(v=>v!==0 && v!==1) ||
+      [0,1].some(v=>y.filter(t=>t===v).length<o.folds)) throw Error('Both classes need at least one observation per fold and valid model settings.');
+  const warning = foldWarning(y, o.folds, o.blocks);
+  if (warning) throw Error(warning);
   const n = y.length, p = rel[0].length;
   const perRepeat: number[][] = [];
   const W: number[][] = Array.from({ length: p }, () => []);

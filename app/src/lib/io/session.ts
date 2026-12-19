@@ -1,10 +1,12 @@
 // Save the whole analysis as one file and open it again later: the data (as loaded, with every annotation), the
 // settings, the selection, taxon lists, palette, and each figure's style and colours. The file stays on the user's
 // computer; nothing is uploaded.
-import { checkSettings } from '../core/settings';
+import { checkFields, checkSettings } from '../core/settings';
 import type { Dataset, Settings } from '../core/types';
 
+export interface SavedBranch { name: string; settings: Settings; summary: string }
 export interface SessionFile {
+  snapshots?: SavedBranch[];
   madame: 'session';
   version: 1;
   created: string;
@@ -20,12 +22,12 @@ export interface SessionFile {
 
 const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 
-export function buildSession(p: { ds: Dataset; st: Settings; tab: string; selected: Set<string>; lists: unknown[]; palette: string }): SessionFile {
+export function buildSession(p: { ds: Dataset; st: Settings; tab: string; selected: Set<string>; lists: unknown[]; palette: string; snapshots?: SavedBranch[] }): SessionFile {
   // a derived table keeps a link to the one it came from (virome → hosts); that copy is not needed in the file
   const { hostOf: _h, ...dataset } = p.ds;
   return {
     madame: 'session', version: 1, created: new Date().toISOString(), tab: p.tab, dataset: dataset as Dataset, settings: p.st,
-    selected: [...p.selected], lists: p.lists, palette: p.palette,
+    selected: [...p.selected], snapshots: p.snapshots, lists: p.lists, palette: p.palette,
     figureStyles: read('madame-figure-style') ?? undefined, figureColors: read('madame-figure-colors') ?? undefined,
   };
 }
@@ -51,6 +53,7 @@ export function parseSession(text: string): SessionFile {
   if (!d.counts.every((r) => Array.isArray(r) && r.length === d.samples.length)) throw damaged('rows have the wrong number of samples');
   if (!d.counts.every((r) => r.every((v) => v === null || Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
   if (new Set(d.samples).size !== d.samples.length || d.samples.some(s=>!s.trim())) throw damaged('sample names must be distinct and nonempty');
+  if (d.isRelative !== undefined && typeof d.isRelative !== 'boolean') throw damaged('invalid measurement type');
   if (d.counts.some(r=>r.some(v=>v<0))) throw damaged('negative abundances');
   // JSON writes NaN as null: read such cells as 0
   if (d.counts.some((r) => r.some((v) => !Number.isFinite(v)))) d.counts = d.counts.map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
@@ -69,6 +72,18 @@ export function parseSession(text: string): SessionFile {
     taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: typeof d.isRelative === 'boolean' ? d.isRelative : d.counts.some(r=>r.some(v=>!Number.isInteger(v))),
   };
   checkSettings(j.settings, j.dataset.isRelative);
+  checkFields(j.dataset, j.settings);
+  if (j.snapshots !== undefined) {
+    if (!Array.isArray(j.snapshots) || j.snapshots.length > 20) throw damaged('invalid branch list');
+    const names = new Set<string>();
+    for (const branch of j.snapshots) {
+      if (!branch || typeof branch.name !== 'string' || !branch.name.trim() ||
+          names.has(branch.name.trim()) || typeof branch.summary !== 'string') throw damaged('invalid branch');
+      names.add(branch.name.trim());
+      checkSettings(branch.settings, j.dataset.isRelative);
+      checkFields(j.dataset, branch.settings);
+    }
+  }
   j.selected = isStrArr(j.selected) ? j.selected : [];
   // taxon lists: { id, name, taxa, source } (features/lists/Lists.tsx); malformed entries are dropped
   j.lists = (Array.isArray(j.lists) ? j.lists : []).filter((l): l is Record<string, unknown> => isObj(l) && typeof l.id === 'string' && Array.isArray(l.taxa))

@@ -2,7 +2,7 @@
 
 **M**icrobiome **A**nalysis, **D**ata integration, **A**nnotation, **M**eta-analysis and **E**xploration. This is a browser-first prototype of the design in [`../docs/PLAN.md`](../docs/PLAN.md).
 
-Uploaded tables are parsed and analysed **in the browser**, so user data is never uploaded. The dev/preview server only relays public, read-only calls to SRAscout and MGnify, because neither API sends CORS headers.
+By default MADAME processes tables **in your browser**. Settings links include filters, excluded sample IDs and saved lists. Use a local session to preserve edited data and up to 20 named branches. Full snapshots upload the dataset after confirmation. The API, optional R backend and external services can also transfer data.
 
 ## Run
 
@@ -15,6 +15,9 @@ npm run preview    # serve dist/ on :5179, with the proxy
 npm run api        # REST API on :8787 (npm run dev forwards /api to it)
 npm start          # production: web app + REST API + SRAscout/MGnify relay on :8787 (run npm run build first)
 npm test           # stats and parser self-test (Node)
+npm run validate   # scientific and data integrity regressions
+npx playwright test # after npm run build, with Chromium available
+npm run benchmark:table
 ```
 
 On first load it opens a built-in **simulated** IBD vs control 16S dataset (50 samples, 61 genera, SILVA 138 names). Two more simulated examples load from the Data tab: an antibiotic time course (16 subjects × 6 days) and a low-biomass study with blanks and mock communities. It is not real data. Effect directions follow the IBD literature, so every view has something to show.
@@ -29,7 +32,7 @@ On first load it opens a built-in **simulated** IBD vs control 16S dataset (50 s
 | **Harmonisation** | Lineage parsing (Greengenes/GG2, SILVA 132/138, GTDB `d__`, MetaPhlAn `\|`, MGnify `sk__`, positional). Uninformative names (uncultured, `g__`, …) become “unclassified <parent>”. Collapse to any rank; prevalence, detection and depth filters (the default depth cut-off adapts to the data); relative / CLR / rarefied / raw. |
 | **QC** | Per-rank taxonomy coverage, rarefaction curves (expected richness, Hurlbert), metadata table. |
 | **QC (contamination)** | Auto-detects the sample-type field (blanks / negative controls, mocks / positive controls), DNA concentration and batch; click a value to change its role. Contaminant scores follow **decontam** (Davis et al. 2018): prevalence (one-sided `prop.test`, mid-p Fisher for small counts), frequency (1/DNA-concentration model F-ratio), combined (Fisher), either/both; per-batch with minimum combination. Views: library sizes by sample type, score histogram, prevalence in blanks vs samples, frequency vs DNA concentration with both model fits, a score table with manual overrides, **mock-community QC** (ZymoBIOMICS D6300 preset or a custom expected composition: detected members, share of unexpected reads, Bray–Curtis to expected) and a ready-to-copy methods sentence (taxa removed and their read share, as the 2025 low-biomass guidelines ask). One click **removes the flagged taxa** (feature-level, so it works at any rank) and/or **excludes the controls** from every other tab. The QC view itself always uses the full data. Built-in **low-biomass QC example** (36 samples, 8 blanks, 4 Zymo mocks, 2 batches, 9 spiked reagent contaminants). **Validated**: scores identical to decontam 1.32 (differences around 1e-12), identical calls for prevalence / frequency / combined, with and without batches (`../validation/decontam/REPORT.md`). |
-| **Composition** | Stacked bars (samples or group means), heatmap (CLR or log10; top, differential or selected taxa; rows ordered by the **taxonomy tree** or **clustered** (average linkage, 1 − Pearson), samples by group or **clustered** (Aitchison), with dendrograms drawn), and a **Hierarchy** card that switches between treemap, icicle and a Pavian-style Sankey (all samples or one group; abundance cut-off). |
+| **Composition** | Stacked bars (samples or group means), heatmap and TSV exports on the selected scale. CLR applies to the heatmap while bars remain relative. Heatmap clustering runs in a worker and uses Euclidean distance for samples and correlation distance for taxa, and a **Hierarchy** card that switches between treemap, icicle and a Pavian-style Sankey (all samples or one group; abundance cut-off). |
 | **Krona** | Zoomable sunburst. Two panels side by side (any group or sample) with synchronised zoom and a breadcrumb. |
 | **Alpha diversity** | Observed, Shannon, Simpson, Chao1, Pielou; box + jitter plots; Kruskal–Wallis and pairwise Wilcoxon. |
 | **Beta diversity** | Bray–Curtis, Jaccard, Aitchison; PCoA (axes 1–3); PERMANOVA (999 permutations, pseudo-F, R², p); group dispersion. |
@@ -75,13 +78,15 @@ On first load it opens a built-in **simulated** IBD vs control 16S dataset (50 s
 | POST | `/api/v1/composition` | top-N relative abundance per sample and group (`?all=true`) |
 | POST | `/api/v1/alpha` | alpha metrics per sample, Kruskal–Wallis, Wilcoxon |
 | POST | `/api/v1/beta` | distance, PCoA, PERMANOVA, dispersion |
-| POST | `/api/v1/differential` | 4 methods + consensus vote + RRA |
+| POST | `/api/v1/differential` | Two tests for relative inputs or four for counts, exploratory agreement, RRA and study design checks |
 | POST | `/api/v1/heat-tree` | per-node Wilcoxon and log2 median ratio |
 | POST | `/api/v1/report` | all of the above |
 | GET | `/api/v1/public/srascout/projects?…` | SRAscout relay (1 request per 5.2 s, one retry on 429, cached 10 min) |
 | GET | `/api/v1/public/mgnify/{accession}` | MGnify study + taxonomic tables |
 | POST | `/api/v1/share` | store an opt-in snapshot → `{id, url, path, expiresAt, deleteToken}` |
 | GET · DELETE | `/api/v1/share/{id}` | fetch a snapshot; delete it with `Authorization: Bearer <deleteToken>` |
+
+Review `designChecks` in the differential response before interpreting group differences. If a screened metadata field has no levels shared by both groups, the response also includes the header `X-Madame-Design-Warning` with value `potential-confounding`, including for TSV downloads. A batch that exactly tracks the study groups cannot be distinguished from the group effect. The checks depend on supplied metadata.
 
 A body can be JSON `{table, taxonomy, metadata, settings}` or `{"example": true}`, multipart (`-F table=@t.tsv -F metadata=@m.tsv -F groupField=diagnosis`), or a raw table. Settings can also go in the query string. `?format=tsv` returns a flat table for composition, alpha, beta, differential and heat-tree. Errors come back as `{error, status}` with 400/404/405/413/422.
 
