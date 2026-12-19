@@ -8,18 +8,28 @@
 
 <p align="center">
   A browser-first tool to explore, compare and interpret microbiome profiles.<br>
-  Your tables are analysed in your browser and never uploaded.
+  Analysis runs locally by default. Snapshots, server methods, API requests and external integrations can transfer data.
 </p>
 
 ---
 
-MADAME takes the taxonomic profiles that 16S and shotgun pipelines produce (QIIME 2, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, BIOM) and turns them into figures and tests in a few clicks. It runs several differential-abundance methods side by side, combines them into a consensus, interprets the hits against published signatures, and generates R and Python code that reproduces every result. Each statistical module is checked against the reference R packages (see [Validation](#validation)).
+MADAME takes the taxonomic profiles that 16S and shotgun pipelines produce (QIIME 2, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, BIOM) and turns them into figures and tests in a few clicks. It runs several differential-abundance methods side by side, combines them into a consensus, interprets the hits against published signatures, and exports processed tables and R and Python examples for selected steps. Several statistical modules have reference comparisons (see [Validation](#validation)).
 
 MADAME belongs to the [Pavlopoulos lab](https://github.com/PavlopoulosLab) toolset, next to [Flame](https://github.com/PavlopoulosLab/Flame), SRAscout, NORMA and Arena3D<sup>web</sup>.
 
 ## What it does
 
-The menu is grouped by theme, in the order an analysis runs: **Data** (load, check quality, correct) → **Explore** (who is there; links and sources) → **Compare** (test; interpret and predict) → **Time & studies** (over time, meta-analysis, sample size) → **Functions** (pathways and genes, antibiotic resistance, multi-omics) → **Genomes & viruses** (assembled genomes, strains, viruses, CRISPR) → **Reproduce**, plus **Help**. Inside a section, small captions group related views; views whose data are not loaded are dimmed. A settings bar under the menu always shows what the figures are based on (**Data · Compare · Features · Results · Selected · Colours**); each chip opens a drawer with its settings, and each page shows only the chips it uses. Long pages have an "On this page" bar.
+The menu is grouped by theme, in the order an analysis runs: **Data** (load, check quality, correct) → **Explore** (who is there; links and sources) → **Compare** (test; interpret and predict) → **Time & studies** (over time, meta-analysis, sample size) → **Functions** (pathways and genes, antibiotic resistance, multi-omics) → **Genomes & viruses** (assembled genomes, strains, viruses, CRISPR) → **Reproduce**, plus **Help**. Open **Analyses** to search or choose a question in Guided. All tools expands the sections. **Settings** shows the dataset, sample filters, comparison, feature thresholds and display choices. Preview a prevalence change before applying it. Use **Jump to…** on long pages.
+
+### From data to a reproducible result
+
+1. Load a table and metadata. Check sample identifiers, units and exclusions.
+2. Open Compare → Differential abundance. Define independent groups or a design formula. Inspect study design warnings, model assumptions and the method-specific results.
+3. For independent groups, download CLR uncertainty for pointwise intervals and leave-one-out direction stability. The consensus is exploratory. Per-method correction does not guarantee FDR control over consensus calls.
+4. Save SVG snapshots with **Add to ZIP**. In Reproduce → R / Python code, review the snapshots and download the archive. Keep it private if samples, metadata or lists identify participants.
+5. Extract the files and open `analysis.madame.json` in MADAME. Check `manifest.json` for hashes and build provenance. Review the scripts before running them. The archive excludes separate meta-analysis studies and external backend state.
+
+[Scientific interpretation, validation limits and release checklist](docs/verification.md)
 
 | Section | Views | Highlights |
 |---|---|---|
@@ -38,7 +48,7 @@ Across all views:
 - **Sessions**: ⤓ Save writes one `.madame.json` file with the data, settings, selections, lists and figure styles; ⤒ Open restores it on any computer, without uploading anything.
 - **Community tests**: PERMDISP, ANOSIM and MiRKAT kernel association tests on the Diversity page; indicator species (IndVal) on Several groups; coda4microbiome-style log-ratio signatures on Prediction; the Sloan neutral community model next to the core microbiome. Each is validated against its R package (`validation/permdisp`, `assoc_tests`, `indval`, `logratio_balances`, `neutral_model`).
 - **Filters**: prevalence, depth, low-count (N reads in a share of samples) and low-variance (IQR, SD, CV) filters, all written into the methods text.
-- **Accessibility**: keyboard-operable controls and sortable tables, a skip link, visible focus, WCAG AA text contrast and reduced motion on request.
+- **Accessibility**: keyboard-operable controls and sortable tables, a skip link, visible focus, and reduced motion on request. Formal accessibility conformance remains to be tested.
 - **Share links** that carry the analysis settings (or, opt-in, a stored snapshot of the data); light and dark themes.
 
 ## Input formats
@@ -116,7 +126,7 @@ By default `npm start` listens on `127.0.0.1` only. To serve other machines, put
 
 ## Validation
 
-Every method that follows a published package was run on the same inputs in R and compared:
+The table below summarizes repository validation reports. Run `npm run validate` from `app/` for the four two-group regression fixtures, numerical checks and simulations. This compares saved outputs without starting R.
 
 | Module | Reference | Result | Report |
 |---|---|---|---|

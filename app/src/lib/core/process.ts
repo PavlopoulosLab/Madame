@@ -16,7 +16,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   const depthAll = ds.samples.map((_, j) => ds.counts.reduce((s, r) => s + r[j], 0));
   const minDepth = ds.isRelative ? 0 : st.minDepth;
   const keepS = ds.samples.map((_, j) => depthAll[j] >= minDepth && depthAll[j] > 0);
-  const samples = ds.samples.filter((_, j) => keepS[j]);
+  let samples = ds.samples.filter((_, j) => keepS[j]);
   const droppedSamples = ds.samples.filter((_, j) => !keepS[j]);
   const sIdx = ds.samples.map((_, j) => j).filter((j) => keepS[j]);
 
@@ -72,7 +72,17 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   entries.forEach((e) => labelCount.set(e.label, (labelCount.get(e.label) || 0) + 1));
   const taxa = entries.map((e) => (labelCount.get(e.label)! > 1 ? `${e.label} (${e.path[Math.max(0, rankIdx - 1)]})` : e.label));
 
-  const totals = sIdx.map((_, k) => entries.reduce((s, e) => s + e.row[k], 0) || 1);
+  // Filtering can remove every read in a previously valid sample.
+  const remaining = samples.map((_, k) => entries.reduce((s, e) => s + e.row[k], 0));
+  const totals = remaining.filter((v) => v > 0);
+  if (totals.length !== samples.length) {
+    samples = samples.filter((sample, k) => {
+      if (remaining[k] > 0) return true;
+      droppedSamples.push(sample);
+      return false;
+    });
+    for (const e of entries) e.row = e.row.filter((_, k) => remaining[k] > 0);
+  }
   const rel = entries.map((e) => e.row.map((v, k) => v / totals[k]));
   // relative-abundance inputs → pseudo-counts at depth 10,000 so count-based methods still run
   const counts = ds.isRelative ? rel.map((r) => r.map((v) => Math.round(v * 1e4))) : entries.map((e) => e.row);
@@ -80,13 +90,13 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   // a loop, not Math.min(...array): spreading millions of values overflows the call stack on large tables
   let minNZ = 1;
   for (const r of rel) for (const v of r) if (v > 0 && v < minNZ) minNZ = v;
-  const clrCols = sIdx.map((_, k) => (ds.isRelative ? clrColumn(rel.map((r) => r[k]), minNZ / 2) : clrColumn(counts.map((r) => r[k]), 0.5)));
+  const clrCols = samples.map((_, k) => (ds.isRelative ? clrColumn(rel.map((r) => r[k]), minNZ / 2) : clrColumn(counts.map((r) => r[k]), 0.5)));
   const clr = entries.map((_, i) => clrCols.map((c) => c[i]));
 
   let norm: number[][];
   if (st.normalisation === 'clr') norm = clr;
   else if (st.normalisation === 'none') norm = counts;
-  else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, Math.max(1, Math.min(...totals)));
+  else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, totals.reduce((a, b) => Math.min(a, b), Infinity));
   else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative).map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
   else norm = rel;
 
@@ -101,14 +111,30 @@ export function rarefy(counts: number[][], d: number, seed = 42): number[][] {
   const rng = mulberry32(seed);
   const out = counts.map((r) => r.map(() => 0));
   const nS = counts[0]?.length ?? 0;
+  // A sum tree selects a uniformly random remaining read in O(log taxa)
+  // time with O(taxa) scratch space. Draw the smaller of kept/discarded sets.
+  const n = counts.length;
+  const tree = new Float64Array(2 * n);
   for (let j = 0; j < nS; j++) {
-    const pool: number[] = [];
-    counts.forEach((r, i) => { for (let c = 0; c < r[j]; c++) pool.push(i); });
-    const take = Math.min(d, pool.length);
-    for (let k = 0; k < take; k++) {
-      const r = k + Math.floor(rng() * (pool.length - k));
-      [pool[k], pool[r]] = [pool[r], pool[k]];
-      out[pool[k]][j]++;
+    for (let i = 0; i < n; i++) tree[n + i] = Math.ceil(counts[i][j]);
+    for (let i = n - 1; i > 0; i--) tree[i] = tree[2 * i] + tree[2 * i + 1];
+    const total = tree[1];
+    const take = Math.max(0, Math.min(Math.ceil(d), total));
+    const discard = take > total / 2;
+    if (discard) for (let i = 0; i < n; i++) out[i][j] = tree[n + i];
+    const draws = discard ? total - take : take;
+    for (let k = 0; k < draws; k++) {
+      let target = Math.floor(rng() * tree[1]);
+      let i = 1;
+      while (i < n) {
+        i *= 2;
+        if (target >= tree[i]) {
+          target -= tree[i];
+          i++;
+        }
+      }
+      out[i - n][j] += discard ? -1 : 1;
+      for (; i > 0; i = Math.floor(i / 2)) tree[i]--;
     }
   }
   return out;

@@ -1,1 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220"><g transform="translate(20 20) scale(.9)"><defs><clipPath id="lensclip"><circle cx="112" cy="86" r="56"/></clipPath></defs><path d="M72 128 L34 180" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round"/><circle cx="31" cy="184" r="7" fill="none" stroke="#F8FAFC" stroke-width="4"/><g clip-path="url(#lensclip)"><circle cx="112" cy="86" r="56" fill="#ECFDF5"/><rect x="77.0" y="58.0" width="30" height="12" rx="6.0" fill="#10B981" transform="rotate(-30 92 64)"/><rect x="117.0" y="64.0" width="30" height="12" rx="6.0" fill="#E11D48" transform="rotate(40 132 70)"/><rect x="101.0" y="106.0" width="34" height="12" rx="6.0" fill="#7C3AED" transform="rotate(-10 118 112)"/><rect x="73.0" y="98.5" width="26" height="11" rx="5.5" fill="#F59E0B" transform="rotate(70 86 104)"/><circle cx="112" cy="86" r="7" fill="#0F766E"/><circle cx="140" cy="98" r="6" fill="#0EA5E9"/><circle cx="100" cy="82" r="4" fill="#FB7185"/><circle cx="146" cy="118" r="4" fill="#A78BFA"/><circle cx="70" cy="86" r="4" fill="#0F766E"/><circle cx="120" cy="48.0" r="4.5" fill="#0F766E"/><circle cx="129" cy="49.6" r="4.5" fill="#0F766E"/><circle cx="138" cy="54.4" r="4.5" fill="#0F766E"/><circle cx="147" cy="62.400000000000006" r="4.5" fill="#0F766E"/></g><circle cx="112" cy="86" r="56" fill="none" stroke="#14B8A6" stroke-width="10"/><path d="M80 58 A42 42 0 0 1 106 40" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/></g><text x="226" y="122" font-family="Avenir Next, Helvetica Neue, Arial, sans-serif" font-weight="800" font-size="92" letter-spacing="6" fill="#F8FAFC">M<tspan fill="#5EEAD4">A</tspan>DAME</text><text x="230" y="160" font-family="Avenir Next, Helvetica Neue, Arial, sans-serif" font-size="17.5" fill="#94A3B8">Microbiome Analysis · Data integration · Annotation · Meta-analysis · Exploration</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 1600 442" role="img" aria-label="MADAME">
+<title>MADAME</title>
+<g stroke-linecap="round">
+  <path d="M337 337L410 410" stroke="#5eead4" stroke-width="54"/>
+  <circle cx="206" cy="208" r="195" fill="#fffaf3" stroke="#5eead4" stroke-width="21"/>
+  <g fill="#005852">
+    <path d="M218 68h34v284h-34zM263 68h34v284h-34zM308 98h34v216l-34 34z"/>
+    <path fill="#00b6af" d="M218 68h34v148h-34zM263 68h34v208h-34zM308 98h34v156h-34z"/>
+    <path fill="#ff6052" d="M218 68h34v67h-34zM263 68h34v101h-34zM308 98h34v87h-34z"/>
+  </g>
+  <g transform="translate(117 111) rotate(-43)" fill="#ff6052" stroke="#ff6052">
+    <rect x="-49" y="-10" width="98" height="20" rx="10"/>
+    <path stroke-width="3" d="M-57 0h114 M-50 -9l6 5m88 0 6 -5 M-50 9l6 -5m88 0 6 5 M-36 -17v34m12 -34v34m12 -34v34m12 -34v34m12 -34v34m12 -34v34m12 -34v34"/>
+  </g>
+  <g fill="none" stroke="#00b6af">
+    <path stroke-width="17" d="M150 173q10 -28 39 -24"/>
+    <path stroke-width="2" d="M150 173c3 17 -13 14 -9 25s-7 11 -7 20"/>
+  </g>
+  <path fill="none" stroke="#e9a612" stroke-width="12" d="M55 213c21 -27 37 -12 23 5s0 28 16 15 34 -3 20 16 3 22 17 17"/>
+  <g transform="translate(110 319) rotate(34)" stroke="#00b6af" fill="#00b6af">
+    <ellipse rx="35" ry="13"/>
+    <ellipse rx="36" ry="15" fill="none" stroke-width="6" stroke-dasharray="1 4"/>
+  </g>
+  <circle cx="183" cy="309" r="15" fill="#006962"/>
+</g>
+<g transform="translate(493 119)" fill="#f8fafc" fill-rule="evenodd">
+  <path d="M0 170V0H36L98 84 159 0H195V170H153V69L101 138H94L42 69V170Z"/>
+  <path transform="translate(212)" fill="#5eead4" d="M0 170L77 0H109L186 170H141L126 134H60L45 170ZM72 101H114L93 51Z"/>
+  <path transform="translate(410)" d="M0 0H65C119 0 151 35 151 85S118 170 65 170H0ZM41 35V135H64C94 135 109 116 109 85S93 35 64 35Z"/>
+  <path transform="translate(558)" d="M0 170L77 0H109L186 170H141L126 134H60L45 170ZM72 101H114L93 51Z"/>
+  <path transform="translate(757)" d="M0 170V0H36L98 84 159 0H195V170H153V69L101 138H94L42 69V170Z"/>
+  <path transform="translate(976)" d="M0 0H122V35H41V66H109V100H41V135H124V170H0Z"/>
+</g>
+</svg>

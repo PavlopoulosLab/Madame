@@ -76,13 +76,23 @@ export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05
 }
 
 /** Vote + Robust Rank Aggregation over any set of methods (shared by two-group and design-formula analyses). */
+/** Smallest method threshold supporting a directional vote. This is not a combined q-value. */
+export function voteThreshold(row: Pick<DARow, 'methods' | 'consensusEffect'>, defs: MethodDef[]) {
+  const sign = Math.sign(row.consensusEffect);
+  if (!sign || !defs.length) return NaN;
+  const values = defs.map(m => row.methods[m.id])
+    .filter(r => r && Number.isFinite(r.q) && Math.sign(r.effect) === sign)
+    .map(r => r.q).sort((a,b) => a-b);
+  return values[Math.ceil(defs.length/2)-1] ?? NaN;
+}
+
 export function consensusRows(p: Processed, defs: MethodDef[], res: Record<string, MethodResult[]>, alpha: number, meanA: number[], meanB: number[]): DARow[] {
   const nT = p.taxa.length;
   const k = defs.length;
   const normRanks: number[][] = defs.map((m) => {
-    const order = res[m.id].map((r, i) => [r.p, i] as [number, number]).sort((a, b) => a[0] - b[0]);
+    const order = res[m.id].map((r, i) => [Number.isFinite(r.p) ? r.p : Infinity, i] as [number, number]).sort((a, b) => a[0] - b[0]);
     const rk = new Array(nT);
-    order.forEach(([, i], pos) => (rk[i] = (pos + 1) / nT));
+    order.forEach(([value, i], pos) => (rk[i] = Number.isFinite(value) ? (pos + 1) / nT : 1));
     return rk;
   });
   const rho = Array.from({ length: nT }, (_, i) => {
@@ -97,7 +107,7 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
     const eff = defs.filter((m) => m.inEffect !== false).map((m) => methods[m.id].effect);
     const consensusEffect = median(eff);
     const nSig = defs.filter((m) => methods[m.id].q < alpha && Math.sign(methods[m.id].effect) === Math.sign(consensusEffect)).length;
-    const call = nSig >= Math.ceil(k / 2) ? (consensusEffect > 0 ? 'up' : 'down') : 'ns';
+    const call = consensusEffect !== 0 && k > 0 && nSig >= Math.ceil(k / 2) ? (consensusEffect > 0 ? 'up' : 'down') : 'ns';
     return {
       taxon, index: i, lineage: p.lineage[i], meanA: meanA[i], meanB: meanB[i],
       prevalence: p.rel[i].filter((v) => v > 0).length / p.samples.length,

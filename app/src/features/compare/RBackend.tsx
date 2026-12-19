@@ -24,7 +24,13 @@ export default function RBackend({ ctx }: { ctx: Ctx }) {
   const [job, setJob] = useState<{ id: string; status: string; elapsed_s?: number; log?: string[]; error?: string; failed?: Record<string, string>; position?: number } | null>(null);
   const timer = useRef<number | null>(null);
   useEffect(() => {
-    fetch('./api/v1/r/status').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then(setStatus)
+    fetch('./api/v1/r/status').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((value: RStatus) => {
+        if (!Array.isArray(value?.methods)) {
+          setStatus({ available: false, reason: 'incomplete status response', methods: [] });
+          return;
+        }
+        setStatus(value);
+      })
       .catch(() => setStatus({ available: false, reason: 'no MADAME server reachable (the app is running without its API server)', methods: [] }));
     return () => { if (timer.current) clearInterval(timer.current); };
   }, []);

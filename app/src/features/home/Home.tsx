@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, TabId } from '../../app/context';
 import { SECTIONS, TABS } from '../../app/navigation';
 import { exampleDataset } from '../../data/example';
-import { METHODS } from '../../lib/methods/da';
+import { METHODS, voteThreshold } from '../../lib/methods/da';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { CYTOSCAPE_LOGO, TOOL_INFO } from '../../lib/io/sendTo';
 import { Logo, TAXON_COLORS, ToolLogo, esc, hideTip, lin, showTip } from '../../ui';
@@ -33,16 +33,13 @@ export default function Home({ ctx }: { ctx: Ctx }) {
         <div className="hero2-inner">
           <div className="hero2-text">
             <div className="hero2-brand">
-              <Logo size={52} />
-              <div>
-                <div className="hero2-word">M<span>A</span>DAME</div>
-                <div className="hero2-acr">Microbiome Analysis · Data integration · Annotation · Meta-analysis · Exploration</div>
-              </div>
+              <Logo hero />
+              <div className="hero2-acr">Microbiome Analysis · Data integration · Annotation · Meta-analysis · Exploration</div>
             </div>
             <h1>See your microbiome <span className="grad">from every angle.</span></h1>
             <p className="hero2-lede">
               From a taxon table to a publishable story in minutes: composition, diversity, consensus differential abundance,
-              networks, viruses, MAGs and multi-omics, all in your browser. Nothing to install, and <b>your data never leave this computer</b>.
+              networks, viruses, MAGs and multi-omics, all in your browser. <b>Local analysis by default.</b> Sharing and optional server tools can transfer data.
             </p>
             <div className="hero2-cta">
               <button className="btn big glow" onClick={() => ctx.goto('data')}>Analyse your data</button>
@@ -69,7 +66,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
       <div className="home">
         <section>
           <div className="eyebrow">One workflow</div>
-          <h2 className="home-h2">One menu, in the order an analysis runs.</h2>
+          <h2 className="home-h2">What would you like to find out?</h2>
           <div className="journey">
             {SECTIONS.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
               <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.blurb}>
@@ -88,8 +85,8 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           <h2 className="home-h2">Built for answers you can defend.</h2>
           <div className="bento">
             <button className="tile tile-big" onClick={() => ctx.goto('differential')}>
-              <b>Consensus, not a single p-value</b>
-              <span>{METHODS.length} differential abundance methods run side by side; a taxon is a hit only when they agree. Optional ANCOM-BC2, MaAsLin 3 and ALDEx2 runs in R join the vote.</span>
+              <b>Compare evidence across methods</b>
+              <span>{METHODS.length} differential abundance methods run side by side; an exploratory call requires at least half to support the same direction. Optional ANCOM-BC2, MaAsLin 3 and ALDEx2 runs in R join the vote.</span>
               <AgreementMatrix ctx={ctx} />
               <span className="tile-go">Open differential abundance →</span>
             </button>
@@ -113,11 +110,11 @@ export default function Home({ ctx }: { ctx: Ctx }) {
             </button>
             <button className="tile" onClick={() => ctx.goto('code')}>
               <b>Reproducible by design</b>
-              <span>A methods paragraph with citations that follows your settings, plus R and Python code that reruns the analysis.</span>
+              <span>A methods paragraph with citations that follows your settings, plus a local archive with tables and example scripts.</span>
             </button>
             <div className="tile tile-dark">
               <b>Private by design</b>
-              <span>Tables are parsed and analysed in your browser. Nothing is uploaded unless you choose to share or send a result.</span>
+              <span>Tables are parsed and analysed in your browser. Snapshots, server analyses, API requests and external integrations can transfer data.</span>
               <svg viewBox="0 0 24 24" width="34" height="34" className="tile-lock" aria-hidden><g fill="none" strokeWidth="2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></g></svg>
             </div>
           </div>
@@ -210,9 +207,9 @@ function MiniVolcano({ ctx }: { ctx: Ctx }) {
   const da = ctx.da;
   if (!da) return <div className="showcase-empty">{ctx.daStatus.busy ? 'Computing differential abundance…' : 'Choose two groups to compare.'}</div>;
   const pts = da.map((r) => {
-    const q = [...METHODS.map((mm) => r.methods[mm.id]?.q ?? 1)].sort((a, b) => a - b)[Math.ceil(METHODS.length / 2) - 1];
+    const q = voteThreshold(r, METHODS);
     return { r, x: r.consensusEffect, y: -Math.log10(Math.max(q, 1e-12)) };
-  });
+  }).filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
   const ex = Math.max(1, ...pts.map((p) => Math.abs(p.x))) * 1.1;
   const ey = Math.max(2, ...pts.map((p) => p.y)) * 1.1;
   const x = lin(-ex, ex, M, W - M), y = lin(0, ey, H - M, M);

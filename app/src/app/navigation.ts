@@ -76,7 +76,7 @@ export const SECTIONS = [
     id: 'report', label: 'Reproduce', question: 'Report, rerun and reuse', blurb: 'Fill the reporting checklist and reproduce the analysis elsewhere',
     tabs: [
       { id: 'storms', label: 'Reporting checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
-      { id: 'code', label: 'R / Python code', blurb: 'Scripts that reproduce this analysis' },
+      { id: 'code', label: 'R / Python code', blurb: 'Analysis ZIP, tables and example scripts' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
   },

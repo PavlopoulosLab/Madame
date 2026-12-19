@@ -12,7 +12,7 @@ export function alphaDiversity(p: Processed): Record<(typeof ALPHA_METRICS)[numb
   p.samples.forEach((_, j) => {
     const c = p.counts.map((r) => r[j]);
     const rel = p.rel.map((r) => r[j]);
-    const S = c.filter((v) => v > 0).length;
+    const S = (p.isRelative ? rel : c).filter((v) => v > 0).length;
     const H = -rel.reduce((s, x) => (x > 0 ? s + x * Math.log(x) : s), 0);
     const D = 1 - rel.reduce((s, x) => s + x * x, 0);
     const f1 = c.filter((v) => v === 1).length;

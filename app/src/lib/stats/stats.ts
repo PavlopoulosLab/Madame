@@ -129,9 +129,14 @@ export const fUpper = (f: number, d1: number, d2: number) => ibeta(d2 / (d2 + d1
 export interface TestResult { stat: number; p: number; effect?: number; df?: number }
 
 export function welchT(a: number[], b: number[]): TestResult {
-  const ma = mean(a), mb = mean(b), va = variance(a), vb = variance(b);
+  const ma = mean(a), mb = mean(b);
+  // Summing repeated decimal values can create tiny spurious variances.
+  const va = a.every(x => x === a[0]) ? 0 : variance(a);
+  const vb = b.every(x => x === b[0]) ? 0 : variance(b);
   const se2 = va / a.length + vb / b.length;
-  if (se2 === 0) return { stat: 0, p: 1, effect: mb - ma, df: a.length + b.length - 2 };
+  if (a.length < 2 || b.length < 2 || !(se2 > 0)) {
+    return { stat: NaN, p: NaN, effect: mb - ma, df: NaN };
+  }
   const t = (mb - ma) / Math.sqrt(se2);
   const df = se2 ** 2 / ((va / a.length) ** 2 / (a.length - 1) + (vb / b.length) ** 2 / (b.length - 1));
   return { stat: t, p: tTwoSided(t, df), effect: mb - ma, df };
@@ -186,13 +191,15 @@ export function kruskalWallis(groups: number[][]): TestResult {
 /** Benjamini–Hochberg adjustment. */
 export function bh(p: number[]): number[] {
   const n = p.length;
-  const idx = p.map((v, i) => [isNaN(v) ? 1 : v, i] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const idx = p.map((v, i) => [Number.isFinite(v) ? v : 1, i] as [number, number]).sort((a, b) => a[0] - b[0]);
   const q = new Array(n);
   let prev = 1;
   for (let k = n - 1; k >= 0; k--) {
     const v = Math.min(prev, (idx[k][0] * n) / (k + 1));
     prev = v;
-    q[idx[k][1]] = Math.min(1, v);
+    // Keep the full family size, but preserve missing results.
+    const i = idx[k][1];
+    q[i] = Number.isFinite(p[i]) ? Math.min(1, v) : NaN;
   }
   return q;
 }

@@ -144,7 +144,7 @@ function crc32(b: Uint8Array) {
 }
 
 export function toTsv(header: string[], rows: (string | number)[][]): string {
-  const fmt = (v: string | number) => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toPrecision(6)) : v);
+  const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : v;
   return [header.join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');
 }
 

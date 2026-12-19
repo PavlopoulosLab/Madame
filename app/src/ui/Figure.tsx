@@ -4,6 +4,7 @@ import { FigureColorPanel, useFigureColors, useRecolor } from './FigureColors';
 import { FigureStylePanel, isDefaultStyle, useFigureStyle, useRestyle } from './FigureStyle';
 import { colorStore } from './palette';
 import { ExportPanel } from './ExportPanel';
+import { reportStore } from '../lib/io/report';
 import { serializeSvg } from '../lib/io/export';
 
 export function Figure(props: { title: string; subtitle?: ReactNode; name: string; children: ReactNode; tools?: ReactNode; onCsv?: () => void }) {
@@ -57,6 +58,14 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
             <button className="btn small" title="Export as PNG, SVG, PDF, JPEG or WebP" aria-expanded={open} onClick={() => { const v = !open; closeAll(); setOpen(v); }}>Export ▾</button>
             {open && <ExportPanel getSvg={svg} name={props.name} onClose={() => setOpen(false)} />}
           </span>
+          <button className="btn small" title="Save this SVG snapshot in memory for the analysis ZIP" onClick={() => {
+            const chart = svg();
+            if (!chart) return;
+            reportStore.add({name: props.name, title: props.title, caption: capRef.current?.textContent ?? '',
+              svg: serializeSvg(chart), view: location.hash.split('/')[0]});
+            setAdded(true);
+            window.setTimeout(() => setAdded(false), 1600);
+          }}>{added ? 'Added ✓' : 'Add to ZIP'}</button>
           {props.onCsv && <button className="btn small" title="Download the data behind this figure" onClick={props.onCsv}>TSV</button>}
         </div>
       </div>

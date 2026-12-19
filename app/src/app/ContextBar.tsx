@@ -1,8 +1,9 @@
-// The analysis context, always visible as one line under the menu: which data, what is compared, how taxa are
+// The analysis context, shown in the collapsible settings panel: which data, what is compared, how taxa are
 // filtered and normalised, how results are shown, what is selected. Each chip opens a drawer with its settings.
 // The drawer does not block the page: figures update behind it while you change a setting.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { processDataset } from '../lib/core/process';
 import DesignPanel from '../features/setup/DesignPanel';
 import FilterPanel from '../features/setup/FilterPanel';
 import { categoricalFields } from '../lib/core/process';
@@ -53,9 +54,10 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
     <>
       <div className="ctxbar" role="region" aria-label="Analysis settings">
         <div className="ctxbar-inner">
+          <div className="work-heading">Analysis settings</div>
           {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
           {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', compareText, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
-          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Math.round(st.minPrevalence * 100)}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
+          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
           {(USES_FDR.includes(tab) || USES_TOPN.includes(tab)) && chip('display', 'Results', [USES_FDR.includes(tab) && `FDR ${st.alpha}`, USES_TOPN.includes(tab) && `top ${st.topN} taxa`].filter(Boolean).join(' · '), { title: 'Significance threshold and number of taxa shown' })}
           {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
           {chip('colours', 'Colours', <span className="ctx-swatch">{PALETTES[ctx.palette]?.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</span>, { title: `Colour palette: ${PALETTES[ctx.palette]?.label ?? ''}` })}
@@ -99,7 +101,7 @@ function Drawer({ title, onClose, opener, children }: { title: string; onClose: 
         <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close (Esc)">✕</button>
       </div>
       <div className="drawer-body">{children}</div>
-      <div className="drawer-foot small muted">Changes apply at once to every view. Esc closes this panel.</div>
+      <div className="drawer-foot small muted">Preview prevalence before applying. Other changes apply immediately. Esc closes this panel.</div>
     </aside>,
     document.body,
   );
@@ -116,10 +118,11 @@ function DataPanel({ ctx, close, nFilters }: { ctx: Ctx; close: () => void; nFil
         <span className="pill">{dsAll.metaFields.length} metadata fields</span>
       </div>
       <button className="btn small" onClick={() => { close(); ctx.goto('data'); }}>Load other data…</button>
+      {proc.dropped.samples.length > 0 && <details><summary>Review {proc.dropped.samples.length} depth or filtering exclusions</summary><p style={{ overflowWrap: 'anywhere' }}>{proc.dropped.samples.join(', ')}</p></details>}
       <h4 className="drawer-sub">Which samples</h4>
       <FilterPanel dsAll={dsAll} st={st} setSt={setSt} kept={ds.samples.length} />
       {nFilters > 0 && <div className="small muted" style={{ marginTop: 6 }}>{describeFilters(st) || `${st.excluded?.length ?? 0} sample(s) excluded by hand on the Load page.`}</div>}
-      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the read-depth cut-off (Features panel) are also left out.</div>}
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the read-depth cut-off or empty after filtering are also left out.</div>}
     </>
   );
 }
@@ -156,6 +159,8 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
 
 function TaxaPanel({ ctx }: { ctx: Ctx }) {
   const { ds, st, setSt, proc, setSelected } = ctx;
+  const [preview, setPreview] = useState<{value: number; samples: number; taxa: number; source: Settings} | null>(null);
+  const draft = preview?.source === st ? preview : null;
   return (
     <>
       <Field label={ds.rankNames ? 'Collapse to level' : 'Collapse to rank'} hint={ds.kind === 'functions' ? 'Functional profile: the last level is the function itself; EC numbers also collapse to their classes' : undefined}>
@@ -165,11 +170,20 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
             .map(({ r, i }) => <option key={r} value={r}>{ds.rankNames ? ds.rankNames[i] : r}</option>)}
         </select>
       </Field>
-      <Field label={`Keep taxa present in ≥ ${Math.round(st.minPrevalence * 100)}% of samples`} hint="Prevalence filter">
-        <input type="range" min={0} max={0.8} step={0.05} value={st.minPrevalence} onChange={(e) => setSt({ minPrevalence: +e.target.value })} />
+      <Field label={`Keep taxa present in ≥ ${Number(((draft?.value ?? st.minPrevalence) * 100).toFixed(4))}% of samples`} hint="Prevalence filter">
+        <input type="range" min={0} max={0.8} step={0.05} aria-label="Preview minimum prevalence" value={draft?.value ?? st.minPrevalence} onChange={(e) => {
+          const value = +e.target.value;
+          const next = processDataset(ds, {...st, minPrevalence: value, normalisation: 'relative'});
+          setPreview({value, samples: next.samples.length, taxa: next.taxa.length, source: st});
+        }} />
       </Field>
+      {draft && <div className="note" role="status">
+        Samples {proc.samples.length} → {draft.samples} · Features {proc.taxa.length} → {draft.taxa}
+        <div className="row"><button className="btn small" disabled={!draft.samples || !draft.taxa} onClick={() => setSt({minPrevalence: draft.value})}>Apply prevalence</button>
+        <button className="btn small" onClick={() => setPreview(null)}>Discard</button></div>
+      </div>}
       <div className="row">
-        <Field label="Detection ≥ (rel.)" hint="A taxon counts as present in a sample above this relative abundance">
+        <Field label="Detection > (rel.)" hint="A taxon counts as present in a sample above this relative abundance">
           <select value={st.minRelAbundance} onChange={(e) => setSt({ minRelAbundance: +e.target.value })}>
             {[0, 0.0001, 0.001, 0.005, 0.01].map((v) => <option key={v} value={v}>{v === 0 ? '> 0' : `${v * 100}%`}</option>)}
           </select>
@@ -211,7 +225,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           <option value="absolute" disabled={!st.absolute}>Absolute (set up under Data › Absolute abundance)</option>
         </select>
       </Field>
-      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off were removed.</div>}
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off or empty after filtering were removed.</div>}
       <div className="small muted">{proc.taxa.length} kept; filters removed {proc.dropped.taxa}. Statistics use detected taxa only.</div>
     </>
   );

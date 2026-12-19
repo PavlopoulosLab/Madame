@@ -1,0 +1,60 @@
+# MADAME verification and release review
+
+## How to interpret a result
+
+Decide the experimental unit, estimand, comparison, filtering policy and primary test before looking at hits. Review the retained sample IDs and missing metadata. A change in the proportion of one organism can reflect a change in other organisms. Relative inputs cannot recover total microbial load. The synthetic depth of 10,000 is a computational convention.
+
+For independent groups, the CLR contrast is mean log-ratio in B minus mean log-ratio in A, converted to base 2. The uncertainty download uses a pointwise 95% Welch interval and the fraction of single-observation omissions that preserve the estimated sign. A sign can be stable even when an interval includes zero. The calculation does not refit filtering, multiple-testing corrections or the full consensus. It does not apply to a repeated-measures design. Constant groups with zero standard error have undefined tests. Missing q-values cannot contribute a vote.
+
+MADAME counts methods whose effect has the median direction and whose adjusted value is below the chosen cutoff. At least half the active methods must support a call. The volcano score is the adjusted value at that position among directionally eligible methods. If too few methods have eligible values, the feature remains in the table and has no plotted score. Robust Rank Aggregation is a separate ranking. Neither the vote nor the plot supplies a calibrated consensus FDR.
+
+## Evidence from this checkout
+
+The browser method implementations were rerun in Node against the four checked-in two-group fixtures. At a cutoff of 0.05, differences in individual significance decisions versus the **stored R outputs** were as follows.
+
+| Dataset | Features | CLR Welch | Wilcoxon | ALDEx2-like | LinDA-like |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Smokers | 200 | 0 | 0 | 0 | 0 |
+| Diet swap | 113 | 0 | 0 | 0 | 0 |
+| SELEX | 1,600 | 0 | 0 | 3 | 0 |
+| Simulated IBD | 61 | 0 | 0 | 0 | 0 |
+
+All 1,974 consensus labels agreed with the stored MADAME labels. Matching a previous implementation detects regressions but cannot establish biological validity. See [R reference methods and versions](../validation/REPORT.md). The optional R server and a fresh R comparison were outside this local run.
+
+Under the simulated IBD definition of truth (absolute log-shift magnitude at least 0.5 before closure), 20 of 47 shifted genera were identified in the correct direction. Six of 26 calls fell below that threshold. Observed sensitivity was 42.6% and the false discovery proportion was 23.1%. These describe one fixture. Some small absolute shifts can accompany large relative changes.
+
+The seeded smoke simulations use 20 features and two independent groups of 12. Background counts use a Poisson mean of 20. The alternative raises one feature to a mean of 90 using the generator's rounded normal approximation. The null produced at least one call in 1 of 20 runs. The alternative recovered the planted increase in 20 of 20 runs with a mean false discovery proportion of 16.7% against the planted count change. These small simulations exercise the code. Their assumptions and sample sizes preclude general calibration claims.
+
+The rarefaction stress case draws 1,000 reads for each of ten samples with 10,000 features and a billion reads per sample. The test verifies column sums and reports wall time and process high-water memory. This measures a narrow operation. Browser input parsing, figure rendering, ZIP creation and worker copies have separate memory costs. Seeded results can differ from older MADAME versions because the sampler changed.
+
+## Repeating the checks
+
+From the repository root with Node 24, run
+
+```sh
+cd app
+npm ci
+npm test
+npm run validate
+npm run build
+npm run build:server
+npx playwright install chromium
+npx playwright test
+npm audit --omit=dev
+```
+
+The browser tests cover the example, preview and discard, figure capture, manifest hashes, session reopening, mobile search, dark mode and help. Run the existing R workflow from a disposable checkout with its documented dependencies using `validation/run_all.sh`. Compare the regenerated files with the committed reports. Use the other validation directories for module-specific checks. Review numerical changes before updating fixtures.
+
+## Reproducibility and privacy
+
+Open Reproduce → R / Python code. The local ZIP includes sensitive data by design, including the full loaded session, exclusions, stored lists and recent settings. Review before sharing. Manifests use SHA-256 on the extracted file bytes. A matching hash checks file integrity against the supplied manifest and does not authenticate its sender. The build records GITHUB_SHA or MADAME_REVISION where supplied. Local builds without either are labelled local-unversioned.
+
+Use the JSON matrices for full numeric fidelity. Example scripts cover selected steps. Some designs and relative inputs only receive loading code. External package versions, random generators and treatment of ties can change results. Keep a separate environment lockfile and execution log for a publication. Optional server jobs and studies held in the meta-analysis workspace are not restored by the archive. Figure snapshots can reflect earlier settings. Confirm captions and source settings before using the printable sheet.
+
+## Independent review before publication
+
+- Have analysts blinded to the planted effects rerun independent datasets, recording filtering, dropout, reference definitions and method versions. Include imbalance, overdispersion, correlated samples, batch, zero inflation and differing library sizes. Estimate error rates with uncertainty over many replicates and record non-convergence.
+- Compare tools on the same input and scientific question. Record supported transformations, assumptions, failures, elapsed time, memory, environment, seed and output portability. Publish discrepancies as well as agreements. No platform superiority is established here.
+- Observe first-time and experienced users loading metadata, finding a paired design, explaining the vote, reviewing exclusions and reproducing a saved result. Record completion, incorrect interpretations, assistance, time and user feedback. Use synthetic data. Obtain consent before recording.
+- Verify navigation without a pointer, screen reader labels, focus return, zoom, contrast, colour-independent cues and long tables across device sizes. Repeat in Firefox and WebKit. Document unresolved barriers before making any conformance statement.
+- Review dependencies, server configuration, retention and authorization with a deployment owner. Check the release commit, changelog, license, attribution, citation metadata and archive contents. Publish or tag only after maintainer review.

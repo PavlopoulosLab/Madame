@@ -12,4 +12,7 @@ const proxy = {
 const api = { '/api': { target: 'http://localhost:8787', changeOrigin: true } };
 
 // module workers: the compute worker lazily imports cytoscape, so it is code-split like the app
-export default defineConfig({ plugins: [react()], base: './', worker: { format: 'es' }, server: { port: 5178, proxy: { ...proxy, ...api } }, preview: { port: 5179, proxy: { ...proxy, ...api } } });
+export default defineConfig({ define: {
+  __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'development'),
+  __REVISION__: JSON.stringify(process.env.GITHUB_SHA ?? process.env.MADAME_REVISION ?? 'local-unversioned'),
+}, plugins: [react()], base: './', worker: { format: 'es' }, server: { port: 5178, proxy: { ...proxy, ...api } }, preview: { port: 5179, proxy: { ...proxy, ...api } } });

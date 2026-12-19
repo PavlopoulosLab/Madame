@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "validate": "esbuild src/test/validation.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/validation.mjs && node node_modules/.cache/validation.mjs",
     "dev": "vite",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.server.json && vite build",
     "preview": "vite preview",
@@ -21,6 +22,7 @@
     "cytoscape-dagre": "^4.1.0",
     "cytoscape-fcose": "^2.2.0",
     "d3": "^7.9.0",
+    "fflate": "0.8.3",
     "jspdf": "^4.2.1",
     "qrcode-generator": "^1.4.4",
     "react": "^18.3.1",
@@ -28,6 +30,7 @@
     "svg2pdf.js": "^2.9.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/cytoscape": "^3.21.9",
     "@types/d3": "^7.4.3",
     "@types/node": "^22.9.0",

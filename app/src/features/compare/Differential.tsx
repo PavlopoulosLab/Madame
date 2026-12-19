@@ -1,7 +1,8 @@
 import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { METHODS, type DARow, type MethodId } from '../../lib/methods/da';
+import Diagnostics from "./Diagnostics";
+import { voteThreshold, METHODS, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import DiffViews from './DiffViews';
 import RBackend from './RBackend';
@@ -13,9 +14,13 @@ type VolMode = 'consensus' | MethodId;
 
 export default function Differential({ ctx }: { ctx: Ctx }) {
   const { da, st } = ctx;
-  if (!da && ctx.daStatus.busy) return <div className="card"><h2>Differential abundance</h2><TaskProgress label="Running the differential abundance methods" progress={ctx.daStatus.progress} /></div>;
+  if (ctx.daStatus.error) return <div className="card" role="alert">{ctx.daStatus.error} <button className="btn" onClick={ctx.daStatus.run}>Retry</button></div>;
+  if (!da && ctx.daStatus.busy) return <div className="card"><h2>Differential abundance</h2><TaskProgress label="Running the differential abundance methods" progress={ctx.daStatus.progress} /><button className="btn" onClick={ctx.daStatus.cancel}>Cancel calculation</button></div>;
+  if (!da && (ctx.design || (!st.design?.enabled && st.groupA !== st.groupB && ctx.idxA.length >= 2 && ctx.idxB.length >= 2 && ctx.proc.taxa.length > 1))) {
+    return <><Diagnostics ctx={ctx} /><button className="btn" onClick={ctx.daStatus.run}>Run differential analysis</button></>;
+  }
   if (!da) {
-    return <div className="card"><h2>Differential abundance</h2><p className="muted">{st.design?.enabled ? 'The design formula could not be fitted: check Compare ▾ in the bar above (variable of interest, covariates, missing values).' : 'Pick a grouping field and two groups with at least 2 samples each under Compare ▾ in the bar above.'}</p></div>;
+    return <><Diagnostics ctx={ctx} /><div className="card"><h2>Differential abundance</h2><p className="muted">{st.design?.enabled ? 'The design formula could not be fitted: check Compare ▾ in Settings (variable of interest, covariates, missing values).' : 'Pick a grouping field and two groups with at least 2 samples each under Compare ▾ in Settings.'}</p></div></>;
   }
   const nA = ctx.idxA.length, nB = ctx.idxB.length;
   const sigBy = (m: MethodId) => da.filter((r) => r.methods[m].q < st.alpha).length;
@@ -27,14 +32,16 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
         {ctx.design ? (
           <p className="lede">Design <code>{ctx.design.d.formula}</code>, coefficient <b>{ctx.design.label}</b>{ctx.contrast.numeric && ctx.st.design?.standardise ? ' (log2 fold change per standard deviation)' : ''}; {ctx.design.d.samples.length} samples with complete metadata{ctx.design.d.dropped ? ` (${ctx.design.d.dropped} dropped)` : ''}, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four covariate-adjusted methods{ctx.design.d.terms.some((t) => t.type === 'block') ? ' with the block as a fixed effect (paired design)' : ''}; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. The prevalence model votes but its log-odds effect is not averaged into the consensus effect size.</p>
         ) : (
-          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four methods run side by side; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch <b>Compare ▾</b> (bar above) to <b>Design formula</b>.</p>
+          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four methods run side by side; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch <b>Compare ▾</b> (Settings) to <b>Design formula</b>.</p>
         )}
+        <p className="note">Consensus is exploratory. The threshold applies within each method. Agreement does not guarantee control of the false discovery rate across consensus calls.</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
           {METHODS.map((m) => <div key={m.id} className="stat" title={m.desc}><b>{sigBy(m.id)}</b><span>{m.name}</span></div>)}
           <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{cons.length}</b><span>consensus ({cons.filter((r) => r.call === 'up').length}↑ {cons.filter((r) => r.call === 'down').length}↓)</span></div>
         </div>
         {!ctx.design && nA + nB < 12 && <div className="note">Small groups: p-values from rank tests are coarse with fewer than ~6 samples per group.</div>}
       </div>
+      <Diagnostics ctx={ctx} />
       <div className="card"><RBackend ctx={ctx} /></div>
       <div className="grid2">
         <div className="card"><Volcano ctx={ctx} da={da} /></div>
@@ -53,17 +60,17 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const [mode, setMode] = useState<VolMode>('consensus');
   const [brush, setBrush] = useState<null | { x0: number; y0: number; x1: number; y1: number }>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const pts = da.map((r) => {
-    const e = mode === 'consensus' ? r.consensusEffect : r.methods[mode].effect;
-    // consensus: the FDR reached by at least half of the methods, i.e. exactly the vote rule used for calls
-    const half = [...METHODS.map((mm) => r.methods[mm.id].q)].sort((a, b) => a - b)[Math.ceil(METHODS.length / 2) - 1];
-    const q = mode === 'consensus' ? half : r.methods[mode].q;
-    const sig = mode === 'consensus' ? r.call !== 'ns' : q < st.alpha;
-    return { r, e, q, ly: -Math.log10(Math.max(q, 1e-300)), sig };
-  });
+  const active = METHODS.some(m => m.id === mode) ? mode : 'consensus';
+  const consensus = active === 'consensus';
+  const metric = consensus ? 'directional vote threshold' : 'adjusted p';
+  const pts = da.map(r => {
+    const e = consensus ? r.consensusEffect : r.methods[active].effect;
+    const q = consensus ? voteThreshold(r, METHODS) : r.methods[active].q;
+    return { r, e, q, ly: -Math.log10(Math.max(q, 1e-300)), sig: q < st.alpha };
+  }).filter(p => Number.isFinite(p.e) && Number.isFinite(p.ly));
   const W = 520, H = 420, m = { l: 48, r: 14, t: 14, b: 44 };
-  const ex = Math.max(1, ...pts.map((p) => Math.abs(p.e))) * 1.08;
-  const ymax = Math.max(2, ...pts.map((p) => p.ly)) * 1.08;
+  const ex = maxOf(pts.map(p => Math.abs(p.e)), 1) * 1.08;
+  const ymax = maxOf(pts.map(p => p.ly), 2) * 1.08;
   const x = lin(-ex, ex, m.l, W - m.r), y = lin(0, ymax, H - m.b, m.t);
   const toLocal = (e: React.MouseEvent) => {
     const s = svgRef.current!;
@@ -85,8 +92,8 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   };
   return (
     <Figure title="Volcano plot" name={`volcano_${mode}`}
-      subtitle={`log2 fold change (${ctx.contrast.b} / ${ctx.contrast.a}) vs −log10 FDR. Drag a box to select taxa; click a point to toggle it.`}
-      tools={<select className="input" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value as VolMode)}>
+      subtitle={`log2 fold change (${ctx.contrast.b} / ${ctx.contrast.a}) vs −log10 ${metric}. ${da.length - pts.length} omitted without a finite score. Drag a box to select taxa; click a point to toggle it.`}
+      tools={<select className="input" style={{ width: 'auto' }} aria-label="Volcano method" value={active} onChange={(e) => setMode(e.target.value as VolMode)}>
         <option value="consensus">Consensus (≥ half of methods)</option>
         {METHODS.map((mm) => <option key={mm.id} value={mm.id}>{mm.name}</option>)}
       </select>}>
@@ -97,10 +104,10 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         {niceTicks(-ex, ex).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{t}</text></g>)}
         {niceTicks(0, ymax).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
         <line x1={m.l} x2={W - m.r} y1={y(-Math.log10(st.alpha))} y2={y(-Math.log10(st.alpha))} stroke="var(--amber)" strokeDasharray="5 4" />
-        <text x={W - m.r} y={y(-Math.log10(st.alpha)) - 4} textAnchor="end" fontSize={10} style={{ fill: 'var(--amber)' }}>FDR {st.alpha}</text>
+        <text x={W - m.r} y={y(-Math.log10(st.alpha)) - 4} textAnchor="end" fontSize={10} style={{ fill: 'var(--amber)' }}>Cutoff {st.alpha}</text>
         <line x1={x(0)} x2={x(0)} y1={m.t} y2={H - m.b} stroke="var(--line-strong)" />
         <text x={(m.l + W) / 2} y={H - 6} textAnchor="middle" fontSize={12}>log2 fold change</text>
-        <text transform={`translate(13,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>−log10 FDR</text>
+        <text transform={`translate(13,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>−log10 {metric}</text>
         <text x={m.l + 4} y={m.t + 10} fontSize={11} style={{ fill: 'var(--teal)' }}>← higher in {trunc(ctx.contrast.a, 14)}</text>
         <text x={W - m.r - 4} y={m.t + 10} fontSize={11} textAnchor="end" style={{ fill: 'var(--coral)' }}>higher in {trunc(ctx.contrast.b, 14)} →</text>
         {pts.map((p) => {
@@ -109,7 +116,7 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
           return (
             <circle key={p.r.taxon} cx={x(p.e)} cy={y(p.ly)} r={isSel ? 6.5 : 4.5} fill={col} fillOpacity={p.sig ? 0.85 : 0.6} stroke={isSel ? 'var(--ink)' : 'var(--panel)'} strokeWidth={isSel ? 2 : 0.8} style={{ cursor: 'pointer' }}
               onMouseDown={(e) => e.stopPropagation()} onClick={() => ctx.toggle(p.r.taxon)}
-              onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.e.toFixed(2)} · q ${fmtP(p.q)}<br>${esc(ctx.contrast.a)} ${fmtPct(p.r.meanA)} → ${esc(ctx.contrast.b)} ${fmtPct(p.r.meanB)}<br>${p.r.nSig}/${METHODS.length} methods agree`)} onMouseLeave={hideTip} />
+              onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.e.toFixed(2)} · ${metric} ${fmtP(p.q)}<br>${esc(ctx.contrast.a)} ${fmtPct(p.r.meanA)} → ${esc(ctx.contrast.b)} ${fmtPct(p.r.meanB)}<br>${p.r.nSig}/${METHODS.length} methods agree`)} onMouseLeave={hideTip} />
           );
         })}
         {placeLabels(labelled.map((p) => ({ key: p.r.taxon, x: x(p.e), y: y(p.ly), text: trunc(p.r.taxon, 22), side: p.e > 0 ? 'right' : 'left' })), { x0: m.l, x1: W - m.r, y0: m.t + 14, y1: H - m.b }, pts.filter((p) => p.sig).map((p) => ({ x: x(p.e), y: y(p.ly), r: 4.5 })))

@@ -48,7 +48,8 @@ export interface Ctx {
   /** distances (incl. UniFrac when a tree is available) and Faith's PD, cached per analysis */
   div: Diversity;
   /** differential abundance runs in a worker: whether it is computing, and how far */
-  daStatus: { busy: boolean; progress: number; error: string | null };
+  history: () => { at: string; settings: Settings }[];
+  daStatus: { cancel: () => void; run: () => void; busy: boolean; progress: number; error: string | null };
   /** replace the dataset but keep the current settings (e.g. after adding a tree or a second omics table) */
   patchDataset: (ds: Dataset) => void;
 }

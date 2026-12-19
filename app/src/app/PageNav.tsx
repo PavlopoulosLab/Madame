@@ -29,7 +29,7 @@ export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: Tab
           if (!card.classList.contains('card')) continue;
           const h = card.querySelector('h2');
           const label = h?.textContent?.replace(/\s+/g, ' ').trim();
-          if (label) next.push({ el: card, label: label.length > 34 ? label.slice(0, 32) + '…' : label });
+          if (label) next.push({ el: card, label });
         }
         setItems((old) => (old.length === next.length && old.every((o, i) => o.el === next[i].el && o.label === next[i].label) ? old : next));
       });
@@ -64,12 +64,16 @@ export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: Tab
         </div>
       )}
       {showContents && (
-        <div className="pagenav-links">
-          <span className="small muted">On this page:</span>
-          {items.map((it, i) => (
-            <button key={i} className={'pagenav-link' + (i === current ? ' on' : '')} onClick={() => it.el.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{it.label}</button>
-          ))}
-        </div>
+        <select className="work-jump" aria-label="Jump to section" value=""
+          onChange={e => {
+            const item = items[Number(e.target.value)];
+            item.el.scrollIntoView({ block: 'start' });
+            item.el.tabIndex = -1;
+            item.el.focus({ preventScroll: true });
+          }}>
+          <option value="" disabled>Jump to…</option>
+          {items.map((it, i) => <option key={i} value={i}>{i === current ? '• ' : ''}{it.label}</option>)}
+        </select>
       )}
     </nav>
   );

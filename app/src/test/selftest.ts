@@ -1,15 +1,56 @@
+import { deepStrictEqual, ok } from 'node:assert/strict';
 import { exampleDataset } from '../data/example';
-import { processDataset, groupsOf } from '../lib/core/process';
+import { processDataset, groupsOf, rarefy } from '../lib/core/process';
 import { alphaDiversity, distanceMatrix, pcoa, permanova } from '../lib/stats/diversity';
 import { runDA, treeStats } from '../lib/methods/da';
 import { welchT, mannWhitney, kruskalWallis, bh } from '../lib/stats/stats';
 import { parseLineage } from '../lib/core/taxonomy';
 import type { Settings } from '../lib/core/types';
 const st: Settings = { rank: 'Genus', minPrevalence: 0.1, minRelAbundance: 0, minDepth: 1000, normalisation: 'relative', groupField: 'diagnosis', groupA: 'Control', groupB: 'IBD', alpha: 0.05, topN: 15 };
+{
+  const input = {
+    name: 'filter', source: 'test', samples: ['a', 'b', 'c'], features: ['x', 'y'],
+    counts: [[100, 0, 100], [0, 100, 0]], taxonomy: {}, metadata: {}, metaFields: [],
+    isRelative: false, notes: [],
+  };
+  const settings = { ...st, minDepth: 0, minPrevalence: 0.5, normalisation: 'rarefy' as const };
+  const filtered = processDataset(input, settings);
+  deepStrictEqual(filtered.samples, ['a', 'c']);
+  deepStrictEqual(filtered.dropped.samples, ['b']);
+  deepStrictEqual(filtered.depth, [100, 100]);
+  deepStrictEqual(filtered.norm, [[100, 100]]);
+  deepStrictEqual(filtered.clr, [[0, 0]]);
+  deepStrictEqual(alphaDiversity(filtered).Simpson, [0, 0]);
+  deepStrictEqual(processDataset(input, { ...settings, minPrevalence: 1 }).samples, []);
+  const relative = processDataset({ ...input, isRelative: true,
+    counts: [[0.99999, 1, 1], [0.00001, 0, 0]] }, st);
+  deepStrictEqual(alphaDiversity(relative).Observed, [2, 1, 1]);
+
+  for (const a of [[1, 1, 1], [0.1, 0.1, 0.1], [1]]) {
+    const test = welchT(a, [2, 2, 2]);
+    ok(Number.isNaN(test.stat) && Number.isNaN(test.p) && Number.isNaN(test.df));
+  }
+  ok(Number.isFinite(welchT([1, 1], [2, 3]).p));
+  deepStrictEqual(bh([0.01, NaN]), [0.02, NaN]);
+
+  const counts = [[2, 0], [3, 5], [5, 5]];
+  for (const depth of [0, 2, 7, 10, 12]) {
+    const sampled = rarefy(counts, depth);
+    deepStrictEqual(sampled, rarefy(counts, depth));
+    for (const j of [0, 1]) {
+      ok(sampled.every((r, i) => r[j] >= 0 && r[j] <= counts[i][j]));
+      ok(sampled.reduce((sum, r) => sum + r[j], 0) === Math.min(depth, 10));
+    }
+  }
+  deepStrictEqual(rarefy([[1e9], [0]], 3), [[3], [0]]);
+}
 console.log('welch', welchT([1,2,3,4,5],[3,4,5,6,9]));  // R: t=-1.94, df≈6.5, p≈0.096
 console.log('mw', mannWhitney([1,2,3,4,5],[3,4,5,6,9]).p);
 console.log('kw', kruskalWallis([[1,2,3],[4,5,6],[7,8,9]]).p); // R: 0.02732
-console.log('bh', bh([0.01,0.04,0.03,0.2]));
+const adjusted = bh([0.01, 0.04, 0.03, 0.2]);
+const expected = [0.04, 0.16 / 3, 0.16 / 3, 0.2];
+ok(adjusted.length === expected.length);
+expected.forEach((value, i) => ok(Math.abs(adjusted[i] - value) < 1e-12, `BH mismatch at index ${i}`));
 console.log(parseLineage('k__Bacteria|p__Firmicutes|c__Bacilli|o__Lactobacillales|f__Streptococcaceae|g__Streptococcus|s__Streptococcus_salivarius'));
 console.log(parseLineage('Root;k__Archaea;p__Euryarchaeota;c__Thermoplasmata;o__E2;f__[Methanomassiliicoccaceae];g__;s__'));
 console.log(parseLineage('D_0__Bacteria;D_1__Firmicutes;D_2__Clostridia;D_3__Clostridiales;D_4__Ruminococcaceae;D_5__uncultured'));

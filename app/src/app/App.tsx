@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, Fragment } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exampleDataset } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { lowBiomassDataset } from '../data/lowbiomass';
@@ -6,7 +6,7 @@ import { functionsDataset } from '../data/functions';
 import { multiOmicsExample } from '../data/multiomics';
 import { viromeExample } from '../data/virome';
 import { magsExample } from '../data/mags';
-import Contamination from '../features/qc/Contamination';
+const Contamination = lazy(() => import('../features/qc/Contamination'));
 import { groupsOf, processDataset } from '../lib/core/process';
 import { defaultSettings } from '../lib/core/defaults';
 import { consensusRows, setActiveMethods, TWO_GROUP_METHODS, type MethodResult } from '../lib/methods/da';
@@ -18,47 +18,50 @@ import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { moduleHasData, parentOf, RELATED, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import { parentOf, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import WorkspaceNav from './WorkspaceNav';
+
 import PageNav from './PageNav';
 import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
 import ContextBar from './ContextBar';
+import { reportStore } from '../lib/io/report';
 import { useTask } from '../workers/useTask';
-import Functions from '../features/explore/Functions';
-import Virome from '../features/virome/Virome';
-import Crispr from '../features/crispr/Crispr';
-import Resistome from '../features/resistome/Resistome';
-import Absolute from '../features/qc/Absolute';
-import Strains from '../features/strains/Strains';
-import Power from '../features/compare/Power';
-import Storms from '../features/reproduce/Storms';
-import Groups from '../features/compare/Groups';
-import MAGs from '../features/mags/MAGs';
-import MappingQC from '../features/qc/MappingQC';
-import MarkerGenes from '../features/qc/MarkerGenes';
-import BatchCorrection from '../features/qc/BatchCorrection';
-import CommunityTypes from '../features/types/CommunityTypes';
-import SourceTracking from '../features/types/SourceTracking';
-import Integration from '../features/integrate/Integration';
+const Functions = lazy(() => import('../features/explore/Functions'));
+const Virome = lazy(() => import('../features/virome/Virome'));
+const Crispr = lazy(() => import('../features/crispr/Crispr'));
+const Resistome = lazy(() => import('../features/resistome/Resistome'));
+const Absolute = lazy(() => import('../features/qc/Absolute'));
+const Strains = lazy(() => import('../features/strains/Strains'));
+const Power = lazy(() => import('../features/compare/Power'));
+const Storms = lazy(() => import('../features/reproduce/Storms'));
+const Groups = lazy(() => import('../features/compare/Groups'));
+const MAGs = lazy(() => import('../features/mags/MAGs'));
+const MappingQC = lazy(() => import('../features/qc/MappingQC'));
+const MarkerGenes = lazy(() => import('../features/qc/MarkerGenes'));
+const BatchCorrection = lazy(() => import('../features/qc/BatchCorrection'));
+const CommunityTypes = lazy(() => import('../features/types/CommunityTypes'));
+const SourceTracking = lazy(() => import('../features/types/SourceTracking'));
+const Integration = lazy(() => import('../features/integrate/Integration'));
 import { useDiversity } from './usePhylo';
-import Enrichment from '../features/compare/Enrichment';
-import Longitudinal from '../features/studies/Longitudinal';
-import Meta from '../features/studies/Meta';
-import ML from '../features/compare/ML';
+const Enrichment = lazy(() => import('../features/compare/Enrichment'));
+const Longitudinal = lazy(() => import('../features/studies/Longitudinal'));
+const Meta = lazy(() => import('../features/studies/Meta'));
+const ML = lazy(() => import('../features/compare/ML'));
 import type { Study } from '../lib/methods/meta';
-import Network from '../features/network/Network';
-import DataTab from '../features/data/DataTab';
+const Network = lazy(() => import('../features/network/Network'));
+const DataTab = lazy(() => import('../features/data/DataTab'));
 import Home from '../features/home/Home';
-import Composition from '../features/explore/Composition';
-import Krona from '../features/explore/Krona';
-import Core from '../features/explore/Core';
-import NeutralModel from '../features/explore/NeutralModel';
-import Patterns from '../features/network/Patterns';
-import Diversity from '../features/explore/Diversity';
-import Differential from '../features/compare/Differential';
-import HeatTree from '../features/explore/HeatTree';
-import CodeTab from '../features/reproduce/CodeTab';
-import ApiTab from '../features/reproduce/ApiTab';
-import Help from '../features/help/Help';
+const Composition = lazy(() => import('../features/explore/Composition'));
+const Krona = lazy(() => import('../features/explore/Krona'));
+const Core = lazy(() => import('../features/explore/Core'));
+const NeutralModel = lazy(() => import('../features/explore/NeutralModel'));
+const Patterns = lazy(() => import('../features/network/Patterns'));
+const Diversity = lazy(() => import('../features/explore/Diversity'));
+const Differential = lazy(() => import('../features/compare/Differential'));
+const HeatTree = lazy(() => import('../features/explore/HeatTree'));
+const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
+const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
+const Help = lazy(() => import('../features/help/Help'));
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
 import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
 import { importMgnify } from '../lib/io/remote';
@@ -100,6 +103,27 @@ export default function App() {
   const [lastInSection, setLastInSection] = useState<Partial<Record<SectionId, TabId>>>({});
   const section = sectionOf(tab);
   useEffect(() => setLastInSection((m) => (m[section.id] === tab ? m : { ...m, [section.id]: tab })), [tab, section.id]);
+
+  const [navigation, setNavigation] = useState(() => matchMedia('(min-width: 1000px)').matches);
+  const [settings, setSettings] = useState(() => matchMedia('(min-width: 1330px)').matches);
+  useEffect(() => {
+    const wide = matchMedia('(min-width: 1330px)');
+    const desktop = matchMedia('(min-width: 1000px)');
+    const resize = () => { setNavigation(desktop.matches); setSettings(wide.matches); };
+    wide.addEventListener('change', resize);
+    desktop.addEventListener('change', resize);
+    return () => { wide.removeEventListener('change', resize); desktop.removeEventListener('change', resize); };
+  }, []);
+  useEffect(() => {
+    if (window.innerWidth < 1000) { setNavigation(false); setSettings(false); }
+  }, [tab]);
+  const togglePanel = (side: 'left' | 'right') => {
+    const left = side === 'left';
+    const opening = left ? !navigation : !settings;
+    (left ? setNavigation : setSettings)(opening);
+    if (opening && window.innerWidth < 1330) (left ? setSettings : setNavigation)(false);
+    if (opening && window.innerWidth < 1000) window.scrollTo({ top: 0 });
+  };
 
   const pageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -243,15 +267,24 @@ export default function App() {
   }, [st.design, st.groupField, st.groupA, st.groupB, proc, ds, types]);
   const [rResults, setRResults] = useState<RResults | null>(null);
   const [studies, setStudies] = useState<Study[]>([]);
-  const analysisKey = JSON.stringify([proc.samples, proc.taxa.length, st.alpha, st.design?.enabled ? [designInfo?.ok ? designInfo.d.formula : '', designInfo?.ok ? designInfo.label : ''] : [st.groupField, st.groupA, st.groupB]]);
-  // differential abundance runs in a worker; its key changes with the processed table, contrast and design
+  // Object identity distinguishes uploads with identical sample names and dimensions.
+  useEffect(() => { reportStore.clear(); }, [dsAll]);
   const procId = useMemo(() => ++procCounter, [proc]);
-  const daKey = JSON.stringify([procId, st.alpha, designInfo?.ok ? [designInfo.d.formula, designInfo.col, designInfo.d.samples.length] : designInfo ? 'invalid' : [idxA, idxB]]);
-  useMemo(() => setActiveMethods(designInfo?.ok ? DESIGN_METHODS : TWO_GROUP_METHODS), [designInfo]);
+  const analysisKey = JSON.stringify([procId, st.alpha, st.groupField, st.groupA, st.groupB, st.design]);
+  const daKey = analysisKey;
+  const settingsHistory = useRef<{dataset: Dataset; changes: {at: string; settings: Settings}[]}>({dataset: dsAll, changes: []});
+  useEffect(() => {
+    if (settingsHistory.current.dataset !== dsAll) settingsHistory.current = {dataset: dsAll, changes: []};
+    const changes = settingsHistory.current.changes;
+    if (changes[changes.length-1]?.settings !== st) {
+      changes.push({at: new Date().toISOString(), settings: st});
+      if (changes.length > 100) changes.shift();
+    }
+  }, [st, dsAll]);
   const daTask = useTask('differential', () => {
     if (designInfo?.ok) return { proc, alpha: st.alpha, design: { d: designInfo.d, col: designInfo.col } };
     if (designInfo) return null;
-    return idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? { proc, alpha: st.alpha, idxA, idxB } : null;
+    return st.groupField && st.groupA !== st.groupB && idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? { proc, alpha: st.alpha, idxA, idxB } : null;
   }, daKey);
   const daBase = daTask.data;
   // merge R-package results (same taxa, same contrast) into the consensus as extra methods
@@ -286,7 +319,7 @@ export default function App() {
 
   const div = useDiversity(ds, proc, st);
   const ctx: Ctx = {
-    div, patchDataset, daStatus: { busy: daTask.busy, progress: daTask.progress, error: daTask.error },
+    div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, progress: daTask.progress, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
     toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
     groupColor: (l) => colorMap.get(l) ?? '#64748B',
@@ -300,20 +333,20 @@ export default function App() {
     <>
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="topbar" ref={headerRef}>
-        <div className="topbar-inner">
+        <div className={tab === 'home' ? 'topbar-inner' : 'topbar-inner work-head'}>
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }} style={{ color: 'var(--ink)' }}>
             <Logo />
-            <div>
-              <div className="brand-word">M<span>A</span>DAME</div>
-              <div className="brand-sub">Microbiome Analysis, Data integration, Annotation, Meta-analysis &amp; Exploration</div>
-            </div>
           </a>
-          <nav className="tabs" aria-label="Sections">
+          {tab === 'home' ? <nav className="tabs" aria-label="Sections">
             {SECTIONS.map((sec) => (
               <button key={sec.id} className={'tab' + (section.id === sec.id ? ' active' : '')} title={sec.blurb || undefined}
                 onClick={() => goto(lastInSection[sec.id] ?? sec.tabs[0].id)}>{sec.label}</button>
             ))}
-          </nav>
+          </nav> : <>
+            <button className="work-toggle" aria-expanded={navigation} onClick={() => togglePanel('left')}>☰ Analyses</button>
+            <span className="work-status">{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</span>
+            <button className="work-toggle" aria-expanded={settings} onClick={() => togglePanel('right')}>Settings</button>
+          </>}
           <button className="icon-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>⤓<span className="share-label"> Save</span></button>
           <label className="icon-btn" title="Open a saved MADAME session file" aria-label="Open session" style={{ cursor: 'pointer' }}>⤒<span className="share-label"> Open</span>
             <input type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
@@ -323,35 +356,6 @@ export default function App() {
             {theme === 'auto' ? '◐' : theme === 'light' ? '☀' : '☾'}<span className="share-label"> {theme}</span>
           </button>
         </div>
-        {section.tabs.length > 1 && (
-          <div className="subnav" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
-            <div className="subnav-inner">
-              <span className="subnav-title" title={section.blurb}>{section.question}</span>
-              {/* phones: one dropdown instead of a row that scrolls sideways; groups become option groups */}
-              <select className="subselect" aria-label={`${section.label} views`} value={parentOf(tab)} onChange={(e) => goto(e.target.value as TabId)}>
-                {[...new Set((section.tabs as readonly { parent?: string; group?: string }[]).filter((t) => !t.parent).map((t) => t.group ?? ''))].map((g) => {
-                  const opts = (section.tabs as readonly { id: TabId; label: string; parent?: string; group?: string }[]).filter((t) => !t.parent && (t.group ?? '') === g)
-                    .map((t) => <option key={t.id} value={t.id}>{t.label}{moduleHasData(t.id, dsAll) ? '' : ' (no data loaded)'}</option>);
-                  return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
-                })}
-                {(RELATED[section.id as SectionId] ?? []).map((r) => <optgroup key={r.id} label={r.caption}><option value={r.id}>{r.label}</option></optgroup>)}
-              </select>
-              <nav className="subtabs" aria-label={`${section.label} views`}>
-                {(section.tabs as readonly { id: TabId; label: string; blurb: string; parent?: string; group?: string }[]).filter((t) => !t.parent).map((t, i, arr) => {
-                  const has = moduleHasData(t.id, dsAll);
-                  // a thematic caption starts each run of tabs that share a group
-                  const caption = t.group && t.group !== arr[i - 1]?.group ? <span className="subgroup" aria-hidden>{t.group}</span> : null;
-                  return <Fragment key={t.id}>{caption}<button className={'subtab' + (parentOf(tab) === t.id ? ' active' : '') + (has ? '' : ' dim')} title={has ? t.blurb : `${t.blurb}. Not in the loaded data: open to add files or load an example.`} aria-label={t.group ? `${t.label} (${t.group})` : undefined} onClick={() => goto(t.id)}>{t.label}</button></Fragment>;
-                })}
-                {(RELATED[section.id as SectionId] ?? []).map((r) => (
-                  <Fragment key={r.id}><span className="subgroup subgroup-related" aria-hidden>{r.caption}</span>
-                    <button className="subtab subtab-related" title={`${TABS.find((t) => t.id === r.id)?.blurb ?? ''} (under ${sectionOf(r.id).label})`} onClick={() => goto(r.id)}>{r.label}</button></Fragment>
-                ))}
-              </nav>
-            </div>
-          </div>
-        )}
-        {tab !== 'home' && <ContextBar tab={tab} ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
       </header>
       {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
@@ -365,7 +369,9 @@ export default function App() {
       {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
       {tab === 'home' ? <div id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></div> : (
-      <div className="layout" style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
+      <div className={'layout workspace' + (navigation ? ' with-nav' : '') + (settings ? ' with-settings' : '')} style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
+        {navigation && <WorkspaceNav tab={tab} ctx={ctx} close={() => setNavigation(false)} />}
+        {settings && <ContextBar tab={tab} ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
         <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && (
             <div className="masthead">
@@ -380,6 +386,7 @@ export default function App() {
           )}
           <PageNav tab={tab} goto={goto} body={pageRef} />
           <div className="page" ref={pageRef}>
+          <Suspense fallback={<p role="status">Loading analysis…</p>}>
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
           {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
           {tab === 'composition' && <Composition ctx={ctx} />}
@@ -416,11 +423,12 @@ export default function App() {
           {tab === 'api' && <ApiTab ctx={ctx} />}
           {tab === 'help' && <Help ctx={ctx} />}
           </ErrorBoundary>
+          </Suspense>
           </div>
         </main>
       </div>
       )}
-      <div className="footer">MADAME prototype · Pavlopoulos lab · your data are analysed in this browser and never uploaded.</div>
+      <div className="footer">MADAME prototype · Pavlopoulos lab · Local analysis by default · Sharing and optional server tools can send data off this device.</div>
     </>
   );
 }

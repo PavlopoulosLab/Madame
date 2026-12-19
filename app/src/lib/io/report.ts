@@ -4,10 +4,10 @@ import type { Dataset, Processed, Settings } from '../core/types';
 
 export interface ReportItem { id: string; name: string; title: string; caption: string; svg: string; view: string; added: string }
 
-const KEY = 'madame-report';
-let items: ReportItem[] = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+// Keep potentially sensitive figure contents in memory for the current dataset.
+let items: ReportItem[] = [];
 const listeners = new Set<() => void>();
-const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(items)); } catch { /* storage full or private mode: keep in memory */ } listeners.forEach((l) => l()); };
+const save = () => listeners.forEach(l => l());
 
 export const reportStore = {
   get: () => items,
@@ -77,7 +77,7 @@ const RULES: { test: RegExp; text: (c: MethodsContext) => string; refs: string[]
   { test: /unifrac/i, text: () => 'Phylogenetic distances were unweighted, weighted (normalised) and generalised (α = 0.5) UniFrac, computed on the tree pruned to the observed features.', refs: ['unifrac', 'gunifrac'] },
   { test: /^rpca/, text: () => 'Robust Aitchison PCA was computed as in DEICODE/gemelli: a robust centred log-ratio transform of the non-zero values, rank-3 matrix completion (OptSpace) and PCA of the completed matrix.', refs: ['rpca'] },
   { test: /^dbrda/, text: () => 'Constrained ordination used distance-based redundancy analysis with a permutation F test (999 permutations).', refs: ['dbrda', 'vegan'] },
-  { test: /volcano|differential|consensus|upset_methods|da_/, text: (c) => `Differential abundance between ${c.st.groupB} and ${c.st.groupA} (reference) was tested with four methods: Welch’s t-test on CLR-transformed counts, a Wilcoxon rank-sum test on relative abundances, an ALDEx2-like procedure (128 Monte-Carlo Dirichlet instances) and a LinDA-like bias-corrected CLR test. P-values were adjusted per method with the Benjamini–Hochberg procedure; taxa called at FDR < ${c.st.alpha} in the same direction by at least half of the methods were reported as consensus hits, and rankings were combined with Robust Rank Aggregation.`, refs: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'] },
+  { test: /volcano|differential|consensus|upset_methods|da_/, text: (c) => `Differential abundance between ${c.st.groupB} and ${c.st.groupA} (reference) was tested with four methods: Welch’s t-test on CLR-transformed counts, a Wilcoxon rank-sum test on relative abundances, an ALDEx2-like procedure (128 Monte-Carlo Dirichlet instances) and a LinDA-like bias-corrected CLR test. P-values were adjusted per method with the Benjamini–Hochberg procedure; taxa called at FDR < ${c.st.alpha} in the same direction by at least half of the methods were reported as consensus hits, and rankings were combined with Robust Rank Aggregation. The vote is exploratory and has no guaranteed FDR.`, refs: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'] },
   { test: /^network|differential_associations/, text: () => 'Co-occurrence networks were inferred with SparCC or correlations of CLR-transformed counts, with Benjamini–Hochberg control of edge FDR; modules were found by label propagation, and differences between groups were tested with Fisher’s z.', refs: ['sparcc', 'bh'] },
   { test: /^dmm/, text: () => 'Community types were identified with Dirichlet-multinomial mixture models; the number of types was chosen by the Laplace approximation to the model evidence.', refs: ['dmm'] },
   { test: /^feast/, text: () => 'Source contributions were estimated with FEAST, including an unknown source.', refs: ['feast'] },
@@ -106,8 +106,8 @@ export function methodsFor(names: string[], c: Omit<MethodsContext, 'distances'>
   // what the low-count and low-variance filters actually removed (recorded by processDataset; undefined = not run)
   const varWhat = `the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter === 'iqr' ? 'interquartile range' : st.varFilter === 'sd' ? 'standard deviation' : 'coefficient of variation'} of relative abundance`;
   const varText = proc.filtered?.lowVariance ? `; ${varWhat} (${proc.filtered.lowVariance} taxa) were removed` : '';
-  const filt = `Features were collapsed to ${st.rank.toLowerCase()} level; taxa detected (relative abundance > ${st.minRelAbundance}) in fewer than ${Math.round(st.minPrevalence * 100)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}${st.minBreadth ? `, and a feature was counted as present only when at least ${Math.round(st.minBreadth * 100)}% of its length was covered by reads` : ''}${proc.filtered?.lowCount !== undefined ? `; taxa were kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples` : ''}${varText}, leaving ${proc.taxa.length} taxa in ${proc.samples.length} samples.`;
-  const used = names.length ? RULES.filter((r) => names.some((n) => r.test.test(n))) : RULES.slice(0, 4);
+  const filt = `Features were collapsed to ${st.rank.toLowerCase()} level; taxa detected (relative abundance > ${st.minRelAbundance}) in fewer than ${Math.round(st.minPrevalence * 100)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}${st.minBreadth ? `, and a feature was counted as present only when at least ${Math.round(st.minBreadth * 100)}% of its length was covered by reads` : ''}${proc.filtered?.lowCount !== undefined ? `; taxa were kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples` : ''}${varText}, excluding samples empty after filtering and leaving ${proc.taxa.length} taxa in ${proc.samples.length} samples.`;
+  const used = names.length ? RULES.filter((r) => names.some((n) => r.test.test(n))) : [];
   const mk = st.marker ?? {};
   const removed = [mk.organelles && 'chloroplast and mitochondrial', mk.unassigned && 'unassigned', mk.offTarget && 'off-target'].filter(Boolean);
   const marker = [
