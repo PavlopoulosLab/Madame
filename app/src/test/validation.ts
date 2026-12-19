@@ -153,3 +153,45 @@ const countData=processDataset({...relative,isRelative:false,counts:relative.cou
 const pairedRows=runDesignDA(countData,paired,paired.mainCols[0].col);
 assert.deepEqual(Object.keys(pairedRows[0].methods),['clr_lm','aldex_glm','linda']);
 console.log('Upload, API and blocked-design checks passed');
+
+import { checkSettings } from '../lib/core/settings';
+import { WORKSPACE, TABS, tabFromHash, workflowGroup, matchesTool } from '../app/navigation';
+import { alphaDiversity, distanceMatrix, pcoa, DISTANCES } from '../lib/stats/diversity';
+import { sampleDistances } from '../lib/stats/assoc';
+import { parseSession } from '../lib/io/session';
+const tiny = {...countData, samples:['a','b','c'], counts:[[1,0,1],[1,2,2]], rel:[[.5,0,1/3],[.5,1,2/3]]};
+const metrics = alphaDiversity(tiny);
+assert.deepEqual(metrics.Observed,[2,1,2]);
+assert.deepEqual(metrics.Chao1,[3,1,2]);
+assert.equal(metrics.Shannon[0],Math.log(2));
+assert.equal(metrics.Simpson[0],0.5);
+assert.ok(alphaDiversity({...tiny,isRelative:true}).Chao1.every(Number.isNaN));
+const line = [[0,1,2],[1,0,1],[2,1,0]];
+const saved = structuredClone(line);
+const axis = pcoa(line,1);
+assert.deepEqual(line,saved);
+assert.ok(Math.abs(axis.explained[0]-1)<1e-10);
+assert.ok(Math.abs(Math.abs(axis.coords[0][0]-axis.coords[2][0])-2)<1e-10);
+const session = {madame:'session', version:1, dataset:relative, settings};
+assert.doesNotThrow(() => parseSession(JSON.stringify(session)));
+for (const bad of [{rank:'invalid'}, {alpha:-1}, {topN:1.5}, {filters:[{kind:'in',field:'group'}]},
+  {design:{enabled:true}}, {marker:{minConfidence:3}}, {normalisation:'mystery'}, {normalisation:'none'}, {normalisation:'rarefy'}]) {
+  assert.throws(() => parseSession(JSON.stringify({...session, settings:{...settings,...bad}})), /Invalid analysis setting/);
+}
+assert.doesNotThrow(() => checkSettings({filters:[{kind:'range', field:'age', min:0, max:null}]}));
+const routeIds = WORKSPACE.flatMap(g => g.tabs.map(t => t.id));
+assert.deepEqual(routeIds.sort(),TABS.filter(t=>t.id!=='home').map(t=>t.id).sort());
+for (const t of TABS) {
+  assert.equal(tabFromHash('#'+t.id),t.id);
+  if (t.parent) assert.equal(workflowGroup(t.id),workflowGroup(t.parent));
+}
+assert.ok(matchesTool('diversity','PCoA beta'));
+assert.ok(matchesTool('network','SparCC'));
+for (const kind of DISTANCES) {
+  const [D] = sampleDistances({n:countData.samples.length,rel:countData.rel,clr:countData.clr},[kind]);
+  const expected = distanceMatrix(countData,kind);
+  assert.deepEqual(D,expected);
+  assert.deepEqual(pcoa(D),pcoa(expected));
+}
+assert.throws(()=>sampleDistances({n:3},['Weighted UniFrac']),/needs a tree/);
+console.log('Settings, routing and distance regression checks passed');

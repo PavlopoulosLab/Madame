@@ -1,8 +1,10 @@
+import { useTask, idOf } from '../../workers/useTask';
 import { useEffect, useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import { pcoa, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
-import { DistancePick, useAlpha } from '../explore/diversityControls';
+import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
+import { useMatrix } from '../../app/useMatrix';
+import { MatrixStatus, DistancePick, useAlpha } from '../explore/diversityControls';
 import {
   controlLimits, detectLongitudinal, distanceToBaseline, firstDistances, groupMeans, metricSeries, structure, taxonDynamics,
   type LongSpec, type LongStructure, type TimePoint,
@@ -169,8 +171,10 @@ function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g:
 
 function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string; baseTime: number | null }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   const [mode, setMode] = useState<'baseline' | 'first'>('baseline');
-  const D = useMemo(() => ctx.div.dist(dist), [ctx.proc, ctx.div, dist]);
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
+  const D = matrix.data;
   const pts = mode === 'baseline' ? distanceToBaseline(D, L, baseTime) : firstDistances(D, L);
   const limits = mode === 'first' ? controlLimits(pts.map((p) => p.value)) : undefined;
   return (
@@ -186,8 +190,12 @@ function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
 
 function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string }) {
   const [dist, setDist] = useState<Distance>('Aitchison');
+  const matrix = useMatrix(ctx.div, dist);
   const [show, setShow] = useState<'subjects' | 'means'>('subjects');
-  const pc = useMemo(() => pcoa(ctx.div.dist(dist), 2), [ctx.proc, ctx.div, dist]);
+  const ord = useTask('ordination', () => matrix.data ? { D: matrix.data, k: 2 } : null, String(idOf(matrix.data)));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
+  if (!ord.data) return <p role="status">{ord.error || 'Computing principal coordinates…'}</p>;
+  const pc = ord.data;
   const W = 680, H = 460, m = { l: 46, r: 16, t: 14, b: 40 };
   const xs = pc.coords.map((c) => c[0]), ys = pc.coords.map((c) => c[1]);
   const pad = (a: number[]) => { const lo = Math.min(...a), hi = Math.max(...a), r = hi - lo || 1; return [lo - r * 0.06, hi + r * 0.06]; };

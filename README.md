@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  A browser-first tool to explore, compare and interpret microbiome profiles.<br>
+  A scientific workbench for exploring, comparing and interpreting microbial communities in the browser.<br>
   Analysis runs locally by default. Snapshots, server methods, API requests and external integrations can transfer data.
 </p>
 
@@ -19,16 +19,18 @@ MADAME belongs to the [Pavlopoulos lab](https://github.com/PavlopoulosLab) tools
 
 ## What it does
 
-Follow **Load → Check → Explore → Compare → Report**. Open **Advanced** for specialist analyses including networks, prediction, longitudinal studies, meta-analysis, functional profiles, genomes and viruses. Use **Find** (⌘ K or Ctrl K) to jump to a tool, sample or taxon. Stars save only favourite tool IDs in this browser.
+Open **Analyses** and expand **Guided workflow** to import data, check quality, explore communities, compare groups and export results. Choose **All tools** to see specialist analyses grouped by scientific question. **Find** (⌘ K or Ctrl K) searches tools, samples and taxa. Stars save favourite tool IDs in this browser.
 
-In **Check**, inspect missing metadata and create a cleaned field while retaining the original. **Explore** includes a sample report with paired abundance differences and community distances. Use **Compare** to assess sensitivity to filtering. In **Report → Workflow review**, compare named settings for the current dataset or export a recipe containing rank, depth, prevalence, detection and FDR thresholds. Branches expire on dataset changes or reload. The manuscript draft describes analysis scope. Add verified method-specific results and citations before publication.
+The header shows the data source and the retained sample and feature counts. Open **Settings** to review the comparison, filters and display options. Drag a panel edge or focus its separator and use the arrow keys to resize it. Double click the separator to reset its width.
+
+In **Data & quality control → Metadata quality**, inspect missing values and create a cleaned field while retaining the original. **Community exploration** includes a sample report with paired abundance differences and community distances. Use **Statistical analysis** to assess sensitivity to filtering. In **Reproducibility → Workflow review**, compare named settings for the current dataset or export a recipe containing rank, depth, prevalence, detection and FDR thresholds. Branches expire on dataset changes or reload. The manuscript draft describes analysis scope. Add verified method specific results and citations before publication.
 
 ### From data to a reproducible result
 
 1. Load a table and metadata. Check sample identifiers, units and exclusions.
-2. Open Compare → Differential abundance. Define independent groups or a design formula. Inspect study design warnings, model assumptions and the method-specific results.
+2. Open Statistical analysis → Differential abundance. Define independent groups or a design formula. Inspect study design warnings, model assumptions and the method-specific results.
 3. For independent groups, download CLR uncertainty for pointwise intervals and leave-one-out direction stability. The consensus is exploratory. Per-method correction does not guarantee FDR control over consensus calls.
-4. Save SVG snapshots with **Add to ZIP**. In Report → R / Python code, review the snapshots and download the archive. Keep it private if samples, metadata or lists identify participants.
+4. Save SVG snapshots with **Add to ZIP**. In Reproducibility → R / Python code, review the snapshots and download the archive. Keep it private if samples, metadata or lists identify participants.
 5. Extract the files and open `analysis.madame.json` in MADAME. Check `manifest.json` for hashes and build provenance. Review the scripts before running them. The archive excludes separate meta-analysis studies and external backend state.
 
 [Scientific interpretation, validation limits and release checklist](docs/verification.md)

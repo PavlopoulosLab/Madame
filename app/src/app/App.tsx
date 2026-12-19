@@ -1,13 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exampleDataset } from '../data/example';
-import { timecourseDataset } from '../data/timecourse';
-import { lowBiomassDataset } from '../data/lowbiomass';
-import { functionsDataset } from '../data/functions';
-import { multiOmicsExample } from '../data/multiomics';
-import { viromeExample } from '../data/virome';
-import { magsExample } from '../data/mags';
 const Contamination = lazy(() => import('../features/qc/Contamination'));
 import { groupsOf, processDataset } from '../lib/core/process';
+import { checkSettings } from '../lib/core/settings';
 import { defaultSettings } from '../lib/core/defaults';
 import { consensusRows, twoGroupMethods, type MethodResult } from '../lib/methods/da';
 import { designMethods } from '../lib/methods/designDA';
@@ -18,14 +13,14 @@ import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { parentOf, WORKSPACE, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import { needsDifferential, parentOf, workspaceOf, sectionOf, tabFromHash, TABS } from './navigation';
 import WorkspaceNav from './WorkspaceNav';
 
 import PageNav from './PageNav';
 import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
 import ContextBar from './ContextBar';
 import { reportStore } from '../lib/io/report';
-import { useTask } from '../workers/useTask';
+import { idOf, useTask } from '../workers/useTask';
 const Functions = lazy(() => import('../features/explore/Functions'));
 const Virome = lazy(() => import('../features/virome/Virome'));
 const Crispr = lazy(() => import('../features/crispr/Crispr'));
@@ -67,7 +62,7 @@ const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
 const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
 const Help = lazy(() => import('../features/help/Help'));
 import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
-import { decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
+import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
 import { importMgnify } from '../lib/io/remote';
 import { loadPublicExample } from '../lib/io/publicExamples';
 import { buildSession, parseSession, restoreFigurePrefs, sessionFileName } from '../lib/io/session';
@@ -103,11 +98,15 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const goto = (t: TabId, topic?: string) => { location.hash = topic ? `${t}/${topic}` : t; setTab(t); window.scrollTo({ top: 0 }); };
-  // remember the last view opened in each section, so switching sections returns to it
-  const [lastInSection, setLastInSection] = useState<Partial<Record<SectionId, TabId>>>({});
   const section = sectionOf(tab);
-  const workflowSection = WORKSPACE.find(g=>g.tabs.some(t=>t.id===tab));
-  useEffect(() => setLastInSection((m) => (m[section.id] === tab ? m : { ...m, [section.id]: tab })), [tab, section.id]);
+  const workflowSection = workspaceOf(tab);
+  const source = datasetRef(dsAll).kind;
+  const sourceLabel = source === 'example' ? 'Simulated' : source === 'public' ? 'Published' : source === 'mgnify' ? 'MGnify' : 'Local';
+  const sessionInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    document.title = (TABS.find(t => t.id === tab)?.label ?? 'Home') + ' · MADAME';
+    if (!document.activeElement?.closest('[role=tablist]')) document.getElementById('main')?.focus({ preventScroll: true });
+  }, [tab]);
 
   const [navigation, setNavigation] = useState(() => matchMedia('(min-width: 1000px)').matches);
   const [settings, setSettings] = useState(() => matchMedia('(min-width: 1330px)').matches);
@@ -185,6 +184,9 @@ export default function App() {
   const [pendingShare, setPendingShare] = useState<ShareState | null>(null);
   const applyShared = (state: ShareState, data: Dataset | null) => {
     const base = data ?? dsAll;
+    checkSettings(state.settings, base.isRelative);
+    if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
+      throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
     if (data) setDs(data);
     setStRaw({ ...defaultSettings(base), ...state.settings });
     setSelected(new Set(state.selected || []));
@@ -202,25 +204,37 @@ export default function App() {
     setTab(t as TabId);
   };
   useEffect(() => {
+    let revision = 0;
     const openLink = async () => {
+      const current = ++revision;
       const link = parseShareHash(location.hash);
-      if (!link) return;
+      if (!link) { setNotice(old => old?.kind === 'loading' ? null : old); return; }
+      setPendingShare(null);
       const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
       setNotice({ kind: 'loading', text: 'Opening shared analysis…' });
       try {
         if (link.kind === 'settings') {
           const state = await decodeState(link.token);
+          if (current !== revision) return;
           const d = state.dataset;
           if (d.kind === 'example') {
-            applyShared(state, d.example === 'timecourse' ? timecourseDataset() : d.example === 'lowbiomass' ? lowBiomassDataset() : d.example === 'functions' ? functionsDataset() : d.example === 'multiomics' ? multiOmicsExample() : d.example === 'virome' ? viromeExample() : d.example === 'mags' ? magsExample() : exampleDataset());
+            const { tutorialDataset } = await import('../features/data/DataTab');
+            if (current !== revision) return;
+            const example = tutorialDataset(d.example ?? 'ibd');
+            if (d.name !== example.name) throw Error('This link refers to a different tutorial version. Open the saved session instead.');
+            applyShared(state, example);
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
           } else if (d.kind === 'public') {
             setNotice({ kind: 'loading', text: 'Opening shared analysis: loading the public example…' });
-            applyShared(state, await loadPublicExample(d.id));
+            const dataset = await loadPublicExample(d.id);
+            if (current !== revision) return;
+            applyShared(state, dataset);
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): a public example dataset with the sender's settings.` });
           } else if (d.kind === 'mgnify') {
             setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
-            applyShared(state, await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label));
+            const dataset = await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label);
+            if (current !== revision) return;
+            applyShared(state, dataset);
             setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): MGnify ${d.mgys}, re-downloaded from MGnify, with the sender's settings.` });
           } else {
             setPendingShare(state);
@@ -230,17 +244,18 @@ export default function App() {
           }
         } else {
           const snap = await getSnapshot(link.id);
+          if (current !== revision) return;
           applyShared(snap.state, { ...snap.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...(snap.dataset.notes || [])] });
           if (link.del) setNotice({ kind: 'delete-offer', text: `You opened the delete link of this snapshot (stored until ${when(snap.expiresAt)}). Delete it from the server?`, snapshot: { id: link.id, token: link.del } });
           else setNotice({ kind: 'opened', text: `Opened from a shared snapshot (created ${when(snap.createdAt)}, available until ${when(snap.expiresAt)}).` });
         }
       } catch (e) {
-        setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
+        if (current === revision) setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
       }
     };
     openLink();
     window.addEventListener('hashchange', openLink);
-    return () => window.removeEventListener('hashchange', openLink);
+    return () => { ++revision; window.removeEventListener('hashchange', openLink); };
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
@@ -291,7 +306,7 @@ export default function App() {
     if (designInfo?.ok) return { proc, alpha: st.alpha, design: { d: designInfo.d, col: designInfo.col } };
     if (designInfo) return null;
     return st.groupField && st.groupA !== st.groupB && idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? { proc, alpha: st.alpha, idxA, idxB } : null;
-  }, daKey);
+  }, daKey, { auto: needsDifferential(tab), retain: true });
   const daBase = daTask.data;
   // merge R-package results (same taxa, same contrast) into the consensus as extra methods
   const baseDefs = useMemo(() => designInfo?.ok ? designMethods(proc.isRelative,designInfo.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative), [designInfo, proc.isRelative]);
@@ -350,19 +365,16 @@ export default function App() {
             <Logo />
           </a>
           {tab === 'home' ? <nav className="tabs" aria-label="Sections">
-            {WORKSPACE.map((sec) => (
-              <button key={sec.id} className={'tab' + (section.id === sec.id ? ' active' : '')} title={sec.question || undefined}
-                onClick={() => goto(sec.tabs.find(t=>t.id===lastInSection[sec.icon])?.id ?? sec.tabs[0].id)}>{sec.label}</button>
-            ))}
+            <button className="tab" onClick={() => goto('data')}>Workspace</button>
+            <button className="tab" onClick={() => goto('help')}>Documentation</button>
           </nav> : <>
             <button className="work-toggle" aria-expanded={navigation} onClick={() => togglePanel('left')}>☰ Analyses</button>
-            <Quick ctx={ctx}/><span className="work-status">{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</span>
+            <Quick ctx={ctx}/><div className="work-status" title={dsAll.name}><b>{sourceLabel}</b> <span>{dsAll.name}</span> <small>{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</small></div>
             <button className="work-toggle" aria-expanded={settings} onClick={() => togglePanel('right')}>Settings</button>
           </>}
           <button className="icon-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>⤓<span className="share-label"> Save</span></button>
-          <label className="icon-btn" title="Open a saved MADAME session file" aria-label="Open session" style={{ cursor: 'pointer' }}>⤒<span className="share-label"> Open</span>
-            <input type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
-          </label>
+          <button className="icon-btn" title="Open a saved MADAME session file" aria-label="Open session" onClick={() => sessionInput.current?.click()}>⤒<span className="share-label"> Open</span></button>
+          <input ref={sessionInput} type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
           <button className="icon-btn share-btn" title="Share this analysis as a link" onClick={() => setShareOpen(true)} aria-label="Share this analysis">⤴<span className="share-label"> Share</span></button>
           <button className="icon-btn" aria-label={`Theme: ${theme}`} title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
             {theme === 'auto' ? '◐' : theme === 'light' ? '☀' : '☾'}<span className="share-label"> {theme}</span>
@@ -372,7 +384,13 @@ export default function App() {
       {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
         <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
-          onApply={pendingShare ? () => { applyShared(pendingShare, null); setPendingShare(null); setNotice({ kind: 'opened', text: 'Shared settings applied to the current data.' }); } : undefined}
+          onApply={pendingShare ? () => {
+            try {
+              applyShared(pendingShare, null);
+              setPendingShare(null);
+              setNotice({ kind: 'opened', text: 'Shared settings applied. Verify that the input files match the original study.' });
+            } catch (e) { setNotice({ kind: 'settings-only', text: (e as Error).message }); }
+          } : undefined}
           onDelete={notice.snapshot ? async () => {
             try { await deleteSnapshot(notice.snapshot!.id, notice.snapshot!.token); setNotice({ kind: 'deleted', text: 'Snapshot deleted from the server. The data stay open in this tab until you leave.' }); }
             catch (e) { setNotice({ kind: 'error', text: `Could not delete: ${(e as Error).message}` }); }
@@ -380,22 +398,23 @@ export default function App() {
       )}
       {shareOpen && <ShareDialog input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
-      {tab === 'home' ? <div id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></div> : (
+      {tab === 'home' ? <main id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></main> : (
       <div className={'layout workspace' + (navigation ? ' with-nav' : '') + (settings ? ' with-settings' : '')} style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
         {navigation && <WorkspaceNav tab={tab} ctx={ctx} close={() => setNavigation(false)} />}
         {settings && <ContextBar tab={tab} ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
         <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && (
             <div className="masthead">
-              <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[section.id]}</svg></span>
+              <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[workflowSection?.icon ?? section.id]}</svg></span>
               <div className="masthead-text">
                 <div className="masthead-crumb">{workflowSection?.label} <span> · {workflowSection?.question}</span></div>
-                <div className="masthead-title">{TABS.find((t) => t.id === parentOf(tab))?.label}<span className="masthead-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span></div>
+                <h1 className="masthead-title">{TABS.find((t) => t.id === parentOf(tab))?.label}<span className="masthead-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span></h1>
               </div>
               {VIEW_TOOLS[tab] && <span className="masthead-tools"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={18} link />)}</span>}
               <a className="masthead-help" href={`#help/${parentOf(tab)}`} title="Help on this view">? Help</a>
             </div>
           )}
+          {tab !== 'help' && !proc.samples.length && <div className="note" role="alert">No samples remain. Review the filters in Settings or <button className="link-btn" onClick={() => setStRaw(defaultSettings(dsAll))}>restore dataset defaults</button>.</div>}
           <PageNav tab={tab} goto={goto} body={pageRef} />
           <div className="page" ref={pageRef}>
           <Suspense fallback={<p role="status">Loading analysis…</p>}>
@@ -406,7 +425,7 @@ export default function App() {
           {tab === 'core' && <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>}
           {tab === 'patterns' && <Patterns ctx={ctx} />}
           {tab === 'diversity' && <Diversity ctx={ctx} />}
-          {tab === 'metadata' && <Metadata ctx={ctx}/>}
+          {tab === 'metadata' && <Metadata key={idOf(dsAll)} ctx={ctx}/>}
           {tab === 'workflow' && <Workflow ctx={ctx}/>}
           {tab === 'samples' && <SampleReport key={focus.revision} ctx={ctx} />}
           {tab === 'taxon' && <Taxon key={focus.revision} ctx={ctx} />}

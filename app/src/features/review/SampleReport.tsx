@@ -1,8 +1,9 @@
+import { useTask, idOf } from '../../workers/useTask';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { Figure, fmtPct, trunc, TAXON_COLORS } from '../../ui';
 import { median } from '../../lib/stats/stats';
-import { alphaDiversity, pcoa } from '../../lib/stats/diversity';
+import { alphaDiversity } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
 import { RANKS } from '../../lib/core/types';
 import Krona from '../explore/Krona';
@@ -19,7 +20,7 @@ export default function SampleReport({ctx}:{ctx:Ctx}) {
   const other=b>=0?b:a===0&&n>1?1:0;
   const A=p.samples[a],B=p.samples[other];
   const alpha=useMemo(()=>alphaDiversity(p),[p]);
-  const map=useMemo(()=>n>=3 && n<=200 ? pcoa(ctx.div.dist('Bray–Curtis'),2):null,[p,ctx.div,n]);
+  const map = useTask('sampleMap', () => n>=3 && n<=200 ? {src:ctx.div.source('Bray–Curtis'),kind:'Bray–Curtis'} : null, String(idOf(p))).data;
   if(!n || !p.taxa.length) return <p className="card">No samples retained. Review Settings → Features.</p>;
   const level=rank<0 || rank>RANKS.indexOf(p.rank)?RANKS.indexOf(p.rank):rank;
   const group=new Map<string,{name:string; x:number; y:number; lineage:string; parent:string}>();

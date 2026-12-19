@@ -84,18 +84,26 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     for (const e of entries) e.row = e.row.filter((_, k) => remaining[k] > 0);
   }
   const rel = entries.map((e) => e.row.map((v, k) => v / totals[k]));
-  // relative-abundance inputs → pseudo-counts at depth 10,000 so count-based methods still run
+  // Legacy pseudo-count representation. Never label this as measured read depth.
   const counts = ds.isRelative ? rel.map((r) => r.map((v) => Math.round(v * 1e4))) : entries.map((e) => e.row);
   // CLR with pseudocount 0.5 on counts, or half the minimum non-zero proportion for relative data
   // a loop, not Math.min(...array): spreading millions of values overflows the call stack on large tables
   let minNZ = 1;
-  for (const r of rel) for (const v of r) if (v > 0 && v < minNZ) minNZ = v;
-  const clrCols = samples.map((_, k) => (ds.isRelative ? clrColumn(rel.map((r) => r[k]), minNZ / 2) : clrColumn(counts.map((r) => r[k]), 0.5)));
-  const clr = entries.map((_, i) => clrCols.map((c) => c[i]));
+  if (ds.isRelative) for (const r of rel) for (const v of r) if (v > 0 && v < minNZ) minNZ = v;
+  // Accumulate log means in feature order without materialising a second transposed CLR table.
+  const means = new Float64Array(samples.length);
+  const pseudo = ds.isRelative ? minNZ / 2 : 0.5;
+  const clr = (ds.isRelative ? rel : counts).map(row => row.map((v, j) => {
+    const log = Math.log(v + pseudo);
+    means[j] += log;
+    return log;
+  }));
+  for (let j = 0; j < means.length; j++) means[j] /= clr.length;
+  for (const row of clr) for (let j = 0; j < row.length; j++) row[j] -= means[j];
 
   let norm: number[][];
   if (st.normalisation === 'clr') norm = clr;
-  else if (st.normalisation === 'none') norm = counts;
+  else if (st.normalisation === 'none' && !ds.isRelative) norm = counts;
   else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, totals.reduce((a, b) => Math.min(a, b), Infinity));
   else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative).map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
   else norm = rel;

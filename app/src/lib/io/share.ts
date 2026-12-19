@@ -2,6 +2,7 @@
 // 1. Settings link (default): the analysis state is compressed into the URL hash (#s=1.<base64url>). Nothing leaves the browser.
 //    The example and public MGnify studies are re-loaded by the recipient; uploaded data must be loaded again by them.
 // 2. Snapshot link (opt-in): POST /api/v1/share stores the parsed dataset + state on the server; the link is #share=<id>.
+import { checkSettings } from '../core/settings';
 import type { Dataset, DatasetRef, Settings } from '../core/types';
 
 export interface SharedList { id: string; name: string; taxa: string[]; source: string }
@@ -84,6 +85,7 @@ export async function decodeState(token: string): Promise<ShareState> {
       !Array.isArray(st.selected) || !st.selected.every((x:unknown)=>typeof x==='string') ||
       !Array.isArray(st.lists) || !st.lists.every((x:SharedList)=>x && typeof x.id==='string' && typeof x.name==='string' && Array.isArray(x.taxa) && x.taxa.every(t=>typeof t==='string')))
     throw Error('Invalid shared settings.');
+  checkSettings(st.settings);
   return st as ShareState;
 }
 

@@ -30,7 +30,8 @@ export function subsetDataset(ds0: Dataset, st: Pick<Settings, 'filters' | 'excl
   const viral = new Set([...viralFilterDrops(ds, st.viralFilter), ...magFilterDrops(ds, st.magQuality)]);
   if (!(st.filters?.length || st.excluded?.length || st.removedFeatures?.length || viral.size)) return ds;
   const keep = keptSamples(ds, st);
-  const idx = keep.map((s) => ds.samples.indexOf(s));
+  const kept = new Set(keep);
+  const idx = ds.samples.flatMap((s, j) => kept.has(s) ? [j] : []);
   const drop = new Set([...(st.removedFeatures ?? []), ...viral]);
   const fkeep = ds.features.map((f, i) => [f, i] as const).filter(([f]) => !drop.has(f));
   return {

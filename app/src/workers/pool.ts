@@ -2,7 +2,7 @@
 // worker (the only way to stop synchronous code) and a fresh one takes its place. Without Worker support (tests,
 // very old browsers) tasks run inline, still asynchronously.
 import { setProgressSink } from '../lib/progress';
-import { TASKS, type TaskArgs, type TaskName, type TaskResult } from './tasks';
+import type { TaskArgs, TaskName, TaskResult } from './tasks';
 
 interface Job { id: number; task: TaskName; args: unknown; onProgress?: (f: number) => void; resolve: (v: unknown) => void; reject: (e: Error) => void; cancelled?: boolean }
 interface Slot { w: Worker; job: Job | null }
@@ -61,6 +61,8 @@ export function runTask<K extends TaskName>(task: K, args: TaskArgs<K>, onProgre
     let cancelled = false;
     const promise = (async () => {
       await new Promise((r) => setTimeout(r, 0));
+      const { TASKS } = await import('./tasks');
+      if (cancelled) throw new Cancelled();
       setProgressSink((f) => onProgress?.(f));
       try { const out = await (TASKS[task] as (a: unknown) => unknown)(args); if (cancelled) throw new Cancelled(); return out as TaskResult<K>; }
       finally { setProgressSink(null); }

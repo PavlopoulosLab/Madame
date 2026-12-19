@@ -1,10 +1,10 @@
 // Tree-aware diversity for the whole app: picks the tree (uploaded phylogeny or taxonomy-derived), matches it to the
-// table, and serves cached distance matrices (basic or UniFrac) and Faith's PD for the analysed samples.
+// table, and prepares inputs for distance workers and Faith's PD for the analysed samples.
 import { useMemo } from 'react';
 import { parseNewick, taxonomyTree, type PhyloTree } from '../lib/core/newick';
 import type { Dataset, Processed, Settings } from '../lib/core/types';
-import { distanceMatrix, DISTANCES, type BasicDistance, type Distance } from '../lib/stats/diversity';
-import { faithPD, matchTree, PHYLO_DISTANCES, unifrac, type PhyloDistance, type TreeMatch } from '../lib/stats/phylo';
+import { DISTANCES, type Distance } from '../lib/stats/diversity';
+import { faithPD, matchTree, PHYLO_DISTANCES, type TreeMatch } from '../lib/stats/phylo';
 
 export interface PhyloInfo {
   kind: 'phylogeny' | 'taxonomy';
@@ -16,10 +16,10 @@ export interface PhyloInfo {
 }
 
 export interface Diversity {
+  source: (kind: Distance) => import('../lib/stats/assoc').DistSource;
   phylo: PhyloInfo | null;
   /** all distances available for this dataset */
   distances: Distance[];
-  dist: (kind: Distance) => number[][];
   /** Faith's PD per analysed sample, or null without a tree */
   faith: () => number[] | null;
 }
@@ -36,21 +36,21 @@ export function useDiversity(ds: Dataset, proc: Processed, st: Settings): Divers
   const match = useMemo((): TreeMatch | null => (tree ? matchTree(tree.t, ds) : null), [tree, ds]);
   const sIdx = useMemo(() => { const pos = new Map(ds.samples.map((s, j) => [s, j])); return proc.samples.map((s) => pos.get(s)!); }, [ds, proc]);
   return useMemo(() => {
-    const cache = new Map<Distance, number[][]>();
     let pd: number[] | null | undefined;
     const ok = !!tree && !!match && match.matched >= 2;
     return {
       phylo: tree && match ? { kind: tree.kind, hasPhylogeny: !!ds.newick, matched: match.matched, unmatchedFeatures: match.unmatchedFeatures, error: tree.error } : null,
       distances: ok ? [...DISTANCES, ...PHYLO_DISTANCES] : [...DISTANCES],
-      dist: (kind) => {
-        let D = cache.get(kind);
-        if (!D) {
-          D = (PHYLO_DISTANCES as readonly string[]).includes(kind)
-            ? (ok ? unifrac(tree!.t, match!, ds, sIdx, kind as PhyloDistance) : distanceMatrix(proc, 'Bray–Curtis'))
-            : distanceMatrix(proc, kind as BasicDistance);
-          cache.set(kind, D);
-        }
-        return D;
+      source: kind => {
+        const n = proc.samples.length;
+        if (kind === 'Aitchison') return { n, clr: proc.clr };
+        if (kind === 'Jaccard' || kind === 'Bray–Curtis') return { n, rel: proc.rel };
+        if (!ok) throw Error(kind + ' requires at least two matching tree tips.');
+        return { n, phylo: {
+          newick: tree.kind === 'phylogeny' ? ds.newick! : null,
+          features: ds.features, taxonomy: tree.kind === 'taxonomy' ? ds.taxonomy : {},
+          counts: n === ds.samples.length ? ds.counts : ds.counts.map(row => row && sIdx.map(j => row[j])),
+        } };
       },
       faith: () => (pd === undefined ? (pd = ok ? faithPD(tree!.t, match!, ds, sIdx) : null) : pd),
     };

@@ -17,7 +17,7 @@ test('independent groups, prevalence preview and analysis archive', async ({page
   await expect(slider).toHaveValue('0.1');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Add to ZIP'}).first().click();
-  await page.getByRole('button',{name:'Report',exact:true}).click();
+  await page.getByRole('button',{name:'Reproducibility',exact:true}).click();
   await page.getByRole('button',{name:'R / Python code'}).click();
   await page.getByRole('checkbox',{name:/Include snapshots/}).check();
   const pending = page.waitForEvent('download');
@@ -50,14 +50,14 @@ test('mobile search, theme and help', async ({page}) => {
   await expect(page.getByRole('heading',{name:'Study design checks and uncertainty'})).toBeAttached();
 });
 
-test('workflow and advanced navigation', async ({page})=>{
+test('workflow and network navigation', async ({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/#samples');
  await expect(page.locator('.review-grid')).toBeVisible();
  const nav=page.getByRole('navigation',{name:'Analysis navigation'});
- await nav.getByRole('button',{name:'Advanced',exact:true}).click();
- await expect(nav.getByRole('button',{name:/Networks/})).toBeVisible();
- await nav.getByRole('button',{name:'Report',exact:true}).click();
+ await nav.getByRole('button',{name:'Networks & associations',exact:true}).click();
+ await expect(nav.getByRole('button',{name:'Networks',exact:true})).toBeVisible();
+ await nav.getByRole('button',{name:'Reproducibility',exact:true}).click();
  await nav.getByRole('button',{name:'Workflow review'}).click();
  const draft=page.getByLabel('Manuscript draft');
  await expect(draft).toHaveValue(/samples, .* features/);
@@ -88,7 +88,7 @@ test('relative input excludes count models from results and exports',async({page
   await expect(page.getByText(/Count models and R submission are disabled/)).toBeVisible();
   await expect(page.getByLabel('Volcano method').locator('option')).toHaveCount(3);
   const nav=page.getByRole('navigation',{name:'Analysis navigation'});
-  await nav.getByRole('button',{name:'Report',exact:true}).click();
+  await nav.getByRole('button',{name:'Reproducibility',exact:true}).click();
   await nav.getByRole('button',{name:'R / Python code'}).click();
   const pending=page.waitForEvent('download');
   await page.getByRole('button',{name:'Download analysis ZIP'}).click();
@@ -97,4 +97,148 @@ test('relative input excludes count models from results and exports',async({page
   expect(JSON.parse(strFromU8(files['processed.json'])).counts).toBeUndefined();
   expect(JSON.parse(strFromU8(files['manifest.json'])).methods).toEqual(['clr_t','wilcox']);
   expect(strFromU8(files['methods.txt'])).toContain('Count models were excluded');
+});
+
+function fixture(tab: string, n = 12) {
+  const samples = Array.from({length:n}, (_,i) => 'S'+i);
+  const dataset = {
+    name:'Test cohort', samples, features:['x','y','z'], isRelative:false, taxonomy:{},
+    metaFields:['group','batch'], metadata:Object.fromEntries(samples.map((s,i) =>
+      [s, {group:i<n/2?'A':'B', batch:i<n/2?'Run1':'Run2'}])),
+    counts:[samples.map((_,i)=>10+i),samples.map((_,i)=>20+i%3),samples.map(()=>8)]
+  };
+  return {madame:'session',version:1,created:new Date().toISOString(),tab,dataset,
+    settings:{groupField:'group',groupA:'A',groupB:'B',rank:'Genus',minDepth:0,minPrevalence:0}};
+}
+
+async function restore(page: import('@playwright/test').Page, data: unknown) {
+  await page.getByRole('banner').locator('input[type=file]').setInputFiles({
+    name:'study.madame.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))
+  });
+}
+
+test('home opens each data source and recovers from an unavailable study', async ({page}) => {
+  await page.goto('/#home');
+  await page.getByRole('button',{name:'Analyse your data'}).click();
+  await expect(page.getByRole('tab',{name:/Your files/})).toHaveAttribute('aria-selected','true');
+  await page.goBack();
+  await page.getByRole('button',{name:'Try a tutorial'}).click();
+  await expect(page.getByRole('tab',{name:/Tutorials/})).toHaveAttribute('aria-selected','true');
+  await page.goBack();
+  await page.getByRole('button',{name:'Published studies'}).click();
+  await expect(page.getByRole('tab',{name:/Real datasets/})).toHaveAttribute('aria-selected','true');
+  await page.route('**/examples/globalpatterns.json', route => route.fulfill({status:503}), {times:1});
+  await page.getByRole('tab',{name:/Real datasets/}).press('ArrowRight');
+  await expect(page.getByRole('tab',{name:/Tutorials/})).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button');
+  await load.click();
+  await expect(page.getByRole('alert')).toContainText('503');
+  await load.click();
+  await expect(page.locator('.work-status b')).toHaveText('Published');
+  await expect(page.getByRole('img',{name:'PCoA ordination'})).toBeVisible();
+});
+
+test('keyboard resizing, view tabs, method search and focus recovery', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/#composition');
+  const grip = page.getByRole('separator',{name:'Resize navigation'});
+  const nav = page.getByRole('navigation',{name:'Analysis navigation'});
+  await grip.press('ArrowRight');
+  await expect(nav).toHaveCSS('width','274px');
+  await page.reload();
+  await expect(nav).toHaveCSS('width','274px');
+  await page.getByRole('tab',{name:/Bars/}).press('ArrowRight');
+  await expect(page.getByRole('tab',{name:/Krona/})).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(page).toHaveURL(/#composition$/);
+  const find = page.getByRole('searchbox',{name:'Find an analysis'});
+  await find.fill('no results expected');
+  await expect(nav.getByRole('status')).toHaveText('No matches');
+  await nav.getByRole('button',{name:'Clear search'}).click();
+  await expect(find).toBeFocused();
+  await find.fill('SparCC');
+  await expect(nav.getByRole('status')).toHaveText('1 result');
+  await find.press('Enter');
+  await expect(page).toHaveURL(/#network$/);
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+test('mobile plot controls wrap and full screen returns keyboard focus', async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await page.goto('/#diversity');
+  const options = page.getByRole('group',{name:'Alpha diversity options'});
+  const last = options.getByRole('button').last();
+  await expect(last).toBeInViewport({ratio:0.99});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const expand = page.getByRole('group',{name:'Alpha diversity actions'}).getByRole('button',{name:'Full screen'});
+  await expand.click();
+  const dialog = page.getByRole('dialog',{name:'Alpha diversity'});
+  await expect(dialog.getByRole('button',{name:/Close/})).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(expand).toBeFocused();
+});
+
+test('session validation preserves the current study and flags batch confounding', async ({page}) => {
+  await page.route('**/api/v1/r/status', route => route.fulfill({ json: { available:false } }));
+  await page.goto('/#data');
+  const input = fixture('differential');
+  input.settings.rank = 'invalid';
+  await restore(page,input);
+  await expect(page.getByText(/Invalid analysis setting/)).toBeVisible();
+  await expect(page.locator('.work-status b')).toHaveText('Simulated');
+  input.settings.rank = 'Genus';
+  await restore(page,input);
+  await expect(page.getByText(/batch effects cannot be separated/)).toBeVisible();
+  await expect(page.locator('.work-status span')).toHaveText('Test cohort');
+});
+
+test('no stale UniFrac results when switching studies without leaving diversity', async ({page}) => {
+  await page.goto('/#diversity');
+  const plot = page.getByRole('img',{name:'PCoA ordination'});
+  await expect(plot).toBeVisible();
+  const distance = page.getByRole('combobox',{name:'Distance',exact:true}).first();
+  await distance.selectOption({value:'Weighted UniFrac'});
+  await expect(page.getByText(/Weighted UniFrac distance/)).toBeVisible();
+  await restore(page,fixture('diversity'));
+  await expect(page.getByText(/Weighted UniFrac is unavailable/)).toBeVisible();
+  await expect(plot).toHaveCount(0);
+  await distance.selectOption({value:'Jaccard'});
+  await expect(plot).toBeVisible();
+  await expect(page.getByText(/Jaccard distance/).first()).toBeVisible();
+});
+
+test('large cohort waits for explicit computation and paginates editable metadata', async ({page}) => {
+  await page.goto('/#data');
+  await restore(page,fixture('diversity',501));
+  await expect(page.getByRole('button',{name:'Run beta diversity and clustering'})).toBeVisible();
+  await expect(page.getByRole('img',{name:'PCoA ordination'})).toHaveCount(0);
+  await page.goto('/#metadata');
+  await expect(page.getByRole('textbox',{name:/Value for S/})).toHaveCount(100);
+  await page.getByLabel('Value for S0',{exact:true}).fill('edited');
+  const pages = page.getByRole('group',{name:'Metadata pages'});
+  await pages.getByText('Next').click();
+  await expect(page.getByLabel('Value for S100',{exact:true})).toBeVisible();
+  await pages.getByText('Previous').click();
+  await expect(page.getByLabel('Value for S0',{exact:true})).toHaveValue('edited');
+  const pending = page.waitForEvent('download');
+  await page.getByText('Download preview',{exact:true}).click();
+  const table = readFileSync(await (await pending).path(),'utf8').trim().split('\n');
+  expect(table).toHaveLength(502);
+  expect(table[1]).toContain('edited');
+});
+
+test('settings links reopen the selected tutorial instead of the default example', async ({page}) => {
+  await page.goto('/#data/tutorial');
+  await page.locator('.result').filter({hasText:'Mother–infant strain sharing'}).getByRole('button').click();
+  await expect(page).toHaveURL(/#strains$/);
+  const title = await page.locator('.work-status span').innerText();
+  await page.getByRole('button',{name:'Share this analysis'}).click();
+  const link = await page.getByRole('textbox',{name:/Link ·/}).inputValue();
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page).toHaveURL(/#strains$/);
+  await expect(page.locator('.work-status span')).toHaveText(title);
 });

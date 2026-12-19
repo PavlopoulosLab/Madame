@@ -81,7 +81,7 @@ function BetaPower({ ctx }: { ctx: Ctx }) {
   // subsampling without replacement: sizes stop at the smaller pilot group (capped for run time)
   const nMax = Math.min(idxA.length, idxB.length, 300);
   const ns = [...[3, 5, 10, 15, 20, 30, 40, 60, 80, 100, 150, 200].filter((n) => n < nMax), nMax];
-  const task = useTask('powerPermanova', () => ({ D: ctx.div.dist(dist), idxA, idxB, ns, reps: 40, perms: 99, alpha: 0.05 }), JSON.stringify([idOf(proc), dist, st.groupField, idxA, idxB]), { auto: false });
+  const task = useTask('powerPermanova', () => ({ src: ctx.div.source(dist), kind: dist, idxA, idxB, ns, reps: 40, perms: 99, alpha: 0.05 }), JSON.stringify([idOf(proc), dist, st.groupField, idxA, idxB]), { auto: false });
   const res = task.data;
   const W = 520, H = 260, m = { l: 48, r: 12, t: 12, b: 40 };
   const lx = Math.log(ns[0]), hx = Math.max(Math.log(nMax), lx + 1);

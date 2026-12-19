@@ -1,9 +1,10 @@
+import { PanelSize } from './PanelSize';
 // The analysis context, shown in the collapsible settings panel: which data, what is compared, how taxa are
 // filtered and normalised, how results are shown, what is selected. Each chip opens a drawer with its settings.
 // The drawer does not block the page: figures update behind it while you change a setting.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { processDataset } from '../lib/core/process';
+import { useTask, idOf } from '../workers/useTask';
 import DesignPanel from '../features/setup/DesignPanel';
 import FilterPanel from '../features/setup/FilterPanel';
 import { categoricalFields } from '../lib/core/process';
@@ -34,7 +35,7 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
   const compareText = design
     ? design.error ? 'Design formula: needs attention' : `Model: ${design.label}`
     : st.groupField && st.groupA && st.groupB ? `${st.groupB} vs ${st.groupA}` : 'No comparison set';
-  const compareWarn = !!design?.error || (!design && !(st.groupField && st.groupA && st.groupB));
+  const compareWarn = !!design?.error || (!design && (!st.groupField || st.groupA === st.groupB || Math.min(ctx.idxA.length, ctx.idxB.length) < 2));
 
   useEffect(() => {
     if (!open) return;
@@ -53,10 +54,11 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
   return (
     <>
       <div className="ctxbar" role="region" aria-label="Analysis settings">
+        <PanelSize side="right" />
         <div className="ctxbar-inner">
           <div className="work-heading">Analysis settings</div>
           {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
-          {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', compareText, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
+          {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', <>{compareText}{!design && st.groupField && <> · {ctx.idxB.length} vs {ctx.idxA.length} samples</>}{compareWarn && <> · Review required</>}</>, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
           {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and normalisation' })}
           {(USES_FDR.includes(tab) || USES_TOPN.includes(tab)) && chip('display', 'Results', [USES_FDR.includes(tab) && `FDR ${st.alpha}`, USES_TOPN.includes(tab) && `top ${st.topN} taxa`].filter(Boolean).join(' · '), { title: 'Significance threshold and number of taxa shown' })}
           {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
@@ -159,8 +161,15 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
 
 function TaxaPanel({ ctx }: { ctx: Ctx }) {
   const { ds, st, setSt, proc, setSelected } = ctx;
-  const [preview, setPreview] = useState<{value: number; samples: number; taxa: number; source: Settings} | null>(null);
+  const [preview, setPreview] = useState<{value: number; source: Settings} | null>(null);
   const draft = preview?.source === st ? preview : null;
+  const check = useTask('preview', () => draft ? {ds, st: {...st, minPrevalence: draft.value, normalisation: 'relative'}} : null,
+    JSON.stringify([idOf(ds), idOf(st), draft?.value]), {auto: false});
+  useEffect(() => {
+    if (!draft) return;
+    const timer = window.setTimeout(check.run, 140);
+    return () => clearTimeout(timer);
+  }, [draft, ds, check.run]);
   return (
     <>
       <Field label={ds.rankNames ? 'Collapse to level' : 'Collapse to rank'} hint={ds.kind === 'functions' ? 'Functional profile: the last level is the function itself; EC numbers also collapse to their classes' : undefined}>
@@ -173,13 +182,12 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
       <Field label={`Keep taxa present in ≥ ${Number(((draft?.value ?? st.minPrevalence) * 100).toFixed(4))}% of samples`} hint="Prevalence filter">
         <input type="range" min={0} max={0.8} step={0.05} aria-label="Preview minimum prevalence" value={draft?.value ?? st.minPrevalence} onChange={(e) => {
           const value = +e.target.value;
-          const next = processDataset(ds, {...st, minPrevalence: value, normalisation: 'relative'});
-          setPreview({value, samples: next.samples.length, taxa: next.taxa.length, source: st});
+          setPreview({value, source: st});
         }} />
       </Field>
       {draft && <div className="note" role="status">
-        Samples {proc.samples.length} → {draft.samples} · Features {proc.taxa.length} → {draft.taxa}
-        <div className="row"><button className="btn small" disabled={!draft.samples || !draft.taxa} onClick={() => setSt({minPrevalence: draft.value})}>Apply prevalence</button>
+        {check.data ? <>Samples {proc.samples.length} → {check.data.samples} · Features {proc.taxa.length} → {check.data.taxa}</> : check.error || 'Calculating preview…'}
+        <div className="row"><button className="btn small" disabled={!check.data?.samples || !check.data?.taxa} onClick={() => setSt({minPrevalence: draft.value})}>Apply prevalence</button>
         <button className="btn small" onClick={() => setPreview(null)}>Discard</button></div>
       </div>}
       <div className="row">
@@ -189,7 +197,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           </select>
         </Field>
         <Field label="Min. reads/sample">
-          <input type="number" min={0} step={500} value={st.minDepth} disabled={ds.isRelative} onChange={(e) => setSt({ minDepth: +e.target.value })} />
+          <input type="number" min={0} step={1} value={st.minDepth} disabled={ds.isRelative} onChange={(e) => setSt({ minDepth: Math.max(0, Math.floor(+e.target.value)) })} />
         </Field>
       </div>
       <div className="row">
@@ -221,7 +229,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
           <option value="relative">Relative abundance</option>
           <option value="clr">CLR (centred log-ratio)</option>
           <option value="rarefy" disabled={ds.isRelative}>Rarefy to min. depth</option>
-          <option value="none">Raw counts</option>
+          <option value="none" disabled={ds.isRelative}>Raw counts</option>
           <option value="absolute" disabled={!st.absolute}>Absolute (set up under Data › Absolute abundance)</option>
         </select>
       </Field>

@@ -27,6 +27,7 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
   const cons = da.filter((r) => r.call !== 'ns');
   return (
     <>
+      <Diagnostics ctx={ctx} />
       <div className="card">
         <h2>Differential abundance: {ctx.contrast.title}</h2>
         {ctx.design ? (
@@ -45,7 +46,6 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
         }).join(' · ')}. Shared confounding can affect every method.</p>}
         {!ctx.design && nA + nB < 12 && <div className="note">Small groups: p-values from rank tests are coarse with fewer than ~6 samples per group.</div>}
       </div>
-      <Diagnostics ctx={ctx} />
       {!ctx.proc.isRelative && <div className="card"><RBackend ctx={ctx} /></div>}
       <div className="grid2">
         <div className="card"><Volcano ctx={ctx} da={da} /></div>

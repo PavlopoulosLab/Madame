@@ -28,10 +28,10 @@ export const HELP: HelpTopic[] = [
     id: 'start', group: 'Start', title: 'Getting started',
     body: [
       'MADAME analyses processed microbiome tables (taxa or functions × samples) locally by default. Check Privacy before using optional network services.',
-      '**1. Load data** on Data › Load data: your own files, one of six real published datasets, a simulated tutorial dataset, or a public study imported from MGnify.',
+      '**1. Load data** under Data & quality control › Load data using your own files, one of six real published datasets, a simulated tutorial dataset, or a public study imported from MGnify.',
       '**2. Open Settings** next to Analyses. Check the inputs used by each view, including the dataset and sample filters (**Data**), the comparison (**Compare**), the taxonomic level, filters and normalisation (**Features**), the FDR threshold (**Results**), the selected taxa and the colours. Changes update linked views. Apply a prevalence preview to keep it.',
-      '**3. Open Analyses** and follow Load → Check → Explore → Compare → Report. Advanced contains specialist tools such as networks, prediction, study synthesis, functions, genomes and viruses. Use Find (⌘ K or Ctrl K) for tools, samples and taxa.',
-      '**4. Collect results**: use Style, Colours and Export for figures. Use TSV where available. Select Add to ZIP for an SVG snapshot. Open Report › R / Python code to download a session, tables, example scripts and optional figure panels.',
+      '**3. Open Analyses** and expand Guided workflow for the five steps from import to export. All tools expands the analysis categories. Use Find (⌘ K or Ctrl K) for tools, samples and taxa.',
+      '**4. Collect results**: use Style, Colours and Export for figures. Use TSV where available. Select Add to ZIP for an SVG snapshot. Open Reproducibility › R / Python code to download a session, tables, example scripts and optional figure panels.',
     ],
     points: [
       'Click a taxon in any figure to select it everywhere (shown under **Selected**).',

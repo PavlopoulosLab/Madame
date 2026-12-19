@@ -7,7 +7,8 @@ import { download, toTsv } from '../../lib/io/export';
 import type { Distance } from '../../lib/stats/diversity';
 import { Figure, TaskProgress, esc, fmtP, hideTip, lin, showTip, trunc, AllNone } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
-import { DistancePick } from './diversityControls';
+import { useMatrix } from '../../app/useMatrix';
+import { MatrixStatus, DistancePick } from './diversityControls';
 
 function Scatter({ ctx, pts, arrows, W = 560, H = 440, xl, yl }: { ctx: Ctx; pts: number[][]; arrows: { label: string; x: number; y: number; color: string }[]; W?: number; H?: number; xl: string; yl: string }) {
   const m = { l: 40, r: 16, t: 14, b: 36 };
@@ -59,6 +60,7 @@ export function RpcaCard({ ctx }: { ctx: Ctx }) {
 export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   const candidates = ds.metaFields.filter((f) => { const v = new Set(proc.samples.map((s) => ds.metadata[s]?.[f] ?? '')); return v.size > 1 && v.size < proc.samples.length * 0.8; });
   const [fields, setFields] = useState<string[]>(() => [ctx.st.groupField, ...candidates.filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 2));
   const prep = (() => {
@@ -68,9 +70,11 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   const colNames = (() => { const out: string[] = []; for (const f of fields) { const v = prep.keep.map((j) => ds.metadata[proc.samples[j]][f]); if (v.every((x) => !isNaN(Number(x)))) out.push(f); else [...new Set(v)].sort().slice(1).forEach((l) => out.push(`${f}: ${l}`)); } return out; })();
   const task = useTask('dbrda', () => {
     if (!prep.X.length || prep.keep.length < 5) return null;
-    const D = ctx.div.dist(dist);
+    const D = matrix.data;
+    if (!D) return null;
     return { D: prep.keep.map((a) => prep.keep.map((b) => D[a][b])), X: prep.keep.map((_, k) => prep.X.map((c) => c[k])), perms: 999 };
-  }, JSON.stringify([idOf(ctx.div), dist, fields, idOf(proc)]));
+  }, JSON.stringify([idOf(matrix.data), dist, fields, idOf(proc)]));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   const r = task.data;
   return (
     <div className="card">

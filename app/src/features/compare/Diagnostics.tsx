@@ -16,7 +16,7 @@ export default function Diagnostics({ctx}: {ctx: Ctx}) {
     })));
   return <section className="card">
     <h2>Study design checks</h2>
-    <p role="status"><strong>{(st.design?.enabled ? !design : !st.groupField || st.groupA===st.groupB || Math.min(idxA.length,idxB.length)<2) || proc.taxa.length<2 ? 'Unavailable' : review.warnings.length || unavailable ? 'Review required' : 'Basic checks passed'}</strong> · Agreement is exploratory.</p>
+    <p role="status"><strong>{(st.design?.enabled ? !design : !st.groupField || st.groupA===st.groupB || Math.min(idxA.length,idxB.length)<2) || proc.taxa.length<2 ? 'Unavailable' : review.warnings.length || unavailable ? 'Review required' : 'Basic checks passed'}</strong> · Agreement between methods cannot rule out confounding.</p>
     {review.warnings.some(w=>w.includes('no levels shared')) && <p role="alert">Groups have no overlap for at least one metadata field. If that field is a batch, group and batch effects cannot be separated from these data.</p>}
     <p>{review.samples.length} observations · {proc.taxa.length} features
       {review.sparsity !== null && ' · ' + (review.sparsity*100).toFixed(1) + '% zero entries'}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import type { Dataset, Settings } from '../../lib/core/types';
 import {
@@ -29,7 +29,7 @@ function CopyField({ value, label }: { value: string; label: string }) {
     <div className="share-field">
       <span className="lbl">{label}</span>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <input className="input" readOnly value={value} onFocus={(e) => e.target.select()} />
+        <input className="input" aria-label={label} readOnly value={value} onFocus={(e) => e.target.select()} />
         <button className="btn small" onClick={() => navigator.clipboard?.writeText(value).then(() => { setDone('Copied'); setTimeout(() => setDone(''), 1200); }, () => setDone('Copy failed'))}>{done || 'Copy'}</button>
       </div>
     </div>
@@ -48,7 +48,8 @@ export function ShareDialog({ input, onClose }: { input: ShareInput; onClose: ()
   const [deleted, setDeleted] = useState(false);
   const ref = datasetRef(input.ds);
   const state = buildState(input);
-  const approxBytes = new Blob([JSON.stringify({ dataset: input.ds })]).size;
+  const approxBytes = useMemo(() => mode === 'snapshot'
+    ? new Blob([JSON.stringify({ dataset: input.ds })]).size : 0, [mode, input.ds]);
 
   useEffect(() => { encodeState(state).then((t) => setLink(settingsLink(t))); }, []);
   useEffect(() => {

@@ -66,7 +66,7 @@ function PairwisePermanova({ ctx, field, groups }: { ctx: Ctx; field: string; gr
   const [dist, setDist] = useState<BasicDistance>('Bray–Curtis');
   const labels = useMemo(() => { const l = new Array(proc.samples.length).fill(''); Object.entries(groups).forEach(([g, idx]) => idx.forEach((j) => (l[j] = g))); return l; }, [groups, proc]);
   const keep = labels.map((l, j) => (l ? j : -1)).filter((j) => j >= 0);
-  const task = useTask('pairwisePermanova', () => { const D = ctx.div.dist(dist); return { D: keep.map((i) => keep.map((j) => D[i][j])), labels: keep.map((j) => labels[j]), perms: 999 }; }, JSON.stringify([idOf(proc), dist, field, labels]), { auto: false });
+  const task = useTask('pairwisePermanova', () => { return { src: ctx.div.source(dist), kind: dist, keep, labels: keep.map((j) => labels[j]), perms: 999 }; }, JSON.stringify([idOf(proc), dist, field, labels]), { auto: false });
   const r = task.data;
   return (
     <div className="card">

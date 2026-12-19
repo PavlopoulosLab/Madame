@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import { dispersion, pcoa, permanova, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
-import { DistancePick, treeNote, useAlpha } from './diversityControls';
+import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
+import { useMatrix } from '../../app/useMatrix';
+import { MatrixStatus, DistancePick, treeNote, useAlpha } from './diversityControls';
 import ItolExport from './ItolExport';
 import Richness from './Richness';
 import { DbrdaCard, RpcaCard } from './Ordinations';
@@ -11,18 +12,27 @@ import { colorStrip, simpleBar, treeNodeNewick, type ItolFile } from '../../lib/
 import { categoricalFields } from '../../lib/core/process';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { hclust, leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
-import { buildDesign, fieldType } from '../../lib/stats/lm';
-import { permanovaDesign, type PermResult } from '../../lib/stats/permanova';
+import { leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
+import type { PermResult } from '../../lib/stats/permanova';
 import { Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels } from '../../ui';
 import DispersionTest from './DispersionTest';
 import AssocTests from './AssocTests';
 
 export default function Diversity({ ctx }: { ctx: Ctx }) {
+  const [expanded, setExpanded] = useState<number>();
+  const { proc } = ctx;
+  const large = proc.samples.length > 500 || proc.samples.length * proc.taxa.length > 5_000_000;
+  if (!proc.samples.length) return null;
   return (
     <>
       <div className="card"><Alpha ctx={ctx} /></div>
       <Richness ctx={ctx} />
+      {proc.samples.length < 3 ? <p className="note">Beta diversity needs at least three samples to plot two axes.</p> :
+        large && expanded !== idOf(proc) ? <div className="card">
+          <h2>Beta diversity and clustering</h2>
+          <p>Pairwise distances for {proc.samples.length} samples require at least {Math.ceil(proc.samples.length ** 2 * 8 / 2**20)} MiB per matrix. Filtering samples first reduces memory use.</p>
+          <button className="btn" onClick={() => setExpanded(idOf(proc))}>Run beta diversity and clustering</button>
+        </div> : <>
       <div className="card"><Beta ctx={ctx} /></div>
       <AssocTests ctx={ctx} />
       <RpcaCard ctx={ctx} />
@@ -30,14 +40,16 @@ export default function Diversity({ ctx }: { ctx: Ctx }) {
       {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
       <div className="card"><VarianceExplained ctx={ctx} /></div>
       <div className="card"><SampleTree ctx={ctx} /></div>
+      </>}
     </>
   );
 }
 
 function Alpha({ ctx }: { ctx: Ctx }) {
   const { proc, levels, groups } = ctx;
-  const [metric, setMetric] = useState<AlphaMetric>('Shannon');
+  const [choice, setMetric] = useState<AlphaMetric>('Shannon');
   const { values: alpha, metrics } = useAlpha(ctx);
+  const metric = metrics.includes(choice) ? choice : 'Shannon';
   const tests = useMemo(() => Object.fromEntries(metrics.map((m) => {
     const gs = levels.map((l) => (groups.get(l) ?? []).map((j) => alpha[m][j]));
     const kw = gs.length > 1 ? kruskalWallis(gs) : { p: NaN };
@@ -58,7 +70,7 @@ function Alpha({ ctx }: { ctx: Ctx }) {
       tools={<Seg value={metrics.includes(metric) ? metric : 'Shannon'} options={metrics} onChange={setMetric} />}
       onCsv={() => download('alpha_diversity.tsv', toTsv(['sample', 'group', ...metrics], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...metrics.map((mm) => alpha[mm][j])])))}>
       <div className="split">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alpha diversity boxplots">
+        <svg className={levels.length <= 3 ? "fit-plot" : undefined} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alpha diversity boxplots">
           {niceTicks(lo, hi).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{+t.toFixed(3)}</text></g>)}
           <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>{metric}</text>
           {levels.map((l, k) => {
@@ -105,21 +117,20 @@ function Alpha({ ctx }: { ctx: Ctx }) {
 function Beta({ ctx }: { ctx: Ctx }) {
   const { proc, levels } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
   const [method, setMethod] = useState<'pcoa' | 'nmds'>('pcoa');
-  const base = useMemo(() => {
-    const D = ctx.div.dist(dist);
-    const pc = pcoa(D, 3);
-    const labels = proc.samples.map((_, j) => ctx.sampleGroup(j));
-    return { D, pc, labels, disp: dispersion(pc.coords, labels) };
-  }, [proc, ctx.div, dist, ctx.groups]);
-  // the permutation test runs in a worker; the ordination shows at once
-  const pmTask = useTask('permanova', () => (levels.length > 1 ? { D: base.D, labels: base.labels, perms: 999 } : null), JSON.stringify([idOf(base.D), base.labels]));
-  const res = { ...base, pm: pmTask.data ?? { F: NaN, R2: NaN, p: NaN } };
-  const nm = useTask('nmds', () => (method === 'nmds' ? { D: base.D, k: 2 } : null), JSON.stringify([idOf(base.D), method]));
+  const D = matrix.data;
+  const labels = useMemo(() => proc.samples.map((_, j) => ctx.sampleGroup(j)), [proc, ctx.groups]);
+  const pc = useTask('ordination', () => D ? { D, k: 3 } : null, String(idOf(D)));
+  const pmTask = useTask('permanova', () => D && levels.length > 1 && levels.length < labels.length ? { D, labels, perms: 999 } : null, JSON.stringify([idOf(D), labels]));
+  const nm = useTask('nmds', () => D && method === 'nmds' ? { D, k: 2 } : null, JSON.stringify([idOf(D), method]));
+  if (!D) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
+  if (!pc.data) return <p role="status">{pc.error || 'Computing principal coordinates…'}</p>;
+  const res = { pc: pc.data, pm: pmTask.data };
   // until NMDS has a result (or if it failed) the PCoA is plotted, and everything is labelled as PCoA
   const isN = method === 'nmds' && !!nm.data, shownM = isN ? 'nmds' : 'pcoa';
-  const [ax, ay] = isN ? [0, 1] : [Number(axes[0]) - 1, Number(axes[1]) - 1];
+  const [ax, ay] = isN || res.pc.explained.length < 3 ? [0, 1] : [Number(axes[0]) - 1, Number(axes[1]) - 1];
   const pts = isN ? nm.data!.coords : res.pc.coords;
   const axLabel = (a: number) => (isN ? `NMDS${a + 1}` : `PCo${a + 1} (${(res.pc.explained[a] * 100).toFixed(1)}%)`);
   const W = 620, H = 460, m = { l: 50, r: 16, t: 16, b: 44 };
@@ -131,13 +142,13 @@ function Beta({ ctx }: { ctx: Ctx }) {
   return (
     <>
     <Figure title={isN ? 'Beta diversity (NMDS)' : 'Beta diversity (PCoA)'} name={`${shownM}_${dist}`}
-      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : !res.pm ? (pmTask.error || "PERMANOVA requires replicated groups.") : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, p = {fmtP(res.pm.p)}.</>}</>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <Seg value={method} options={[{ value: 'pcoa', label: 'PCoA' }, { value: 'nmds', label: 'NMDS' }]} onChange={setMethod} />
-        {!isN && <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />}
+        {!isN && res.pc.explained.length >= 3 && <Seg value={axes} options={[{ value: '12', label: '1·2' }, { value: '13', label: '1·3' }, { value: '23', label: '2·3' }]} onChange={setAxes} />}
       </>}
-      onCsv={() => download(`${shownM}_${dist}.tsv`, toTsv(['sample', 'group', ...(isN ? ['NMDS1', 'NMDS2'] : ['PCo1', 'PCo2', 'PCo3'])], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
+      onCsv={() => download(`${shownM}_${dist}.tsv`, toTsv(['sample', 'group', ...pts[0].map((_, i) => (isN ? 'NMDS' : 'PCo') + (i + 1))], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
       <div className="split">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={isN ? "NMDS ordination" : "PCoA ordination"}>
           {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
@@ -174,7 +185,7 @@ function Beta({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
     </Figure>
-    {levels.length > 1 && <DispersionTest ctx={ctx} distance={dist} />}
+    {levels.length > 1 && <DispersionTest ctx={ctx} D={D} distance={dist} />}
     </>
   );
 }
@@ -183,9 +194,19 @@ function Beta({ ctx }: { ctx: Ctx }) {
 function SampleTree({ ctx }: { ctx: Ctx }) {
   const { proc } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   const [link, setLink] = useState<Linkage>('average');
   const [layout, setLayout] = useState<'rect' | 'radial'>('rect');
-  const tree = useMemo(() => hclust(ctx.div.dist(dist), proc.samples, link), [proc, ctx.div, dist, link]);
+  const task = useTask('clusterSamples', () => matrix.data ? { D: matrix.data, samples: proc.samples, link } : null, JSON.stringify([idOf(matrix.data), link]));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
+  if (!task.data) return <p role="status">{task.error || 'Clustering samples…'}</p>;
+  return <TreeView {...{ctx, proc, dist, setDist, link, setLink, layout, setLayout, tree: task.data}} />;
+}
+
+function TreeView({ ctx, proc, dist, setDist, link, setLink, layout, setLayout, tree }: {
+  ctx: Ctx; proc: Ctx['proc']; dist: Distance; setDist: (v: Distance) => void;
+  link: Linkage; setLink: (v: Linkage) => void; layout: 'rect' | 'radial'; setLayout: (v: 'rect' | 'radial') => void; tree: TreeNode;
+}) {
   const lv = leaves(tree);
   const { values: alphaV } = useAlpha(ctx);
   const itol = useMemo(() => {
@@ -297,15 +318,18 @@ function SampleTree({ ctx }: { ctx: Ctx }) {
 function DesignPermanova({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   const des = ctx.design!;
   const block = des.d.terms.find((t) => t.type === 'block');
   const task = useTask('permanovaDesign', () => {
-    const D = ctx.div.dist(dist);
+    const D = matrix.data;
+    if (!D) return null;
     const blocks = block ? des.d.samples.map((j) => ds.metadata[proc.samples[j]]?.[block.name] ?? '') : undefined;
     return { D, design: des.d, perms: proc.samples.length > 300 ? 199 : 999, blocks };
-  }, JSON.stringify([idOf(ctx.div), dist, des.d.formula, des.d.samples.length, idOf(proc)]));
+  }, JSON.stringify([idOf(matrix.data), dist, idOf(des.d), idOf(proc)]));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   const res = task.data;
-  if (!res) return <><h2>PERMANOVA for the design</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="PERMANOVA for the design" progress={task.progress} onCancel={task.cancel} />}</>;
+  if (!res) return <><h2>PERMANOVA for the design</h2>{task.error ? <div className="note">{task.error}</div> : !task.busy ? <button className="btn" onClick={task.run}>Run PERMANOVA</button> : <TaskProgress label="PERMANOVA for the design" progress={task.progress} onCancel={task.cancel} />}</>;
   return (
     <>
       <div className="figure-head">
@@ -342,13 +366,16 @@ function PermTable({ res }: { res: PermResult }) {
 function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const matrix = useMatrix(ctx.div, dist);
   // one single-term PERMANOVA per metadata field, in a worker with progress
-  const task = useTask('varianceExplained', () => ({
-    D: ctx.div.dist(dist), samples: proc.samples, metadata: ds.metadata, fields: ds.metaFields,
+  const task = useTask('varianceExplained', () => !matrix.data ? null : ({
+    D: matrix.data, samples: proc.samples, metadata: ds.metadata, fields: ds.metaFields,
     perms: proc.samples.length > 300 ? 99 : proc.samples.length > 120 ? 199 : 499,
-  }), JSON.stringify([idOf(ctx.div), dist, idOf(proc), ds.metaFields]));
+  }), JSON.stringify([idOf(matrix.data), dist, idOf(proc), ds.metaFields]));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   const rows = task.data ?? [];
-  const run = !task.busy;
+  if (task.error) return <p role="alert">{task.error} <button className="btn" onClick={task.run}>Retry</button></p>;
+  if (!task.busy && !task.data) return <button className="btn" onClick={task.run}>Run variance analysis</button>;
   const W = 640, rh = 24, m = { l: 170, r: 90, t: 10, b: 34 };
   const H = m.t + Math.max(1, rows.length) * rh + m.b;
   const maxR = Math.max(0.01, ...rows.map((r) => r.r2));
@@ -358,7 +385,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
       subtitle={<>Share of between-sample variation ({dist}) explained by each metadata variable on its own (single-term PERMANOVA R², as in Falony et al. 2016). Variables are not adjusted for each other, so overlapping effects are counted more than once; use the design PERMANOVA for adjusted effects.</>}
       tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
       onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p])))}>
-      {!run ? <TaskProgress label={`Single-variable PERMANOVA for ${ds.metaFields.length} metadata fields`} progress={task.progress} onCancel={task.cancel} /> : rows.length === 0 ? <p className="muted">No usable metadata variables.</p> : (
+      {task.busy ? <TaskProgress label={`Single-variable PERMANOVA for ${ds.metaFields.length} metadata fields`} progress={task.progress} onCancel={task.cancel} /> : rows.length === 0 ? <p className="muted">No usable metadata variables.</p> : (
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Variance explained by metadata">
           {niceTicks(0, maxR * 1.1, 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{(t * 100).toFixed(t < 0.1 ? 1 : 0)}%</text></g>)}
           {rows.map((r, i) => {

@@ -2,13 +2,14 @@
 // contents list that jumps to each card and highlights the one in view. The contents are read from the cards'
 // first headings after rendering, so every page gets them without listing its sections by hand.
 import { useEffect, useState, type RefObject } from 'react';
+import { navigateTabs } from '../ui/controls';
 import { viewsOf, type TabId } from './navigation';
 
 const VIEW_LABEL: Partial<Record<TabId, string>> = {
   composition: 'Bars, heatmap & hierarchy', krona: 'Krona sunburst', core: 'Core microbiome', patterns: 'Pattern search',
   differential: 'Results', heattree: 'Heat tree & cladogram',
 };
-const MIN_SECTIONS = 4;
+const MIN_SECTIONS = 3;
 
 export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: TabId) => void; body: RefObject<HTMLElement | null> }) {
   const views = viewsOf(tab);
@@ -35,7 +36,10 @@ export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: Tab
       });
     };
     scan();
-    const mo = new MutationObserver(scan);
+    const mo = new MutationObserver(records => {
+      if (records.some(r => r.target === root || (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('h2') ||
+        [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches('h2') || n.querySelector('h2'))))) scan();
+    });
     mo.observe(root, { childList: true, subtree: true, characterData: true });
     return () => { mo.disconnect(); cancelAnimationFrame(raf); };
   }, [body, tab]);
@@ -44,7 +48,7 @@ export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: Tab
   useEffect(() => {
     if (items.length < MIN_SECTIONS) return;
     const onScroll = () => {
-      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) + 70 || 200;
+      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr-vis')) + 70 || 200;
       let k = 0;
       items.forEach((it, i) => { if (it.el.getBoundingClientRect().top <= top) k = i; });
       setCurrent(k);
@@ -59,20 +63,19 @@ export default function PageNav({ tab, goto, body }: { tab: TabId; goto: (t: Tab
   return (
     <nav className="pagenav" aria-label="On this page">
       {showViews && (
-        <div className="seg" role="tablist" aria-label="Views">
-          {views.map((v) => <button key={v.id} role="tab" aria-selected={tab === v.id} className={tab === v.id ? 'on' : ''} title={v.blurb} onClick={() => goto(v.id)}>{VIEW_LABEL[v.id] ?? v.label}</button>)}
+        <div className="seg" role="tablist" aria-label="Views" onKeyDown={navigateTabs}>
+          {views.map((v) => <button key={v.id} role="tab" tabIndex={tab === v.id ? 0 : -1} aria-selected={tab === v.id} className={tab === v.id ? 'on' : ''} title={v.blurb} onClick={() => goto(v.id)}>{VIEW_LABEL[v.id] ?? v.label}</button>)}
         </div>
       )}
       {showContents && (
-        <select className="work-jump" aria-label="Jump to section" value=""
+        <select className="work-jump" aria-label="Jump to section" value={current}
           onChange={e => {
             const item = items[Number(e.target.value)];
             item.el.scrollIntoView({ block: 'start' });
             item.el.tabIndex = -1;
             item.el.focus({ preventScroll: true });
           }}>
-          <option value="" disabled>Jump to…</option>
-          {items.map((it, i) => <option key={i} value={i}>{i === current ? '• ' : ''}{it.label}</option>)}
+          {items.map((it, i) => <option key={i} value={i}>{it.label}</option>)}
         </select>
       )}
     </nav>

@@ -24,23 +24,33 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
   useRestyle(ref, fs.style);
   const closeAll = () => { setOpen(false); setColOpen(false); setStyleOpen(false); };
   // full-screen view (phones and tablets: turn sideways for a wide figure)
+  const container = useRef<HTMLDivElement>(null);
   const [max, setMax] = useState(false);
   useEffect(() => {
     if (!max) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMax(false); };
+    const trigger = container.current?.querySelector<HTMLButtonElement>('.fig-max-btn');
+    trigger?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !container.current?.querySelector('.export-panel')) setMax(false);
+      if (e.key !== 'Tab' || !container.current) return;
+      const focusable = [...container.current.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]')].filter(el => el.getClientRects().length);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     document.body.classList.add('no-scroll');
-    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('no-scroll'); };
+    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('no-scroll'); trigger?.focus(); };
   }, [max]);
   return (
-    <div className={'figure' + (max ? ' fig-max' : '')} role={max ? 'dialog' : undefined} aria-label={max ? props.title : undefined}>
+    <div ref={container} aria-modal={max || undefined} className={'figure' + (max ? ' fig-max' : '')} role={max ? 'dialog' : undefined} aria-label={max ? props.title : undefined}>
       <div className="figure-head">
         <div>
           <h2>{props.title}</h2>
           {props.subtitle && <p ref={capRef} className="lede" style={{ margin: 0 }}>{props.subtitle}</p>}
         </div>
-        <div className="figure-tools">
-          {props.tools}
+        {props.tools && <div className="figure-tools plot-options" role="group" aria-label={props.title + ' options'}>{props.tools}</div>}
+        <div className="figure-tools plot-actions" role="group" aria-label={props.title + ' actions'}>
           <button className="btn small fig-max-btn" title={max ? 'Close full screen (Esc)' : 'Show full screen'} aria-pressed={max} onClick={() => { closeAll(); setMax(!max); }}>{max ? '✕ Close' : <svg viewBox="0 0 16 16" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>}{max ? '' : <span className="sr-only">Full screen</span>}</button>
           <span style={{ position: 'relative' }}>
             <button className={'btn small' + (!isDefaultStyle(fs.own) ? ' tinted' : '')} title="Style: label sizes, font, point size, line width, opacity, gridlines, legend, width" aria-expanded={styleOpen} onClick={() => { const v = !styleOpen; closeAll(); setStyleOpen(v); }}>

@@ -85,7 +85,7 @@ export interface FunctionContrib {
 }
 
 export type DatasetRef =
-  | { kind: 'example'; example?: 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' | 'mags' }
+  | { kind: 'example'; example?: 'ibd' | 'strains' | 'absolute' | 'resistome' | 'crispr' | 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' | 'mags' }
   | { kind: 'mgnify'; accession: string; mgys: string; studyName: string; tableUrl: string; label: string }
   | { kind: 'public'; id: string }
   | { kind: 'upload'; files?: string[] };

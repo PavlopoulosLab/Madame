@@ -10,7 +10,8 @@ import { idOf, useTask } from '../../workers/useTask';
 import { correlationDistance, hclust, leaves } from '../../lib/stats/cluster';
 import type { Distance } from '../../lib/stats/diversity';
 import { Field, Figure, Seg, TAXON_COLORS, TaskProgress, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
-import { DistancePick } from '../explore/diversityControls';
+import { useMatrix } from '../../app/useMatrix';
+import { MatrixStatus, DistancePick } from '../explore/diversityControls';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
@@ -108,10 +109,13 @@ function LayerAnalysis({ ctx, layer }: { ctx: Ctx; layer: OmicsLayer }) {
 
 function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l: number }[]; Yt: number[][] }) {
   const [dist, setDist] = useState<Distance>('Aitchison');
+  const matrix = useMatrix(ctx.div, dist);
   const task = useTask('omicsAgreement', () => {
-    const Dm = ctx.div.dist(dist);
+    const Dm = matrix.data;
+    if (!Dm) return null;
     return { D1: shared.map((a) => shared.map((b) => Dm[a.j][b.j])), Yt };
-  }, JSON.stringify([idOf(ctx.div), dist, idOf(shared), idOf(Yt)]));
+  }, JSON.stringify([idOf(matrix.data), dist, idOf(shared), idOf(Yt)]));
+  if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   const res = task.data;
   if (!res) return <div className="card"><h2>Do the two tables tell the same story?</h2>{task.error ? <div className="note">{task.error}</div> : <TaskProgress label="Mantel test and Procrustes (999 permutations each)" progress={task.progress} onCancel={task.cancel} />}</div>;
   const W = 520, H = 420, mg = 30;

@@ -1,71 +1,74 @@
-import { useState } from 'react';
+import { PanelSize } from './PanelSize';
+import { useRef, useState } from 'react';
 import type { Ctx, TabId } from './context';
-import { WORKSPACE, moduleHasData, parentOf, workflowGroup, type TabDef } from './navigation';
+import { WORKSPACE, matchesTool, moduleHasData, parentOf, workflowGroup } from './navigation';
 import { SECTION_ICON } from './sectionStyle';
+
+const steps = [
+  ['data','Import data'], ['metadata','Check quality'], ['composition','Explore'],
+  ['differential','Compare groups'], ['code','Export results'],
+] as const;
 
 export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx; close: () => void }) {
   const [query, setQuery] = useState('');
-  const [guided, setGuided] = useState(() => { try { return sessionStorage.getItem('madame.navigation') !== 'all'; } catch { return true; } });
+  const input = useRef<HTMLInputElement>(null);
+  const [guided, setGuided] = useState(() => {
+    try { return sessionStorage.getItem('madame.navigation') !== 'all'; } catch { return true; }
+  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const active = workflowGroup(tab);
+  const search = query.trim();
   const mode = (value: boolean) => {
     setGuided(value);
     setExpanded({});
-    try { sessionStorage.setItem('madame.navigation', value ? 'guided' : 'all'); } catch { /* private browsing */ }
+    try { sessionStorage.setItem('madame.navigation', value ? 'guided' : 'all'); } catch { /* optional */ }
   };
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const active = workflowGroup(tab);
-  const search = query.trim().toLowerCase();
   const go = (id: TabId) => {
     setQuery('');
-    setExpanded({});
+    setExpanded(old => guided ? {} : { ...old, [workflowGroup(id)]: true });
     ctx.goto(id);
     if (window.innerWidth < 1000) close();
   };
+  const groups = WORKSPACE.map(g => ({ ...g, tabs: g.tabs.filter(t => search ? matchesTool(t.id, search) : !t.parent) }))
+    .filter(g => g.tabs.length);
+  const count = groups.reduce((n, g) => n + g.tabs.length, 0);
   return <nav className="work-nav" aria-label="Analysis navigation">
-    <div className="work-heading">Workspace</div>
-    <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-      placeholder="Find an analysis…" aria-label="Find an analysis" />
-    <div className="seg work-mode" aria-label="Navigation style" role="group">
-      <button aria-pressed={guided} className={guided ? 'on' : ''} onClick={() => mode(true)}>Guided</button>
-      <button aria-pressed={!guided} className={!guided ? 'on' : ''} onClick={() => mode(false)}>All tools</button>
+    <PanelSize side="left" />
+      <div className="nav-top">
+      <div className="work-heading">Workspace</div>
+      <input ref={input} type="search" value={query} onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Escape') setQuery('');
+          if (e.key === 'Enter' && search && count === 1) go(groups[0].tabs[0].id);
+        }} placeholder="Find an analysis…" aria-label="Find an analysis" />
+      {search ? <div className="search-summary"><span role="status">{count ? count + (count === 1 ? ' result' : ' results') : 'No matches'}</span>
+        <button className="link-btn" onClick={() => { setQuery(''); input.current?.focus(); }}>Clear search</button></div> :
+        <div className="seg work-mode" aria-label="Navigation style" role="group">
+          <button aria-pressed={guided} className={guided ? 'on' : ''} onClick={() => mode(true)}>Guided</button>
+          <button aria-pressed={!guided} className={!guided ? 'on' : ''} onClick={() => mode(false)}>All tools</button>
+        </div>}
     </div>
     {guided && !search && <details className="work-group">
-      <summary className="work-group-label">Choose a question ▾</summary>
-      <button className="work-link" onClick={() => go('data')}>Are my inputs valid?</button>
-      {ctx.proc.samples.length > 0 && <>
-        <button className="work-link" onClick={() => go('composition')}>What is present?</button>
-        <button className="work-link" onClick={() => go('diversity')}>How diverse are samples?</button>
-        <button className="work-link" onClick={() => go(ctx.ds.metaFields.length ? 'differential' : 'data')}>
-          What differs between groups?<small>{ctx.ds.metaFields.length ? 'Review sample independence and the comparison.' : 'Add group metadata first.'}</small>
-        </button>
-        {ctx.ds.metaFields.some(f => /time|visit|week|day/i.test(f)) && <button className="work-link" onClick={() => go('longitudinal')}>What changes over time?</button>}
-      </>}
-      <button className="work-link" onClick={() => go('code')}>How do I reproduce this?</button>
+      <summary className="work-group-label">Guided workflow</summary>
+      {steps.map(([id,label]) => <button key={id} className="work-link" onClick={() => go(id)}>{label}</button>)}
     </details>}
-    {WORKSPACE.map(section => {
-      const tabs = (section.tabs as readonly TabDef[]).filter(t => search
-        ? [section.label, section.question, t.label, t.blurb].join(' ').toLowerCase().includes(search)
-        : !t.parent);
-      if (!tabs.length || section.id === 'start') return null;
-      const open = !!search || (expanded[section.id] ?? (!guided || active === section.id));
-      return <div key={section.id} className="work-group">
-        <button className="work-group-label" aria-expanded={open}
-          onClick={() => { setQuery(''); setExpanded({ ...expanded, [section.id]: !open }); }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" aria-hidden>{SECTION_ICON[section.icon]}</svg>
-          {section.label}<span aria-hidden>{open ? '−' : '+'}</span>
-        </button>
-        {open && <>
-          {guided && !search && <p>{section.question}</p>}
-          {tabs.map(t => {
-            const ready = moduleHasData(t.id, ctx.dsAll);
-            return <button key={t.id} className="work-link" aria-current={(search ? tab : parentOf(tab)) === t.id ? 'page' : undefined}
-              onClick={() => go(t.id)} title={t.blurb}>
-              {t.label}
-              {!ready && <small>Add data or try an example</small>}
-            </button>;
-          })}
-        </>}
+    {groups.map(g => {
+      const open = !!search || (expanded[g.id] ?? (!guided || g.id === active));
+      const label = <><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" aria-hidden>{SECTION_ICON[g.icon]}</svg>{g.label}</>;
+      if (!search && g.tabs.length === 1) return <div key={g.id} className="work-group">
+        <button className="work-group-label work-link" aria-current={active === g.id ? 'page' : undefined}
+          title={g.question} onClick={() => go(g.tabs[0].id)}>{label}</button>
+      </div>;
+      return <div key={g.id} className="work-group" data-current={g.id === active}>
+        {search ? <div className="work-group-label">{label}</div> :
+          <button className="work-group-label" aria-expanded={open} onClick={() => setExpanded(old => ({ ...old, [g.id]: !open }))}>
+            {label}<span aria-hidden>{open ? '−' : '+'}</span>
+          </button>}
+        {open && g.tabs.map(t => <button key={t.id} className="work-link" title={t.blurb}
+          aria-current={(search ? tab : parentOf(tab)) === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+          {t.label}{!moduleHasData(t.id, ctx.dsAll) && <small>Add data or try an example</small>}
+        </button>)}
       </div>;
     })}
-    {search && <button className="work-link" onClick={() => setQuery('')}>Clear search</button>}
   </nav>;
 }

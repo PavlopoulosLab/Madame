@@ -36,6 +36,8 @@ cd app
 npm ci
 npm test
 npm run validate
+npm run benchmark:table
+npm run benchmark:da
 npm run build
 npm run build:server
 npx playwright install chromium
@@ -43,7 +45,11 @@ npx playwright test
 npm audit --omit=dev
 ```
 
-The browser tests cover the example, preview and discard, figure capture, manifest hashes, session reopening, mobile search, dark mode and help. Run the existing R workflow from a disposable checkout with its documented dependencies using `validation/run_all.sh`. Compare the regenerated files with the committed reports. Use the other validation directories for module-specific checks. Review numerical changes before updating fixtures.
+The table benchmark starts with 10,000 synthetic features and 250 samples, of which 9,901 features and 247 samples have positive totals. It times processing and alpha diversity together. Peak process memory also covers distance calculation and ordination. The digest covers CLR values, alpha metrics, Bray–Curtis distances and PCoA results. Compare repeated runs in fresh processes on the same host and Node version. This benchmark excludes file parsing, rendering, worker copies and export.
+
+The Diversity page asks before starting beta diversity and clustering above 500 retained samples or 5 million retained table entries. These are interface thresholds. A dense distance matrix still requires space proportional to the square of the sample count, with additional copies for downstream tasks.
+
+The browser tests cover data sources, keyboard navigation, mobile figure controls, session and tutorial restoration, study design warnings, unavailable distances, metadata edits, figure capture and archive hashes. Run the existing R workflow from a disposable checkout with its documented dependencies using `validation/run_all.sh`. Compare the regenerated files with the committed reports. Use the other validation directories for module-specific checks. Review numerical changes before updating fixtures.
 
 ## Reproducibility and privacy
 

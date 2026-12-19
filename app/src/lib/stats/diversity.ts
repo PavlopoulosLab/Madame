@@ -9,21 +9,29 @@ export type AlphaMetric = (typeof ALPHA_METRICS)[number] | 'Faith PD';
 
 export function alphaDiversity(p: Processed): Record<(typeof ALPHA_METRICS)[number], number[]> & Partial<Record<'Faith PD', number[]>> {
   const out = { Observed: [], Shannon: [], Simpson: [], Chao1: [], Pielou: [] } as Record<(typeof ALPHA_METRICS)[number], number[]>;
-  p.samples.forEach((_, j) => {
-    const c = p.counts.map((r) => r[j]);
-    const rel = p.rel.map((r) => r[j]);
-    const S = (p.isRelative ? rel : c).filter((v) => v > 0).length;
-    const H = -rel.reduce((s, x) => (x > 0 ? s + x * Math.log(x) : s), 0);
-    const D = 1 - rel.reduce((s, x) => s + x * x, 0);
-    const f1 = c.filter((v) => v === 1).length;
-    const f2 = c.filter((v) => v === 2).length;
-    const chao = p.isRelative ? NaN : S + (f1 * (f1 - 1)) / (2 * (f2 + 1));
+  // Walk each feature row once. Avoid allocating several columns per sample.
+  const n = p.samples.length;
+  const observed = new Uint32Array(n), singles = new Uint32Array(n), doubles = new Uint32Array(n);
+  const logs = new Float64Array(n), squares = new Float64Array(n);
+  for (let i = 0; i < p.rel.length; i++) {
+    const rel = p.rel[i], counts = p.counts[i];
+    for (let j = 0; j < n; j++) {
+      const x = rel[j], c = counts[j];
+      if ((p.isRelative ? x : c) > 0) observed[j]++;
+      if (x > 0) logs[j] += x * Math.log(x);
+      squares[j] += x * x;
+      if (c === 1) singles[j]++;
+      if (c === 2) doubles[j]++;
+    }
+  }
+  for (let j = 0; j < n; j++) {
+    const S = observed[j], H = -logs[j], f1 = singles[j], f2 = doubles[j];
     out.Observed.push(S);
     out.Shannon.push(H);
-    out.Simpson.push(D);
-    out.Chao1.push(chao);
+    out.Simpson.push(1 - squares[j]);
+    out.Chao1.push(p.isRelative ? NaN : S + (f1 * (f1 - 1)) / (2 * (f2 + 1)));
     out.Pielou.push(S > 1 ? H / Math.log(S) : 0);
-  });
+  }
   return out;
 }
 
@@ -60,14 +68,15 @@ export function distanceMatrix(p: Processed, kind: BasicDistance): number[][] {
 /** Classical MDS (PCoA): top-k eigenpairs of the double-centred matrix via power iteration with deflation. */
 export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: number[] } {
   const n = D.length;
-  const A = D.map((r) => r.map((d) => -0.5 * d * d));
-  const rowM = A.map((r) => r.reduce((s, x) => s + x, 0) / n);
+  // Center and deflate one private matrix. The input may be shared by multiple plots.
+  const M = D.map((r) => r.map((d) => -0.5 * d * d));
+  const rowM = M.map((r) => r.reduce((s, x) => s + x, 0) / n);
   const all = rowM.reduce((s, x) => s + x, 0) / n;
-  const B = A.map((r, i) => r.map((x, j) => x - rowM[i] - rowM[j] + all));
-  const trace = B.reduce((s, r, i) => s + Math.max(0, r[i]), 0);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++)
+    M[i][j] = M[i][j] - rowM[i] - rowM[j] + all;
+  const trace = M.reduce((s, r, i) => s + Math.max(0, r[i]), 0);
   const rng = mulberry32(7);
   const vecs: number[][] = [], vals: number[] = [];
-  const M = B.map((r) => [...r]);
   for (let c = 0; c < Math.min(k, n - 1); c++) {
     let v = Array.from({ length: n }, () => rng() - 0.5);
     let lambda = 0;

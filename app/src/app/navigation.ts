@@ -1,9 +1,5 @@
-// Navigation grouped by theme, in the order an analysis runs: load, check and correct the data → explore what is there
-// and who lives together → compare groups → time, replication and study size → functions → genomes and viruses →
-// report. Inside a section, an optional `group` caption separates runs of related tabs in the second menu row. A
-// module whose data are not loaded stays visible but dimmed, so it can still be opened to add files or load an example.
-// The URL hash names the view (#differential, #ml, …), so old links keep working when views move between sections.
-
+// SECTIONS is the view catalog used for existing routes and help. WORKSPACE groups
+// those same views into the analysis navigation without changing any saved URL.
 export const SECTIONS = [
   {
     id: 'start', label: 'Home', question: '', blurb: '',
@@ -134,17 +130,41 @@ export function moduleHasData(tab: TabId, ds: { kind?: string; contrib?: unknown
   return true;
 }
 
-const specialist = new Set<string>(['marker','mapping','absolute','batch','types','network','patterns','sources','enrichment','ml','api']);
-const bucket = (t:TabDef) => {
-  const id = sectionOf(t.id).id;
-  if (['time','modules','genomes'].includes(id) || specialist.has(t.parent ?? t.id)) return 'advanced';
-  if (id==='data' && (t.parent ?? t.id)!=='data') return 'check';
-  return id;
+const sections = [
+  ['data', 'Data & quality control', 'Load files, inspect metadata and check quality', 'data', ['data','metadata','marker','mapping','qc','batch']],
+  ['what', 'Community exploration', 'Explore composition and diversity', 'what', ['composition','samples','taxon','diversity','types']],
+  ['differs', 'Statistical analysis', 'Compare groups and interpret differences', 'differs', ['differential','robustness','groups','enrichment','lists']],
+  ['network', 'Networks & associations', 'Explore relationships and sources', 'network', ['network','sources']],
+  ['modules', 'Functional analysis', 'Explore genes, pathways and microbial load', 'modules', ['functions','absolute','resistome']],
+  ['genomes', 'Genomes & strains', 'Inspect genomes and strain sharing', 'genomes', ['mags','strains']],
+  ['virome', 'Virome & CRISPR', 'Explore viruses and their hosts', 'virome', ['virome','crispr']],
+  ['integration', 'Multiomics integration', 'Link measurements across tables', 'integration', ['integration']],
+  ['time', 'Study design & meta-analysis', 'Study time, replication and prediction', 'time', ['longitudinal','meta','power','ml']],
+  ['report', 'Reproducibility', 'Review the workflow and export results', 'report', ['workflow','storms','code','api']],
+  ['help', 'Documentation', 'Find formats, tutorials and methods', 'help', ['help']],
+] as const satisfies readonly (readonly [string,string,string,string,readonly TabId[]])[];
+
+export const WORKSPACE = sections.map(([id,label,question,icon,parents]) => ({
+  id, label, question, icon, tabs: parents.flatMap(viewsOf),
+}));
+export const workspaceOf = (tab: TabId) => WORKSPACE.find(group => group.tabs.some(t => t.id === tab));
+export const workflowGroup = (tab: TabId) => workspaceOf(tab)?.id ?? 'start';
+
+const keywords: Partial<Record<TabId,string>> = {
+  data: 'import upload files examples tutorial', diversity: 'beta PCoA NMDS UniFrac Shannon Chao1 dbRDA PERMDISP',
+  differential: 'DA ALDEx2 LinDA Wilcoxon volcano FDR', network: 'SparCC correlations cooccurrence',
+  ml: 'machine learning random forest classifier ROC', mags: 'MAGs bins', resistome: 'AMR ARG',
+  integration: 'multiomics multi omics sPLS', longitudinal: 'longitudinal repeated measures',
+  qc: 'QC contaminants decontam', power: 'power', storms: 'STORMS', code: 'export download scripts',
+  core: 'neutral model', groups: 'multigroup pairwise', composition: 'barplot heatmap', virome: 'vOTUs phage',
 };
-export const workflowGroup = (tab:TabId) => bucket(TABS.find(t=>t.id===tab)!);
-export const WORKSPACE = (['start','data','check','what','differs','report','advanced','help'] as const).map(id=>{
-  const base=SECTIONS.find(s=>s.id===(id==='check'?'data':id==='advanced'?'modules':id))!;
-  const label=({data:'Load',check:'Check',report:'Report',advanced:'Advanced'} as Record<string,string>)[id]??base.label;
-  const question=id==='advanced'?'Specialist analyses and study designs':id==='check'?'Check metadata and contamination':id==='data'?'Load files or examples':base.question;
-  return {id,label,question,icon:base.id,tabs:TABS.filter(t=>bucket(t)===id)};
-});
+const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const index = new Map(TABS.map(t => [t.id, normalize([t.label, t.id, t.blurb, keywords[t.id], workspaceOf(t.id)?.label].join(' '))]));
+export function matchesTool(id: TabId, query: string) {
+  return normalize(query).split(' ').every(word => index.get(id)?.includes(word));
+}
+
+// Keep the last result across routes but only start a calculation where it is consumed.
+const differentialViews = new Set<TabId>(['differential','heattree','composition','enrichment','taxon','network',
+  'functions','integration','virome','lists','code']);
+export const needsDifferential = (tab: TabId) => differentialViews.has(tab);

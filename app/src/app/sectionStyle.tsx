@@ -3,6 +3,9 @@
 import type { ReactNode } from 'react';
 
 export const SECTION_ICON: Record<string, ReactNode> = {
+  network: <g strokeWidth="1.8" fill="none"><circle cx="6" cy="7" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="13" cy="18" r="3"/><path d="M9 7l6-1M8 9l4 6M17 9l-3 6"/></g>,
+  virome: <g strokeWidth="1.8" fill="none"><path d="M12 2l6 3v6l-6 3-6-3V5zM12 14v6m-7 1 4-5h6l4 5"/></g>,
+  integration: <g strokeWidth="1.8" fill="none"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></g>,
   data: <g fill="none" strokeWidth="2"><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></g>,
   what: <g><rect x="4" y="10" width="4" height="10" rx="1" /><rect x="10" y="5" width="4" height="15" rx="1" /><rect x="16" y="8" width="4" height="12" rx="1" /></g>,
   differs: <g fill="none" strokeWidth="2.2"><circle cx="9" cy="10" r="5" /><circle cx="15" cy="10" r="5" /><circle cx="12" cy="15" r="5" /></g>,

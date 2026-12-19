@@ -1,6 +1,7 @@
 // Save the whole analysis as one file and open it again later: the data (as loaded, with every annotation), the
 // settings, the selection, taxon lists, palette, and each figure's style and colours. The file stays on the user's
 // computer; nothing is uploaded.
+import { checkSettings } from '../core/settings';
 import type { Dataset, Settings } from '../core/types';
 
 export interface SessionFile {
@@ -57,7 +58,6 @@ export function parseSession(text: string): SessionFile {
   if (d.metadata !== undefined && !isObj(d.metadata)) throw damaged('the sample metadata is not a table');
   if (d.metaFields !== undefined && !isStrArr(d.metaFields)) throw damaged('the metadata variables are not a list of names');
   if (d.notes !== undefined && !isStrArr(d.notes)) throw damaged('the notes are not a list of text');
-  if (!isObj(j.settings)) throw damaged('settings are missing');
   // keep only well-formed lineages and metadata rows (processDataset and the metadata views index them directly)
   const taxonomy: Record<string, string[]> = Object.create(null);
   for (const [k, v] of Object.entries(d.taxonomy ?? {})) if (isStrArr(v)) taxonomy[k] = v;
@@ -68,6 +68,7 @@ export function parseSession(text: string): SessionFile {
     ...d, name: typeof d.name === 'string' && d.name ? d.name : 'Session', source: typeof d.source === 'string' ? d.source : '',
     taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: typeof d.isRelative === 'boolean' ? d.isRelative : d.counts.some(r=>r.some(v=>!Number.isInteger(v))),
   };
+  checkSettings(j.settings, j.dataset.isRelative);
   j.selected = isStrArr(j.selected) ? j.selected : [];
   // taxon lists: { id, name, taxa, source } (features/lists/Lists.tsx); malformed entries are dropped
   j.lists = (Array.isArray(j.lists) ? j.lists : []).filter((l): l is Record<string, unknown> => isObj(l) && typeof l.id === 'string' && Array.isArray(l.taxa))

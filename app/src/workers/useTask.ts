@@ -18,8 +18,10 @@ export interface TaskState<T> {
  * useTask(name, makeArgs, key, { auto }) — `key` identifies the inputs (a string); when it changes the old result is
  * dropped. With auto (default) the task starts by itself; otherwise call run(). makeArgs returning null = nothing to do.
  */
-export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K> | null, key: string, opts: { auto?: boolean } = {}): TaskState<TaskResult<K>> {
+export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K> | null, key: string, opts: { auto?: boolean; retain?: boolean } = {}): TaskState<TaskResult<K>> {
   const auto = opts.auto ?? true;
+  const retain = opts.retain ?? false;
+  const generation = useRef(0);
   const [state, setState] = useState<{ key: string; data: TaskResult<K> | null; busy: boolean; progress: number; error: string | null }>({ key: '', data: null, busy: false, progress: 0, error: null });
   const cancelRef = useRef<(() => void) | null>(null);
   const argsRef = useRef(makeArgs);
@@ -28,26 +30,33 @@ export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K>
   keyRef.current = key;
 
   const run = useCallback(() => {
+    const runId = ++generation.current;
     cancelRef.current?.();
     const args = argsRef.current();
     const k = keyRef.current;
     if (args === null) { setState({ key: k, data: null, busy: false, progress: 0, error: null }); return; }
     setState({ key: k, data: null, busy: true, progress: 0, error: null });
-    const t = runTask(name, args, (f) => setState((s) => (s.key === k && s.busy ? { ...s, progress: f } : s)));
+    const t = runTask(name, args, (f) => setState((s) => (generation.current === runId && s.key === k && s.busy ? { ...s, progress: f } : s)));
     cancelRef.current = t.cancel;
     t.promise.then(
-      (data) => setState((s) => (s.key === k ? { key: k, data, busy: false, progress: 1, error: null } : s)),
-      (e) => setState((s) => (s.key === k ? { ...s, busy: false, error: e instanceof Cancelled ? null : (e as Error).message } : s)),
+      (data) => setState((s) => (generation.current === runId && s.key === k ? { key: k, data, busy: false, progress: 1, error: null } : s)),
+      (e) => setState((s) => (generation.current === runId && s.key === k ? { ...s, busy: false, error: e instanceof Cancelled ? null : (e as Error).message } : s)),
     );
   }, [name]);
 
+  // A retained task can finish while navigating away. Only a new input invalidates its result.
+  const enabled = retain || auto;
   useEffect(() => {
-    if (auto) run();
-    else { cancelRef.current?.(); setState({ key, data: null, busy: false, progress: 0, error: null }); }
-    return () => { cancelRef.current?.(); };
-  }, [key, auto, run]);
+    if (!retain && enabled) run();
+    else setState({ key, data: null, busy: false, progress: 0, error: null });
+    return () => { ++generation.current; cancelRef.current?.(); cancelRef.current = null; };
+  }, [key, enabled, retain, run]);
+  const hasResult = state.key === key && state.data !== null;
+  useEffect(() => {
+    if (retain && auto && !hasResult && !cancelRef.current) run();
+  }, [key, auto, retain, run, hasResult]);
 
-  const cancel = useCallback(() => { cancelRef.current?.(); cancelRef.current = null; setState((s) => ({ ...s, busy: false })); }, []);
+  const cancel = useCallback(() => { ++generation.current; cancelRef.current?.(); cancelRef.current = null; setState((s) => ({ ...s, busy: false })); }, []);
   const current = state.key === key;
   return { data: current ? state.data : null, busy: current && state.busy, progress: current ? state.progress : 0, error: current ? state.error : null, run, cancel };
 }

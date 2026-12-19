@@ -1,236 +1,58 @@
-// Landing page. Everything shown is real: the showcase figures are computed live from the loaded dataset, the counts
-// come from the app's own registries, and the package list is what the validation reports compare against.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Ctx, TabId } from '../../app/context';
-import { WORKSPACE, TABS } from '../../app/navigation';
-import { exampleDataset } from '../../data/example';
-import { voteThreshold } from '../../lib/methods/da';
-import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
-import { CYTOSCAPE_LOGO, TOOL_INFO } from '../../lib/io/sendTo';
-import { Logo, TAXON_COLORS, ToolLogo, esc, hideTip, lin, showTip } from '../../ui';
-import HeroCanvas from './HeroCanvas';
+import { useMemo, useState } from 'react';
+import type { Ctx } from '../../app/context';
+import { WORKSPACE } from '../../app/navigation';
 import { SECTION_ICON } from '../../app/sectionStyle';
-
-/** reference packages MADAME's results are checked against (see validation/) */
-const VALIDATED = ['ALDEx2', 'MicrobiomeStat', 'vegan', 'phyloseq', 'GUniFrac', 'picante', 'SpiecEasi', 'breakaway', 'bipartite', 'MMUPHin', 'gemelli', 'DirichletMultinomial', 'FEAST', 'decontam', 'TaxSEA', 'metafor', 'glmnet', 'SIAMCAT', 'pROC', 'mixOmics', 'lme4'];
-const N_VALIDATION_REPORTS = 13;
-
+import { TAXON_COLORS, esc, hideTip, lin, showTip } from '../../ui';
+import HeroCanvas from './HeroCanvas';
 
 export default function Home({ ctx }: { ctx: Ctx }) {
-  const { ds } = ctx;
-  const isExample = ds.source === 'example';
-  const [busy, setBusy] = useState<string | null>(null);
-  const loadReal = async (id: string, open: string) => {
-    setBusy(id);
-    try { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open as TabId); } finally { setBusy(null); }
-  };
-  const nViews = TABS.filter((t) => t.id !== 'home').length;
-
-  return (
-    <div className="home-page">
-      <section className="hero2">
-        <HeroCanvas />
-        <div className="hero2-inner">
-          <div className="hero2-text">
-            <div className="hero2-brand">
-              <Logo hero />
-              <div className="hero2-acr">Microbiome Analysis · Data integration · Annotation · Meta-analysis · Exploration</div>
-            </div>
-            <h1>See your microbiome <span className="grad">from every angle.</span></h1>
-            <p className="hero2-lede">
-              From a taxon table to a publishable story in minutes: composition, diversity, consensus differential abundance,
-              networks, viruses, MAGs and multi-omics, all in your browser. <b>Local analysis by default.</b> Sharing and optional server tools can transfer data.
-            </p>
-            <div className="hero2-cta">
-              <button className="btn big glow" onClick={() => ctx.goto('data')}>Analyse your data</button>
-              <button className="btn big glass" onClick={() => { if (!isExample) ctx.loadDataset(exampleDataset()); ctx.goto('differential'); }}>Try the example →</button>
-            </div>
-            <div className="hero2-stats">
-              <Stat n={nViews} label="analysis views" />
-              <Stat n={ctx.methods.length} label="Active DA methods" />
-              <Stat n={N_VALIDATION_REPORTS} label="modules validated against R" />
-              <Stat n={0} label="bytes uploaded" />
-            </div>
-          </div>
-          <Showcase ctx={ctx} />
-        </div>
-      </section>
-
-      <section className="marquee" aria-label="Results checked against these R packages">
-        <span className="marquee-label">Validated against</span>
-        <div className="marquee-track">
-          <div className="marquee-run">{[...VALIDATED, ...VALIDATED].map((p, i) => <span key={i} aria-hidden={i >= VALIDATED.length}>{p}</span>)}</div>
-        </div>
-      </section>
-
-      <div className="home">
-        <section>
-          <div className="eyebrow">One workflow</div>
-          <h2 className="home-h2">What would you like to find out?</h2>
-          <div className="journey">
-            {WORKSPACE.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
-              <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.question}>
-                <span className="journey-n">{i + 1}</span>
-                <svg viewBox="0 0 24 24" width="26" height="26" className="journey-icon" aria-hidden>{SECTION_ICON[s.icon]}</svg>
-                <b>{s.label}</b>
-                <span className="journey-q">{s.question}</span>
-                <span className="journey-tabs">{s.id==='advanced'?'Networks · Prediction · Time & studies · Functions · Genomes & viruses':s.tabs.filter((t) => !('parent' in t)).map((t) => t.label).join(' · ')}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <div className="eyebrow">Why MADAME</div>
-          <h2 className="home-h2">Built for answers you can defend.</h2>
-          <div className="bento">
-            <button className="tile tile-big" onClick={() => ctx.goto('differential')}>
-              <b>Compare evidence across methods</b>
-              <span>{ctx.methods.length} differential abundance methods run side by side; an exploratory call requires at least two and at least half to support the same direction. {!ctx.proc.isRelative && 'Optional R results can join the vote.'}</span>
-              <AgreementMatrix ctx={ctx} />
-              <span className="tile-go">Open differential abundance →</span>
-            </button>
-            <button className="tile" onClick={() => ctx.goto('network')}>
-              <b>Networks that travel</b>
-              <span>SparCC co-occurrence, modules and hubs, twelve layouts. Open any network in NORMA, Arena3D or Cytoscape.</span>
-              <span className="tile-logos">
-                <ToolLogo src={TOOL_INFO.norma.logo} alt="NORMA" h={22} />
-                <ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="Arena3D" h={22} />
-                <ToolLogo src={CYTOSCAPE_LOGO} alt="Cytoscape" h={22} />
-                <ToolLogo src={TOOL_INFO.itol.logo} alt="iTOL" h={18} />
-              </span>
-            </button>
-            <button className="tile" onClick={() => ctx.goto('virome')}>
-              <b>Viruses and MAGs</b>
-              <span>geNomad, CheckV and iPHoP annotations; CheckM2 quality, GTDB novelty, DRAM potential and growth rates.</span>
-            </button>
-            <button className="tile" onClick={() => ctx.goto('integration')}>
-              <b>Multi-omics</b>
-              <span>Link taxa to metabolites or host genes: correlations, Mantel and Procrustes, sparse PLS.</span>
-            </button>
-            <button className="tile" onClick={() => ctx.goto('code')}>
-              <b>Reproducible by design</b>
-              <span>A methods paragraph with citations that follows your settings, plus a local archive with tables and example scripts.</span>
-            </button>
-            <div className="tile tile-dark">
-              <b>Private by design</b>
-              <span>Tables are parsed and analysed in your browser. Snapshots, server analyses, API requests and external integrations can transfer data.</span>
-              <svg viewBox="0 0 24 24" width="34" height="34" className="tile-lock" aria-hidden><g fill="none" strokeWidth="2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></g></svg>
-            </div>
-          </div>
-        </section>
-
-        <section>
-          <div className="eyebrow">Real data, one click</div>
-          <h2 className="home-h2">Start from a published study.</h2>
-          <div className="datasets">
-            {PUBLIC_EXAMPLES.map((e) => (
-              <div key={e.id} className="dataset">
-                <div className="dataset-type">{e.type}</div>
-                <b>{e.title}</b>
-                <span className="small muted">{e.study}</span>
-                <span className="small">{e.size}</span>
-                <button className="btn small primary" disabled={busy !== null} onClick={() => loadReal(e.id, e.open)}>{busy === e.id ? 'Loading…' : 'Explore →'}</button>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="cta-band">
-          <div>
-            <h2>Your next figure is a drop away.</h2>
-            <p>QIIME 2, BIOM, MetaPhlAn, Kraken/Bracken, HUMAnN, CoverM, MGnify or a plain TSV.</p>
-          </div>
+  const [bars, setBars] = useState(true);
+  const large = ctx.proc.samples.length > 500 || ctx.proc.samples.length * ctx.proc.taxa.length > 5_000_000;
+  return <div className="home-page">
+    <section className="hero2">
+      <HeroCanvas />
+      <div className="hero2-inner">
+        <div className="hero2-text">
+          <h1>A workbench for <span className="grad">microbial analysis</span></h1>
+          <p className="hero2-lede">Explore microbial communities, compare groups and export reproducible results from your abundance tables.</p>
           <div className="hero2-cta">
-            <button className="btn big glow" onClick={() => ctx.goto('data')}>Load your data</button>
-            <button className="btn big glass" onClick={() => ctx.goto('public')}>Search public studies</button>
+            <button className="btn big glow" onClick={() => ctx.goto('data')}>Analyse your data</button>
+            <button className="btn big glass" onClick={() => ctx.goto('data','real')}>Published studies</button>
+            <button className="btn big glass" onClick={() => ctx.goto('data','tutorial')}>Try a tutorial</button>
           </div>
-        </section>
-
-        <section className="siblings">
-          <span className="muted small">From the Pavlopoulos lab, alongside</span>
-          {[['Flame', 'functional enrichment'], ['SRAscout', 'finding studies in the SRA'], ['NORMA', 'network annotation'], ['Arena3D', 'multilayer networks']].map(([n, t]) => <span key={n} className="pill" title={t}><b>{n}</b>&nbsp;<span className="muted">{t}</span></span>)}
-        </section>
+          <p className="local-note">Analysis runs locally by default. Sharing and optional server tools can transfer data.</p>
+        </div>
+        <div className="showcase">
+          <div className="showcase-head"><b>{ctx.ds.name}</b></div>
+          <div className="showcase-tabs" role="group" aria-label="Dataset preview">
+            <button className={bars ? 'on' : ''} aria-pressed={bars} onClick={() => setBars(true)}>Composition</button>
+            <button className={!bars ? 'on' : ''} aria-pressed={!bars} onClick={() => setBars(false)}>Diversity</button>
+          </div>
+          <div className="showcase-fig">
+            {!ctx.proc.samples.length || !ctx.proc.taxa.length ? <p>No samples remain after filtering.</p> :
+              large ? <p>{ctx.proc.samples.length} samples · {ctx.proc.taxa.length} features. Open the analysis to view this dataset.</p> :
+              bars ? <MiniBars ctx={ctx} /> : <MiniAlpha ctx={ctx} />}
+          </div>
+          <button className="preview-link" onClick={() => ctx.goto(bars ? 'composition' : 'diversity')}>
+            {bars ? 'Explore composition' : 'Explore diversity'} →
+          </button>
+        </div>
       </div>
-    </div>
-  );
-}
-
-/** a number that counts up once when it scrolls into view */
-function Stat({ n, label }: { n: number; label: string }) {
-  const [v, setV] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || n === 0) { setV(n); return; }
-    let raf = 0;
-    const t0 = performance.now();
-    const step = (t: number) => { const k = Math.min(1, (t - t0) / 1100); setV(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [n]);
-  return <div className="stat2" ref={ref}><b>{v}</b><span>{label}</span></div>;
-}
-
-/** Rotating live figures computed from the loaded dataset. */
-function Showcase({ ctx }: { ctx: Ctx }) {
-  const views = [
-    { id: 'volcano', label: 'Differential', node: <MiniVolcano ctx={ctx} />, caption: `Consensus volcano, ${ctx.contrast.title}. Click a point to open it.` },
-    { id: 'bars', label: 'Composition', node: <MiniBars ctx={ctx} />, caption: `Top ${ctx.proc.rank.toLowerCase()} taxa in every sample, grouped by ${ctx.st.groupField || 'sample'}.` },
-    { id: 'alpha', label: 'Diversity', node: <MiniAlpha ctx={ctx} />, caption: 'Shannon diversity per sample and group.' },
-  ];
-  const [k, setK] = useState(0);
-  const [hover, setHover] = useState(false);
-  useEffect(() => {
-    if (hover || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const id = setInterval(() => setK((x) => (x + 1) % views.length), 5500);
-    return () => clearInterval(id);
-  }, [hover, views.length]);
-  return (
-    <div className="showcase" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <div className="showcase-head">
-        <span className="live-dot" /> <span>Live on <b>{ctx.ds.name}</b></span>
+    </section>
+    <section className="analysis-directory">
+      <h2>Browse analyses</h2>
+      <div className="directory-grid">
+        {WORKSPACE.filter(g => g.id !== 'help').map(g =>
+          <button key={g.id} onClick={() => ctx.goto(g.tabs[0].id)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" aria-hidden>{SECTION_ICON[g.icon]}</svg>
+            <span><b>{g.label}</b><small>{g.question}</small></span>
+          </button>)}
       </div>
-      <div className="showcase-tabs" role="tablist">
-        {views.map((v, i) => <button key={v.id} role="tab" aria-selected={k === i} className={k === i ? 'on' : ''} onClick={() => setK(i)}>{v.label}</button>)}
-      </div>
-      <div className="showcase-fig" key={views[k].id}>{views[k].node}</div>
-      <div className="showcase-cap">{views[k].caption}</div>
-      <div className="showcase-progress" aria-hidden><i key={`${k}${hover}`} className={hover ? 'paused' : ''} /></div>
-    </div>
-  );
+    </section>
+  </div>;
 }
 
 const W = 440, H = 270, M = 26;
-
-function MiniVolcano({ ctx }: { ctx: Ctx }) {
-  const da = ctx.da;
-  if (!da) return <div className="showcase-empty">{ctx.daStatus.busy ? 'Computing differential abundance…' : 'Choose two groups to compare.'}</div>;
-  const pts = da.map((r) => {
-    const q = ctx.methods.length===1 ? r.methods[ctx.methods[0].id].q : voteThreshold(r, ctx.methods);
-    return { r, x: r.consensusEffect, y: -Math.log10(Math.max(q, 1e-12)) };
-  }).filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
-  const ex = Math.max(1, ...pts.map((p) => Math.abs(p.x))) * 1.1;
-  const ey = Math.max(2, ...pts.map((p) => p.y)) * 1.1;
-  const x = lin(-ex, ex, M, W - M), y = lin(0, ey, H - M, M);
-  const labels = [...pts].filter((p) => p.r.call !== 'ns').sort((a, b) => b.y - a.y).slice(0, 4);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Consensus volcano plot">
-      <line x1={x(0)} x2={x(0)} y1={M} y2={H - M} className="sc-axis" />
-      <line x1={M} x2={W - M} y1={H - M} y2={H - M} className="sc-axis" />
-      <line x1={M} x2={W - M} y1={y(-Math.log10(ctx.st.alpha))} y2={y(-Math.log10(ctx.st.alpha))} stroke="#fbbf24" strokeDasharray="4 4" opacity={0.7} />
-      {pts.map((p, i) => (
-        <circle key={p.r.taxon} cx={x(p.x)} cy={y(p.y)} r={p.r.call === 'ns' ? 3.5 : 6} className="sc-pop" style={{ animationDelay: `${Math.min(i * 6, 600)}ms`, cursor: 'pointer' }}
-          fill={p.r.call === 'up' ? '#fb7185' : p.r.call === 'down' ? '#2dd4bf' : 'rgba(255,255,255,0.28)'}
-          onClick={() => { ctx.toggle(p.r.taxon); ctx.goto('differential'); }}
-          onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.x.toFixed(2)} · ${p.r.nSig}/${ctx.methods.length} methods agree`)} onMouseLeave={hideTip} />
-      ))}
-      {labels.map((p) => <text key={'l' + p.r.taxon} x={x(p.x) + (p.x > 0 ? -9 : 9)} y={y(p.y) + 4} textAnchor={p.x > 0 ? 'end' : 'start'} className="sc-label">{p.r.taxon}</text>)}
-      <text x={M} y={H - 6} className="sc-label" style={{ fill: '#2dd4bf' }}>← {ctx.contrast.a}</text>
-      <text x={W - M} y={H - 6} textAnchor="end" className="sc-label" style={{ fill: '#fb7185' }}>{ctx.contrast.b} →</text>
-    </svg>
-  );
-}
 
 function MiniBars({ ctx }: { ctx: Ctx }) {
   const { proc } = ctx;
@@ -239,7 +61,7 @@ function MiniBars({ ctx }: { ctx: Ctx }) {
     const top = mean.map((m, i) => ({ m, i })).sort((a, b) => b.m - a.m).slice(0, 8).map((d) => d.i);
     const order = proc.samples.map((_, j) => j).sort((a, b) => ctx.sampleGroup(a).localeCompare(ctx.sampleGroup(b)) || proc.rel[top[0]][b] - proc.rel[top[0]][a]);
     return { top, order };
-  }, [proc]);
+  }, [proc, ctx.groups]);
   const n = data.order.length;
   const bw = (W - 2 * M) / Math.max(1, n);
   const y = lin(0, 1, H - M, M);
@@ -292,27 +114,5 @@ function MiniAlpha({ ctx }: { ctx: Ctx }) {
         );
       })}
     </svg>
-  );
-}
-
-/** methods × top taxa: which methods call each taxon significant (live) */
-function AgreementMatrix({ ctx }: { ctx: Ctx }) {
-  const da = ctx.da;
-  if (!da) return null;
-  const top = [...da].sort((a, b) => b.nSig - a.nSig || Math.abs(b.consensusEffect) - Math.abs(a.consensusEffect)).slice(0, 10);
-  return (
-    <div className="agree" aria-label="Which methods call the top taxa significant">
-      <div className="agree-row agree-head"><span />{ctx.methods.map((m) => <span key={m.id} title={m.name}>{m.short}</span>)}</div>
-      {top.map((r) => (
-        <div key={r.taxon} className="agree-row">
-          <span className="agree-taxon">{r.taxon}</span>
-          {ctx.methods.map((m) => {
-            const res = r.methods[m.id];
-            const sig = res && res.q < ctx.st.alpha;
-            return <span key={m.id}><i className={sig ? (res.effect > 0 ? 'up' : 'down') : ''} /></span>;
-          })}
-        </div>
-      ))}
-    </div>
   );
 }

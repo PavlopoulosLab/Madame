@@ -5,12 +5,13 @@ import { ALPHA_METRICS, alphaDiversity, type AlphaMetric, type Distance } from '
 
 export function DistancePick({ ctx, value, onChange }: { ctx: Ctx; value: Distance; onChange: (d: Distance) => void }) {
   const opts = ctx.div.distances;
-  const v = opts.includes(value) ? value : opts[0];
+  const v = value;
   const p = ctx.div.phylo;
   return (
     <>
     <select className="input" style={{ width: 'auto' }} value={v} onChange={(e) => onChange(e.target.value as Distance)} aria-label="Distance"
       title={ctx.div.phylo ? `UniFrac uses the ${ctx.div.phylo.kind === 'phylogeny' ? 'uploaded phylogeny' : 'taxonomy tree (one unit per rank)'} at feature level` : 'Upload a Newick tree (Data → Import) for UniFrac'}>
+      {!opts.includes(v) && <option disabled value={v}>{v} unavailable</option>}
       <optgroup label="Abundance-based">{opts.filter((d) => !d.includes('UniFrac')).map((d) => <option key={d}>{d}</option>)}</optgroup>
       {opts.some((d) => d.includes('UniFrac')) && <optgroup label={ctx.div.phylo?.kind === 'phylogeny' ? 'Phylogenetic' : 'Taxonomic tree'}>{opts.filter((d) => d.includes('UniFrac')).map((d) => <option key={d} value={d}>{ctx.div.phylo?.kind === 'taxonomy' ? `${d} · taxonomy tree` : d}</option>)}</optgroup>}
     </select>
@@ -41,4 +42,10 @@ export function treeNote(ctx: Ctx, dist?: Distance | AlphaMetric): string {
   return p.kind === 'phylogeny'
     ? ` Tree: uploaded phylogeny, ${p.matched} features matched${p.unmatchedFeatures ? ` (${p.unmatchedFeatures} not in the tree, ignored)` : ''}; computed at feature level, before rank collapsing.`
     : ` Tree: built from the taxonomy (one unit per rank), so this is a taxonomic, not phylogenetic, measure.${p.error ? ` The uploaded tree could not be read: ${p.error}` : ''}`;
+}
+
+export function MatrixStatus({ctx, dist, setDist, error}: {ctx: Ctx; dist: Distance; setDist: (d: Distance) => void; error?: string}) {
+  return <div className="row"><DistancePick ctx={ctx} value={dist} onChange={setDist}/>
+    <span role={error ? 'alert' : 'status'}>{error || 'Computing ' + dist + ' distances…'}</span>
+  </div>;
 }

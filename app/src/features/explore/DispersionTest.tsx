@@ -11,9 +11,8 @@ import { idOf, useTask } from '../../workers/useTask';
 
 const PERMS = 999;
 
-export default function DispersionTest({ ctx, distance }: { ctx: Ctx; distance: Distance }) {
+export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distance: Distance; D: number[][] }) {
   const { proc, levels, st } = ctx;
-  const D = useMemo(() => ctx.div.dist(distance), [ctx.div, distance]);
   const labels = useMemo(() => proc.samples.map((_, j) => ctx.sampleGroup(j)), [proc, ctx.groups]);
   const grp = useMemo(() => levels.filter((l) => (ctx.groups.get(l)?.length ?? 0) > 0), [levels, ctx.groups]);
   const n = labels.length;

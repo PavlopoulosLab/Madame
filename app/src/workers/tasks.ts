@@ -5,7 +5,8 @@ import { runDA } from '../lib/methods/da';
 import { runDesignDA } from '../lib/methods/designDA';
 import { cooccurrence, type Assoc } from '../lib/methods/network';
 import { sparcc, sparccPermutation } from '../lib/methods/sparcc';
-import { permanova } from '../lib/stats/diversity';
+import { permanova, type Distance } from '../lib/stats/diversity';
+import type { DistSource } from '../lib/stats/assoc';
 import { permanovaDesign } from '../lib/stats/permanova';
 import { buildDesign, fieldType, type Design } from '../lib/stats/lm';
 import { crossCorrelation, euclideanSamples, mantel, pcaScores, protest, scaleColumns, spls } from '../lib/methods/integration';
@@ -54,7 +55,21 @@ function brayCurtis(counts: number[][]): number[][] {
 
 import { robustness, stability } from '../lib/methods/explorers';
 
+type MatrixInput = {src: DistSource; kind: Distance};
+async function matrix({src, kind}: MatrixInput) {
+  return (await import('../lib/stats/assoc')).sampleDistances(src, [kind])[0];
+}
+
 export const TASKS = {
+  matrix,
+  sampleMap: async (a: MatrixInput) => pcoa(await matrix(a), 2),
+  ordination: (a: {D: number[][]; k: number}) => pcoa(a.D, a.k),
+  clusterSamples: async (a: {D: number[][]; samples: string[]; link: import('../lib/stats/cluster').Linkage}) =>
+    (await import('../lib/stats/cluster')).hclust(a.D, a.samples, a.link),
+  preview: async (a: {ds: import('../lib/core/types').Dataset; st: Settings}) => {
+    const p = (await import('../lib/core/process')).processDataset(a.ds, a.st);
+    return {samples: p.samples.length, taxa: p.taxa.length};
+  },
   robustness, stability,
   /** log-ratio balance signature, coda4microbiome coda_glmnet (lib/methods/balances); x: samples × taxa */
   balances: async (a: { x: number[][]; y: number[]; opts: import('../lib/methods/balances').BalanceOptions }) => (await import('../lib/methods/balances')).codaGlmnet(a.x, a.y, a.opts),
@@ -84,12 +99,15 @@ export const TASKS = {
     return { ...res, before: summary(a.counts, 0.4, 0.7), after: summary(res.adjusted, 0.7, 1) };
   },
   /** cytoscape.js network layouts (headless) */
-  pairwisePermanova: (a: { D: number[][]; labels: string[]; perms: number }) => pairwisePermanova(a.D, a.labels, a.perms),
+  pairwisePermanova: async (a: MatrixInput & { keep: number[]; labels: string[]; perms: number }) => {
+    const D = await matrix(a);
+    return pairwisePermanova(a.keep.map(i => a.keep.map(j => D[i][j])), a.labels, a.perms);
+  },
   randomForest: (a: { X: number[][]; labels: string[]; trees: number }) => randomForest(a.X, a.labels, { trees: a.trees }),
   /** LEfSe: Kruskal–Wallis on every clade, then bootstrapped LDA effect sizes */
   lefse: (a: { paths: string[][]; rel: number[][]; idxA: number[]; idxB: number[]; alpha: number }) => lefse(a.paths, a.rel, a.idxA, a.idxB, { alpha: a.alpha }),
   nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
-  powerPermanova: (a: { D: number[][]; idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(a.D, a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
+  powerPermanova: async (a: MatrixInput & { idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(await matrix(a), a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),
   /** two-group differential abundance (CLR-t, Wilcoxon, ALDEx2-like, LinDA-like, consensus) */

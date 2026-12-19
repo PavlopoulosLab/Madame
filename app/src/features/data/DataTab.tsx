@@ -26,7 +26,7 @@ import { RANKS, type Dataset } from '../../lib/core/types';
 import TaxonomyBrowser from './TaxonomyBrowser';
 import { FormatPreview, type Slot } from './FormatPreview';
 import { LARGE_CELLS, MAX_FEATURES, cellsOf, reduceLarge } from '../../lib/core/large';
-import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc, AllNone } from '../../ui';
+import { Figure, ToolMarks, esc, hideTip, lin, niceTicks, showTip, trunc, AllNone, navigateTabs } from '../../ui';
 
 const MAX_MB = 200;
 
@@ -157,19 +157,23 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
   const ex = useMemo(() => makeExample(), []);
 
   type Source = 'files' | 'real' | 'tutorial' | 'public';
-  const [source, setSourceRaw] = useState<Source>(publicView ? 'public' : 'files');
-  useEffect(() => { setSourceRaw((s) => (publicView ? 'public' : s === 'public' ? 'files' : s)); }, [publicView]);
+  const [source, setSourceRaw] = useState<Source>(() => publicView ? 'public' : location.hash === '#data/tutorial' ? 'tutorial' : location.hash === '#data/real' ? 'real' : 'files');
+  useEffect(() => {
+    const sync = () => setSourceRaw(location.hash === '#public' ? 'public' : location.hash === '#data/tutorial' ? 'tutorial' : location.hash === '#data/real' ? 'real' : 'files');
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   // public studies keep their own address (#public), so links to them still work
-  const setSource = (s: Source) => { if (s === 'public') ctx.goto('public'); else { if (publicView) ctx.goto('data'); setSourceRaw(s); } };
+  const setSource = (s: Source) => { setSourceRaw(s); ctx.goto(s === 'public' ? 'public' : 'data', s === 'tutorial' || s === 'real' ? s : undefined); };
 
   return (
     <>
       <div className="card">
         <h2>Load data</h2>
-        <p className="lede">Choose where the data come from. Everything is parsed in your browser; nothing is uploaded.</p>
-        <div className="src-seg" role="tablist" aria-label="Data source">
+        <p className="lede">Choose where the data come from. Your files are processed locally. Public studies are retrieved from MGnify.</p>
+        <div className="src-seg" role="tablist" aria-label="Data source" onKeyDown={navigateTabs}>
           {([['files', 'Your files', 'Upload processed tables'], ['real', 'Real datasets', 'Published studies, one click'], ['tutorial', 'Tutorials', 'Simulated data that show off one module'], ['public', 'Public studies', 'Search and load MGnify studies']] as const).map(([id, label, sub]) => (
-            <button key={id} role="tab" aria-selected={source === id} className={'src-btn' + (source === id ? ' on' : '')} onClick={() => setSource(id)}>
+            <button key={id} role="tab" tabIndex={source === id ? 0 : -1} aria-selected={source === id} className={'src-btn' + (source === id ? ' on' : '')} onClick={() => setSource(id)}>
               <b>{label}</b><span>{sub}</span>
             </button>
           ))}
@@ -185,7 +189,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
               <Drop label="4 · Phylogeny (optional)" hint="Newick tree with feature IDs as tips: enables UniFrac and Faith's PD" accept=".nwk,.newick,.tre,.tree,.txt" onFile={handle('tree')} slot="tree" done={pending.names.tree} tools={['qiime2']} />
               <Drop label="5 · Viral annotation (optional)" hint="geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP, vConTACT2 tables for vOTUs. Add several, one at a time" accept=".tsv,.csv,.txt,.bacphlip" onFile={handle('viral')} slot="viral" done={pending.names.viral} tools={['genomad', 'checkv', 'iphop']} />
             </div>
-            {err && <div className="note">{err}</div>}
+            {err && <div className="note" role="alert">{err} Try loading the study again.</div>}
             {issues.length > 0 && (
               <ul className="issues" aria-live="polite">
                 {issues.map((i, k) => (
@@ -343,7 +347,7 @@ function RealExamples({ ctx }: { ctx: Ctx }) {
           </div>
         ))}
       </div>
-      {err && <div className="note">{err}</div>}
+      {err && <div className="note" role="alert">{err} Try loading the study again.</div>}
     </div>
   );
 }
@@ -351,7 +355,8 @@ function RealExamples({ ctx }: { ctx: Ctx }) {
 const tabLabel = (id: string) => TABS.find((t) => t.id === id)?.label ?? id;
 
 /** Simulated datasets, each built to demonstrate one module. */
-const TUTORIALS: { id: string; title: string; what: string; open: TabId; make: () => Dataset }[] = [
+type TutorialId = NonNullable<Extract<import('../../lib/core/types').DatasetRef, {kind:'example'}>['example']>;
+const TUTORIALS: { id: TutorialId; title: string; what: string; open: TabId; make: () => Dataset }[] = [
   { id: 'ibd', title: 'IBD vs healthy (16S genera)', what: 'The general tour: composition, diversity, differential abundance, enrichment, prediction, networks.', open: 'differential', make: exampleDataset },
   { id: 'timecourse', title: 'Antibiotic time course', what: '16 subjects × 6 time points: trajectories, volatility, recovery; design formulas with subject as block.', open: 'longitudinal', make: timecourseDataset },
   { id: 'lowbiomass', title: 'Low-biomass study with blanks', what: 'Extraction blanks, mock communities and DNA concentrations for contaminant detection.', open: 'qc', make: lowBiomassDataset },
@@ -365,6 +370,12 @@ const TUTORIALS: { id: string; title: string; what: string; open: TabId; make: (
   { id: 'mags', title: 'Genome-resolved (MAGs)', what: 'CheckM2 quality, GTDB lineages, DRAM modules, growth rates, breadth of coverage and assembly QC.', open: 'mags', make: magsExample },
 ];
 
+export function tutorialDataset(id: TutorialId): Dataset {
+  const tutorial = TUTORIALS.find(t => t.id === id);
+  if (!tutorial) throw Error('Unknown tutorial dataset.');
+  return { ...tutorial.make(), ref: { kind: 'example', example: id } };
+}
+
 function Tutorials({ ctx }: { ctx: Ctx }) {
   return (
     <div className="seg-panel">
@@ -374,7 +385,7 @@ function Tutorials({ ctx }: { ctx: Ctx }) {
           <div key={t.id} className="result">
             <h4>{t.title} <span className="pill" style={{ marginLeft: 4 }}>simulated</span></h4>
             <div className="small" style={{ margin: '4px 0 8px' }}>{t.what}</div>
-            <button className="btn small" onClick={() => { ctx.loadDataset(t.make()); ctx.goto(t.open); }}>Load and open {tabLabel(t.open)}</button>
+            <button className="btn small" onClick={() => { ctx.loadDataset(tutorialDataset(t.id)); ctx.goto(t.open); }}>Load and open {tabLabel(t.open)}</button>
           </div>
         ))}
       </div>
