@@ -2,7 +2,7 @@
 // come from the app's own registries, and the package list is what the validation reports compare against.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, TabId } from '../../app/context';
-import { SECTIONS, TABS } from '../../app/navigation';
+import { WORKSPACE, TABS } from '../../app/navigation';
 import { exampleDataset } from '../../data/example';
 import { METHODS, voteThreshold } from '../../lib/methods/da';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
@@ -68,13 +68,13 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           <div className="eyebrow">One workflow</div>
           <h2 className="home-h2">What would you like to find out?</h2>
           <div className="journey">
-            {SECTIONS.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
-              <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.blurb}>
+            {WORKSPACE.filter((s) => s.id !== 'start' && s.id !== 'help').map((s, i) => (
+              <button key={s.id} className="journey-step" onClick={() => ctx.goto(s.tabs[0].id)} title={s.question}>
                 <span className="journey-n">{i + 1}</span>
-                <svg viewBox="0 0 24 24" width="26" height="26" className="journey-icon" aria-hidden>{SECTION_ICON[s.id]}</svg>
+                <svg viewBox="0 0 24 24" width="26" height="26" className="journey-icon" aria-hidden>{SECTION_ICON[s.icon]}</svg>
                 <b>{s.label}</b>
                 <span className="journey-q">{s.question}</span>
-                <span className="journey-tabs">{s.tabs.filter((t) => !('parent' in t)).map((t) => t.label).join(' · ')}</span>
+                <span className="journey-tabs">{s.id==='advanced'?'Networks · Prediction · Time & studies · Functions · Genomes & viruses':s.tabs.filter((t) => !('parent' in t)).map((t) => t.label).join(' · ')}</span>
               </button>
             ))}
           </div>

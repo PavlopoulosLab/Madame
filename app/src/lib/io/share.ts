@@ -45,23 +45,45 @@ const unb64url = (s: string) => {
 };
 
 async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+  const reader = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const {value,done} = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 2**21) {
+      await reader.cancel();
+      throw Error('Shared settings exceed 2 MiB.');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { out.set(chunk,offset); offset += chunk.byteLength; }
+  return out;
 }
 
 export async function encodeState(state: ShareState): Promise<string> {
   const raw = new TextEncoder().encode(JSON.stringify(state));
+  if (raw.length > 2**21) throw Error('Shared settings exceed 2 MiB. Save a local session instead.');
   if (typeof CompressionStream !== 'undefined') return '1.' + b64url(await pipe(raw, new CompressionStream('deflate-raw')));
   return '0.' + b64url(raw);
 }
 
 export async function decodeState(token: string): Promise<ShareState> {
+  if (token.length > 3000000 || !/^[01]\.[a-zA-Z0-9_-]+$/.test(token)) throw Error('Invalid shared settings link.');
   const [ver, body] = token.split('.', 2);
   if (!body) throw new Error('This shared link is incomplete.');
   const bytes = unb64url(body);
   const raw = ver === '1' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+  if (raw.length > 2**21) throw Error('Shared settings exceed 2 MiB.');
   const st = JSON.parse(new TextDecoder().decode(raw));
   if (st?.v !== 1 || !st.settings) throw new Error('Unsupported shared-link version.');
+  if (!st.dataset || typeof st.settings !== 'object' || Array.isArray(st.settings) ||
+      !Array.isArray(st.selected) || !st.selected.every((x:unknown)=>typeof x==='string') ||
+      !Array.isArray(st.lists) || !st.lists.every((x:SharedList)=>x && typeof x.id==='string' && typeof x.name==='string' && Array.isArray(x.taxa) && x.taxa.every(t=>typeof t==='string')))
+    throw Error('Invalid shared settings.');
   return st as ShareState;
 }
 

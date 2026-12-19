@@ -16,6 +16,7 @@ export const SECTIONS = [
     tabs: [
       { id: 'data', label: 'Load data', group: 'Load', blurb: 'Your files, real published datasets or tutorial datasets; then inspect samples and depth' },
       { id: 'public', label: 'Public studies', group: 'Load', parent: 'data', blurb: 'Search MGnify\'s analysed studies by keyword and biome and load their tables' },
+      { id: 'metadata', label: 'Metadata quality', blurb: 'Inspect missing values and create harmonized fields' },
       { id: 'marker', label: 'Marker genes', group: 'Check quality', blurb: '16S / 18S / ITS: chloroplast and mitochondria removal, classification confidence, 16S copy-number correction, ASV matching across studies' },
       { id: 'mapping', label: 'Read mapping', group: 'Check quality', blurb: 'Breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics' },
       { id: 'qc', label: 'Contamination', group: 'Check quality', blurb: 'decontam-style contaminant detection and mock-community checks' },
@@ -29,6 +30,8 @@ export const SECTIONS = [
       { id: 'composition', label: 'Composition', group: 'Who is there', blurb: 'Stacked bars, heatmaps and hierarchies' },
       { id: 'krona', label: 'Krona', group: 'Who is there', parent: 'composition', blurb: 'Interactive taxonomic sunburst' },
       { id: 'core', label: 'Core microbiome', group: 'Who is there', parent: 'composition', blurb: 'Taxa present in most samples: prevalence × detection, per group and shared' },
+      { id: 'samples', label: 'Sample report', blurb: 'Compare samples, rank taxa and explore community similarity' },
+      { id: 'taxon', label: 'Taxon explorer', blurb: 'Profiles, group prevalence, abundance and neighbours' },
       { id: 'diversity', label: 'Diversity', group: 'Who is there', blurb: 'Alpha diversity, richness estimates, ordinations and PERMANOVA' },
       { id: 'types', label: 'Community types', group: 'Who is there', blurb: 'Dirichlet-multinomial mixtures: enterotypes and community state types' },
       { id: 'network', label: 'Networks', group: 'Links & sources', blurb: 'Co-occurrence networks (SparCC, CLR correlation, proportionality) and differential networks' },
@@ -41,6 +44,7 @@ export const SECTIONS = [
     tabs: [
       { id: 'differential', label: 'Differential abundance', group: 'Test', blurb: 'Several methods, consensus, design formulas and R packages' },
       { id: 'heattree', label: 'Heat tree', group: 'Test', parent: 'differential', blurb: 'Taxonomic trees coloured by abundance or by change between groups' },
+      { id: 'robustness', label: 'Robustness explorer', blurb: 'Refit independent comparisons across filtering choices' },
       { id: 'groups', label: 'Several groups', group: 'Test', blurb: 'Global and pairwise tests across three or more groups, pairwise PERMANOVA, and group × time trends' },
       { id: 'enrichment', label: 'Enrichment', group: 'Interpret & predict', blurb: 'Taxon-set enrichment against BugSigDB and traits' },
       { id: 'lists', label: 'Taxon lists', group: 'Interpret & predict', blurb: 'Compare saved taxon lists with UpSet and Venn plots' },
@@ -76,6 +80,7 @@ export const SECTIONS = [
     id: 'report', label: 'Reproduce', question: 'Report, rerun and reuse', blurb: 'Fill the reporting checklist and reproduce the analysis elsewhere',
     tabs: [
       { id: 'storms', label: 'Reporting checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
+      { id: 'workflow', label: 'Workflow review', blurb: 'Compare settings, reuse recipes and draft results' },
       { id: 'code', label: 'R / Python code', blurb: 'Analysis ZIP, tables and example scripts' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
@@ -128,3 +133,18 @@ export function moduleHasData(tab: TabId, ds: { kind?: string; contrib?: unknown
   if (tab === 'crispr') return !!(ds as { crispr?: unknown }).crispr || Object.values((ds as { virome?: Record<string, { provirus?: boolean }> }).virome ?? {}).some((v) => v.provirus);
   return true;
 }
+
+const specialist = new Set<string>(['marker','mapping','absolute','batch','types','network','patterns','sources','enrichment','ml','api']);
+const bucket = (t:TabDef) => {
+  const id = sectionOf(t.id).id;
+  if (['time','modules','genomes'].includes(id) || specialist.has(t.parent ?? t.id)) return 'advanced';
+  if (id==='data' && (t.parent ?? t.id)!=='data') return 'check';
+  return id;
+};
+export const workflowGroup = (tab:TabId) => bucket(TABS.find(t=>t.id===tab)!);
+export const WORKSPACE = (['start','data','check','what','differs','report','advanced','help'] as const).map(id=>{
+  const base=SECTIONS.find(s=>s.id===(id==='check'?'data':id==='advanced'?'modules':id))!;
+  const label=({data:'Load',check:'Check',report:'Report',advanced:'Advanced'} as Record<string,string>)[id]??base.label;
+  const question=id==='advanced'?'Specialist analyses and study designs':id==='check'?'Check metadata and contamination':id==='data'?'Load files or examples':base.question;
+  return {id,label,question,icon:base.id,tabs:TABS.filter(t=>bucket(t)===id)};
+});

@@ -16,7 +16,7 @@ import type { Ctx, TabId } from './context';
 // Which settings each page uses; the bar shows only those (progressive disclosure). Data and colours are always shown.
 const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'lists', 'code', 'api'];
 const NO_FEATURES: TabId[] = ['public', 'mapping', 'lists', 'api'];
-const USES_FDR: TabId[] = ['differential', 'heattree', 'enrichment', 'network', 'integration', 'functions', 'virome', 'mags', 'longitudinal', 'meta', 'code'];
+const USES_FDR: TabId[] = ['robustness', 'taxon', 'differential', 'heattree', 'enrichment', 'network', 'integration', 'functions', 'virome', 'mags', 'longitudinal', 'meta', 'code'];
 const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 'functions', 'virome', 'mags', 'longitudinal', 'types', 'diversity'];
 
 export interface DesignSummary { formula: string; n: number; dropped: number; label: string; error?: string }
@@ -70,7 +70,7 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
           {open === 'taxa' && <TaxaPanel ctx={ctx} />}
           {open === 'display' && <DisplayPanel ctx={ctx} />}
           {open === 'colours' && <ColoursPanel ctx={ctx} choosePalette={choosePalette} />}
-          {open === 'selection' && <SelectionPanel ctx={ctx} />}
+          {open === 'selection' && <SelectionPanel ctx={ctx} close={() => setOpen(null)} />}
         </Drawer>
       )}
     </>
@@ -268,7 +268,7 @@ function ColoursPanel({ ctx, choosePalette }: { ctx: Ctx; choosePalette: (p: str
   );
 }
 
-function SelectionPanel({ ctx }: { ctx: Ctx }) {
+function SelectionPanel({ ctx, close }: { ctx: Ctx; close: () => void }) {
   const { selected, setSelected } = ctx;
   if (!selected.size) return <div className="small muted">Click taxa in any view (or drag on the volcano plot) to select them; the selection is shared by every view.</div>;
   return (
@@ -277,7 +277,8 @@ function SelectionPanel({ ctx }: { ctx: Ctx }) {
       <div className="row" style={{ marginTop: 8 }}>
         <button className="btn small" onClick={() => navigator.clipboard?.writeText([...selected].join('\n'))}>Copy list</button>
         <button className="btn small" onClick={() => setSelected(new Set())}>Clear</button>
-        <button className="btn small" onClick={() => ctx.goto('lists')}>Save as a list…</button>
+        <button className="btn small" onClick={() => {close();ctx.goto('taxon');}}>Explore selected taxa</button>
+        <button className="btn small" onClick={() => {close();ctx.goto('lists');}}>Save as a list…</button>
       </div>
     </>
   );

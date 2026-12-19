@@ -17,7 +17,7 @@ test('independent groups, prevalence preview and analysis archive', async ({page
   await expect(slider).toHaveValue('0.1');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Add to ZIP'}).first().click();
-  await page.getByRole('button',{name:'Reproduce',exact:true}).click();
+  await page.getByRole('button',{name:'Report',exact:true}).click();
   await page.getByRole('button',{name:'R / Python code'}).click();
   await page.getByRole('checkbox',{name:/Include snapshots/}).check();
   const pending = page.waitForEvent('download');
@@ -48,4 +48,24 @@ test('mobile search, theme and help', async ({page}) => {
   await expect(page).toHaveURL(/#diversity$/);
   await page.getByRole('link',{name:'? Help'}).click();
   await expect(page.getByRole('heading',{name:'Study design checks and uncertainty'})).toBeAttached();
+});
+
+test('workflow and advanced navigation', async ({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('/#samples');
+ await expect(page.locator('.review-grid')).toBeVisible();
+ const nav=page.getByRole('navigation',{name:'Analysis navigation'});
+ await nav.getByRole('button',{name:'Advanced',exact:true}).click();
+ await expect(nav.getByRole('button',{name:/Networks/})).toBeVisible();
+ await nav.getByRole('button',{name:'Report',exact:true}).click();
+ await nav.getByRole('button',{name:'Workflow review'}).click();
+ const draft=page.getByLabel('Manuscript draft');
+ await expect(draft).toHaveValue(/samples, .* features/);
+ await expect(draft).not.toHaveValue(/flagged|at least one|discoveries/);
+ await page.getByLabel('Branch name').fill('Baseline');
+ await page.getByRole('button',{name:'Save branch'}).click();
+ await page.getByRole('button',{name:'Restore Baseline'}).click();
+ await page.keyboard.press('Control+k');
+ await page.getByRole('dialog').getByRole('button',{name:'Metadata quality',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Download preview'})).toBeVisible();
 });

@@ -143,12 +143,17 @@ function crc32(b: Uint8Array) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+// Protect spreadsheet cells without converting numeric measurements to text.
+function sheetText(s: string) {
+  const clean = s.replace(/[\t\r\n]/g, ' ');
+  return /^[\s\uFEFF]*[=+@-]/.test(clean) && !Number.isFinite(Number(clean)) ? "'" + clean : clean;
+}
 export function toTsv(header: string[], rows: (string | number)[][]): string {
-  const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : v;
-  return [header.join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');
+  const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : sheetText(v);
+  return [header.map(sheetText).join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');
 }
 
 export function toCsv(header: string[], rows: (string | number)[][]): string {
-  const q = (v: string | number) => { const s = typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toPrecision(6)) : v; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = (v: string | number) => { const s = typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toPrecision(6)) : sheetText(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [header.map(q).join(','), ...rows.map((r) => r.map(q).join(','))].join('\n');
 }

@@ -2,8 +2,8 @@
 //   npm run api    → API only (dev; the Vite dev server proxies /api here)
 //   npm start      → API + the built web app (dist/) on one port: a complete deployment
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, resolve } from 'node:path';
+import { readFile, stat, realpath } from 'node:fs/promises';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { ApiError, alpha, beta, buildContext, composition, differential, exampleFiles, heatTree, report, summary, toTsvTable, type AnalysisInput, type Context } from './analysis';
 import { openapi } from './openapi';
 import { SHARE_DAYS, SHARE_DIR, createShare, deleteShare, getShare, sweepShares } from './share';
@@ -124,7 +124,7 @@ async function upstream(url: string, rateLimited: boolean) {
       srascoutLast = Date.now();
     };
     const get = async () => {
-      const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
+      const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
       // redirects may only stay on the relayed hosts
       if (!RELAY_HOSTS.has(new URL(r.url).hostname)) throw new ApiError(502, 'Upstream redirected outside the allowed hosts.');
       return r;
@@ -180,7 +180,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 async function serveStatic(res: ServerResponse, pathname: string) {
   const safe = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
   let file = join(STATIC_DIR, safe);
-  if (!file.startsWith(STATIC_DIR)) return send(res, 403, { error: 'Forbidden' });
+  if (file !== STATIC_DIR && !file.startsWith(STATIC_DIR + sep)) return send(res, 403, { error: 'Forbidden' });
   try {
     const st = await stat(file);
     if (st.isDirectory()) file = join(file, 'index.html');
@@ -188,6 +188,9 @@ async function serveStatic(res: ServerResponse, pathname: string) {
     file = join(STATIC_DIR, 'index.html'); // SPA fallback
   }
   try {
+    const root = await realpath(STATIC_DIR);
+    file = await realpath(file);
+    if (!file.startsWith(root + sep)) return send(res, 403, { error: 'Forbidden' });
     const body = await readFile(file);
     setSecurityHeaders(res, extname(file) === '.html' || extname(file) === '.svg');
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': file.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });

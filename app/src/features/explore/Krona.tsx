@@ -24,12 +24,12 @@ function buildTree(lineage: string[][], values: number[]): Node {
 
 type Source = { kind: 'group' | 'sample'; key: string };
 
-export default function Krona({ ctx }: { ctx: Ctx }) {
+export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] }) {
   const { proc, st, levels } = ctx;
   const [focus, setFocus] = useState('');
-  const [left, setLeft] = useState<Source>({ kind: 'group', key: st.groupA || levels[0] });
-  const [right, setRight] = useState<Source>({ kind: 'group', key: st.groupB || levels[1] || levels[0] });
-  const [single, setSingle] = useState(false);
+  const [left, setLeft] = useState<Source>(pair ? {kind:'sample',key:pair[0]} : { kind: 'group', key: st.groupA || levels[0] });
+  const [right, setRight] = useState<Source>(pair ? {kind:'sample',key:pair[1]} : { kind: 'group', key: st.groupB || levels[1] || levels[0] });
+  const [single, setSingle] = useState(!!pair && pair[0]===pair[1]);
 
   // colour by phylum (depth 1), stable across both panels
   const phylumColor = useMemo(() => {

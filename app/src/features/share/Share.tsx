@@ -20,7 +20,7 @@ function Qr({ text }: { text: string }) {
   } catch {
     return <div className="small muted share-qr-none">This link is too long for a QR code. Copy it instead, or use a snapshot link.</div>;
   }
-  return <div className="share-qr" aria-label="QR code of the link" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div className="share-qr"><img alt="QR code of the link" style={{width: '100%'}} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} /></div>;
 }
 
 function CopyField({ value, label }: { value: string; label: string }) {

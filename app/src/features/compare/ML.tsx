@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { Ctx } from '../../app/context';
+import { Calibration } from '../review/Profiles';
 import RandomForest from './RandomForest';
 import Balances from './Balances';
 import { confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
@@ -81,6 +82,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
             <div className="card"><Curves cv={current.cv} y={current.y} /></div>
             <div className="card"><Predictions ctx={ctx} cv={current.cv} y={current.y} /></div>
           </div>
+          <Calibration pred={current.cv.pred} y={current.y} />
           <div className="card"><Weights ctx={ctx} cv={current.cv} feats={current.feats} model={model} /></div>
           <div className="card"><Reporting ctx={ctx} cur={current} model={model} conf={conf} /></div>
         </>

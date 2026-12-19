@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { metaAnalyse, pooledMatrix, studyEffects, type EffectKind, type MetaRow, type Study } from '../../lib/methods/meta';
+import { Replication } from '../review/Profiles';
 import { cohortDataset, COHORT_COUNT } from '../../data/multicohort';
 import { categoricalFields } from '../../lib/core/process';
 import { pcoa, permanova } from '../../lib/stats/diversity';
@@ -30,7 +31,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
   const update = (id: string, patch: Partial<Study>) => setStudies(studies.map((s) => (s.id === id ? { ...s, ...patch } : s)));
 
   const ready = studies.filter((s) => { const l = levelsOf(s.ds, s.field); return l.includes(s.a) && l.includes(s.b) && s.a !== s.b; });
-  const eff = useMemo(() => ready.map((s) => studyEffects(s, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)), [ready.map((s) => `${s.id}|${s.field}|${s.a}|${s.b}`).join(), st.rank, st.minDepth, kind]);
+  const eff = useMemo(() => ready.map((s) => studyEffects(s, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)), [studies, st, kind]);
   const rows = useMemo(() => (eff.length >= 2 ? metaAnalyse(eff, st.rank, method, Math.min(minStudies, eff.length), minPrev) : []), [eff, method, minStudies, minPrev, st.rank]);
   const sig = rows.filter((r) => r.q < st.alpha);
   const pickedRow = rows.find((r) => r.taxon === picked) ?? sig[0] ?? rows[0];
@@ -89,6 +90,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
       </div>
       {rows.length > 0 && (
         <>
+          <Replication rows={rows} names={eff.map(s=>s.study)} pick={setPicked}/>
           <div className="split" style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr)' }}>
             <div className="card"><SummaryForest ctx={ctx} rows={rows} picked={pickedRow?.taxon} onPick={setPicked} /></div>
             <div className="card">{pickedRow && <TaxonForest ctx={ctx} row={pickedRow} studies={eff.map((e) => e.study)} />}</div>

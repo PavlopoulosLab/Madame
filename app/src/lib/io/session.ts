@@ -48,7 +48,7 @@ export function parseSession(text: string): SessionFile {
   const damaged = (what: string) => new Error(`The session file is damaged: ${what}.`);
   if (!isObj(d) || !isStrArr(d.samples) || !isStrArr(d.features) || !Array.isArray(d.counts) || d.counts.length !== d.features.length) throw damaged('the data table is incomplete');
   if (!d.counts.every((r) => Array.isArray(r) && r.length === d.samples.length)) throw damaged('rows have the wrong number of samples');
-  if (!d.counts.every((r) => r.every((v) => v === null || typeof v === 'number'))) throw damaged('the data table holds values that are not numbers');
+  if (!d.counts.every((r) => r.every((v) => v === null || Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
   // JSON writes NaN as null: read such cells as 0
   if (d.counts.some((r) => r.some((v) => !Number.isFinite(v)))) d.counts = d.counts.map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
   if (d.taxonomy !== undefined && !isObj(d.taxonomy)) throw damaged('the taxonomy is not a table');
@@ -57,9 +57,9 @@ export function parseSession(text: string): SessionFile {
   if (d.notes !== undefined && !isStrArr(d.notes)) throw damaged('the notes are not a list of text');
   if (!isObj(j.settings)) throw damaged('settings are missing');
   // keep only well-formed lineages and metadata rows (processDataset and the metadata views index them directly)
-  const taxonomy: Record<string, string[]> = {};
+  const taxonomy: Record<string, string[]> = Object.create(null);
   for (const [k, v] of Object.entries(d.taxonomy ?? {})) if (isStrArr(v)) taxonomy[k] = v;
-  const metadata: Record<string, Record<string, string>> = {};
+  const metadata: Record<string, Record<string, string>> = Object.create(null);
   for (const [k, v] of Object.entries(d.metadata ?? {})) if (isObj(v)) metadata[k] = Object.fromEntries(Object.entries(v).map(([f, x]) => [f, x == null ? '' : String(x)]));
   const metaFields = d.metaFields ?? [...new Set(Object.values(metadata).flatMap((r) => Object.keys(r)))];
   j.dataset = {

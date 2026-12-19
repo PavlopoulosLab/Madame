@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Ctx, TabId } from './context';
-import { SECTIONS, moduleHasData, parentOf, sectionOf, type TabDef } from './navigation';
+import { WORKSPACE, moduleHasData, parentOf, workflowGroup, type TabDef } from './navigation';
 import { SECTION_ICON } from './sectionStyle';
 
 export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx; close: () => void }) {
@@ -12,7 +12,7 @@ export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx
     try { sessionStorage.setItem('madame.navigation', value ? 'guided' : 'all'); } catch { /* private browsing */ }
   };
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const active = sectionOf(tab).id;
+  const active = workflowGroup(tab);
   const search = query.trim().toLowerCase();
   const go = (id: TabId) => {
     setQuery('');
@@ -41,7 +41,7 @@ export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx
       </>}
       <button className="work-link" onClick={() => go('code')}>How do I reproduce this?</button>
     </details>}
-    {SECTIONS.map(section => {
+    {WORKSPACE.map(section => {
       const tabs = (section.tabs as readonly TabDef[]).filter(t => search
         ? [section.label, section.question, t.label, t.blurb].join(' ').toLowerCase().includes(search)
         : !t.parent);
@@ -50,7 +50,7 @@ export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx
       return <div key={section.id} className="work-group">
         <button className="work-group-label" aria-expanded={open}
           onClick={() => { setQuery(''); setExpanded({ ...expanded, [section.id]: !open }); }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" aria-hidden>{SECTION_ICON[section.id]}</svg>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" aria-hidden>{SECTION_ICON[section.icon]}</svg>
           {section.label}<span aria-hidden>{open ? '−' : '+'}</span>
         </button>
         {open && <>

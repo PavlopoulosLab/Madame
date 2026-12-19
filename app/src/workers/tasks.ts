@@ -52,7 +52,10 @@ function brayCurtis(counts: number[][]): number[][] {
   return D;
 }
 
+import { robustness, stability } from '../lib/methods/explorers';
+
 export const TASKS = {
+  robustness, stability,
   /** log-ratio balance signature, coda4microbiome coda_glmnet (lib/methods/balances); x: samples × taxa */
   balances: async (a: { x: number[][]; y: number[]; opts: import('../lib/methods/balances').BalanceOptions }) => (await import('../lib/methods/balances')).codaGlmnet(a.x, a.y, a.opts),
   /** Sloan neutral community model, optionally on counts rarefied to the smallest sample (lib/methods/neutral) */

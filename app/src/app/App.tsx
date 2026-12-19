@@ -18,7 +18,7 @@ import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
 import Lists, { type TaxonList } from '../features/lists/Lists';
 import type { Ctx, RResults, TabId } from './context';
-import { parentOf, SECTIONS, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
+import { parentOf, WORKSPACE, sectionOf, tabFromHash, TABS, type SectionId } from './navigation';
 import WorkspaceNav from './WorkspaceNav';
 
 import PageNav from './PageNav';
@@ -57,6 +57,10 @@ const Core = lazy(() => import('../features/explore/Core'));
 const NeutralModel = lazy(() => import('../features/explore/NeutralModel'));
 const Patterns = lazy(() => import('../features/network/Patterns'));
 const Diversity = lazy(() => import('../features/explore/Diversity'));
+const Robustness = lazy(() => import('../features/review/Explorers').then(m=>({default:m.Robustness})));
+import {Metadata,Workflow,Quick,type Snapshot} from '../features/review/Review';
+const SampleReport = lazy(() => import('../features/review/SampleReport'));
+const Taxon = lazy(() => import('../features/review/Profiles').then(m=>({default:m.Taxon})));
 const Differential = lazy(() => import('../features/compare/Differential'));
 const HeatTree = lazy(() => import('../features/explore/HeatTree'));
 const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
@@ -102,6 +106,7 @@ export default function App() {
   // remember the last view opened in each section, so switching sections returns to it
   const [lastInSection, setLastInSection] = useState<Partial<Record<SectionId, TabId>>>({});
   const section = sectionOf(tab);
+  const workflowSection = WORKSPACE.find(g=>g.tabs.some(t=>t.id===tab));
   useEffect(() => setLastInSection((m) => (m[section.id] === tab ? m : { ...m, [section.id]: tab })), [tab, section.id]);
 
   const [navigation, setNavigation] = useState(() => matchMedia('(min-width: 1000px)').matches);
@@ -157,6 +162,7 @@ export default function App() {
   };
   const openSession = async (f: File) => {
     try {
+      if (f.size > 200 * 1024 * 1024) throw Error('Session exceeds 200 MiB.');
       const j = parseSession(await f.text());
       const st0 = { ...defaultSettings(j.dataset), ...j.settings }; // before setDs, so a failure leaves the current analysis
       setDs(j.dataset);
@@ -318,7 +324,12 @@ export default function App() {
   }, [groups, proc]);
 
   const div = useDiversity(ds, proc, st);
+  const [snapshots,save]=useState<Snapshot[]>([]);
+  const [focus,setFocus]=useState({samples:'',taxa:'',revision:0});
+  useEffect(()=>{save([]);setFocus({samples:'',taxa:'',revision:0})},[dsAll]);
   const ctx: Ctx = {
+    snapshots,saveSnapshot:x=>save(old=>[x,...old].slice(0,20)),restore:setStRaw,
+    focused:focus,focus:(k,x)=>setFocus(f=>({...f,[k]:x,revision:f.revision+1})),
     div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, progress: daTask.progress, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
     toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
@@ -338,13 +349,13 @@ export default function App() {
             <Logo />
           </a>
           {tab === 'home' ? <nav className="tabs" aria-label="Sections">
-            {SECTIONS.map((sec) => (
-              <button key={sec.id} className={'tab' + (section.id === sec.id ? ' active' : '')} title={sec.blurb || undefined}
-                onClick={() => goto(lastInSection[sec.id] ?? sec.tabs[0].id)}>{sec.label}</button>
+            {WORKSPACE.map((sec) => (
+              <button key={sec.id} className={'tab' + (section.id === sec.id ? ' active' : '')} title={sec.question || undefined}
+                onClick={() => goto(sec.tabs.find(t=>t.id===lastInSection[sec.icon])?.id ?? sec.tabs[0].id)}>{sec.label}</button>
             ))}
           </nav> : <>
             <button className="work-toggle" aria-expanded={navigation} onClick={() => togglePanel('left')}>☰ Analyses</button>
-            <span className="work-status">{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</span>
+            <Quick ctx={ctx}/><span className="work-status">{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</span>
             <button className="work-toggle" aria-expanded={settings} onClick={() => togglePanel('right')}>Settings</button>
           </>}
           <button className="icon-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>⤓<span className="share-label"> Save</span></button>
@@ -377,7 +388,7 @@ export default function App() {
             <div className="masthead">
               <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[section.id]}</svg></span>
               <div className="masthead-text">
-                <div className="masthead-crumb">{section.label}{section.question ? <span> · {section.question}</span> : null}</div>
+                <div className="masthead-crumb">{workflowSection?.label} <span> · {workflowSection?.question}</span></div>
                 <div className="masthead-title">{TABS.find((t) => t.id === parentOf(tab))?.label}<span className="masthead-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span></div>
               </div>
               {VIEW_TOOLS[tab] && <span className="masthead-tools"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={18} link />)}</span>}
@@ -394,6 +405,11 @@ export default function App() {
           {tab === 'core' && <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>}
           {tab === 'patterns' && <Patterns ctx={ctx} />}
           {tab === 'diversity' && <Diversity ctx={ctx} />}
+          {tab === 'metadata' && <Metadata ctx={ctx}/>}
+          {tab === 'workflow' && <Workflow ctx={ctx}/>}
+          {tab === 'samples' && <SampleReport key={focus.revision} ctx={ctx} />}
+          {tab === 'taxon' && <Taxon key={focus.revision} ctx={ctx} />}
+          {tab === 'robustness' && <Robustness ctx={ctx} />}
           {tab === 'differential' && <Differential ctx={ctx} />}
           {tab === 'network' && <Network ctx={ctx} />}
           {tab === 'enrichment' && <Enrichment ctx={ctx} />}

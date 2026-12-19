@@ -3,6 +3,7 @@ import { idOf, useTask } from '../../workers/useTask';
 import type { Ctx } from '../../app/context';
 import { ASSOC_LABEL, NO_TEST, cooccurrence, cytoscapeJson, differentialAssociations, edgeListTsv, graphml, type Assoc, type Net } from '../../lib/methods/network';
 import { twoLayerEdges, type XEdge } from '../../lib/io/networkExport';
+import { Stability } from '../review/Explorers';
 import LabExports from './LabExports';
 import { CYTOSCAPE_LOGO } from '../../lib/io/sendTo';
 import LayoutPick from './LayoutPick';
@@ -146,6 +147,9 @@ export default function Network({ ctx }: { ctx: Ctx }) {
         {netAll.nSamples < 10 && <div className="note">Fewer than 10 samples: correlation networks are unreliable at this size.</div>}
       </div>
 
+      {scope !== 'compare' && !usePerm
+        ? <Stability ctx={ctx} samples={sampleSet} options={{method,minAbs,minPrev,alpha}} />
+        : <p className="note">For bootstrap stability choose a single network without permutation filtering.</p>}
       <div className="card">
         <Figure title={scope === 'compare' ? `Networks: ${st.groupA} vs ${st.groupB}` : `Network (${scopeLabel})`} name={`network_${scope}`}
           subtitle={<>Blue solid = positive association, coral dashed = negative; edge width = strength. {colorBy === 'module' ? 'Colour = module.' : colorBy === 'phylum' ? 'Colour = phylum.' : `Colour = differential call (${st.groupB} vs ${st.groupA}).`} {colorBy !== 'call' && 'A coloured ring marks a consensus differential taxon.'} Click a node to select it everywhere.</>}

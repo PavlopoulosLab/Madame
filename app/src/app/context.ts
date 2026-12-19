@@ -11,7 +11,13 @@ export type { TabId } from './navigation';
 
 export interface RResults { key: string; defs: MethodDef[]; res: Record<string, MethodResult[]>; include: boolean; ran: string }
 
+import type {Snapshot} from '../features/review/Review';
 export interface Ctx {
+  snapshots:Snapshot[];
+  saveSnapshot:(x:Snapshot)=>void;
+  restore:(s:Settings)=>void;
+  focused:{samples:string;taxa:string};
+  focus:(k:'samples'|'taxa',x:string)=>void;
   /** the analysed samples (after subsetting) */
   ds: Dataset;
   /** the full imported dataset */
