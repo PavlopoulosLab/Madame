@@ -64,8 +64,37 @@ test('workflow and advanced navigation', async ({page})=>{
  await expect(draft).not.toHaveValue(/flagged|at least one|discoveries/);
  await page.getByLabel('Branch name').fill('Baseline');
  await page.getByRole('button',{name:'Save branch'}).click();
- await page.getByRole('button',{name:'Restore Baseline'}).click();
+  await page.getByRole('spinbutton',{name:'Depth',exact:true}).fill('120');
+  await expect(page.getByRole('button',{name:'Download Markdown'})).toBeDisabled();
+  await expect(page.getByText(/draft belongs to earlier/)).toBeVisible();
+  await page.getByRole('button',{name:'Restore Baseline'}).click();
+  await page.getByRole('button',{name:'Refresh from results'}).click();
+  await expect(page.getByRole('button',{name:'Download Markdown'})).toBeEnabled();
  await page.keyboard.press('Control+k');
  await page.getByRole('dialog').getByRole('button',{name:'Metadata quality',exact:true}).click();
  await expect(page.getByRole('button',{name:'Download preview'})).toBeVisible();
+});
+
+test('relative input excludes count models from results and exports',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/#data');
+  const samples=Array.from({length:16},(_,i)=>'s'+i);
+  const dataset={samples,features:['x','y','z'],isRelative:true,name:'proportions',source:'test',notes:[],taxonomy:{},
+    metadata:Object.fromEntries(samples.map((s,i)=>[s,{group:i<8?'A':'B'}])),metaFields:['group'],
+    counts:[samples.map((_,i)=>.1+.03*i),samples.map((_,i)=>.8-.03*i),samples.map(()=>.1)]};
+  const session={madame:'session',version:1,created:new Date().toISOString(),tab:'differential',dataset,selected:[],lists:[],
+    settings:{groupField:'group',groupA:'A',groupB:'B',rank:'Genus',minDepth:0,minPrevalence:0,minRelAbundance:0,alpha:.05,normalisation:'relative',topN:10}};
+  await page.locator('input[type=file]').first().setInputFiles({name:'relative.madame.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(session))});
+  await expect(page.getByText(/Count models and R submission are disabled/)).toBeVisible();
+  await expect(page.getByLabel('Volcano method').locator('option')).toHaveCount(3);
+  const nav=page.getByRole('navigation',{name:'Analysis navigation'});
+  await nav.getByRole('button',{name:'Report',exact:true}).click();
+  await nav.getByRole('button',{name:'R / Python code'}).click();
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download analysis ZIP'}).click();
+  const files=unzipSync(readFileSync(await (await pending).path()));
+  expect(files['madame_counts.tsv']).toBeUndefined();
+  expect(JSON.parse(strFromU8(files['processed.json'])).counts).toBeUndefined();
+  expect(JSON.parse(strFromU8(files['manifest.json'])).methods).toEqual(['clr_t','wilcox']);
+  expect(strFromU8(files['methods.txt'])).toContain('Count models were excluded');
 });

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "benchmark:da": "esbuild src/test/benchmarkDA.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/bench-da.mjs && node node_modules/.cache/bench-da.mjs",
     "validate": "esbuild src/test/validation.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/validation.mjs && node node_modules/.cache/validation.mjs",
     "dev": "vite",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.server.json && vite build",

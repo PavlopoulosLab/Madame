@@ -2,7 +2,7 @@ import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import Diagnostics from "./Diagnostics";
-import { voteThreshold, METHODS, type DARow, type MethodId } from '../../lib/methods/da';
+import { requiredVotes, voteThreshold, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import DiffViews from './DiffViews';
 import RBackend from './RBackend';
@@ -30,19 +30,23 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>Differential abundance: {ctx.contrast.title}</h2>
         {ctx.design ? (
-          <p className="lede">Design <code>{ctx.design.d.formula}</code>, coefficient <b>{ctx.design.label}</b>{ctx.contrast.numeric && ctx.st.design?.standardise ? ' (log2 fold change per standard deviation)' : ''}; {ctx.design.d.samples.length} samples with complete metadata{ctx.design.d.dropped ? ` (${ctx.design.d.dropped} dropped)` : ''}, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four covariate-adjusted methods{ctx.design.d.terms.some((t) => t.type === 'block') ? ' with the block as a fixed effect (paired design)' : ''}; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. The prevalence model votes but its log-odds effect is not averaged into the consensus effect size.</p>
+          <p className="lede">Design <code>{ctx.design.d.formula}</code>, coefficient <b>{ctx.design.label}</b>{ctx.contrast.numeric && ctx.st.design?.standardise ? ' (log2 fold change per standard deviation)' : ''}; {ctx.design.d.samples.length} samples with complete metadata{ctx.design.d.dropped ? ` (${ctx.design.d.dropped} dropped)` : ''}, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. {ctx.proc.isRelative ? 'Relative inputs use CLR regression only.' : ctx.design.d.terms.some(t=>t.type==='block') ? 'The browser prevalence model is excluded because it cannot account for subject blocks.' : 'The prevalence model contributes a vote. Its log-odds effect is excluded from the median.'}</p>
         ) : (
-          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Four methods run side by side; a taxon is a <b>consensus hit</b> when at least half of them call it at FDR &lt; {st.alpha} in the same direction. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch <b>Compare ▾</b> (Settings) to <b>Design formula</b>.</p>
+          <p className="lede">{nB} vs {nA} samples, {da.length} {ctx.proc.rank.toLowerCase()}-level taxa. Ranks are also combined with Robust Rank Aggregation (RRA). Need covariates, a continuous variable or paired samples? Switch <b>Compare ▾</b> (Settings) to <b>Design formula</b>.</p>
         )}
-        <p className="note">Consensus is exploratory. The threshold applies within each method. Agreement does not guarantee control of the false discovery rate across consensus calls.</p>
+        <p className="note"> {ctx.proc.isRelative && 'Relative input. Count models and R submission are disabled. '}{ctx.methods.length === 1 ? 'One model available. Use the individual model results. Consensus calls are disabled.' : 'Exploratory agreement requires at least '+requiredVotes(ctx.methods.length)+' of '+ctx.methods.length+' methods in the same direction.'} The threshold applies within each method. Agreement does not guarantee control of the false discovery rate across consensus calls.</p>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
-          {METHODS.map((m) => <div key={m.id} className="stat" title={m.desc}><b>{sigBy(m.id)}</b><span>{m.name}</span></div>)}
-          <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{cons.length}</b><span>consensus ({cons.filter((r) => r.call === 'up').length}↑ {cons.filter((r) => r.call === 'down').length}↓)</span></div>
+          {ctx.methods.map((m) => <div key={m.id} className="stat" title={m.desc}><b>{sigBy(m.id)}</b><span>{m.name}</span></div>)}
+          {ctx.methods.length>1 && <div className="stat" style={{ background: 'var(--teal-soft)' }}><b>{cons.length}</b><span>consensus ({cons.filter((r) => r.call === 'up').length}↑ {cons.filter((r) => r.call === 'down').length}↓)</span></div>}
         </div>
+        {ctx.methods.length>2 && <p className="note">Directional agreement · {ctx.methods.slice(requiredVotes(ctx.methods.length)-1).map((_,i)=>{
+          const votes=requiredVotes(ctx.methods.length)+i;
+          return '≥ '+votes+' of '+ctx.methods.length+' methods: '+cons.filter(r=>r.nSig>=votes).length+' taxa';
+        }).join(' · ')}. Shared confounding can affect every method.</p>}
         {!ctx.design && nA + nB < 12 && <div className="note">Small groups: p-values from rank tests are coarse with fewer than ~6 samples per group.</div>}
       </div>
       <Diagnostics ctx={ctx} />
-      <div className="card"><RBackend ctx={ctx} /></div>
+      {!ctx.proc.isRelative && <div className="card"><RBackend ctx={ctx} /></div>}
       <div className="grid2">
         <div className="card"><Volcano ctx={ctx} da={da} /></div>
         <div className="card"><UpSet ctx={ctx} da={da} /></div>
@@ -60,12 +64,12 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const [mode, setMode] = useState<VolMode>('consensus');
   const [brush, setBrush] = useState<null | { x0: number; y0: number; x1: number; y1: number }>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const active = METHODS.some(m => m.id === mode) ? mode : 'consensus';
+  const active = ctx.methods.length===1 ? ctx.methods[0].id : ctx.methods.some(m => m.id === mode) ? mode : 'consensus';
   const consensus = active === 'consensus';
   const metric = consensus ? 'directional vote threshold' : 'adjusted p';
   const pts = da.map(r => {
     const e = consensus ? r.consensusEffect : r.methods[active].effect;
-    const q = consensus ? voteThreshold(r, METHODS) : r.methods[active].q;
+    const q = consensus ? voteThreshold(r, ctx.methods) : r.methods[active].q;
     return { r, e, q, ly: -Math.log10(Math.max(q, 1e-300)), sig: q < st.alpha };
   }).filter(p => Number.isFinite(p.e) && Number.isFinite(p.ly));
   const W = 520, H = 420, m = { l: 48, r: 14, t: 14, b: 44 };
@@ -91,11 +95,11 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
     setBrush(null);
   };
   return (
-    <Figure title="Volcano plot" name={`volcano_${mode}`}
+    <Figure title="Volcano plot" name={`volcano_${active}`}
       subtitle={`log2 fold change (${ctx.contrast.b} / ${ctx.contrast.a}) vs −log10 ${metric}. ${da.length - pts.length} omitted without a finite score. Drag a box to select taxa; click a point to toggle it.`}
       tools={<select className="input" style={{ width: 'auto' }} aria-label="Volcano method" value={active} onChange={(e) => setMode(e.target.value as VolMode)}>
-        <option value="consensus">Consensus (≥ half of methods)</option>
-        {METHODS.map((mm) => <option key={mm.id} value={mm.id}>{mm.name}</option>)}
+        {ctx.methods.length>1 && <option value="consensus">Exploratory agreement</option>}
+        {ctx.methods.map((mm) => <option key={mm.id} value={mm.id}>{mm.name}</option>)}
       </select>}>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Volcano plot" style={{ touchAction: 'none', userSelect: 'none' }}
         onMouseDown={(e) => { const p = toLocal(e); setBrush({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
@@ -116,7 +120,7 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
           return (
             <circle key={p.r.taxon} cx={x(p.e)} cy={y(p.ly)} r={isSel ? 6.5 : 4.5} fill={col} fillOpacity={p.sig ? 0.85 : 0.6} stroke={isSel ? 'var(--ink)' : 'var(--panel)'} strokeWidth={isSel ? 2 : 0.8} style={{ cursor: 'pointer' }}
               onMouseDown={(e) => e.stopPropagation()} onClick={() => ctx.toggle(p.r.taxon)}
-              onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.e.toFixed(2)} · ${metric} ${fmtP(p.q)}<br>${esc(ctx.contrast.a)} ${fmtPct(p.r.meanA)} → ${esc(ctx.contrast.b)} ${fmtPct(p.r.meanB)}<br>${p.r.nSig}/${METHODS.length} methods agree`)} onMouseLeave={hideTip} />
+              onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.e.toFixed(2)} · ${metric} ${fmtP(p.q)}<br>${esc(ctx.contrast.a)} ${fmtPct(p.r.meanA)} → ${esc(ctx.contrast.b)} ${fmtPct(p.r.meanB)}<br>${p.r.nSig}/${ctx.methods.length} methods agree`)} onMouseLeave={hideTip} />
           );
         })}
         {placeLabels(labelled.map((p) => ({ key: p.r.taxon, x: x(p.e), y: y(p.ly), text: trunc(p.r.taxon, 22), side: p.e > 0 ? 'right' : 'left' })), { x0: m.l, x1: W - m.r, y0: m.t + 14, y1: H - m.b }, pts.filter((p) => p.sig).map((p) => ({ x: x(p.e), y: y(p.ly), r: 4.5 })))
@@ -137,17 +141,17 @@ function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
 
 function UpSet({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const { st } = ctx;
-  const sets = METHODS.map((m) => new Set(da.filter((r) => r.methods[m.id].q < st.alpha).map((r) => r.taxon)));
+  const sets = ctx.methods.map((m) => new Set(da.filter((r) => r.methods[m.id].q < st.alpha).map((r) => r.taxon)));
   const combos = useMemo(() => {
     const map = new Map<string, string[]>();
     da.forEach((r) => {
-      const key = METHODS.map((_, k) => (sets[k].has(r.taxon) ? '1' : '0')).join('');
+      const key = ctx.methods.map((_, k) => (sets[k].has(r.taxon) ? '1' : '0')).join('');
       if (key.includes('1')) { if (!map.has(key)) map.set(key, []); map.get(key)!.push(r.taxon); }
     });
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
   }, [da, st.alpha]);
   const W = 520, m = { l: 150, t: 16 }, barH = 150, rowH = 24;
-  const H = m.t + barH + 14 + METHODS.length * rowH + 16;
+  const H = m.t + barH + 14 + ctx.methods.length * rowH + 16;
   const colW = Math.min(36, (W - m.l - 10) / Math.max(1, combos.length));
   const maxC = Math.max(1, ...combos.map((c) => c[1].length));
   const maxS = Math.max(1, ...sets.map((s) => s.size));
@@ -155,25 +159,25 @@ function UpSet({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   return (
     <Figure title="Agreement between methods (UpSet)" name="upset"
       subtitle="Taxa significant per method and their overlaps. Click a bar to select that intersection."
-      onCsv={() => download('upset.tsv', toTsv(['methods', 'n', 'taxa'], combos.map(([k, t]) => [METHODS.filter((_, i) => k[i] === '1').map((mm) => mm.short).join('+'), t.length, t.join(';')])))}>
+      onCsv={() => download('upset.tsv', toTsv(['methods', 'n', 'taxa'], combos.map(([k, t]) => [ctx.methods.filter((_, i) => k[i] === '1').map((mm) => mm.short).join('+'), t.length, t.join(';')])))}>
       {combos.length === 0 ? <p className="muted">No method finds significant taxa at FDR &lt; {st.alpha}.</p> : (
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="UpSet plot">
           {niceTicks(0, maxC, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W} y1={yb(t)} y2={yb(t)} /><text x={m.l - 6} y={yb(t) + 4} textAnchor="end">{t}</text></g>)}
           {combos.map(([key, taxa], c) => {
             const cx = m.l + c * colW + colW / 2;
-            const on = METHODS.map((_, k) => key[k] === '1');
+            const on = ctx.methods.map((_, k) => key[k] === '1');
             const all = on.every(Boolean);
             return (
               <g key={key} style={{ cursor: 'pointer' }} onClick={() => ctx.setSelected(new Set(taxa))}
-                onMouseMove={(e) => showTip(e, `<b>${taxa.length} taxa</b> · ${METHODS.filter((_, k) => on[k]).map((mm) => mm.short).join(' ∩ ')}<br>${taxa.slice(0, 12).map(esc).join(', ')}${taxa.length > 12 ? '…' : ''}`)} onMouseLeave={hideTip}>
+                onMouseMove={(e) => showTip(e, `<b>${taxa.length} taxa</b> · ${ctx.methods.filter((_, k) => on[k]).map((mm) => mm.short).join(' ∩ ')}<br>${taxa.slice(0, 12).map(esc).join(', ')}${taxa.length > 12 ? '…' : ''}`)} onMouseLeave={hideTip}>
                 <rect x={cx - colW * 0.35} width={colW * 0.7} y={yb(taxa.length)} height={yb(0) - yb(taxa.length)} fill={all ? 'var(--teal)' : 'var(--violet)'} rx={2} />
                 <text x={cx} y={yb(taxa.length) - 3} textAnchor="middle" fontSize={10}>{taxa.length}</text>
-                {METHODS.map((_, k) => <circle key={k} cx={cx} cy={m.t + barH + 14 + k * rowH + rowH / 2} r={5.5} fill={on[k] ? 'var(--ink)' : 'var(--line)'} />)}
+                {ctx.methods.map((_, k) => <circle key={k} cx={cx} cy={m.t + barH + 14 + k * rowH + rowH / 2} r={5.5} fill={on[k] ? 'var(--ink)' : 'var(--line)'} />)}
                 {(() => { const ks = on.map((o, k) => (o ? k : -1)).filter((k) => k >= 0); return ks.length > 1 ? <line x1={cx} x2={cx} y1={m.t + barH + 14 + ks[0] * rowH + rowH / 2} y2={m.t + barH + 14 + ks[ks.length - 1] * rowH + rowH / 2} stroke="var(--ink)" strokeWidth={2} /> : null; })()}
               </g>
             );
           })}
-          {METHODS.map((mm, k) => {
+          {ctx.methods.map((mm, k) => {
             const yy = m.t + barH + 14 + k * rowH;
             const w = (sets[k].size / maxS) * 50;
             return (
@@ -192,19 +196,19 @@ function UpSet({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
 function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const { st, selected } = ctx;
   const rows = useMemo(() => {
-    const hits = da.filter((r) => METHODS.some((m) => r.methods[m.id].q < st.alpha) || selected.has(r.taxon));
+    const hits = da.filter((r) => ctx.methods.some((m) => r.methods[m.id].q < st.alpha) || selected.has(r.taxon));
     const base = hits.length ? hits : [...da].sort((a, b) => a.rra - b.rra).slice(0, 20);
     return [...base].sort((a, b) => b.consensusEffect - a.consensusEffect).slice(0, 60);
   }, [da, st.alpha, selected]);
-  const cols = [...METHODS.map((m) => ({ id: m.id as string, name: m.short })), { id: 'consensus', name: 'Consensus' }];
-  const lim = maxOf(rows.flatMap((r) => METHODS.map((m) => Math.abs(r.methods[m.id].effect))), 1);
+  const cols = [...ctx.methods.map((m) => ({ id: m.id as string, name: m.short })), { id: 'consensus', name: 'Consensus' }];
+  const lim = maxOf(rows.flatMap((r) => ctx.methods.map((m) => Math.abs(r.methods[m.id].effect))), 1);
   const cw = 74, rh = 15;
   const m = { l: 220, t: 34, r: 140 };
   const W = m.l + cols.length * cw + m.r, H = m.t + rows.length * rh + 40;
   return (
     <Figure title="Methods × taxa" name="methods_heatmap"
       subtitle={`Effect size (log2 fold change) per method; ● = FDR < ${st.alpha}. Rows are taxa called by any method, ordered by consensus effect. Disagreement between methods is itself a result.`}
-      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...METHODS.flatMap((mm) => [`${mm.short}_log2FC`, `${mm.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_q', 'call'], rows.map((r) => [r.taxon, ...METHODS.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.nSig, r.rraQ, r.call])))}>
+      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...ctx.methods.flatMap((mm) => [`${mm.short}_log2FC`, `${mm.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_q', 'call'], rows.map((r) => [r.taxon, ...ctx.methods.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.nSig, r.rraQ, r.call])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Methods by taxa heatmap" className={W > 1000 ? 'fixed' : ''}>
         {cols.map((c, k) => <text key={c.id} x={m.l + k * cw + cw / 2} y={m.t - 10} textAnchor="middle" fontSize={11} fontWeight={c.id === 'consensus' ? 700 : 500}>{c.name}</text>)}
         {rows.map((r, i) => {
@@ -224,7 +228,7 @@ function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
                   </g>
                 );
               })}
-              <text x={m.l + cols.length * cw + 14} y={yy + rh * 0.75} fontSize={10} style={{ fill: 'var(--muted)' }}>{r.nSig}/{METHODS.length} · {r.call === 'ns' ? '' : r.call === 'up' ? '↑ ' + trunc(ctx.contrast.b, 10) : '↓ ' + trunc(ctx.contrast.b, 10)}</text>
+              <text x={m.l + cols.length * cw + 14} y={yy + rh * 0.75} fontSize={10} style={{ fill: 'var(--muted)' }}>{r.nSig}/{ctx.methods.length} · {r.call === 'ns' ? '' : r.call === 'up' ? '↑ ' + trunc(ctx.contrast.b, 10) : '↓ ' + trunc(ctx.contrast.b, 10)}</text>
             </g>
           );
         })}
@@ -251,8 +255,8 @@ function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   });
   const th = (k: SortKey, label: string) => <th onClick={() => setSort({ k, dir: sort.k === k ? (-sort.dir as 1 | -1) : 1 })}>{label}{sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>;
   const exportAll = () => download(`differential_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, toTsv(
-    ['taxon', 'lineage', `mean_${ctx.contrast.a}`, `mean_${ctx.contrast.b}`, 'prevalence', ...METHODS.flatMap((m) => [`${m.short}_log2FC`, `${m.short}_p`, `${m.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_rho', 'RRA_q', 'call'],
-    da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...METHODS.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.nSig, r.rra, r.rraQ, r.call])));
+    ['taxon', 'lineage', `mean_${ctx.contrast.a}`, `mean_${ctx.contrast.b}`, 'prevalence', ...ctx.methods.flatMap((m) => [`${m.short}_log2FC`, `${m.short}_p`, `${m.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_rho', 'RRA_q', 'call'],
+    da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...ctx.methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.nSig, r.rra, r.rraQ, r.call])));
   return (
     <>
       <div className="figure-head">
@@ -264,15 +268,15 @@ function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
       </div>
       <div className="scroll">
         <table className="data" data-nosort>
-          <thead><tr>{th('taxon', 'Taxon')}{th('meanA', ctx.contrast.a)}{th('meanB', ctx.contrast.b)}{th('consensusEffect', 'log2FC')}{METHODS.map((m) => <th key={m.id} onClick={() => setSort({ k: m.id, dir: sort.k === m.id ? (-sort.dir as 1 | -1) : 1 })} title={m.desc}>{m.short} q</th>)}{th('nSig', 'agree')}{th('rra', 'RRA q')}<th>call</th></tr></thead>
+          <thead><tr>{th('taxon', 'Taxon')}{th('meanA', ctx.contrast.a)}{th('meanB', ctx.contrast.b)}{th('consensusEffect', 'log2FC')}{ctx.methods.map((m) => <th key={m.id} onClick={() => setSort({ k: m.id, dir: sort.k === m.id ? (-sort.dir as 1 | -1) : 1 })} title={m.desc}>{m.short} q</th>)}{th('nSig', 'agree')}{th('rra', 'RRA q')}<th>call</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.taxon} className={selected.has(r.taxon) ? 'sel' : ''} onClick={() => ctx.toggle(r.taxon)} style={{ cursor: 'pointer' }}>
                 <td title={r.lineage.join(' › ')}><b>{trunc(r.taxon, 36)}</b></td>
                 <td>{fmtPct(r.meanA)}</td><td>{fmtPct(r.meanB)}</td>
                 <td style={{ color: r.consensusEffect > 0 ? 'var(--coral)' : 'var(--teal)' }}>{r.consensusEffect.toFixed(2)}</td>
-                {METHODS.map((m) => <td key={m.id} style={{ fontWeight: r.methods[m.id].q < st.alpha ? 700 : 400 }}>{fmtP(r.methods[m.id].q)}</td>)}
-                <td>{r.nSig}/{METHODS.length}</td><td>{fmtP(r.rraQ)}</td>
+                {ctx.methods.map((m) => <td key={m.id} style={{ fontWeight: r.methods[m.id].q < st.alpha ? 700 : 400 }}>{fmtP(r.methods[m.id].q)}</td>)}
+                <td>{r.nSig}/{ctx.methods.length}</td><td>{fmtP(r.rraQ)}</td>
                 <td>{r.call !== 'ns' && <span className={'pill ' + r.call}>{r.call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span>}</td>
               </tr>
             ))}
@@ -280,7 +284,8 @@ function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         </table>
       </div>
       <div className="note info" style={{ marginTop: 12 }}>
-        <b>Coming next (Phase 2):</b> send the selected or consensus taxa to a taxon-set enrichment against BugSigDB, Disbiome and GMrepo, and a replication view showing how often each taxon is reported up or down in published studies of the same disease. ALDEx2-like and LinDA-like follow the published algorithms and are validated against the R packages (see below); use the <a href="#code" onClick={(e) => { e.preventDefault(); ctx.goto('code'); }}>Code</a> tab to rerun the reference packages (ANCOM-BC2, ALDEx2, MaAsLin 2, LinDA, DESeq2) in R.
+        <button className="btn small" onClick={()=>ctx.goto('enrichment')}>Explore taxon sets</button>{' '}
+        <button className="btn small" onClick={()=>ctx.goto('code')}>Review methods and export</button>
       </div>
     </>
   );

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, TabId } from '../../app/context';
 import { WORKSPACE, TABS } from '../../app/navigation';
 import { exampleDataset } from '../../data/example';
-import { METHODS, voteThreshold } from '../../lib/methods/da';
+import { voteThreshold } from '../../lib/methods/da';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { CYTOSCAPE_LOGO, TOOL_INFO } from '../../lib/io/sendTo';
 import { Logo, TAXON_COLORS, ToolLogo, esc, hideTip, lin, showTip } from '../../ui';
@@ -47,7 +47,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
             </div>
             <div className="hero2-stats">
               <Stat n={nViews} label="analysis views" />
-              <Stat n={METHODS.length} label="DA methods in consensus" />
+              <Stat n={ctx.methods.length} label="Active DA methods" />
               <Stat n={N_VALIDATION_REPORTS} label="modules validated against R" />
               <Stat n={0} label="bytes uploaded" />
             </div>
@@ -86,7 +86,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           <div className="bento">
             <button className="tile tile-big" onClick={() => ctx.goto('differential')}>
               <b>Compare evidence across methods</b>
-              <span>{METHODS.length} differential abundance methods run side by side; an exploratory call requires at least half to support the same direction. Optional ANCOM-BC2, MaAsLin 3 and ALDEx2 runs in R join the vote.</span>
+              <span>{ctx.methods.length} differential abundance methods run side by side; an exploratory call requires at least two and at least half to support the same direction. {!ctx.proc.isRelative && 'Optional R results can join the vote.'}</span>
               <AgreementMatrix ctx={ctx} />
               <span className="tile-go">Open differential abundance →</span>
             </button>
@@ -207,7 +207,7 @@ function MiniVolcano({ ctx }: { ctx: Ctx }) {
   const da = ctx.da;
   if (!da) return <div className="showcase-empty">{ctx.daStatus.busy ? 'Computing differential abundance…' : 'Choose two groups to compare.'}</div>;
   const pts = da.map((r) => {
-    const q = voteThreshold(r, METHODS);
+    const q = ctx.methods.length===1 ? r.methods[ctx.methods[0].id].q : voteThreshold(r, ctx.methods);
     return { r, x: r.consensusEffect, y: -Math.log10(Math.max(q, 1e-12)) };
   }).filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
   const ex = Math.max(1, ...pts.map((p) => Math.abs(p.x))) * 1.1;
@@ -223,7 +223,7 @@ function MiniVolcano({ ctx }: { ctx: Ctx }) {
         <circle key={p.r.taxon} cx={x(p.x)} cy={y(p.y)} r={p.r.call === 'ns' ? 3.5 : 6} className="sc-pop" style={{ animationDelay: `${Math.min(i * 6, 600)}ms`, cursor: 'pointer' }}
           fill={p.r.call === 'up' ? '#fb7185' : p.r.call === 'down' ? '#2dd4bf' : 'rgba(255,255,255,0.28)'}
           onClick={() => { ctx.toggle(p.r.taxon); ctx.goto('differential'); }}
-          onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.x.toFixed(2)} · ${p.r.nSig}/${METHODS.length} methods agree`)} onMouseLeave={hideTip} />
+          onMouseMove={(e) => showTip(e, `<b>${esc(p.r.taxon)}</b><br>log2FC ${p.x.toFixed(2)} · ${p.r.nSig}/${ctx.methods.length} methods agree`)} onMouseLeave={hideTip} />
       ))}
       {labels.map((p) => <text key={'l' + p.r.taxon} x={x(p.x) + (p.x > 0 ? -9 : 9)} y={y(p.y) + 4} textAnchor={p.x > 0 ? 'end' : 'start'} className="sc-label">{p.r.taxon}</text>)}
       <text x={M} y={H - 6} className="sc-label" style={{ fill: '#2dd4bf' }}>← {ctx.contrast.a}</text>
@@ -302,11 +302,11 @@ function AgreementMatrix({ ctx }: { ctx: Ctx }) {
   const top = [...da].sort((a, b) => b.nSig - a.nSig || Math.abs(b.consensusEffect) - Math.abs(a.consensusEffect)).slice(0, 10);
   return (
     <div className="agree" aria-label="Which methods call the top taxa significant">
-      <div className="agree-row agree-head"><span />{METHODS.map((m) => <span key={m.id} title={m.name}>{m.short}</span>)}</div>
+      <div className="agree-row agree-head"><span />{ctx.methods.map((m) => <span key={m.id} title={m.name}>{m.short}</span>)}</div>
       {top.map((r) => (
         <div key={r.taxon} className="agree-row">
           <span className="agree-taxon">{r.taxon}</span>
-          {METHODS.map((m) => {
+          {ctx.methods.map((m) => {
             const res = r.methods[m.id];
             const sig = res && res.q < ctx.st.alpha;
             return <span key={m.id}><i className={sig ? (res.effect > 0 ? 'up' : 'down') : ''} /></span>;

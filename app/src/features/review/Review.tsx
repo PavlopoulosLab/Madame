@@ -54,14 +54,17 @@ export function Workflow({ctx:c}:{ctx:Ctx}){
  const [name,set]=useState(''),[error,warn]=useState('');
  const s=c.st, {rank,minDepth,minPrevalence,minRelAbundance,alpha}=s;
  const recipe={rank,minDepth,minPrevalence,minRelAbundance,alpha};
- const summary=c.proc.samples.length+' samples, '+c.proc.taxa.length+' features at '+rank+' rank. '+c.contrast.title+'.';
- const draft='## Methods\n\nWe used MADAME with minimum depth '+minDepth+', prevalence '+minPrevalence+' and relative abundance threshold '+minRelAbundance+'.\n\n## Analysis scope\n\n'+summary;
+ const summary=c.proc.samples.length+' retained samples, '+c.proc.taxa.length+' features at '+rank+' rank. '+(s.design?.enabled ? (c.design ? c.design.label+' (model n = '+c.design.d.samples.length+')' : 'Design unavailable') : (s.groupField && s.groupA!==s.groupB ? c.contrast.title+' (group sizes '+c.idxB.length+' and '+c.idxA.length+')' : 'No group contrast'))+'.';
+ const draft='## Methods\n\nWe used MADAME with '+(c.proc.isRelative?'relative input (depth filter unavailable)':'minimum depth '+minDepth)+', prevalence '+minPrevalence+' and relative abundance threshold '+minRelAbundance+'.\n\n## Analysis scope\n\n'+summary;
+ const version=JSON.stringify([c.analysisKey,s,c.dsAll.name]);
+ const [source,stamp]=useState(version);
  const [text,write]=useState(draft);
+ const outdated=version!==source;
  return <section className="card review"><h2>Workflow review</h2>
  <h3>1 · Aggregate and filter</h3>
  <label>Rank <select value={rank} onChange={e=>c.setSt({rank:e.target.value as Settings['rank']})}>{RANKS.map(r=><option key={r}>{r}</option>)}</select></label>
- {(['minDepth','minPrevalence','minRelAbundance','alpha'] as const).map((k,i)=><label key={k}>{['Depth','Prevalence','Detection','FDR'][i]} <input type="number" step={i?0.001:1} min={i===3?0.000001:0} max={i?1:1e9} value={s[k]} onChange={e=>{if(e.target.value&&e.target.validity.rangeOverflow===false&&!e.target.validity.rangeUnderflow&&(i||Number.isInteger(+e.target.value)))c.setSt({[k]:+e.target.value})}}/></label>)}
- <p>Recipes transfer only these five controls.</p><button onClick={()=>download('recipe.json',JSON.stringify(recipe))}>Save recipe</button>
+ {(['minDepth','minPrevalence','minRelAbundance','alpha'] as const).map((k,i)=><label key={k}>{['Depth','Prevalence','Detection','FDR'][i]} <input type="number" disabled={i===0 && c.proc.isRelative} step={i?0.001:1} min={i===3?0.000001:0} max={i?1:1e9} value={s[k]} onChange={e=>{if(e.target.value&&e.target.validity.rangeOverflow===false&&!e.target.validity.rangeUnderflow&&(i||Number.isInteger(+e.target.value)))c.setSt({[k]:+e.target.value})}}/></label>)}
+ <p>Recipes transfer only these five controls. {c.proc.isRelative && 'Depth is ignored for relative inputs.'}</p><button onClick={()=>download('recipe.json',JSON.stringify(recipe))}>Save recipe</button>
  <label> Load recipe <input type="file" accept=".json" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{
  if(f.size>4096)throw Error();
  const {rank,minDepth,minPrevalence,minRelAbundance,alpha}=JSON.parse(await f.text());
@@ -76,6 +79,7 @@ export function Workflow({ctx:c}:{ctx:Ctx}){
  {c.snapshots.map(x=><p key={x.name}><button onClick={()=>c.restore(x.settings)}>Restore {x.name}</button> {x.summary} Changed settings · {Object.keys({...s,...x.settings}).filter(k=>JSON.stringify(s[k as keyof Settings])!==JSON.stringify(x.settings[k as keyof Settings])).join(', ')||'none'}</p>)}
  <details><summary>Settings history</summary>{c.history().slice().reverse().map(({at,settings},i)=><div key={i}><button onClick={()=>c.restore(settings)}>Restore {at}</button> {settings.rank} · prevalence {settings.minPrevalence}</div>)}</details>
  <h3>3 · Manuscript draft</h3><p>Refresh replaces your edits. Verify methods, covariates and citations before publication. Edits expire on leaving this view.</p>
- <textarea aria-label="Manuscript draft" style={{width:'100%'}} rows={9} value={text} onChange={e=>write(e.target.value)}/>
- <button onClick={()=>write(draft)}>Refresh from results</button> <button onClick={()=>download('draft.md',text)}>Download Markdown</button></section>
+  {outdated&&<p role="alert">This draft belongs to earlier analysis settings. Copy any edits you want to keep, then refresh before exporting.</p>}
+ <textarea aria-label="Manuscript draft"  style={{width:'100%'}} rows={9} value={text} onChange={e=>write(e.target.value)}/>
+ <button onClick={()=>{write(draft);stamp(version)}}>Refresh from results</button> <button disabled={outdated} onClick={()=>download('draft.md',text)}>Download Markdown</button></section>
 }

@@ -28,30 +28,35 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
     res.clr_lm.push({ effect: f.beta[col] / LOG2, p: tP(f.beta[col], f.se[col], basis.df), q: 0 });
   }
 
-  // 2. ALDEx2-glm-like
-  res.aldex_glm = aldexGlmLike(p.counts, S, X, col, 128, seed);
+  const blocked = d.terms.some(t => t.type === 'block');
+  const defs = designMethods(p.isRelative,blocked);
+  if (!p.isRelative) {
+    // 2. ALDEx2-glm-like
+    res.aldex_glm = aldexGlmLike(p.counts, S, X, col, 128, seed);
 
-  // 3. LinDA with covariates
-  res.linda = lindaDesign(p.counts, S, X, col);
+    // 3. LinDA with covariates
+    res.linda = lindaDesign(p.counts, S, X, col);
 
-  // 4. Prevalence: logistic regression of presence on the design (+ log depth), blocking columns removed (they separate)
-  const blockCols = new Set(d.terms.filter((t) => t.type === 'block').flatMap((t) => t.cols));
-  const keepCols = X[0].map((_, k) => k).filter((k) => !blockCols.has(k));
-  const colInReduced = keepCols.indexOf(col);
-  const depth = S.map((j) => p.counts.reduce((s, r) => s + r[j], 0));
-  const ld = depth.map((x) => Math.log(Math.max(1, x)));
-  const ldm = mean(ld);
-  const Xp = X.map((r, k) => [...keepCols.map((c) => r[c]), ld[k] - ldm]);
-  for (let i = 0; i < nT; i++) {
-    const y: number[] = S.map((j) => (p.counts[i][j] > 0 ? 1 : 0));
-    const k = y.reduce((a, b) => a + b, 0);
-    if (k === 0 || k === n) { res.prev.push({ effect: 0, p: 1, q: 0 }); continue; }
-    const f = logitFit(Xp, y);
-    const b = f.beta[colInReduced], se = f.se[colInReduced];
-    res.prev.push({ effect: isFinite(b) ? b / LOG2 : 0, p: waldP(b, se), q: 0 });
   }
 
-  for (const m of ['clr_lm', 'linda', 'prev']) {
+  // The logistic implementation cannot preserve a subject block. Omit it for paired designs.
+  if (!p.isRelative && !blocked) {
+    const depth = S.map((j) => p.counts.reduce((s, r) => s + r[j], 0));
+    const ld = depth.map((x) => Math.log(Math.max(1, x)));
+    const ldm = mean(ld);
+    const Xp = X.map((r, k) => [...r, ld[k] - ldm]);
+    for (let i = 0; i < nT; i++) {
+      const y: number[] = S.map((j) => (p.counts[i][j] > 0 ? 1 : 0));
+      const k = y.reduce((a, b) => a + b, 0);
+      if (k === 0 || k === n) { res.prev.push({ effect: 0, p: 1, q: 0 }); continue; }
+      const f = logitFit(Xp, y);
+      const b = f.beta[col], se = f.se[col];
+      res.prev.push({ effect: isFinite(b) ? b / LOG2 : 0, p: waldP(b, se), q: 0 });
+    }
+
+  }
+  for (const {id:m} of defs) {
+    if(m==='aldex_glm') continue;
     const q = bh(res[m].map((r) => r.p));
     res[m].forEach((r, i) => (r.q = q[i]));
   }
@@ -65,7 +70,7 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
   }) : hi.map((h) => !h);
   const meanOf = (i: number, mask: boolean[]) => mean(S.filter((_, k) => mask[k]).map((j) => p.rel[i][j]));
   const pSub = { ...p, samples: S.map((j) => p.samples[j]), rel: p.rel.map((r) => S.map((j) => r[j])) };
-  return consensusRows(pSub as Processed, DESIGN_METHODS, res, alpha, p.taxa.map((_, i) => meanOf(i, lo)), p.taxa.map((_, i) => meanOf(i, hi)));
+  return consensusRows(pSub as Processed, defs, res, alpha, p.taxa.map((_, i) => meanOf(i, lo)), p.taxa.map((_, i) => meanOf(i, hi)));
 }
 
 /** aldex.glm(aldex.clr(counts, mm, mc.samples = 128, denom = "all"), fdr.method = "BH") for one coefficient. */
@@ -129,4 +134,8 @@ export function lindaDesign(counts: number[][], S: number[], X: number[][], col:
     const se = f.se[col];
     return { effect: lfc, p: se > 0 ? tTwoSided(lfc / se, basis.df) : 1, q: 0 };
   });
+}
+
+export function designMethods(relative: boolean, blocked=false) {
+  return relative ? [{...DESIGN_METHODS[0], desc:'Linear model on CLR proportions with half the minimum positive proportion as pseudocount.'}] : DESIGN_METHODS.filter(m=>!blocked || m.id!=='prev');
 }

@@ -2,7 +2,7 @@
 import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { METHODS, type DARow, type MethodId } from '../../lib/methods/da';
+import { type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
@@ -17,7 +17,7 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const [only, setOnly] = useState<'hits' | 'all' | 'selected'>('hits');
 
   const rows = useMemo(() => {
-    let r = only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' ? da.filter((x) => x.call !== 'ns') : [...da];
+    let r = only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' && ctx.methods.length>1 ? da.filter((x) => x.call !== 'ns') : [...da];
     if (!r.length) r = [...da];
     r = [...r].sort((a, b) => a.rra - b.rra).slice(0, top);
     if (order === 'effect') r.sort((a, b) => b.consensusEffect - a.consensusEffect);
@@ -46,7 +46,7 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
           <option value="effect">Order: effect</option><option value="significance">Order: significance</option><option value="name">Order: name</option>
         </select>
       </>}
-      onCsv={() => download(`differential_${view}.tsv`, toTsv(['taxon', 'consensus_log2FC', 'n_methods', ...METHODS.flatMap((m) => [`${m.short}_log2FC`, `${m.short}_q`])], rows.map((r) => [r.taxon, r.consensusEffect, r.nSig, ...METHODS.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].q])])))}>
+      onCsv={() => download(`differential_${view}.tsv`, toTsv(['taxon', 'consensus_log2FC', 'n_methods', ...ctx.methods.flatMap((m) => [`${m.short}_log2FC`, `${m.short}_q`])], rows.map((r) => [r.taxon, r.consensusEffect, r.nSig, ...ctx.methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].q])])))}>
       {view === 'bars' && <Bars ctx={ctx} rows={rows} />}
       {view === 'bubble' && <Bubble ctx={ctx} rows={rows} />}
       {view === 'bump' && <Bump ctx={ctx} rows={rows} da={da} />}
@@ -76,10 +76,10 @@ function Bars({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
         const y = m.t + i * rh;
         const e = r.consensusEffect;
         return (
-          <g key={r.taxon} onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>log2FC ${e.toFixed(2)} · ${r.nSig}/${METHODS.length} methods`)} onMouseLeave={hideTip}>
+          <g key={r.taxon} onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>log2FC ${e.toFixed(2)} · ${r.nSig}/${ctx.methods.length} methods`)} onMouseLeave={hideTip}>
             <TaxonLabel ctx={ctx} r={r} x={m.l - 6} y={y + rh * 0.7} />
-            <rect x={Math.min(x(0), x(e))} y={y + 2} width={Math.abs(x(e) - x(0))} height={rh - 4} rx={3} fill={e > 0 ? 'var(--coral)' : 'var(--teal)'} opacity={0.3 + (0.7 * r.nSig) / METHODS.length} />
-            <text x={x(e) + (e > 0 ? 4 : -4)} y={y + rh * 0.7} fontSize={9.5} textAnchor={e > 0 ? 'start' : 'end'} style={{ fill: 'var(--muted)' }}>{r.nSig}/{METHODS.length}</text>
+            <rect x={Math.min(x(0), x(e))} y={y + 2} width={Math.abs(x(e) - x(0))} height={rh - 4} rx={3} fill={e > 0 ? 'var(--coral)' : 'var(--teal)'} opacity={0.3 + (0.7 * r.nSig) / ctx.methods.length} />
+            <text x={x(e) + (e > 0 ? 4 : -4)} y={y + rh * 0.7} fontSize={9.5} textAnchor={e > 0 ? 'start' : 'end'} style={{ fill: 'var(--muted)' }}>{r.nSig}/{ctx.methods.length}</text>
           </g>
         );
       })}
@@ -91,20 +91,20 @@ function Bars({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
 
 function Bubble({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
   const rh = 22, cw = 80, m = { l: LABEL_W, t: 34, b: 50 };
-  const W = m.l + METHODS.length * cw + 40, H = m.t + rows.length * rh + m.b;
-  const lim = maxOf(rows.flatMap((r) => METHODS.map((mm) => Math.abs(r.methods[mm.id].effect))), 1);
-  const maxLq = maxOf(rows.flatMap((r) => METHODS.map((mm) => -Math.log10(Math.max(r.methods[mm.id].q, 1e-12)))), 2);
+  const W = m.l + ctx.methods.length * cw + 40, H = m.t + rows.length * rh + m.b;
+  const lim = maxOf(rows.flatMap((r) => ctx.methods.map((mm) => Math.abs(r.methods[mm.id].effect))), 1);
+  const maxLq = maxOf(rows.flatMap((r) => ctx.methods.map((mm) => -Math.log10(Math.max(r.methods[mm.id].q, 1e-12)))), 2);
   const rad = (q: number) => 2 + 8.5 * Math.sqrt(-Math.log10(Math.max(q, 1e-12)) / maxLq);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Bubble plot">
-      {METHODS.map((mm, k) => <text key={mm.id} x={m.l + k * cw + cw / 2} y={m.t - 14} textAnchor="middle" fontSize={11} fontWeight={600}>{mm.short}</text>)}
+      {ctx.methods.map((mm, k) => <text key={mm.id} x={m.l + k * cw + cw / 2} y={m.t - 14} textAnchor="middle" fontSize={11} fontWeight={600}>{mm.short}</text>)}
       {rows.map((r, i) => {
         const y = m.t + i * rh + rh / 2;
         return (
           <g key={r.taxon}>
-            <line x1={m.l} x2={m.l + METHODS.length * cw} y1={y} y2={y} className="gridline" stroke="var(--grid)" />
+            <line x1={m.l} x2={m.l + ctx.methods.length * cw} y1={y} y2={y} className="gridline" stroke="var(--grid)" />
             <TaxonLabel ctx={ctx} r={r} x={m.l - 8} y={y + 4} />
-            {METHODS.map((mm, k) => {
+            {ctx.methods.map((mm, k) => {
               const res = r.methods[mm.id];
               const sig = res.q < ctx.st.alpha;
               return <circle key={mm.id} cx={m.l + k * cw + cw / 2} cy={y} r={rad(res.q)} fill={diverging(res.effect / lim)} stroke={sig ? 'var(--ink)' : 'var(--line-strong)'} strokeWidth={sig ? 1.4 : 0.8}
@@ -123,29 +123,29 @@ function Bubble({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
 function Bump({ ctx, rows, da }: { ctx: Ctx; rows: DARow[]; da: DARow[] }) {
   const ranks = useMemo(() => {
     const out: Record<MethodId, Map<string, number>> = {} as Record<MethodId, Map<string, number>>;
-    for (const mm of METHODS) {
+    for (const mm of ctx.methods) {
       const sorted = [...da].sort((a, b) => a.methods[mm.id].p - b.methods[mm.id].p);
       out[mm.id] = new Map(sorted.map((r, i) => [r.taxon, i + 1]));
     }
     return out;
   }, [da]);
-  const maxRank = maxOf(rows.flatMap((r) => METHODS.map((mm) => ranks[mm.id].get(r.taxon)!)));
+  const maxRank = maxOf(rows.flatMap((r) => ctx.methods.map((mm) => ranks[mm.id].get(r.taxon)!)));
   const W = 760, m = { l: 170, r: 170, t: 30, b: 20 };
   const H = Math.max(320, m.t + Math.min(maxRank, 60) * 14 + m.b);
-  const x = (k: number) => m.l + (k * (W - m.l - m.r)) / (METHODS.length - 1);
+  const x = (k: number) => m.l + (k * (W - m.l - m.r)) / Math.max(1, ctx.methods.length - 1);
   const y = lin(1, maxRank, m.t, H - m.b);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Bump chart of method ranks">
-      {METHODS.map((mm, k) => <g key={mm.id}><line x1={x(k)} x2={x(k)} y1={m.t} y2={H - m.b} stroke="var(--grid)" /><text x={x(k)} y={m.t - 12} textAnchor="middle" fontSize={11} fontWeight={600}>{mm.short}</text></g>)}
+      {ctx.methods.map((mm, k) => <g key={mm.id}><line x1={x(k)} x2={x(k)} y1={m.t} y2={H - m.b} stroke="var(--grid)" /><text x={x(k)} y={m.t - 12} textAnchor="middle" fontSize={11} fontWeight={600}>{mm.short}</text></g>)}
       {rows.map((r, i) => {
-        const pts = METHODS.map((mm, k) => [x(k), y(ranks[mm.id].get(r.taxon)!)] as [number, number]);
+        const pts = ctx.methods.map((mm, k) => [x(k), y(ranks[mm.id].get(r.taxon)!)] as [number, number]);
         const col = TAXON_COLORS[i % TAXON_COLORS.length];
         const sel = ctx.selected.has(r.taxon);
         const dim = ctx.selected.size > 0 && !sel;
         const d = pts.map(([px, py], k) => (k === 0 ? `M${px},${py}` : `C${(pts[k - 1][0] + px) / 2},${pts[k - 1][1]} ${(pts[k - 1][0] + px) / 2},${py} ${px},${py}`)).join('');
         return (
           <g key={r.taxon} opacity={dim ? 0.2 : 1} style={{ cursor: 'pointer' }} onClick={() => ctx.toggle(r.taxon)}
-            onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>${METHODS.map((mm) => `${mm.short}: #${ranks[mm.id].get(r.taxon)}`).join(' · ')}`)} onMouseLeave={hideTip}>
+            onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>${ctx.methods.map((mm) => `${mm.short}: #${ranks[mm.id].get(r.taxon)}`).join(' · ')}`)} onMouseLeave={hideTip}>
             <path d={d} fill="none" stroke={col} strokeWidth={sel ? 3.5 : 2} />
             {pts.map(([px, py], k) => <circle key={k} cx={px} cy={py} r={3.5} fill={col} />)}
             <text x={pts[0][0] - 8} y={pts[0][1] + 4} textAnchor="end" fontSize={10}>{trunc(r.taxon, 24)}</text>
@@ -158,12 +158,12 @@ function Bump({ ctx, rows, da }: { ctx: Ctx; rows: DARow[]; da: DARow[] }) {
 }
 
 function Forest({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
-  const sub = 9, rh = METHODS.length * sub + 8, m = { l: LABEL_W, r: 30, t: 26, b: 36 };
+  const sub = 9, rh = ctx.methods.length * sub + 8, m = { l: LABEL_W, r: 30, t: 26, b: 36 };
   const W = 760, H = m.t + rows.length * rh + m.b;
   // approximate 95% CI from effect and p (normal approximation): se = |effect| / z(p)
   const z = (p: number) => { const q = Math.max(1e-300, Math.min(1 - 1e-12, p)) / 2; const t = Math.sqrt(-2 * Math.log(q)); return t - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t ** 3); };
   const ci = (e: number, p: number) => { const zz = z(p); const se = zz > 0.01 ? Math.abs(e) / zz : Math.abs(e) + 1; return [e - 1.96 * se, e + 1.96 * se]; };
-  const all = rows.flatMap((r) => METHODS.map((mm) => ci(r.methods[mm.id].effect, r.methods[mm.id].p)).flat());
+  const all = rows.flatMap((r) => ctx.methods.map((mm) => ci(r.methods[mm.id].effect, r.methods[mm.id].p)).flat());
   const ex = Math.min(12, Math.max(1, ...all.map(Math.abs))) * 1.02;
   const x = lin(-ex, ex, m.l, W - m.r);
   const clamp = (v: number) => Math.max(-ex, Math.min(ex, v));
@@ -171,14 +171,14 @@ function Forest({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Forest plot">
       {niceTicks(-ex, ex).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{t}</text></g>)}
       <line x1={x(0)} x2={x(0)} y1={m.t} y2={H - m.b} stroke="var(--ink)" />
-      {METHODS.map((mm, k) => <text key={mm.id} x={W - m.r - 4 - (METHODS.length - 1 - k) * 60} y={14} textAnchor="end" fontSize={10}><tspan style={{ fill: TAXON_COLORS[k] }}>●</tspan> {mm.short}</text>)}
+      {ctx.methods.map((mm, k) => <text key={mm.id} x={W - m.r - 4 - (ctx.methods.length - 1 - k) * 60} y={14} textAnchor="end" fontSize={10}><tspan style={{ fill: TAXON_COLORS[k] }}>●</tspan> {mm.short}</text>)}
       {rows.map((r, i) => {
         const y0 = m.t + i * rh;
         return (
           <g key={r.taxon}>
             {i % 2 === 0 && <rect x={m.l} y={y0} width={W - m.l - m.r} height={rh} fill="var(--panel-2)" opacity={0.6} />}
             <TaxonLabel ctx={ctx} r={r} x={m.l - 6} y={y0 + rh / 2 + 4} />
-            {METHODS.map((mm, k) => {
+            {ctx.methods.map((mm, k) => {
               const res = r.methods[mm.id];
               const [lo, hi] = ci(res.effect, res.p);
               const yy = y0 + 4 + k * sub + sub / 2;

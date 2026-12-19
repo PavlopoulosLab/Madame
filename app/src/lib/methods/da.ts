@@ -13,9 +13,14 @@ export const TWO_GROUP_METHODS: MethodDef[] = [
   { id: 'aldex', name: 'ALDEx2-like', short: 'ALDEx', desc: 'ALDEx2 algorithm: 128 Monte-Carlo Dirichlet instances → log2 CLR → Welch t; expected BH-adjusted p (we.eBH) and diff.btw effect. Validated against ALDEx2 1.44.' },
   { id: 'linda', name: 'LinDA-like', short: 'LinDA', desc: 'LinDA algorithm: winsorised counts + 0.5 → log2 CLR → linear model; compositional bias removed by the mean-shift mode of the effects. Validated against MicrobiomeStat::linda.' },
 ];
-/** Methods of the analysis currently shown in the app (two-group or design formula); mutated in place by setActiveMethods. */
-export const METHODS: MethodDef[] = [...TWO_GROUP_METHODS];
-export function setActiveMethods(defs: MethodDef[]) { METHODS.splice(0, METHODS.length, ...defs); }
+export function twoGroupMethods(relative: boolean) {
+  if (!relative) return TWO_GROUP_METHODS;
+  return TWO_GROUP_METHODS.filter(m => ['clr_t','wilcox'].includes(m.id)).map(m =>
+    m.id === 'clr_t' ? {...m, desc:'Welch test on CLR proportions with half the minimum positive proportion as pseudocount.'} : m);
+}
+
+// Require both methods when only two are compatible. A single model cannot establish agreement.
+export const requiredVotes = (n: number) => Math.max(2, Math.ceil(n / 2));
 export type MethodId = string;
 
 export interface MethodResult { effect: number; p: number; q: number }
@@ -55,24 +60,27 @@ export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05
     return { effect: Math.log2((mean(b) + minNZ / 2) / (mean(a) + minNZ / 2)), p: t.p, q: 0 };
   });
 
-  // 3. ALDEx2-like, following ALDEx2 (aldex.clr / aldex.ttest / aldex.effect, denom = "all"):
-  //    128 Dirichlet(counts + 0.5) instances per sample → log2 CLR → Welch t per instance;
-  //    per-instance BH on both one-sided tails; we.ep / we.eBH = min over tails of the mean across instances;
-  //    effect = diff.btw = median of random between-group differences pooled over all instances.
-  const ald = aldexLike(p.counts, idxA, idxB, 128, seed);
-  res.aldex = ald.map((x) => ({ effect: x.diffBtw, p: x.ep, q: x.eBH }));
+  const defs = twoGroupMethods(p.isRelative);
+  if (!p.isRelative) {
+    // 3. ALDEx2-like, following ALDEx2 (aldex.clr / aldex.ttest / aldex.effect, denom = "all"):
+    //    128 Dirichlet(counts + 0.5) instances per sample → log2 CLR → Welch t per instance;
+    //    per-instance BH on both one-sided tails; we.ep / we.eBH = min over tails of the mean across instances;
+    //    effect = diff.btw = median of random between-group differences pooled over all instances.
+    const ald = aldexLike(p.counts, idxA, idxB, 128, seed);
+    res.aldex = ald.map((x) => ({ effect: x.diffBtw, p: x.ep, q: x.eBH }));
 
-  // 4. LinDA-like, following MicrobiomeStat::linda defaults: winsorise proportions at the 97th percentile,
-  //    pseudocount 0.5, log2 CLR, OLS (pooled variance, df = n − 2), bias = mean-shift mode of √n·β (Gaussian kernel, nrd0 bandwidth).
-  res.linda = lindaLike(p.counts, idxA, idxB);
+    // 4. LinDA-like, following MicrobiomeStat::linda defaults: winsorise proportions at the 97th percentile,
+    //    pseudocount 0.5, log2 CLR, OLS (pooled variance, df = n − 2), bias = mean-shift mode of √n·β (Gaussian kernel, nrd0 bandwidth).
+    res.linda = lindaLike(p.counts, idxA, idxB);
 
-  for (const m of TWO_GROUP_METHODS) {
+  }
+  for (const m of defs) {
     if (m.id === 'aldex') continue; // ALDEx2 reports its own expected BH (we.eBH)
     const q = bh(res[m.id].map((r) => r.p));
     res[m.id].forEach((r, i) => (r.q = q[i]));
   }
 
-  return consensusRows(p, TWO_GROUP_METHODS, res, alpha, p.rel.map((r) => mean(pick(r, idxA))), p.rel.map((r) => mean(pick(r, idxB))));
+  return consensusRows(p, defs, res, alpha, p.rel.map((r) => mean(pick(r, idxA))), p.rel.map((r) => mean(pick(r, idxB))));
 }
 
 /** Vote + Robust Rank Aggregation over any set of methods (shared by two-group and design-formula analyses). */
@@ -83,7 +91,7 @@ export function voteThreshold(row: Pick<DARow, 'methods' | 'consensusEffect'>, d
   const values = defs.map(m => row.methods[m.id])
     .filter(r => r && Number.isFinite(r.q) && Math.sign(r.effect) === sign)
     .map(r => r.q).sort((a,b) => a-b);
-  return values[Math.ceil(defs.length/2)-1] ?? NaN;
+  return values[requiredVotes(defs.length)-1] ?? NaN;
 }
 
 export function consensusRows(p: Processed, defs: MethodDef[], res: Record<string, MethodResult[]>, alpha: number, meanA: number[], meanB: number[]): DARow[] {
@@ -107,7 +115,7 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
     const eff = defs.filter((m) => m.inEffect !== false).map((m) => methods[m.id].effect);
     const consensusEffect = median(eff);
     const nSig = defs.filter((m) => methods[m.id].q < alpha && Math.sign(methods[m.id].effect) === Math.sign(consensusEffect)).length;
-    const call = consensusEffect !== 0 && k > 0 && nSig >= Math.ceil(k / 2) ? (consensusEffect > 0 ? 'up' : 'down') : 'ns';
+    const call = consensusEffect !== 0 && k > 0 && nSig >= requiredVotes(k) ? (consensusEffect > 0 ? 'up' : 'down') : 'ns';
     return {
       taxon, index: i, lineage: p.lineage[i], meanA: meanA[i], meanB: meanB[i],
       prevalence: p.rel[i].filter((v) => v > 0).length / p.samples.length,

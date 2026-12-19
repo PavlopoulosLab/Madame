@@ -26,6 +26,7 @@ const analysisBody = {
         type: 'object',
         properties: {
           example: { type: 'boolean', description: 'Use the built-in simulated IBD vs control dataset.' },
+          relativeInput: { type: 'boolean', description: 'Treat whole-number percentages as relative abundances.' },
           table: { type: 'string', description: 'Abundance table as text: TSV/CSV, BIOM-TSV, BIOM 1.0 JSON, MetaPhlAn, DADA2 seqtab, MGnify.' },
           taxonomy: { type: 'string', description: 'Optional taxonomy file (QIIME 2 taxonomy.tsv or one column per rank).' },
           metadata: { type: 'string', description: 'Sample metadata; first column = sample ID.' },
@@ -37,6 +38,7 @@ const analysisBody = {
       schema: {
         type: 'object',
         properties: {
+          relativeInput: { type: 'boolean', description: 'Treat whole-number percentages as relative abundances.' },
           table: { type: 'string', format: 'binary' },
           taxonomy: { type: 'string', format: 'binary' },
           metadata: { type: 'string', format: 'binary' },

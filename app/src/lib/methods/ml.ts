@@ -144,6 +144,7 @@ export function makeFolds(y: number[], k: number, rng: () => number, blocks?: st
   const n = y.length, fold = new Array(n).fill(0);
   const units: { idx: number[]; label: number }[] = [];
   if (blocks) {
+    if (blocks.length !== n || blocks.some(b => !b?.trim())) throw Error('Every sample needs a nonempty subject ID for blocked validation.');
     const m = new Map<string, number[]>();
     blocks.forEach((b, i) => { if (!m.has(b)) m.set(b, []); m.get(b)!.push(i); });
     m.forEach((idx) => units.push({ idx, label: Math.round(idx.reduce((a, i) => a + y[i], 0) / idx.length) }));
@@ -156,28 +157,62 @@ export function makeFolds(y: number[], k: number, rng: () => number, blocks?: st
   return fold;
 }
 
+// Fit the abundance screen before CLR centring. Never inspect a validation sample.
+export function trainingFeatures(rows: Float64Array[]) {
+  const columns = Array.from(rows[0].keys()).filter(j => rows.some(r => r[j] >= 0.001));
+  if (!columns.length) throw Error('No feature reaches 0.1% in this training fold. Review feature filters.');
+  return columns;
+}
+
+function project(rows: Float64Array[], columns: number[], norm: Norm) {
+  return transform(rows.map(r => Float64Array.from(columns, j => r[j])), norm);
+}
+
+function checkSplit(tr: number[], te: number[], labels: number[]) {
+  if ([tr,te].some(ids => new Set(ids.map(i=>labels[i])).size !== 2))
+    throw Error('Both classes must be represented in each training and validation fold. Check independent subjects or reduce folds.');
+}
+
 /** Train on (relTrain, yTrain): normalise, pick λ by inner CV (max mean AUROC), refit on all training data. */
 export function trainModel(relTrain: Float64Array[], yTrain: number[], o: MLOptions, rng: () => number, blocks?: string[]) {
-  const T = transform(relTrain, o.norm);
+  const columns = trainingFeatures(relTrain);
+  const T = project(relTrain, columns, o.norm);
   const np = fitNorm(T);
   const X = applyNorm(T, np);
   const lams = lambdaPath(X, yTrain, o.alpha, o.nLambda);
-  const innerFold = makeFolds(yTrain, Math.min(o.innerFolds, Math.max(2, Math.min(yTrain.filter((v) => v === 1).length, yTrain.filter((v) => v === 0).length))), rng, blocks);
+  let splits: {tr:number[]; te:number[]}[] = [];
+  for (let k = Math.min(o.innerFolds, Math.floor(yTrain.length/2)); k >= 2; k--) {
+    const fold = makeFolds(yTrain, k, rng, blocks);
+    const ids = yTrain.map((_, i) => i);
+    const candidate = Array.from({length:k}, (_, f) => ({
+      tr: ids.filter(i => fold[i] !== f), te: ids.filter(i => fold[i] === f)
+    }));
+    if (candidate.every(({te})=>new Set(te.map(i=>yTrain[i])).size === 2)) {
+      splits = candidate;
+      break;
+    }
+  }
+  if (!splits.length) throw Error('Too few independent observations per class for nested validation.');
   const score = new Float64Array(lams.length);
-  for (let f = 0; f < o.innerFolds; f++) {
-    const tr = yTrain.map((_, i) => i).filter((i) => innerFold[i] !== f), te = yTrain.map((_, i) => i).filter((i) => innerFold[i] === f);
-    if (!te.length || new Set(te.map((i) => yTrain[i])).size < 2) continue;
-    // inner normalisation is fitted on the inner training part only
-    const Ti = tr.map((i) => T[i]), npi = fitNorm(Ti);
-    const Xi = applyNorm(Ti, npi), Xt = applyNorm(te.map((i) => T[i]), npi);
+  for (const {tr,te} of splits) {
+    const training = tr.map(i=>relTrain[i]);
+    const cols = trainingFeatures(training);
+    const Ti = project(training,cols,o.norm), npi = fitNorm(Ti);
+    const Xi = applyNorm(Ti,npi), Xt = applyNorm(project(te.map(i=>relTrain[i]),cols,o.norm),npi);
+    const labels = tr.map(i=>yTrain[i]), truth = te.map(i=>yTrain[i]);
+    // Tune by path position. Each split computes its own penalty scale.
+    const path = lambdaPath(Xi, labels, o.alpha, o.nLambda);
     let fit: ENFit | undefined;
-    lams.forEach((l, k) => { fit = enetLogistic(Xi, tr.map((i) => yTrain[i]), l, o.alpha, fit); score[k] += aucDeLong(Xt.map((x) => predictProb(fit!, x)), te.map((i) => yTrain[i])).auc; });
+    path.forEach((l,k) => {
+      fit = enetLogistic(Xi, labels, l, o.alpha, fit);
+      score[k] += aucDeLong(Xt.map(x=>predictProb(fit!, x)), truth).auc;
+    });
   }
   let best = 0;
   score.forEach((s, k) => { if (s > score[best] + 1e-12) best = k; });
   let fit: ENFit | undefined;
   for (let k = 0; k <= best; k++) fit = enetLogistic(X, yTrain, lams[k], o.alpha, fit);
-  return { fit: fit!, np, lambda: lams[best] };
+  return { fit: fit!, np, columns, lambda: lams[best] };
 }
 
 export interface CVResult {
@@ -201,18 +236,22 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
     const pred = new Array(n).fill(NaN);
     for (let f = 0; f < o.folds; f++) {
       const tr = [...Array(n).keys()].filter((i) => fold[i] !== f), te = [...Array(n).keys()].filter((i) => fold[i] === f);
-      if (!te.length) continue;
+      checkSplit(tr,te,y);
       const m = trainModel(tr.map((i) => rel[i]), tr.map((i) => y[i]), o, rng, o.blocks ? tr.map((i) => o.blocks![i]) : undefined);
-      const Xt = applyNorm(transform(te.map((i) => rel[i]), o.norm), m.np);
+      const Xt = applyNorm(project(te.map((i) => rel[i]), m.columns, o.norm), m.np);
       te.forEach((i, k) => (pred[i] = predictProb(m.fit, Xt[k])));
       // relative weights (SIAMCAT: coefficients divided by the sum of absolute coefficients)
       const sa = m.fit.beta.reduce((a, b) => a + Math.abs(b), 0) || 1;
-      m.fit.beta.forEach((b, j) => W[j].push(b / sa));
+      const weights = new Float64Array(W.length);
+      m.fit.beta.forEach((b, j) => { weights[m.columns[j]] = b / sa; });
+      weights.forEach((w,j)=>W[j].push(w));
       done++;
       onProgress?.(done, total);
       reportProgress(done / total);
       await new Promise((res) => setTimeout(res, 0));
     }
+    if (!pred.every(p=>Number.isFinite(p) && p>=0 && p<=1))
+      throw Error('A fold returned invalid probabilities. Review the features and class balance.');
     perRepeat.push(pred);
   }
   const avg = y.map((_, i) => perRepeat.reduce((a, pr) => a + pr[i], 0) / perRepeat.length);
@@ -227,8 +266,8 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
 /** Train on one dataset, predict another (features aligned by the caller). */
 export function trainTest(relTrain: Float64Array[], yTrain: number[], relTest: Float64Array[], yTest: number[], o: MLOptions) {
   const rng = mulberry32(o.seed);
-  const m = trainModel(relTrain, yTrain, o, rng);
-  const Xt = applyNorm(transform(relTest, o.norm), m.np);
+  const m = trainModel(relTrain, yTrain, o, rng, o.blocks);
+  const Xt = applyNorm(project(relTest, m.columns, o.norm), m.np);
   const pred = Xt.map((x) => predictProb(m.fit, x));
   return { pred, auc: aucDeLong(pred, yTest) };
 }

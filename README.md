@@ -128,6 +128,8 @@ By default `npm start` listens on `127.0.0.1` only. To serve other machines, put
 
 ## Validation
 
+Read the [scientific reliability report](validation/RELIABILITY.md) for the five simulation scenarios, method compatibility and limitations. From `app/`, run `npm run benchmark:da` to repeat the 5,000-table comparison. Use the scaled-abundance checkbox or the API field `relativeInput: true` for integer percentages. The browser excludes count-dependent differential models on relative input and excludes the unblocked prevalence model for paired designs.
+
 The table below summarizes repository validation reports. Run `npm run validate` from `app/` for the four two-group regression fixtures, numerical checks and simulations. This compares saved outputs without starting R.
 
 | Module | Reference | Result | Report |

@@ -12,7 +12,8 @@ export function Robustness({ctx}:{ctx:Ctx}) {
   const {st,ds}=ctx;
   const [query,search]=useState('');
   const [axis,setAxis]=useState('prevalence');
-  const [metric,setMetric]=useState('consensus');
+  const [choice,setMetric]=useState('consensus');
+  const metric=ds.isRelative && ['aldex','linda'].includes(choice)?'consensus':choice;
   const base={prevalence:st.minPrevalence,detection:st.minRelAbundance,depth:st.minDepth};
   const values=axis==='depth'?[0,500,1000,5000]:axis==='detection'?[0,.0001,.001,.005]:[.05,.1,.2,.3,.5];
   const field=axis as keyof typeof base;
@@ -43,7 +44,7 @@ export function Robustness({ctx}:{ctx:Ctx}) {
   return <>
     <section className="card">
       <h2>Which findings survive a change in filtering?</h2>
-      <p>Refit the four browser methods for {ctx.contrast.title} at {st.rank} level. One threshold varies at a time. The active value has a star. Your settings stay unchanged.</p>
+      <p>Refit compatible browser methods for {ctx.contrast.title} at {st.rank} level. One threshold varies at a time. The active value has a star. Your settings stay unchanged.</p>
       <div className="row">
         <select aria-label="Vary filter" value={axis} onChange={e=>setAxis(e.target.value)}>
           <option value="prevalence">Minimum prevalence</option>
@@ -53,7 +54,7 @@ export function Robustness({ctx}:{ctx:Ctx}) {
         <button className="btn primary" disabled={!ready} onClick={task.busy?task.cancel:task.run}>{task.busy?'Cancel':'Run sensitivity analysis'}</button>
       </div>
       {!ready && <p className="note">Select two independent groups in Settings. Designs with covariates or repeated measures require a separate analysis.</p>}
-      {ds.isRelative && <p className="note">Count methods use synthetic counts. Original library sizes are unknown.</p>}
+      {ds.isRelative && <p className="note">Only CLR Welch and Wilcoxon are available. Agreement requires both.</p>}
       {task.busy && <TaskProgress label="Refitting filters" progress={task.progress}/>}
       {task.error && <p role="alert">{task.error}</p>}
       <p className="small muted">Exploratory only. Correlated refits do not provide independent validation. Thresholds that leave fewer than two features or fewer than two samples per group are skipped.</p>
@@ -64,7 +65,7 @@ export function Robustness({ctx}:{ctx:Ctx}) {
       <div className="row">
         <input type="search" aria-label="Filter findings" placeholder="Find a taxon" value={query} onChange={e=>search(e.target.value)}/>
         <select value={metric} aria-label="Compare method" onChange={e=>setMetric(e.target.value)}>
-          {Object.entries({consensus:'Consensus',clr_t:'CLR Welch',wilcox:'Wilcoxon',aldex:'ALDEx2-like',linda:'LinDA-like'}).map(([v,t])=><option key={v} value={v}>{t}</option>)}
+          {Object.entries({consensus:'Consensus',clr_t:'CLR Welch',wilcox:'Wilcoxon',aldex:'ALDEx2-like',linda:'LinDA-like'}).filter(([v])=>!ds.isRelative || !['aldex','linda'].includes(v)).map(([v,t])=><option key={v} value={v}>{t}</option>)}
         </select>
         <button className="btn" onClick={()=>download('sensitivity.json',JSON.stringify({settings:st,axis,seed:11,result}))}>Export all refits</button>
       </div>

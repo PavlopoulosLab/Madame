@@ -80,9 +80,76 @@ for (const signal of [false,true]) {
     meanFdp+=(hits.length-tp)/Math.max(1,hits.length);
   }
   console.log({signal,runs,runsWithHits,detected,meanFdp:meanFdp/runs});
-  if (signal) assert.ok(detected>=18);
+  if (signal) {
+    assert.ok(detected>=18);
+    assert.ok(meanFdp/runs<=.25, 'Check unexpected calls in the fixed signal fixture');
+  } else assert.ok(runsWithHits<=2,'Check null fixture regression');
 }
 const start=performance.now();
 const draws=rarefy(Array.from({length:10000},()=>Array(10).fill(100000)),1000);
 assert.ok(draws[0].every((_,j)=>draws.reduce((sum,r)=>sum+r[j],0)===1000));
 console.log('10k features x 10 samples at depth 1 billion, rarefy to 1000:', Math.round(performance.now()-start),'ms; process peak RSS KiB:',process.resourceUsage().maxRSS);
+
+// Proportions must never enter a count likelihood, even through the API.
+import { buildDesign } from '../lib/stats/lm';
+import { runDesignDA } from '../lib/methods/designDA';
+import { differential, toTsvTable } from '../../server/analysis';
+import { trainingFeatures, makeFolds, crossValidate, trainModel } from '../lib/methods/ml';
+import { methodsFor } from '../lib/io/report';
+import { calibration, predictionInterval } from '../lib/methods/explorers';
+
+const proportions = samples.map((_,j)=>j<12 ? .1+j/100 : .7+j/100);
+const relative = {samples,features:['first','second','rare'],metadata,metaFields:['group'],isRelative:true,
+  counts:[proportions,proportions.map(x=>1-x-.000001),samples.map(()=>.000001)],
+  taxonomy:{},notes:[],source:'test',name:'relative'};
+const rp=processDataset(relative,settings);
+assert.equal(rp.isRelative,true);
+const noCounts={...rp,get counts():number[][]{throw Error('Count matrix accessed');}};
+const relRows=runDA(noCounts,idxA,idxB);
+for(const row of relRows) {
+  assert.deepEqual(Object.keys(row.methods),['clr_t','wilcox']);
+  assert.equal(row.call!=='ns',row.nSig===2 && row.consensusEffect!==0);
+}
+const design=buildDesign(samples,metadata,{main:{name:'group',type:'categorical'},covariates:[],standardise:false});
+for(const row of runDesignDA(rp,design,1)){
+  assert.deepEqual(Object.keys(row.methods),['clr_lm']);
+  assert.equal(row.call,'ns');
+}
+const api=differential({ds:relative,proc:rp,st:settings,idxA,idxB,groups:groupsOf(relative,samples,'group'),extra:{distance:'Bray–Curtis',permutations:99}});
+assert.deepEqual(api.methods.map(m=>m.id),['clr_t','wilcox']);
+assert.doesNotMatch(toTsvTable('differential',api)!,/linda|aldex/i);
+const report=methodsFor(['volcano'],{ds:relative,proc:rp,st:settings});
+assert.doesNotMatch(report.text,/four methods|ALDEx|LinDA/);
+assert.match(report.text,/Both tests/);
+const labels=samples.map((_,j)=>Number(j>=12));
+const matrix=proportions.map(x=>Float64Array.of(x,1-x,0));
+const opts={alpha:1,folds:3,repeats:1,innerFolds:3,nLambda:6,norm:'clr.std' as const,seed:78};
+const fitted=trainModel(matrix,labels,opts,mulberry32(78));
+assert.deepEqual(fitted.columns,[0,1]);
+assert.throws(()=>trainingFeatures([Float64Array.of(0)]));
+assert.throws(()=>makeFolds(labels,3,mulberry32(78),['']));
+const ids=samples.map((_,j)=>String(Math.floor(j/2)));
+const folds=makeFolds(labels,3,mulberry32(78),ids);
+for(let j=0;j<24;j+=2) assert.equal(folds[j],folds[j+1]);
+await assert.rejects(crossValidate(matrix,labels,{...opts,blocks:labels.map(String)}),/classes/);
+const cv=await crossValidate(matrix,labels,{...opts,blocks:ids});
+assert.ok(cv.pred.every(p=>Number.isFinite(p)&&p>=0&&p<=1));
+assert.ok(cv.auc.auc>.95);
+assert.equal(calibration([0,1],[0,1])?.brier,0);
+assert.equal(predictionInterval({k:2,est:1,se:1,tau2:0}),null);
+console.log('Relative-data compatibility, reporting and nested CV checks passed');
+
+
+import { parseAnyAbundance } from '../lib/core/parse';
+import { loadDataset } from '../../server/analysis';
+const percents='feature\tA\tB\nx\t50\t30\ny\t50\t70';
+assert.equal(loadDataset({table:percents,relativeInput:true}).isRelative,true);
+assert.throws(()=>parseAnyAbundance(percents.replace('A','B'),'duplicate.tsv'),/unique/);
+assert.throws(()=>parseAnyAbundance(percents.replace('50','-1'),'negative.tsv'),/nonnegative/);
+const transposed=['sample\t'+'A'.repeat(65)+'\t'+'T'.repeat(65),'s1\t.4\t.6','s2\t.2\t.8'].join('\n');
+assert.equal(parseAnyAbundance(transposed,'seqtab.tsv').isRelative,true);
+const paired=buildDesign(samples,metadata,{main:{name:'group',type:'categorical'},block:'subject',covariates:[],standardise:false});
+const countData=processDataset({...relative,isRelative:false,counts:relative.counts.map(row=>row.map(x=>Math.round(x*1e6)))},settings);
+const pairedRows=runDesignDA(countData,paired,paired.mainCols[0].col);
+assert.deepEqual(Object.keys(pairedRows[0].methods),['clr_lm','aldex_glm','linda']);
+console.log('Upload, API and blocked-design checks passed');

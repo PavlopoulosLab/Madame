@@ -78,7 +78,7 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
   let input: AnalysisInput = {};
   if (/multipart\/form-data/i.test(ct)) {
     const f = parseMultipart(buf, ct);
-    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, example: f.example?.value === 'true' };
+    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, relativeInput: f.relativeInput?.value === 'true', example: f.example?.value === 'true' };
     const settings: Record<string, unknown> = {};
     if (f.settings?.value) { try { Object.assign(settings, JSON.parse(f.settings.value)); } catch { throw new ApiError(400, 'settings must be JSON'); } }
     for (const k of SETTING_KEYS) if (f[k]) settings[k] = f[k].value;
@@ -90,7 +90,7 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
       try { j = JSON.parse(text); } catch { throw new ApiError(400, 'Body is not valid JSON'); }
       // a raw BIOM 1.0 JSON body is also accepted as the table itself
       if (j.rows && j.columns && j.data) input = { table: text, tableName: 'table.biom' };
-      else input = { table: j.table, tableName: j.tableName, taxonomy: j.taxonomy, metadata: j.metadata, example: !!j.example, settings: j.settings || {} };
+      else input = { table: j.table, relativeInput: j.relativeInput === true, tableName: j.tableName, taxonomy: j.taxonomy, metadata: j.metadata, example: !!j.example, settings: j.settings || {} };
     } else {
       input = { table: text, tableName: 'table.tsv' }; // raw TSV/CSV body
     }
@@ -98,6 +98,7 @@ async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput>
   // query-string settings override body settings
   input.settings = { ...(input.settings || {}) };
   for (const k of SETTING_KEYS) { const v = url.searchParams.get(k); if (v !== null) (input.settings as Record<string, unknown>)[k] = v; }
+  if (url.searchParams.get('relativeInput') === 'true') input.relativeInput = true;
   if (url.searchParams.get('example') === 'true') input.example = true;
   return input;
 }

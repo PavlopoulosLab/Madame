@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import LabExports from '../network/LabExports';
 import type { Ctx } from '../../app/context';
-import { METHODS, type MethodId } from '../../lib/methods/da';
+import { type MethodId } from '../../lib/methods/da';
 import {
   candidateKeys, conditionSets, enrich, loadBugSigDB, loadTraits, matchSet, normName, replication, runningScore, signatureMatches, traitSets,
   type BugSigLib, type SetResult, type SigFilter, type TraitLib,
@@ -29,7 +29,8 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
   const [lib, setLib] = useState<BugSigLib | null>(null);
   const [tlib, setTlib] = useState<TraitLib | null>(null);
   const [err, setErr] = useState('');
-  const [rankBy, setRankBy] = useState<RankBy>('consensus');
+  const [chosen, setRankBy] = useState<RankBy>('consensus');
+  const rankBy = ctx.methods.some(m=>m.id===chosen) ? chosen : 'consensus';
   const [host, setHost] = useState('Homo sapiens');
   const [site, setSite] = useState('any');
   const [minSig, setMinSig] = useState(2);
@@ -81,13 +82,13 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>Taxon-set enrichment</h2>
         <p className="lede">
-          Are known groups of microbes (published disease signatures, oxygen tolerance, Gram stain…) shifted in <b>{ctx.contrast.b}</b> vs <b>{ctx.contrast.a}</b>? Taxa are ranked by their {rankBy === 'consensus' ? 'consensus' : METHODS.find((m) => m.id === rankBy)?.name} log2 fold change, and each set is tested with a two-sided Kolmogorov–Smirnov test against the whole ranking (as in TaxSEA, Pham et al. 2025) plus one-sided Fisher over-representation in the up / down calls. FDR (Benjamini–Hochberg) within each library.
+          Are known groups of microbes (published disease signatures, oxygen tolerance, Gram stain…) shifted in <b>{ctx.contrast.b}</b> vs <b>{ctx.contrast.a}</b>? Taxa are ranked by their {rankBy === 'consensus' ? 'consensus' : ctx.methods.find((m) => m.id === rankBy)?.name} log2 fold change, and each set is tested with a two-sided Kolmogorov–Smirnov test against the whole ranking (as in TaxSEA, Pham et al. 2025) plus one-sided Fisher over-representation in the up / down calls. FDR (Benjamini–Hochberg) within each library.
         </p>
         {err && <div className="note">Could not load the libraries: {err}</div>}
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <Field label="Rank taxa by">
             <select value={rankBy} onChange={(e) => setRankBy(e.target.value as RankBy)}>
-              <option value="consensus">Consensus log2FC</option>{METHODS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              <option value="consensus">Consensus log2FC</option>{ctx.methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </Field>
           <Field label="BugSigDB host">

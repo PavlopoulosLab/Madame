@@ -34,7 +34,7 @@ export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processe
       }
     }
   }
-  if (proc.isRelative) warnings.push('Relative input. Count-based methods use synthetic counts at depth 10,000. Interpret these results as exploratory.');
+  if (proc.isRelative) warnings.push('Relative input. Differential abundance excludes count models because original read depths are unknown.');
   let zeros = 0;
   for (const row of proc.rel) for (const j of indices) if (row[j] === 0) zeros++;
   const cells = proc.taxa.length * indices.length;

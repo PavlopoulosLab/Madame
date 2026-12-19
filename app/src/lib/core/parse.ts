@@ -97,7 +97,7 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table'): Data
     ds.taxonomy[id] = lineageStr ? parseLineage(lineageStr) : ['', '', '', '', '', '', ''];
   }
   ds.isRelative = fracLike && ds.counts.length > 0;
-  if (ds.isRelative) ds.notes.push('Values are fractional: treated as relative abundances (count-based methods use scaled pseudo-counts).');
+  if (ds.isRelative) ds.notes.push('Values are fractional: treated as relative abundances (count models excluded from differential abundance).');
   if (taxCol < 0 && !ds.features.some((f) => looksLikeLineage(f))) ds.notes.push('No taxonomy column found: upload a taxonomy file, or analyses will use feature IDs only.');
   return ds;
 }
@@ -106,6 +106,7 @@ function transposeInto(g: Grid, ds: Dataset): Dataset {
   ds.features = g.header.slice(1);
   ds.samples = g.rows.map((r) => r[0]);
   ds.counts = ds.features.map((_, fi) => g.rows.map((r) => Number(r[fi + 1]) || 0));
+  ds.isRelative = ds.counts.some(r=>r.some(v=>!Number.isInteger(v)));
   for (const f of ds.features) ds.taxonomy[f] = looksLikeLineage(f) ? parseLineage(f) : ['', '', '', '', '', '', ''];
   return ds;
 }
@@ -191,7 +192,12 @@ export function parseAnyAbundance(text: string, filename: string): Dataset {
   if (/\.qza$/i.test(filename)) throw new Error('QIIME 2 .qza archives are not read in the browser yet: export with `qiime tools export` and upload the TSV/BIOM-JSON.');
   if (t.startsWith('\u0089HDF')) throw new Error('This is BIOM 2 (HDF5). Convert with `biom convert -i table.biom -o table.json --to-json` or export TSV.');
   // DADA2 names ASVs by sequence: switch to QIIME 2-style MD5 IDs, keeping the sequences
-  return hashSequenceIds(t.startsWith('{') ? parseBiomJson(text, filename) : parseAbundanceTable(text, filename));
+  const data = t.startsWith('{') ? parseBiomJson(text, filename) : parseAbundanceTable(text, filename);
+  if (new Set(data.samples).size !== data.samples.length || data.samples.some(id=>!id.trim()))
+    throw Error('Provide a unique nonempty identifier for every sample.');
+  if (data.counts.some(row=>row.length!==data.samples.length || row.some(v=>!Number.isFinite(v)||v<0)))
+    throw Error('Abundance tables require finite nonnegative values and one entry per sample.');
+  return hashSequenceIds(data);
 }
 
 /** Classification confidence from a QIIME 2 taxonomy.tsv (null when the file has none). */

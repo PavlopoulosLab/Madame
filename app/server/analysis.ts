@@ -5,7 +5,7 @@ import { defaultSettings } from '../src/lib/core/defaults';
 import { categoricalFields, groupsOf, processDataset } from '../src/lib/core/process';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/core/parse';
 import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance, type BasicDistance } from '../src/lib/stats/diversity';
-import { METHODS, runDA, treeStats } from '../src/lib/methods/da';
+import { twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/methods/da';
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
 import { RANKS, type Dataset, type Processed, type SampleFilter, type Settings } from '../src/lib/core/types';
 import { subsetDataset } from '../src/lib/core/subset';
@@ -17,6 +17,7 @@ export class ApiError extends Error {
 export interface AnalysisInput {
   table?: string;
   tableName?: string;
+  relativeInput?: boolean;
   taxonomy?: string;
   metadata?: string;
   example?: boolean;
@@ -42,6 +43,7 @@ export function loadDataset(input: AnalysisInput): Dataset {
   }
   let ds: Dataset;
   try { ds = parseAnyAbundance(input.table, input.tableName || 'table'); } catch (e) { throw new ApiError(422, `Could not read the table: ${(e as Error).message}`); }
+  if (input.relativeInput === true) ds.isRelative = true;
   if (!ds.samples.length || !ds.features.length) throw new ApiError(422, 'The table has no samples or no features.');
   if (input.taxonomy) {
     const tax = parseTaxonomyFile(input.taxonomy);
@@ -159,12 +161,13 @@ function needTwoGroups(c: Context) {
 export function differential(c: Context) {
   needTwoGroups(c);
   const { proc, st } = c;
+  const METHODS = twoGroupMethods(proc.isRelative);
   const rows = runDA(proc, c.idxA, c.idxB, st.alpha).sort((a, b) => a.rra - b.rra);
   return {
     comparison: { field: st.groupField, reference: st.groupA, compared: st.groupB, nReference: c.idxA.length, nCompared: c.idxB.length },
     rank: proc.rank, fdr: st.alpha,
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
-    consensus: { rule: `called by at least ${Math.ceil(METHODS.length / 2)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
+    consensus: { rule: `exploratory agreement by at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({
       taxon: r.taxon, lineage: r.lineage, meanReference: r6(r.meanA), meanCompared: r6(r.meanB), prevalence: r6(r.prevalence),
       methods: Object.fromEntries(METHODS.map((m) => [m.id, { log2FC: r6(r.methods[m.id].effect), p: r6(r.methods[m.id].p), q: r6(r.methods[m.id].q) }])),
@@ -193,7 +196,7 @@ export const exampleFiles = () => makeExample();
 export function toTsvTable(endpoint: string, data: any): string | null {
   const row = (xs: unknown[]) => xs.map((x) => (x === null || x === undefined ? '' : Array.isArray(x) ? x.join(';') : String(x))).join('\t');
   if (endpoint === 'differential') {
-    const ids = METHODS.map((m) => m.id);
+    const ids: string[] = data.methods.map((m: {id:string}) => m.id);
     return [row(['taxon', 'lineage', 'mean_reference', 'mean_compared', 'prevalence', ...ids.flatMap((i) => [`${i}_log2FC`, `${i}_p`, `${i}_q`]), 'consensus_log2FC', 'n_methods_significant', 'RRA_rho', 'RRA_q', 'call']),
       ...data.results.map((r: any) => row([r.taxon, r.lineage, r.meanReference, r.meanCompared, r.prevalence, ...ids.flatMap((i) => [r.methods[i].log2FC, r.methods[i].p, r.methods[i].q]), r.consensusLog2FC, r.nMethodsSignificant, r.rraRho, r.rraQ, r.call]))].join('\n');
   }

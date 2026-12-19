@@ -33,7 +33,7 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
     'settings-history.json': JSON.stringify(ctx.history()),
     'excluded-samples.json': JSON.stringify(excluded),
     'diagnostics.json': JSON.stringify(diagnostics(ctx)),
-    'processed.json': JSON.stringify(proc),
+    'processed.json': JSON.stringify(proc.isRelative ? {...proc, counts:undefined,depth:undefined, norm:st.normalisation==='none'?undefined:proc.norm} : proc),
     'README.txt': [
       'Contains potentially sensitive sample data and metadata. Review before sharing.',
       'Open analysis.madame.json in MADAME. Run the example scripts from the extracted directory.',
@@ -59,9 +59,10 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
   const bytes = await makeArchive(files,{
     format: 1, created:session.created, version: __APP_VERSION__, revision: __REVISION__,
     browser: navigator.userAgent, comparison:ctx.contrast.title, relativeInput:!!proc.isRelative,
+    agreement: {exploratory:true, minimumVotes: Math.max(2,Math.ceil(ctx.methods.length/2)), enabled:ctx.methods.length>1},
     design:ctx.design?.d.formula, differentialIncluded:!!da, seeds:{
       rarefaction:st.normalisation === 'rarefy' && !proc.isRelative ? 42 : null,
-      aldexLike:da && !st.design?.enabled ? 11 : null
+      aldexLike:da?.[0]?.methods.aldex || da?.[0]?.methods.aldex_glm ? 11 : null
     }, methods:da?.length ? Object.keys(da[0].methods) : [],
     serverRun:ctx.rResults?.key === ctx.analysisKey && ctx.rResults.include ? ctx.rResults.ran : null
   });

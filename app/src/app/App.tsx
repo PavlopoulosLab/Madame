@@ -9,8 +9,8 @@ import { magsExample } from '../data/mags';
 const Contamination = lazy(() => import('../features/qc/Contamination'));
 import { groupsOf, processDataset } from '../lib/core/process';
 import { defaultSettings } from '../lib/core/defaults';
-import { consensusRows, setActiveMethods, TWO_GROUP_METHODS, type MethodResult } from '../lib/methods/da';
-import { DESIGN_METHODS } from '../lib/methods/designDA';
+import { consensusRows, twoGroupMethods, type MethodResult } from '../lib/methods/da';
+import { designMethods } from '../lib/methods/designDA';
 import { buildDesign, type Design } from '../lib/stats/lm';
 import { fieldTypes } from '../features/setup/DesignPanel';
 import { subsetDataset } from '../lib/core/subset';
@@ -294,17 +294,18 @@ export default function App() {
   }, daKey);
   const daBase = daTask.data;
   // merge R-package results (same taxa, same contrast) into the consensus as extra methods
+  const baseDefs = useMemo(() => designInfo?.ok ? designMethods(proc.isRelative,designInfo.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative), [designInfo, proc.isRelative]);
+  const includeR = !proc.isRelative && rResults?.include && rResults.key === analysisKey;
+  const methods = includeR ? [...baseDefs, ...rResults.defs] : baseDefs;
   const da = useMemo(() => {
-    const baseDefs = designInfo?.ok ? DESIGN_METHODS : TWO_GROUP_METHODS;
-    if (!daBase || !rResults || !rResults.include || rResults.key !== analysisKey) { setActiveMethods(baseDefs); return daBase; }
+    if (!daBase || !includeR) return daBase;
     const res: Record<string, MethodResult[]> = {};
     for (const m of baseDefs) { res[m.id] = new Array(proc.taxa.length); daBase.forEach((r) => (res[m.id][r.index] = r.methods[m.id])); }
     Object.assign(res, rResults.res);
-    const defs = [...baseDefs, ...rResults.defs];
-    setActiveMethods(defs);
+
     const meanA = new Array(proc.taxa.length), meanB = new Array(proc.taxa.length);
     daBase.forEach((r) => { meanA[r.index] = r.meanA; meanB[r.index] = r.meanB; });
-    return consensusRows(proc, defs, res, st.alpha, meanA, meanB);
+    return consensusRows(proc, methods, res, st.alpha, meanA, meanB);
   }, [daBase, rResults, analysisKey, designInfo]);
   const contrast = designInfo?.ok && designInfo.numeric
     ? { a: `low ${designInfo.main}`, b: `high ${designInfo.main}`, title: `${designInfo.label}`, numeric: true }
@@ -328,7 +329,7 @@ export default function App() {
   const [focus,setFocus]=useState({samples:'',taxa:'',revision:0});
   useEffect(()=>{save([]);setFocus({samples:'',taxa:'',revision:0})},[dsAll]);
   const ctx: Ctx = {
-    snapshots,saveSnapshot:x=>save(old=>[x,...old].slice(0,20)),restore:setStRaw,
+    methods, snapshots,saveSnapshot:x=>save(old=>[x,...old].slice(0,20)),restore:setStRaw,
     focused:focus,focus:(k,x)=>setFocus(f=>({...f,[k]:x,revision:f.revision+1})),
     div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, progress: daTask.progress, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
@@ -416,7 +417,7 @@ export default function App() {
           {tab === 'qc' && <Contamination ctx={ctx} />}
           {tab === 'longitudinal' && <Longitudinal ctx={ctx} />}
           {tab === 'meta' && <Meta ctx={ctx} />}
-          {tab === 'ml' && <ML ctx={ctx} />}
+          {tab === 'ml' && <ML key={analysisKey} ctx={ctx} />}
           {tab === 'functions' && <Functions ctx={ctx} />}
           {tab === 'virome' && <Virome ctx={ctx} />}
           {tab === 'crispr' && <Crispr ctx={ctx} />}

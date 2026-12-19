@@ -117,7 +117,7 @@ print(res.sort_values("q_clr_t").head(20))
   const figures = useSyncExternalStore(reportStore.subscribe, reportStore.get);
   const mt = methodsFor(ctx.da && !dz ? ['volcano'] : [], { ds, proc, st });
   if (dz && ctx.design && ctx.da) mt.text += ' Model: ' + ctx.design.d.formula + '. Contrast: ' + ctx.design.label + '.';
-  if (proc.isRelative) mt.text += ' Relative input was converted to synthetic counts at depth 10,000 for count-based methods.';
+  if (proc.isRelative) mt.text += ' Original read depth was unavailable. Count-dependent differential tests were excluded.';
   if (ctx.da?.length) mt.text += ' Included method identifiers: ' + Object.keys(ctx.da[0].methods).join(', ') + '.';
   const methods = `${mt.text}\n\nReferences\n${mt.refs.map((r, k) => `${k + 1}. ${r}`).join('\n')}`;
 
@@ -127,7 +127,7 @@ print(res.sort_values("q_clr_t").head(20))
     try {
       const {exportStudy} = await import('./archive');
       await exportStudy(ctx,{
-        'madame_counts.tsv':tableTsv(), 'madame_taxonomy.tsv':taxTsv(), 'madame_metadata.tsv':metaTsv(),
+        ...(proc.isRelative ? {} : {'madame_counts.tsv':tableTsv()}), 'madame_taxonomy.tsv':taxTsv(), 'madame_metadata.tsv':metaTsv(),
         'madame_analysis.R':R, 'madame_analysis.py':Py, 'methods.txt':methods,
         'references.txt':mt.refs.join('\n'),
         'madame_relative_abundance.tsv':toTsv(['taxon', ...proc.samples],proc.taxa.map((t,i) => [t,...proc.rel[i]])),
@@ -144,7 +144,7 @@ print(res.sort_values("q_clr_t").head(20))
         <p className="lede">Download a local archive with the session, processed data, settings history, diagnostics, checksums and scripts. It contains sample metadata and excluded samples. Review before sharing.</p>
         <p>{ctx.da ? 'Current differential results included.' : 'No differential results available.'} Scripts are starting points for selected analyses. Check group names, model terms and dependencies before running them.</p>
         {(scriptWarning || dz || proc.isRelative) && <p className="note">{scriptWarning} For unsupported designs or relative inputs the affected scripts only load the CLR matrix. Specify the model before testing.</p>}
-        {proc.isRelative && <p className="note">Counts are synthetic. Use the relative abundance table for original proportions after filtering.</p>}
+        {proc.isRelative && <p className="note">The archive omits reconstructed counts. Use the relative abundance table for original proportions after filtering.</p>}
         {figures.length > 0 && <details open>
           <summary>{figures.length} figure {figures.length === 1 ? 'snapshot' : 'snapshots'}</summary>
           <label><input type="checkbox" checked={includeFigures} onChange={e => setIncludeFigures(e.target.checked)} /> Include snapshots in ZIP (may use earlier settings)</label>
@@ -154,7 +154,7 @@ print(res.sort_values("q_clr_t").head(20))
         <button className="btn primary" disabled={packing || ctx.daStatus.busy} onClick={pack}>{packing ? 'Preparing archive…' : 'Download analysis ZIP'}</button>
         {error && <p role="alert">{error}</p>}
         <div className="row">
-          <button className="btn" onClick={() => download('madame_counts.tsv', tableTsv())}>Counts ({st.rank})</button>
+          {!proc.isRelative && <button className="btn" onClick={() => download('madame_counts.tsv', tableTsv())}>Counts ({st.rank})</button>}
           <button className="btn" onClick={() => download('madame_taxonomy.tsv', taxTsv())}>Taxonomy</button>
           <button className="btn" onClick={() => download('madame_metadata.tsv', metaTsv())}>Metadata</button>
           <button className="btn" onClick={() => download('madame_relative_abundance.tsv', toTsv(['taxon', ...proc.samples], proc.taxa.map((t, i) => [t, ...proc.rel[i]])))}>Relative abundance</button>

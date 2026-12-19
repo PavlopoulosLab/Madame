@@ -6,7 +6,6 @@ import type { Ctx } from '../../app/context';
 import { detectMarker, describeMarker } from '../../lib/core/marker';
 import { describeAbsolute } from '../../lib/core/absolute';
 import { describeFilters } from '../../lib/core/subset';
-import { METHODS } from '../../lib/methods/da';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 
@@ -58,7 +57,7 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${proc.rank.toLowerCase()}-level taxa in ${proc.samples.length} samples analysed` },
     { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${(dsAll.rankNames ? dsAll.rankNames[RANKS.indexOf(st.rank)] : st.rank)} level; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
     { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
-    { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: `${METHODS.map((m) => m.name).join(', ')}; consensus of at least half the methods at Benjamini–Hochberg FDR < ${st.alpha}` },
+    { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least two and at least half of the methods in the same direction at per-method adjusted P < ${st.alpha}` },
     { section: 'Methods: statistics', id: '6.3', item: 'Handling of repeated measures / non-independence', auto: st.design?.block ? `Blocking factor ${st.design.block} in the design formula` : undefined, hint: 'Subject as block or random effect, or one sample per subject' },
     { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'See Time & studies › Sample size' },
     { section: 'Results', id: '7.1', item: 'Number of samples and reads after each filtering step', auto: `${dsAll.samples.length} samples loaded, ${ds.samples.length} after sample filters, ${proc.samples.length} after the depth cut-off; ${dsAll.features.length} features → ${proc.taxa.length} taxa` },

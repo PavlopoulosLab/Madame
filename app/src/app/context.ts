@@ -13,6 +13,7 @@ export interface RResults { key: string; defs: MethodDef[]; res: Record<string, 
 
 import type {Snapshot} from '../features/review/Review';
 export interface Ctx {
+  methods: MethodDef[];
   snapshots:Snapshot[];
   saveSnapshot:(x:Snapshot)=>void;
   restore:(s:Settings)=>void;

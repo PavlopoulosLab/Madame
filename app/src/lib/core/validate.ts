@@ -67,7 +67,7 @@ export function checkTable(text: string, file: string, ds: Dataset): Issue[] {
   const cells = cellsOf(ds);
   if (cells > LARGE_CELLS || ds.features.length > MAX_FEATURES * 2) add('warning', `This is a very large table (${ds.features.length.toLocaleString()} features × ${ds.samples.length.toLocaleString()} samples, ${(cells / 1e6).toFixed(0)} million cells). Everything runs in your browser, so MADAME will remove rare features (seen in one sample, or beyond the ${MAX_FEATURES.toLocaleString()} most abundant) on loading, and the dataset note records the share of reads they held; untick “Reduce” below to keep them all.`, 'format-table');
   else if (cells > HEAVY_CELLS) add('info', `Large table (${(cells / 1e6).toFixed(1)} million cells): the first analyses may take some seconds, and permutation tests run in the background.`);
-  if (ds.isRelative) add('info', 'Values are fractional, so they are treated as relative abundances; count-based methods use scaled pseudo-counts and rarefaction is off.');
+  if (ds.isRelative) add('info', 'Relative abundances detected. Count-based differential tests and rarefaction are disabled.');
   if (!out.some((i) => i.severity !== 'info')) add('info', `Read ${ds.features.length.toLocaleString()} features × ${ds.samples.length} samples.`);
   return out;
 }

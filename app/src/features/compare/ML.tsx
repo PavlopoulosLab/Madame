@@ -28,13 +28,13 @@ export default function ML({ ctx }: { ctx: Ctx }) {
 
   const samples = useMemo(() => [...ctx.idxA, ...ctx.idxB], [ctx.idxA, ctx.idxB]);
   const y = useMemo(() => samples.map((j) => (ctx.idxB.includes(j) ? 1 : 0)), [samples, ctx.idxB]);
-  const feats = useMemo(() => proc.taxa.map((_, i) => i).filter((i) => Math.max(...samples.map((j) => proc.rel[i][j])) >= 1e-3), [proc, samples]);
-  const key = JSON.stringify([proc.samples.length, proc.taxa.length, st.groupField, st.groupA, st.groupB, model, norm, folds, repeats, seed, block]);
+  const feats = useMemo(() => proc.taxa.map((_, i) => i), [proc]);
+  const key = JSON.stringify([ctx.analysisKey, samples, y, model, norm, folds, repeats, seed, block]);
   const canRun = ctx.idxA.length >= folds && ctx.idxB.length >= folds && !ctx.contrast.numeric;
 
   const run = async () => {
     const rel = samples.map((j) => Float64Array.from(feats.map((i) => proc.rel[i][j])));
-    const blocks = block ? samples.map((j) => ds.metadata[proc.samples[j]]?.[block] ?? `s${j}`) : undefined;
+    const blocks = block ? samples.map((j) => ds.metadata[proc.samples[j]]?.[block] ?? '') : undefined;
     const opts: MLOptions = { alpha: ALPHA[model], folds, repeats, innerFolds: 5, nLambda: 30, norm, seed, blocks };
     const total = folds * repeats;
     setProgress([0, total]);
@@ -54,6 +54,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>Machine learning: predict {ctx.contrast.b} vs {ctx.contrast.a}</h2>
         <p className="lede">Can the microbiome tell the groups apart, and which taxa drive the prediction? Follows SIAMCAT (Wirbel et al. 2021): log-standardised abundances, penalised logistic regression, λ tuned by inner cross-validation, repeated outer cross-validation with normalisation fitted only on training folds (no information leaks from test samples). {block ? <>Samples of the same <b>{block}</b> are kept in the same fold.</> : 'For repeated samples of the same subject, set a blocking field so they never split across folds.'}</p>
+        <p className="small muted">Validation is conditional on workspace filters. For a predictive performance estimate, avoid data-driven filtering before validation and keep repeated observations of a subject together.</p>
         {ctx.contrast.numeric && <div className="note">The variable of interest is numeric. Classification needs two groups: switch to a categorical comparison under Compare ▾ in Settings.</div>}
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <Field label="Model"><select value={model} onChange={(e) => setModel(e.target.value as Model)}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
@@ -64,7 +65,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="row">
           {progress ? <button className="btn" onClick={() => cancelRef.current?.()}>Cancel ({progress[0]}/{progress[1]} models)</button> : <button className="btn primary" disabled={!canRun} onClick={run}>{current ? 'Re-run' : 'Train and evaluate'}</button>}
-          <span className="small muted">{samples.length} samples ({ctx.idxB.length} {ctx.contrast.b}, {ctx.idxA.length} {ctx.contrast.a}) · {feats.length} {proc.rank.toLowerCase()} features (max relative abundance ≥ 0.1%) · {folds * repeats} outer models, each tuned by 5-fold inner CV over 30 λ values</span>
+          <span className="small muted">{samples.length} samples ({ctx.idxB.length} {ctx.contrast.b}, {ctx.idxA.length} {ctx.contrast.a}) · {feats.length} {proc.rank.toLowerCase()} candidate features (0.1% screen fitted in each training fold after workspace filtering) · {folds * repeats} outer models, each tuned by up to 5-fold inner CV over 30 λ values</span>
         </div>
         {progress && <div className="progress"><i style={{ width: `${(100 * progress[0]) / progress[1]}%` }} /></div>}
         {res && !current && <div className="small muted">Settings or data changed since the last run; re-run to update.</div>}

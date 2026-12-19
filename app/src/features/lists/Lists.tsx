@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { METHODS } from '../../lib/methods/da';
 import { download, toCsv, toTsv } from '../../lib/io/export';
 import { mean } from '../../lib/stats/stats';
 import LabExports from '../network/LabExports';
@@ -50,9 +49,9 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
               <button className="chip" disabled={!selected.size} onClick={() => add('Selection', [...selected], 'selection')}>Current selection ({selected.size})</button>
               {da && <button className="chip" onClick={() => add(`Up in ${st.groupB}`, da.filter((r) => r.call === 'up').map((r) => r.taxon), 'consensus')}>Consensus ↑ ({da.filter((r) => r.call === 'up').length})</button>}
               {da && <button className="chip" onClick={() => add(`Down in ${st.groupB}`, da.filter((r) => r.call === 'down').map((r) => r.taxon), 'consensus')}>Consensus ↓ ({da.filter((r) => r.call === 'down').length})</button>}
-              {da && METHODS.map((m) => <button key={m.id} className="chip" onClick={() => add(`${m.short} hits`, sigOf(m.id), m.name)}>{m.short} hits ({sigOf(m.id).length})</button>)}
+              {da && ctx.methods.map((m) => <button key={m.id} className="chip" onClick={() => add(`${m.short} hits`, sigOf(m.id), m.name)}>{m.short} hits ({sigOf(m.id).length})</button>)}
               <button className="chip" onClick={() => add(`Top ${st.topN} abundant`, topN(), 'abundance')}>Top {st.topN} abundant</button>
-              {da && <button className="chip" onClick={() => add('All 4 methods agree', METHODS.reduce((acc, m) => acc.filter((t) => sigOf(m.id).includes(t)), proc.taxa), 'intersection')}>All methods agree</button>}
+              {da && <button className="chip" onClick={() => add('All active methods agree', ctx.methods.reduce((acc, m) => acc.filter((t) => sigOf(m.id).includes(t)), proc.taxa), 'intersection')}>All methods agree</button>}
             </div>
             <h3>Paste a list</h3>
             <textarea className="input" rows={4} placeholder={'One taxon per line, or separated by commas\ne.g. Faecalibacterium, Roseburia, Escherichia-Shigella'} value={paste} onChange={(e) => setPaste(e.target.value)} />
