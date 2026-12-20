@@ -102,7 +102,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
           <div className="card"><Reporting ctx={ctx} cur={current} model={model} conf={conf} /></div>
         </>
       )}
-      <RandomForest ctx={ctx} />
+      <RandomForest ctx={ctx} block={block} />
       <Balances ctx={ctx} />
       <div className="card"><Confounders conf={conf} ctx={ctx} /></div>
       {ctx.studies.length >= 2 && <div className="card"><CrossStudy key={JSON.stringify([idOf(ctx.studies),model,norm])} ctx={ctx} model={model} norm={norm} /></div>}

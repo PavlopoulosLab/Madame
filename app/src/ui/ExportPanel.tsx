@@ -2,7 +2,7 @@
 // Every export asks whether the background should be transparent: the answer is never remembered, and Download stays
 // disabled until it is given. A solid background's colour (white or the theme's) is remembered.
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_EXPORT, exportFigure, exportPixels, type Background, type ExportOptions, type ImageFormat } from '../lib/io/export';
+import { DEFAULT_EXPORT, download, renderBlob, exportFigure, exportPixels, type Background, type ExportOptions, type ImageFormat } from '../lib/io/export';
 import { Field, Seg } from './controls';
 
 const EXPORT_KEY = 'madame-export';
@@ -11,7 +11,7 @@ function loadExportPrefs(): Omit<ExportOptions, 'name'> {
 }
 
 /** Export dialog: format, resolution, physical width, background, light colours. */
-export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
+export function ExportPanel({ getSvg, name, onClose, description }: { description: () => string; getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
   const [o, setO] = useState(loadExportPrefs);
   // asked every time: null = not answered yet
   const [transparent, setTransparent] = useState<boolean | null>(null);
@@ -23,14 +23,37 @@ export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGEle
   useEffect(() => {
     const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    setTimeout(() => document.addEventListener('mousedown', away));
+    const timer = setTimeout(() => document.addEventListener('mousedown', away));
     document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+    return () => { clearTimeout(timer); document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [onClose]);
   const set = (p: Partial<typeof o>) => { const n = { ...o, ...p }; setO(n); try { localStorage.setItem(EXPORT_KEY, JSON.stringify(n)); } catch { /* ignore */ } };
   const svg = getSvg();
   const raster = o.format === 'png' || o.format === 'jpeg' || o.format === 'webp';
   const px = svg && raster ? exportPixels(svg, o) : null;
+  const publication = async (widthMm: number) => {
+    const chart = getSvg();
+    if (!chart) return;
+    setBusy(true); setErr('');
+    try {
+      const options = {...o, name, widthMm, lightTheme:true, background:'white' as const, dpi:600};
+      const dims = exportPixels(chart, options);
+      if (dims.width*dims.height > 64e6 || dims.height > 32767)
+        throw Error('This chart is too tall for the raster package. Download the SVG separately.');
+      const notes = description();
+      const svg = await renderBlob(chart,{...options,format:'svg'});
+      const png = await renderBlob(chart,{...options,format:'png'});
+      const {zipSync,strToU8} = await import('fflate');
+      const zip = zipSync({
+        'figure.svg':new Uint8Array(await svg.arrayBuffer()),
+        'figure.png':new Uint8Array(await png.arrayBuffer()),
+        'caption-and-methods.txt':strToU8(notes)
+      },{level:1});
+      download((file || name)+'-publication.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
+      onClose();
+    } catch (e) {setErr((e as Error).message);}
+    finally {setBusy(false);}
+  };
   const go = async () => {
     const s = getSvg();
     if (!s) return;
@@ -41,7 +64,13 @@ export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGEle
   };
   return (
     <div className="export-panel" ref={ref} role="dialog" aria-label="Export figure">
-      <div className="export-ask" role="group" aria-label="Transparent background?">
+      <div className="lbl">Publication ZIP</div>
+      <p className="small muted">Editable SVG, 600 dpi PNG on white, caption and workspace methods. Review dataset labels before sharing.</p>
+      <div className="row">
+        {[85,180].map((w,i)=><button key={w} className="btn small" disabled={busy || !svg} onClick={()=>publication(w)}>{i+1} {i?'columns':'column'} · {w} mm</button>)}
+      </div>
+      <hr />
+      <div className="export-ask"  role="group" aria-label="Transparent background?">
         <div className="lbl" style={{ marginTop: 0 }}>Transparent background?</div>
         <div className="row" style={{ gap: 6 }}>
           <button type="button" className={'btn small' + (transparent === true ? ' primary' : '')} aria-pressed={transparent === true} onClick={() => setTransparent(true)}>Yes, transparent</button>
@@ -74,8 +103,8 @@ export function ExportPanel({ getSvg, name, onClose }: { getSvg: () => SVGSVGEle
       <Field label="File name"><input type="text" value={file} onChange={(e) => setFile(e.target.value)} /></Field>
       {px && <div className="small muted" style={{ marginBottom: 8 }}>{px.width.toLocaleString()} × {px.height.toLocaleString()} px</div>}
       {transparent === null && <div className="small muted" style={{ marginBottom: 6 }}>Choose whether the background is transparent to enable Download.</div>}
-      {err && <div className="note">{err}</div>}
-      <div className="row"><button className="btn primary" disabled={busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
+      {err && <div role="alert" className="note">{err}</div>}
+      <div className="row"><button className="btn primary" disabled={!svg || busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
     </div>
   );
 }

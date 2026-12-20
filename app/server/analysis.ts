@@ -1,3 +1,5 @@
+import { resolveDesign } from '../src/lib/core/design';
+import { runDesignDA, designMethods } from '../src/lib/methods/designDA';
 import { diagnostics } from '../src/lib/core/diagnostics';
 import { checkSettings, checkFields, assertContrast } from '../src/lib/core/settings';
 // REST analysis layer: turns a request (files + settings) into JSON results.
@@ -9,7 +11,7 @@ import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/
 import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance, type BasicDistance } from '../src/lib/stats/diversity';
 import { twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/methods/da';
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
-import { RANKS, type Dataset, type Processed, type SampleFilter, type Settings } from '../src/lib/core/types';
+import { RANKS, type Dataset, type Processed, type Settings } from '../src/lib/core/types';
 import { subsetDataset } from '../src/lib/core/subset';
 
 export class ApiError extends Error {
@@ -27,6 +29,7 @@ export interface AnalysisInput {
 }
 
 export interface Context {
+  imported?: string[];
   ds: Dataset;
   st: Settings;
   proc: Processed;
@@ -36,7 +39,7 @@ export interface Context {
   extra: { distance: Distance; permutations: number };
 }
 
-const NUM_KEYS = ['minPrevalence', 'minRelAbundance', 'minDepth', 'alpha', 'topN', 'permutations'] as const;
+const NUM_KEYS = ['minCount','minCountPrev','varDrop','minBreadth','minPrevalence', 'minRelAbundance', 'minDepth', 'alpha', 'topN', 'permutations'] as const;
 
 export function loadDataset(input: AnalysisInput): Dataset {
   if (input.example || !input.table) {
@@ -66,7 +69,7 @@ export function loadDataset(input: AnalysisInput): Dataset {
 export function buildContext(input: AnalysisInput): Context {
   if(input.settings!==undefined && (!input.settings || typeof input.settings!=='object' || Array.isArray(input.settings))) throw new ApiError(400,'Settings must be an object.');
   const raw = { ...(input.settings || {}) } as Record<string, unknown>;
-  for (const k of ['filters', 'excluded']) if (typeof raw[k] === 'string') { try { raw[k] = JSON.parse(raw[k] as string); } catch { throw new ApiError(400, `${k} must be JSON`); } }
+  for (const k of ['filters','excluded','removedFeatures','design','marker','absolute','viralFilter','lengthNorm']) if (typeof raw[k] === 'string') { try { raw[k] = JSON.parse(raw[k] as string); } catch { throw new ApiError(400, `${k} must be JSON`); } }
   try {
     for (const k of NUM_KEYS) {
       if (raw[k]===undefined) continue;
@@ -81,23 +84,30 @@ export function buildContext(input: AnalysisInput): Context {
     checkSettings(settings);
   } catch(e) { throw new ApiError(400,(e as Error).message); }
   const full = loadDataset(input);
-  const subset = { filters: raw.filters as SampleFilter[] | undefined, excluded: raw.excluded as string[] | undefined };
-  try { checkFields(full, subset); } catch (e) { throw new ApiError(400, (e as Error).message); }
-  const ds = subsetDataset(full, subset);
+  const { distance: _distance, permutations: _permutations, ...options } = raw;
+  const st: Settings = { ...defaultSettings(full), ...options };
+  try {
+    checkFields(full, st);
+    const features = new Set(full.features);
+    if (st.removedFeatures?.some(f=>!features.has(f))) throw Error('Unknown feature in removedFeatures.');
+    if (st.excluded?.some(s=>!full.samples.includes(s))) throw Error('Unknown sample in excluded.');
+    if (st.tree === 'phylogeny') throw Error('A phylogenetic tree requires the browser workspace.');
+    if (st.magQuality || st.viralFilter) throw Error('MAG quality and viral filtering require annotated data in the browser workspace.');
+    if (st.minBreadth && !full.coverage?.breadth) throw Error('Minimum breadth requires measured coverage.');
+    if (st.lengthNorm && !full.coverage?.lengths) throw Error('Length normalization requires feature lengths.');
+    if (st.marker?.copyNumber && !full.copyNumbers) throw Error('Copy number adjustment requires an annotated dataset.');
+    if (st.marker?.minConfidence && !full.taxConfidence) throw Error('Taxonomic confidence scores are unavailable.');
+    if (st.minCount && full.isRelative) throw Error('Minimum read count requires original counts.');
+  } catch (e) { throw new ApiError(400, (e as Error).message); }
+  const ds = subsetDataset(full, st);
   if (!ds.samples.length) throw new ApiError(422, 'No samples left after applying filters / excluded.');
-
-  const st: Settings = { ...defaultSettings(ds) };
-  for (const k of Object.keys(st) as (keyof Settings)[]) if (raw[k] !== undefined && raw[k] !== '') (st as unknown as Record<string, unknown>)[k] = raw[k];
   if (raw.groupField && (raw.groupA === undefined || raw.groupB === undefined)) {
     const levels = [...new Set(ds.samples.map(s => ds.metadata[s]?.[st.groupField] ?? ''))].filter(Boolean).sort();
     if (raw.groupA === undefined) st.groupA = levels.find(x => x !== raw.groupB) ?? '';
     if (raw.groupB === undefined) st.groupB = levels.find(x => x !== st.groupA) ?? '';
   }
-  if (subset.filters) st.filters = subset.filters;
-  if (subset.excluded) st.excluded = subset.excluded;
   try { checkSettings(st, ds.isRelative); } catch(e) { throw new ApiError(400,(e as Error).message); }
   if (!RANKS.includes(st.rank)) throw new ApiError(400, `rank must be one of ${RANKS.join(', ')}`);
-  if (!['relative', 'clr', 'rarefy', 'none'].includes(st.normalisation)) throw new ApiError(400, 'normalisation must be relative, clr, rarefy or none');
   if (st.groupField && !ds.metaFields.includes(st.groupField)) throw new ApiError(400, `groupField "${st.groupField}" is not in the metadata (fields: ${ds.metaFields.join(', ') || 'none'})`);
   const distance = (raw.distance as string) || 'Bray–Curtis';
   const dist = DISTANCES.find((d) => d.toLowerCase().replace(/[^a-z]/g, '') === distance.toLowerCase().replace(/[^a-z]/g, ''));
@@ -105,18 +115,20 @@ export function buildContext(input: AnalysisInput): Context {
   const permutations = Math.max(9, Math.min(9999, Number(raw.permutations) || 999));
 
   const proc = processDataset(ds, st);
-  if (!proc.samples.length) throw new ApiError(422, 'No samples left after filtering (lower minDepth).');
+  if (!proc.samples.length) throw new ApiError(422, 'No samples left. Check depth, feature filters and any required microbial loads.');
   const groups = st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]]);
-  return { ds, st, proc, groups, idxA: st.groupA ? groups.get(st.groupA) ?? [] : [], idxB: st.groupB ? groups.get(st.groupB) ?? [] : [], extra: { distance: dist, permutations } };
+  return { imported: full.samples, ds, st, proc, groups, idxA: st.groupA ? groups.get(st.groupA) ?? [] : [], idxB: st.groupB ? groups.get(st.groupB) ?? [] : [], extra: { distance: dist, permutations } };
 }
 
 const r6 = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(6)) : null);
 
 export function summary(c: Context) {
   const { ds, proc, st, groups } = c;
+  const imported = c.imported ?? ds.samples;
+  const kept = new Set(proc.samples);
   return {
     dataset: ds.name, source: ds.source, isRelative: ds.isRelative, notes: ds.notes,
-    samples: { imported: ds.samples.length, kept: proc.samples.length, dropped: proc.dropped.samples },
+    samples: { imported: imported.length, kept: proc.samples.length, dropped: imported.filter(s=>!kept.has(s)) },
     features: ds.features.length,
     taxa: { rank: proc.rank, kept: proc.taxa.length, filteredOut: proc.dropped.taxa },
     depth: ds.isRelative ? null : { min: Math.min(...proc.depth), mean: r6(mean(proc.depth)), max: Math.max(...proc.depth) },
@@ -132,11 +144,11 @@ export function composition(c: Context, all = false) {
   const order = proc.rel.map((r, i) => [mean(r), i] as [number, number]).sort((a, b) => b[0] - a[0]);
   const keep = (all ? order : order.slice(0, st.topN)).map(([, i]) => i);
   return {
-    rank: proc.rank, samples: proc.samples,
+    rank: proc.rank, samples: proc.samples, scale: st.normalisation,
     taxa: keep.map((i) => ({
       taxon: proc.taxa[i], lineage: proc.lineage[i], meanRelAbundance: r6(mean(proc.rel[i])),
       groupMeans: Object.fromEntries([...groups.entries()].map(([g, idx]) => [g, r6(mean(idx.map((j) => proc.rel[i][j])))])),
-      relAbundance: proc.rel[i].map(r6),
+      relAbundance: proc.rel[i].map(r6), values: proc.norm[i].map(r6),
     })),
     other: all ? undefined : proc.samples.map((_, j) => r6(1 - keep.reduce((s, i) => s + proc.rel[i][j], 0))),
   };
@@ -181,17 +193,27 @@ function needTwoGroups(c: Context) {
 }
 
 export function differential(c: Context) {
-  needTwoGroups(c);
-  const { proc, st } = c;
-  const METHODS = twoGroupMethods(proc.isRelative);
-  const { warnings, disjointFields, confounding } = diagnostics({ ...c, design: null });
-  const rows = runDA(proc, c.idxA, c.idxB, st.alpha).sort((a, b) => a.rra - b.rra);
+  const { proc, st, ds } = c;
+  const model = resolveDesign(ds,proc,st);
+  if (model && !model.ok) throw new ApiError(422,model.error);
+  if (!model) needTwoGroups(c);
+  if (proc.taxa.length<2) throw new ApiError(422,'Differential analysis requires at least two retained taxa.');
+  const METHODS = model ? designMethods(proc.isRelative,model.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative);
+  const { warnings, disjointFields, confounding } = diagnostics({ ...c, design: model });
+  const rows = (() => {
+    try { return model ? runDesignDA(proc,model.d,model.col,st.alpha) : runDA(proc,c.idxA,c.idxB,st.alpha); }
+    catch (e) { throw new ApiError(422,(e as Error).message); }
+  })().sort((a,b)=>a.rra-b.rra);
+  const field = model?.main ?? st.groupField;
+  const size = (label:string) => model ? model.d.samples.filter(j=>ds.metadata[proc.samples[j]][field]===label).length : c.groups.get(label)?.length ?? 0;
   return {
-    comparison: { field: st.groupField, reference: st.groupA, compared: st.groupB, nReference: c.idxA.length, nCompared: c.idxB.length },
+    design: model ? { formula:model.d.formula, coefficient:model.label, samples:model.d.samples.length, dropped:model.d.dropped } : undefined,
+    comparison: model?.numeric ? {field, coefficient:model.label} :
+      {field, reference:st.groupA, compared:st.groupB, nReference:size(st.groupA), nCompared:size(st.groupB)},
     rank: proc.rank, fdr: st.alpha,
     designChecks: { warnings, disjointFields, confounding },
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
-    consensus: { rule: `exploratory agreement by at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
+    consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled.' : `exploratory agreement by at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({
       taxon: r.taxon, lineage: r.lineage, meanReference: r6(r.meanA), meanCompared: r6(r.meanB), prevalence: r6(r.prevalence),
       methods: Object.fromEntries(METHODS.map((m) => [m.id, { log2FC: r6(r.methods[m.id].effect), p: r6(r.methods[m.id].p), q: r6(r.methods[m.id].q) }])),
@@ -209,8 +231,10 @@ export function heatTree(c: Context) {
 }
 
 export function report(c: Context) {
+  if (c.st.design?.enabled) return {summary:summary(c), differential:differential(c),
+    note:'Unadjusted alpha and beta tests omitted for design models.'};
   const out: Record<string, unknown> = { summary: summary(c), alpha: alpha(c), beta: beta(c) };
-  if (c.idxA.length >= 2 && c.idxB.length >= 2) out.differential = differential(c);
+  if (c.idxA.length >= 2 && c.idxB.length >= 2 && c.proc.taxa.length>1) out.differential = differential(c);
   return out;
 }
 
@@ -226,7 +250,7 @@ export function toTsvTable(endpoint: string, data: any): string | null {
   }
   if (endpoint === 'alpha') { const keys = Object.keys(data.samples[0] || {}); return [row(keys), ...data.samples.map((s: any) => row(keys.map((k) => s[k])))].join('\n'); }
   if (endpoint === 'beta') return [row(['sample', 'group', 'PCo1', 'PCo2', 'PCo3']), ...data.pcoa.coordinates.map((s: any) => row([s.sample, s.group, s.PCo1, s.PCo2, s.PCo3]))].join('\n');
-  if (endpoint === 'composition') return [row(['taxon', ...data.samples]), ...data.taxa.map((t: any) => row([t.taxon, ...t.relAbundance]))].join('\n');
+  if (endpoint === 'composition') return [row(['taxon', ...data.samples]), ...data.taxa.map((t: any) => row([t.taxon, ...t.values]))].join('\n');
   if (endpoint === 'heat-tree') return [row(['node', 'rank', 'mean_rel_abundance', 'log2_median_ratio', 'q']), ...data.nodes.map((n: any) => row([n.id, n.rank, n.meanRelAbundance, n.log2MedianRatio, n.q]))].join('\n');
   return null;
 }

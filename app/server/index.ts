@@ -70,7 +70,7 @@ function parseMultipart(buf: Buffer, contentType: string): Record<string, { valu
   return out;
 }
 
-const SETTING_KEYS = ['rank', 'minPrevalence', 'minRelAbundance', 'minDepth', 'normalisation', 'groupField', 'groupA', 'groupB', 'alpha', 'topN', 'distance', 'permutations', 'filters', 'excluded'];
+const SETTING_KEYS = ['minCount','minCountPrev','varFilter','varDrop','removedFeatures','absolute','design','marker','lengthNorm','minBreadth','tree','magQuality','viralFilter','rank', 'minPrevalence', 'minRelAbundance', 'minDepth', 'normalisation', 'groupField', 'groupA', 'groupB', 'alpha', 'topN', 'distance', 'permutations', 'filters', 'excluded'];
 
 async function readInput(req: IncomingMessage, url: URL): Promise<AnalysisInput> {
   const ct = req.headers['content-type'] || '';
@@ -310,6 +310,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const input = await readInput(req, url);
       const t0 = performance.now();
       const ctx = buildContext(input);
+      if (ctx.st.design?.enabled && ['alpha','beta','heat-tree'].includes(name))
+        throw new ApiError(400, 'This endpoint only supports unadjusted tests. Use differential for design models.');
       const data = fn(ctx, url) as any;
       // Keep the TSV schema stable and expose a machine-readable warning for scripts.
       if (data.designChecks?.confounding || data.differential?.designChecks?.confounding) {

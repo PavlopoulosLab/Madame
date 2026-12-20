@@ -24,7 +24,7 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
   const retained = new Set(proc.samples);
   const included = new Set(ctx.ds.samples);
   const excluded = dsAll.samples.filter(s => !retained.has(s)).map(s => ({
-    sample:s, reason: included.has(s) ? 'depth or empty after filtering' : 'subset or exclusion'
+    sample:s, reason: !included.has(s) ? 'subset or exclusion' : st.normalisation==='absolute' && !(ctx.ds.sampleLoad?.[s]! > 0) ? 'missing or invalid load' : 'depth or empty after filtering'
   }));
   const files: Record<string,string> = {
     ...scripts,
@@ -48,7 +48,8 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
   if (da) files['differential.json'] = JSON.stringify(da);
   if (includeFigures) {
     const figures = reportStore.get();
-    figures.forEach((f,i) => { files['figures/'+(i+1)+'.svg'] = f.svg; });
+    figures.forEach((f,i) => { files['figures/'+(i+1)+'.svg'] = f.svg;
+      if (f.methods) files['figures/'+(i+1)+'.txt'] = f.methods; });
     const escape = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     files['figures/panels.html'] = `<!doctype html><meta charset="utf-8"><title>MADAME figures</title>
       <style>body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem;font:14px/1.5 system-ui;color:#172c30}

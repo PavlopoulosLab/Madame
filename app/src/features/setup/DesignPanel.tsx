@@ -1,12 +1,8 @@
 // Comparison-drawer controls for design formulas: variable of interest, covariates, pairing/blocking.
 import { useMemo } from 'react';
 import type { Dataset, Settings, DesignSettings } from '../../lib/core/types';
-import { fieldType, type VarType } from '../../lib/stats/lm';
+import { fieldTypes } from '../../lib/core/design';
 import { Field, Seg, AllNone } from '../../ui';
-
-export function fieldTypes(ds: Dataset): Record<string, VarType> {
-  return Object.fromEntries(ds.metaFields.map((f) => [f, fieldType(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))]));
-}
 
 export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (p: Partial<Settings>) => void; info: { formula: string; n: number; dropped: number; label: string; error?: string } | null }) {
   const { ds, st, setSt, info } = props;

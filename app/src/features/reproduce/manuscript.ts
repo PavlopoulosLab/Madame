@@ -1,0 +1,40 @@
+import type { Ctx } from '../../app/context';
+import { methodsFor } from '../../lib/io/report';
+import { requiredVotes } from '../../lib/methods/da';
+import { describeFilters } from '../../lib/core/subset';
+
+// Only describe analyses with results. A visible plot or a selected option alone
+// is not evidence that a differential model ran.
+export function manuscript(ctx: Ctx, includeDA = true) {
+  const {ds, dsAll, proc, st, design, da} = ctx;
+  const fitted = includeDA && !!da?.length;
+  const methods = ctx.methods.filter(m => fitted && da?.[0].methods[m.id]);
+  const mt = methodsFor(fitted ? ['volcano'] : [], {ds,proc,st});
+  const filters = describeFilters(st);
+  const paragraphs = [
+    mt.text,
+    'MADAME ' + __APP_VERSION__ + ' (' + __REVISION__ + ') processed ' + dsAll.samples.length +
+      ' imported samples. ' + (dsAll.samples.length - proc.samples.length) + ' were excluded. ' +
+      (filters ? 'Selection and processing rules included ' + filters + '. ' : '') +
+      'The selected composition scale was ' + (st.normalisation === 'none' ? 'raw counts' : st.normalisation) + '.' +
+      (st.normalisation === 'rarefy' && proc.depth.length ? ' Rarefaction used seed 42 and a depth of ' + Math.min(...proc.depth) + ' reads.' : '') +
+      (st.normalisation === 'absolute' ? ' Only positive loads were retained (' + (st.absolute?.unit || 'load units') + ').' : '') +
+      (st.absolute?.qmp ? ' Quantitative profiling used seed 42.' : ''),
+    proc.isRelative ? 'Read depths were unavailable. Count models were excluded.' : ''
+  ];
+  if (fitted) {
+    paragraphs.push(design ? 'The model ' + design.d.formula + ' estimated ' + design.label + ' using ' +
+      design.d.samples.length + ' complete observations (' + design.d.dropped + ' omitted).' +
+      (st.design?.block ? ' The blocking factor was ' + st.design.block + '.' : '') :
+      'The comparison used ' + st.groupField + ' with ' + ctx.idxB.length + ' observations in ' + st.groupB +
+      ' and ' + ctx.idxA.length + ' in the reference group ' + st.groupA + '.');
+    paragraphs.push('The fitted methods were ' + methods.map(m=>m.name).join(', ') + '.' +
+      (methods.some(m=>m.id==='aldex' || m.id==='aldex_glm') ? ' Dirichlet sampling used 128 draws and seed 11.' : '') +
+      (methods.length>1 ? ' Exploratory agreement required at least ' + requiredVotes(methods.length) +
+        ' of ' + methods.length + ' methods with the same effect direction and adjusted P < ' + st.alpha + '.' :
+        ' The significance threshold was adjusted P < ' + st.alpha + '. No consensus vote was performed.'));
+  }
+  const body = paragraphs.filter(Boolean).join('\n\n');
+  const references = mt.refs.map((r,i)=>(i+1)+'. '+r).join('\n');
+  return {text:body+'\n\nReferences\n'+references, markdown:'## Methods\n\n'+body+'\n\n## References\n\n'+references+'\n', refs:mt.refs};
+}

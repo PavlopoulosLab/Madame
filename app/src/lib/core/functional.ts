@@ -45,7 +45,11 @@ export function contributorLabel(s: string): string {
 }
 
 const sampleName = (h: string) => h.replace(/_(Abundance(-RPKs|-CPM|-RELAB)?|pathabundance|genefamilies)(_.*)?$/i, '').replace(/_Abundance$/i, '');
-const num = (s: string | undefined) => { const v = Number(s); return Number.isFinite(v) ? v : 0; };
+function num(s: string | undefined, sample: string, feature: string) {
+  const v = Number(s);
+  if (!s?.trim() || !Number.isFinite(v) || v<0) throw Error('Invalid abundance for '+sample+' at '+feature+'.');
+  return v;
+}
 
 export function parseFunctional(g: Grid, name: string): Dataset {
   const lower = g.header.map((h) => h.toLowerCase());
@@ -75,7 +79,7 @@ export function parseFunctional(g: Grid, name: string): Dataset {
     const sPos = new Map(ds.samples.map((s, j) => [s, j]));
     for (const r of g.rows) {
       const vals = new Array(ds.samples.length).fill(0);
-      vals[sPos.get(r[iS])!] = num(r[iV]);
+      vals[sPos.get(r[iS])!] = num(r[iV],r[iS],r[iF]);
       addFeature(r[iF], r[iF], vals);
       addContrib(r[iF], r[iT], vals);
     }
@@ -85,7 +89,7 @@ export function parseFunctional(g: Grid, name: string): Dataset {
     const off = lower[1] === 'description' ? 3 : 2;
     ds.samples = g.header.slice(off);
     for (const r of g.rows) {
-      const vals = ds.samples.map((_, j) => num(r[j + off]));
+      const vals = ds.samples.map((_, j) => num(r[j + off],ds.samples[j],r[0]));
       const label = off === 3 && r[1] ? `${r[0]}: ${r[1]}` : r[0];
       addFeature(r[0], label, vals);
       addContrib(r[0], r[off - 1], vals);
@@ -99,7 +103,7 @@ export function parseFunctional(g: Grid, name: string): Dataset {
     for (const r of g.rows) {
       const raw = r[0];
       if (!raw) continue;
-      const vals = ds.samples.map((_, j) => num(r[j + off]));
+      const vals = ds.samples.map((_, j) => num(r[j + off],ds.samples[j],r[0]));
       const [fn, taxon] = raw.split('|');
       if (/^(UNMAPPED|UNINTEGRATED|UNGROUPED)$/i.test(fn.trim())) { if (!taxon) skipped++; continue; }
       const { id, label } = off === 2 && r[1] ? { id: fn.trim(), label: `${fn.trim()}: ${r[1]}` } : split(fn);

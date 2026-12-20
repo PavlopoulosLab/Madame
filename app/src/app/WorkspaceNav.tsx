@@ -1,5 +1,5 @@
 import { PanelSize } from './PanelSize';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Ctx, TabId } from './context';
 import { WORKSPACE, matchesTool, moduleHasData, parentOf, workflowGroup } from './navigation';
 import { SECTION_ICON } from './sectionStyle';
@@ -17,6 +17,9 @@ export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx
   });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const active = workflowGroup(tab);
+  useEffect(() => {
+    setExpanded(old=>guided ? {} : {...old, [active]:true});
+  },[active,guided,tab]);
   const search = query.trim();
   const mode = (value: boolean) => {
     setGuided(value);
@@ -50,7 +53,7 @@ export default function WorkspaceNav({ tab, ctx, close }: { tab: TabId; ctx: Ctx
     </div>
     {guided && !search && <details className="work-group">
       <summary className="work-group-label">Guided workflow</summary>
-      {steps.map(([id,label]) => <button key={id} className="work-link" onClick={() => go(id)}>{label}</button>)}
+      {steps.map(([id,label],i) => <button key={id} className="work-link guided-step" aria-current={parentOf(tab)===id ? "step" : undefined} onClick={() => go(id)}><span aria-hidden>{i+1}</span>{label}</button>)}
     </details>}
     {groups.map(g => {
       const open = !!search || (expanded[g.id] ?? (!guided || g.id === active));

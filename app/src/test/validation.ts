@@ -243,3 +243,4 @@ assert.deepEqual(alphaDiversity(noCounts).Observed,alphaDiversity(rp).Observed);
 assert.equal(rp.counts[2][0],rp.rel[2][0]);
 assert.throws(()=>parseSession(JSON.stringify({...session,settings:{...settings,groupField:'unknown'}})), /Missing metadata/);
 console.log('Subject detection, mixed blocks and measurement checks passed');
+import './workbench';

@@ -7,7 +7,7 @@ import { idOf, useTask } from '../../workers/useTask';
 import { download, toTsv } from '../../lib/io/export';
 import { Figure, Seg, TaskProgress, esc, fmtPct, hideTip, lin, showTip, trunc } from '../../ui';
 
-export default function RandomForest({ ctx }: { ctx: Ctx }) {
+export default function RandomForest({ ctx, block }: { ctx: Ctx; block: string }) {
   const { proc, levels, groups, st } = ctx;
   const [trees, setTrees] = useState(500);
   const [scope, setScope] = useState<'all' | 'ab'>('all');
@@ -17,8 +17,9 @@ export default function RandomForest({ ctx }: { ctx: Ctx }) {
   const M = scale === 'clr' ? proc.clr : proc.rel;
   const labels = idx.map((j) => ctx.sampleGroup(j));
   // the key carries the group field and which samples are in each group: another field can have the same level names
-  const task = useTask('randomForest', () => (lv.length >= 2 ? { X: idx.map((j) => M.map((r) => r[j])), labels, trees } : null),
-    JSON.stringify([idOf(proc), st.groupField, idx, labels, trees, scale]), { auto: false });
+  const blocks = block ? idx.map(j=>ctx.ds.metadata[proc.samples[j]]?.[block] ?? '') : undefined;
+  const task = useTask('randomForest', () => (lv.length >= 2 ? { X: idx.map((j) => M.map((r) => r[j])), labels, trees, blocks } : null),
+    JSON.stringify([idOf(proc), st.groupField, idx, labels, trees, scale, block, blocks]), { auto: false });
   const r = task.data;
   const top = r ? r.mda.slice(0, 15) : [];
   const W = 560, rh = 18, ml = 240, H = top.length * rh + 34;
@@ -27,7 +28,7 @@ export default function RandomForest({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Random forest" name="random_forest"
-        subtitle={<>Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {proc.rank.toLowerCase()}-level taxa. Error is estimated out of bag: each sample is predicted only by the trees that did not see it. Importance = mean decrease in OOB accuracy when the taxon's values are permuted (Breiman 2001).</>}
+        subtitle={<>Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {proc.rank.toLowerCase()}-level taxa. Out of bag predictions use only trees trained without {block ? <>any observations from the same <b>{block}</b></> : 'that sample'}. The forest uses {trees} trees and {scale === 'rel' ? 'relative' : 'CLR'} abundances. Importance = mean decrease in OOB accuracy when the taxon's values are permuted (Breiman 2001).</>}
         tools={<>
           {levels.length > 2 && <Seg value={scope} options={[{ value: 'all', label: 'All groups' }, { value: 'ab', label: `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` }]} onChange={setScope} />}
           <Seg value={scale} options={[{ value: 'rel', label: 'Relative' }, { value: 'clr', label: 'CLR' }]} onChange={setScale} />

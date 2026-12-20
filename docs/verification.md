@@ -37,6 +37,7 @@ npm ci
 npm test
 npm run validate
 npm run benchmark:table
+npm run benchmark:large
 npm run benchmark:da
 npm run build
 npm run build:server
@@ -50,6 +51,17 @@ The table benchmark starts with 10,000 synthetic features and 250 samples, of wh
 The Diversity page asks before starting beta diversity and clustering above 500 retained samples or 5 million retained table entries. These are interface thresholds. A dense distance matrix still requires space proportional to the square of the sample count, with additional copies for downstream tasks.
 
 The browser tests cover data sources, keyboard navigation, mobile figure controls, session and tutorial restoration, study design warnings, unavailable distances, metadata edits, figure capture and archive hashes. Run the existing R workflow from a disposable checkout with its documented dependencies using `validation/run_all.sh`. Compare the regenerated files with the committed reports. Use the other validation directories for module-specific checks. Review numerical changes before updating fixtures.
+
+## Large synthetic tables
+
+The large benchmark uses fixed seed 20261220 and separate Node processes. Approximately 5% of the entries are nonzero. The input and working matrices are dense. One run under Node 24.24.0 produced these measurements.
+
+| Samples | Features | Processing with CLR | Alpha diversity | Peak process memory |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 25,000 | 965 ms | 87 ms | 953 MiB |
+| 2,000 | 25,000 | 2,199 ms | 190 ms | 1,732 MiB |
+
+Timing excludes generation and hashing. Memory includes input generation. The test checks retained dimensions, relative column sums and centered log ratios. SHA256 digests of CLR and alpha outputs matched those before the column summation optimization. The results describe synthetic inputs on this host. Browser rendering, differential fits, pairwise distances and ordination require separate measurements.
 
 ## Reproducibility and privacy
 

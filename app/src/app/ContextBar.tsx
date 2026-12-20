@@ -16,7 +16,7 @@ import { DIV_SCALES, Field, PALETTES, SEQ_SCALES, colorStore, diverging, sequent
 import type { Ctx, TabId } from './context';
 
 // Which settings each page uses; the bar shows only those (progressive disclosure). Data and colours are always shown.
-const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'lists', 'code', 'api'];
+const NO_GROUPS: TabId[] = ['public', 'mapping', 'marker', 'lists', 'api'];
 const NO_FEATURES: TabId[] = ['public', 'mapping', 'lists', 'api'];
 const USES_FDR: TabId[] = ['robustness', 'taxon', 'differential', 'heattree', 'enrichment', 'network', 'integration', 'functions', 'virome', 'mags', 'longitudinal', 'meta', 'code'];
 const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 'functions', 'virome', 'mags', 'longitudinal', 'types', 'diversity'];
@@ -24,7 +24,7 @@ const USES_TOPN: TabId[] = ['composition', 'krona', 'differential', 'heattree', 
 export interface DesignSummary { formula: string; n: number; dropped: number; label: string; error?: string }
 type Panel = 'data' | 'compare' | 'taxa' | 'display' | 'selection' | 'colours';
 
-const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts', absolute: 'absolute' };
+export const NORM_LABEL: Record<Settings['normalisation'], string> = { relative: 'relative', clr: 'CLR', rarefy: 'rarefied', none: 'raw counts', absolute: 'absolute' };
 
 export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: TabId; ctx: Ctx; design: DesignSummary | null; choosePalette: (p: string) => void }) {
   const [open, setOpen] = useState<Panel | null>(null);
@@ -60,17 +60,17 @@ export default function ContextBar({ tab, ctx, design, choosePalette }: { tab: T
           <div className="work-heading">Analysis settings</div>
           {chip('data', 'Data', <><b>{ds.name}</b> · {proc.samples.length}{proc.samples.length !== dsAll.samples.length ? ` of ${dsAll.samples.length}` : ''} samples · {proc.isRelative ? 'Relative' : 'Counts'}{nFilters ? ' · filtered' : ''}</>, { title: 'Dataset and sample filters' })}
           {!NO_GROUPS.includes(tab) && chip('compare', 'Compare', <>{compareText}{!design && st.groupField && <> · {ctx.idxB.length} vs {ctx.idxA.length} samples</>}{compareWarn && <> · Review required</>}</>, { warn: compareWarn, title: st.groupField ? `Grouping: ${st.groupField}` : 'Choose what to compare' })}
-          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel}${tab === 'composition' ? ' · ' + NORM_LABEL[st.normalisation] : ''} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: tab === 'composition' ? 'Taxonomic level, filters and normalisation' : 'Taxonomic level and filters' })}
+          {!NO_FEATURES.includes(tab) && chip('taxa', 'Features', `${rankLabel} · ${NORM_LABEL[st.normalisation]} · ≥${Number((st.minPrevalence * 100).toFixed(4))}% prevalence · ${proc.taxa.length} kept`, { title: 'Taxonomic level, filters and composition scale' })}
           {(USES_FDR.includes(tab) || USES_TOPN.includes(tab)) && chip('display', 'Results', [USES_FDR.includes(tab) && `FDR ${st.alpha}`, USES_TOPN.includes(tab) && `top ${st.topN} taxa`].filter(Boolean).join(' · '), { title: 'Significance threshold and number of taxa shown' })}
           {chip('selection', 'Selected', selected.size ? `${selected.size} taxa` : 'none', { title: 'Taxa selected across all views' })}
           {chip('colours', 'Colours', <span className="ctx-swatch">{PALETTES[ctx.palette]?.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</span>, { title: `Colour palette: ${PALETTES[ctx.palette]?.label ?? ''}` })}
         </div>
       </div>
       {open && (
-        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: tab === 'composition' ? 'Features: level, filters, normalisation' : 'Feature filters', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)} opener={opener}>
+        <Drawer title={{ data: 'Data and samples', compare: 'What to compare', taxa: 'Feature filters and composition scale', display: 'Results', selection: 'Selected taxa', colours: 'Colours' }[open]} onClose={() => setOpen(null)} opener={opener}>
           {open === 'data' && <DataPanel ctx={ctx} close={() => setOpen(null)} nFilters={nFilters} />}
           {open === 'compare' && <ComparePanel ctx={ctx} design={design} />}
-          {open === 'taxa' && <TaxaPanel ctx={ctx} composition={tab === 'composition'} />}
+          {open === 'taxa' && <TaxaPanel ctx={ctx} />}
           {open === 'display' && <DisplayPanel ctx={ctx} />}
           {open === 'colours' && <ColoursPanel ctx={ctx} choosePalette={choosePalette} />}
           {open === 'selection' && <SelectionPanel ctx={ctx} close={() => setOpen(null)} />}
@@ -125,7 +125,7 @@ function DataPanel({ ctx, close, nFilters }: { ctx: Ctx; close: () => void; nFil
       <h4 className="drawer-sub">Which samples</h4>
       <FilterPanel dsAll={dsAll} st={st} setSt={setSt} kept={ds.samples.length} />
       {nFilters > 0 && <div className="small muted" style={{ marginTop: 6 }}>{describeFilters(st) || `${st.excluded?.length ?? 0} sample(s) excluded by hand on the Load page.`}</div>}
-      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the read-depth cut-off or empty after filtering are also left out.</div>}
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) excluded by depth, feature filtering or unavailable absolute measurements.</div>}
     </>
   );
 }
@@ -160,11 +160,11 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
   );
 }
 
-function TaxaPanel({ ctx, composition }: { ctx: Ctx; composition: boolean }) {
+function TaxaPanel({ ctx }: { ctx: Ctx }) {
   const { ds, st, setSt, proc, setSelected } = ctx;
   const [preview, setPreview] = useState<{value: number; source: Settings} | null>(null);
   const draft = preview?.source === st ? preview : null;
-  const check = useTask('preview', () => draft ? {ds, st: {...st, minPrevalence: draft.value, normalisation: 'relative'}} : null,
+  const check = useTask('preview', () => draft ? {ds, st: {...st, minPrevalence: draft.value, normalisation: st.normalisation==='absolute' ? 'absolute' : 'relative'}} : null,
     JSON.stringify([idOf(ds), idOf(st), draft?.value]), {auto: false});
   useEffect(() => {
     if (!draft) return;
@@ -225,10 +225,10 @@ function TaxaPanel({ ctx, composition }: { ctx: Ctx; composition: boolean }) {
           </select>
         </Field>
       </div>
-      {composition && <Field label="Composition and heatmap scale" hint="CLR applies to the heatmap. Stacked bars always need nonnegative values.">
+      <Field label="Composition and heatmap scale" hint="CLR applies to the heatmap. Stacked bars always need nonnegative values.">
         <CompositionScale ctx={ctx} label="Composition and heatmap scale" />
-      </Field>}
-      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) below the depth cut-off or empty after filtering were removed.</div>}
+      </Field>
+      {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} sample(s) removed after depth, availability and feature checks.</div>}
       <div className="small muted">{proc.taxa.length} kept; filters removed {proc.dropped.taxa}. Statistics use detected taxa only.</div>
     </>
   );

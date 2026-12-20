@@ -51,6 +51,10 @@ export function checkFields(ds: Dataset, st: Partial<Settings>) {
   if (d?.enabled) fields.push(d.main, d.block, ...d.covariates);
   if (st.absolute) {
     const a = st.absolute;
+    if (a.method === 'load' && !a.loadField?.trim()) throw Error('Select a measured microbial load field.');
+    if (a.method === 'spike' && (!a.spike?.length || a.spike.some(f=>!ds.features.includes(f)) ||
+      (!a.spikeField && !(Number(a.spikeAmount)>0)))) throw Error('Specify spike features and a positive amount.');
+    if (a.qmp && ds.isRelative) throw Error('QMP requires original counts.');
     fields.push(a.method === 'load' ? a.loadField : a.spikeField, a.massField);
   }
   for (const field of fields) {

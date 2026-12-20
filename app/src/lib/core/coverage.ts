@@ -30,7 +30,7 @@ export function parseCoverM(g: Grid): { features: string[]; samples: string[]; m
   parsed.forEach((p, c) => {
     const m = (metrics[p!.metric] ??= rows.map(() => new Array(samples.length).fill(NaN)));
     const j = samples.indexOf(p!.sample);
-    rows.forEach((r, i) => { const v = Number(r[c + 1]); m[i][j] = Number.isFinite(v) ? v : NaN; });
+    rows.forEach((r, i) => { const v = r[c+1]?.trim() ? Number(r[c + 1]) : NaN; m[i][j] = Number.isFinite(v) ? v : NaN; });
   });
   return { features: rows.map((r) => r[0]), samples, metrics };
 }
@@ -39,13 +39,16 @@ export function parseCoverM(g: Grid): { features: string[]; samples: string[]; m
 export function coverMDataset(cm: NonNullable<ReturnType<typeof parseCoverM>>, name: string): Dataset {
   const pref = ['Read Count', 'Count', 'Trimmed Mean', 'Mean', 'RPKM', 'TPM', 'Relative Abundance (%)'].find((m) => cm.metrics[m]);
   if (!pref) throw new Error('CoverM table without an abundance metric (read count, mean coverage, RPKM or TPM).');
-  const counts = cm.metrics[pref].map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
+  const counts = cm.metrics[pref];
+  counts.forEach((row,i)=>row.forEach((v,j)=>{
+    if (!Number.isFinite(v) || v<0) throw Error('Invalid CoverM abundance for '+cm.samples[j]+' at '+cm.features[i]+'.');
+  }));
   const integer = counts.every((r) => r.every((v) => v % 1 === 0));
   const breadth = cm.metrics['Covered Fraction'];
   const len = cm.metrics['Length'];
   const coverage: CoverageInfo = { source: 'CoverM', breadth, lengths: len ? Object.fromEntries(cm.features.map((f, i) => [f, len[i].find(Number.isFinite) ?? NaN])) : undefined };
   return {
-    name, source: 'CoverM', samples: cm.samples, features: cm.features, counts, isRelative: !integer,
+    name, source: 'CoverM', samples: cm.samples, features: cm.features, counts, isRelative: !integer || !/^(Read Count|Count)$/.test(pref),
     taxonomy: Object.fromEntries(cm.features.map((f) => [f, ['', '', '', '', '', '', '']])), metadata: {}, metaFields: [],
     coverage,
     notes: [`CoverM: abundance = ${pref}${breadth ? '; breadth of coverage kept for the detection filter' : ' (add "-m covered_fraction" to CoverM to enable the breadth-of-coverage filter)'}${len ? '; lengths kept for length normalisation' : ''}.`],

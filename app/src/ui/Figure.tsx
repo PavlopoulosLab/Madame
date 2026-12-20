@@ -1,5 +1,7 @@
 // Card-level figure wrapper: title, subtitle, tools, export menu and data download.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PublicationContext } from "./PublicationContext";
+import { manuscript } from "../features/reproduce/manuscript";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FigureColorPanel, useFigureColors, useRecolor } from './FigureColors';
 import { FigureStylePanel, isDefaultStyle, useFigureStyle, useRestyle } from './FigureStyle';
 import { colorStore } from './palette';
@@ -8,6 +10,12 @@ import { reportStore } from '../lib/io/report';
 import { serializeSvg } from '../lib/io/export';
 
 export function Figure(props: { title: string; subtitle?: ReactNode; name: string; children: ReactNode; tools?: ReactNode; onCsv?: () => void }) {
+  const workspace = useContext(PublicationContext);
+  const description = () => {
+    const caption = capRef.current?.textContent?.trim() || '';
+    const methods = workspace ? manuscript(workspace, location.hash.split('/')[0]==='#differential').text : '';
+    return [props.title,caption,'Workspace methods',methods].filter(Boolean).join('\n\n');
+  };
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState(false);
@@ -80,13 +88,14 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
           </span>
           <span style={{ position: 'relative' }}>
             <button className="btn small" title="Export as PNG, SVG, PDF, JPEG or WebP" aria-expanded={open} onClick={() => { const v = !open; closeAll(); setOpen(v); }}>Export ▾</button>
-            {open && <ExportPanel getSvg={svg} name={props.name} onClose={() => setOpen(false)} />}
+            {open && <ExportPanel description={description} getSvg={svg} name={props.name} onClose={() => setOpen(false)} />}
           </span>
           <button className="btn small" title="Save this SVG snapshot in memory for the analysis ZIP" onClick={() => {
             const chart = svg();
             if (!chart) return;
             reportStore.add({name: props.name, title: props.title, caption: capRef.current?.textContent ?? '',
-              svg: serializeSvg(chart), view: location.hash.split('/')[0]});
+              methods: description(), settings: workspace ? structuredClone(workspace.st) : undefined,
+              svg: serializeSvg(chart,{format:'svg',widthMm:180}), view: location.hash.split('/')[0]});
             setAdded(true);
             window.setTimeout(() => setAdded(false), 1600);
           }}>{added ? 'Added ✓' : 'Add to ZIP'}</button>

@@ -53,3 +53,29 @@ test('differential results flag potential confounding in JSON and TSV', async ({
   expect((await balanced.json()).designChecks.disjointFields).toEqual([]);
   expect(balanced.headers()['x-madame-design-warning']).toBeUndefined();
 });
+
+test('API rejects damaged abundance cells regardless of row and preserves exclusions', async ({request})=>{
+  for (const bad of [2,21]) {
+    const table = 'id\ts1\ts2\n'+Array.from({length:25},(_,j)=>'t'+(j+1)+'\t20\t'+(j+1===bad?'oops':30)).join('\n');
+    const r=await request.post(endpoint+'summary',{data:{table}});
+    expect(r.status()).toBe(422);
+    expect(await r.text()).toContain('s2');
+  }
+  const r=await request.post(endpoint+'summary?minCount=30&minCountPrev=0.5',
+    {data:{table:table+'\nz\t2\t2\t2\t2',metadata,settings:{excluded:['s3'],removedFeatures:['x'],minDepth:0}}});
+  expect(await r.json()).toMatchObject({samples:{imported:4,kept:3,dropped:['s3']},taxa:{kept:1}});
+});
+
+test('API uses a paired design or explains why it cannot be fitted', async ({request})=>{
+  const design={enabled:true,main:'group',block:'subject',covariates:[],standardise:true};
+  const data={table:'id\ts1\ts2\ts3\ts4\ts5\ts6\nx\t10\t15\t80\t85\t9\t60\ny\t90\t85\t20\t15\t91\t40',
+    metadata:'id\tgroup\tsubject\ns1\tA\tp1\ns2\tA\tp2\ns3\tB\tp1\ns4\tB\tp2\ns5\tA\tp3\ns6\tB\tp3',
+    settings:{...settings,design}};
+  const response=await request.post(endpoint+'differential',{data});
+  const body=await response.json();
+  expect(body.design).toMatchObject({formula:'~ group + subject',samples:6});
+  expect(body.methods.map((m:{id:string})=>m.id)).toEqual(['clr_lm','aldex_glm','linda']);
+  expect((await request.post(endpoint+'alpha',{data})).status()).toBe(400);
+  const small=await request.post(endpoint+'differential',{data:{...data,table,metadata:data.metadata.split('\n').slice(0,5).join('\n')}});
+  expect(small.status()).toBe(422);
+});
