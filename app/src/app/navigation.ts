@@ -77,7 +77,7 @@ export const SECTIONS = [
     tabs: [
       { id: 'storms', label: 'Reporting checklist', blurb: 'The microbiome reporting checklist, filled from your data and settings, with notes for the rest; export for the supplement' },
       { id: 'workflow', label: 'Workflow review', blurb: 'Compare settings, reuse recipes and draft results' },
-      { id: 'code', label: 'R / Python code', blurb: 'Analysis ZIP, tables and example scripts' },
+      { id: 'code', label: 'R / Python code', blurb: 'Methods, publication figures, analysis ZIP, tables and example scripts' },
       { id: 'api', label: 'API', blurb: 'Interactive REST API explorer' },
     ],
   },
@@ -155,7 +155,7 @@ const keywords: Partial<Record<TabId,string>> = {
   differential: 'DA ALDEx2 LinDA Wilcoxon volcano FDR', network: 'SparCC correlations cooccurrence',
   ml: 'machine learning random forest classifier ROC', mags: 'MAGs bins', resistome: 'AMR ARG',
   integration: 'multiomics multi omics sPLS', longitudinal: 'longitudinal repeated measures',
-  qc: 'QC contaminants decontam', power: 'power', storms: 'STORMS', code: 'export download scripts',
+  qc: 'QC contaminants decontam', power: 'power', storms: 'STORMS', code: 'export download scripts publication figures methods manuscript archive zip',
   core: 'neutral model', groups: 'multigroup pairwise', composition: 'barplot heatmap', virome: 'vOTUs phage',
 };
 const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

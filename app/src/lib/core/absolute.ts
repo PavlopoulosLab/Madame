@@ -1,3 +1,4 @@
+import { rarefy } from './rarefy';
 // Absolute abundance. Sequencing gives proportions; a measure of total microbial load per sample turns them into
 // amounts (cells or gene copies per gram or millilitre):
 //   · measured load: a metadata column from flow cytometry (cells/g) or qPCR (16S copies/g)
@@ -29,20 +30,27 @@ const KNOWN_SPIKES = /salinibacter|imtechella|allobacillus|truepera|spike/i;
 export function suggestSpikes(ds: Dataset): string[] {
   return ds.features.filter((f) => KNOWN_SPIKES.test(f) || KNOWN_SPIKES.test((ds.taxonomy[f] ?? []).join(' ')));
 }
-const numField = (ds: Dataset, s: string, f?: string) => { if (!f) return NaN; const v = Number(ds.metadata[s]?.[f]); return Number.isFinite(v) ? v : NaN; };
-export const numericFields = (ds: Dataset) => ds.metaFields.filter((f) => ds.samples.filter((s) => Number.isFinite(Number(ds.metadata[s]?.[f])) && ds.metadata[s]?.[f] !== '').length >= ds.samples.length * 0.6);
+export function validLoad(v: number | undefined): v is number {
+  return v !== undefined && Number.isFinite(v) && v > 0;
+}
+function numField(ds: Dataset, s: string, f?: string) {
+  const x = f ? Number(ds.metadata[s]?.[f]?.trim()) : NaN;
+  return validLoad(x) ? x : NaN;
+}
+export const numericFields = (ds: Dataset) => ds.metaFields.filter(f =>
+  ds.samples.some(s => validLoad(numField(ds,s,f))));
 
 /** Load per sample (NaN when it cannot be computed). */
 export function computeLoad(ds: Dataset, a: AbsoluteSettings): number[] {
+  const spike = new Set(a.spike ?? []);
   return ds.samples.map((s, j) => {
     const mass = a.massField ? numField(ds, s, a.massField) : 1;
     if (a.method === 'load') return numField(ds, s, a.loadField) / mass;
-    const spike = new Set(a.spike ?? []);
     let S = 0, N = 0;
     ds.features.forEach((f, i) => { const c = ds.counts[i][j]; N += c; if (spike.has(f)) S += c; });
     const amount = a.spikeField ? numField(ds, s, a.spikeField) : a.spikeAmount ?? NaN;
-    return S > 0 ? ((N - S) / S) * amount / mass : NaN;
-  });
+    return S > 0 && validLoad(amount) ? ((N - S) / S) * amount / mass : NaN;
+  }).map(v => validLoad(v) ? v : NaN);
 }
 
 /** Subset step: attach the load per sample and drop the spike-in features. */
@@ -58,20 +66,13 @@ export function applyAbsolute(ds: Dataset, a: AbsoluteSettings | undefined): Dat
 
 /** Absolute abundances (taxa × samples) from relative abundances and loads; QMP rarefies counts first. */
 export function absoluteMatrix(rel: number[][], counts: number[][], load: number[], qmp: boolean, isRelative: boolean, seed = 42): number[][] {
-  if (!qmp || isRelative) return rel.map((r) => r.map((v, j) => (Number.isFinite(load[j]) ? v * load[j] : NaN)));
+  if (!qmp || isRelative) return rel.map((r) => r.map((v, j) => (validLoad(load[j]) ? v * load[j] : NaN)));
   const depth = load.map((_, j) => counts.reduce((s, r) => s + r[j], 0));
   const ok = load.map((l, j) => Number.isFinite(l) && l > 0 && depth[j] > 0);
   const target = Math.min(...load.map((l, j) => (ok[j] ? depth[j] / l : Infinity))); // reads per unit of load
-  const rng = mulberry32(seed);
-  const out = counts.map((r) => r.map(() => 0));
-  for (let j = 0; j < load.length; j++) {
-    if (!ok[j]) { out.forEach((r) => (r[j] = NaN)); continue; }
-    const d = Math.min(depth[j], Math.round(load[j] * target));
-    const pool: number[] = [];
-    counts.forEach((r, i) => { for (let c = 0; c < r[j]; c++) pool.push(i); });
-    for (let k = 0; k < d; k++) { const q = k + Math.floor(rng() * (pool.length - k)); [pool[k], pool[q]] = [pool[q], pool[k]]; out[pool[k]][j]++; }
-    out.forEach((r) => (r[j] /= target));
-  }
+  const depths = load.map((l,j) => ok[j] ? Math.min(depth[j], Math.round(l * target)) : 0);
+  const out = rarefy(counts, depths, seed);
+  for (const row of out) for (let j=0; j<load.length; j++) row[j] = ok[j] ? row[j] / target : NaN;
   return out;
 }
 

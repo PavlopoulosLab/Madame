@@ -6,8 +6,7 @@ import { checkFields, checkSettings } from '../lib/core/settings';
 import { defaultSettings } from '../lib/core/defaults';
 import { consensusRows, twoGroupMethods, type MethodResult } from '../lib/methods/da';
 import { designMethods } from '../lib/methods/designDA';
-import { buildDesign, type Design } from '../lib/stats/lm';
-import { fieldTypes } from '../features/setup/DesignPanel';
+import { resolveDesign } from '../lib/core/design';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
 import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
@@ -18,7 +17,9 @@ import WorkspaceNav from './WorkspaceNav';
 
 import PageNav from './PageNav';
 import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
-import ContextBar from './ContextBar';
+import { RANKS } from '../lib/core/types';
+import { PublicationContext } from '../ui/PublicationContext';
+import ContextBar, { NORM_LABEL } from './ContextBar';
 import { reportStore } from '../lib/io/report';
 import { idOf, useTask } from '../workers/useTask';
 const Functions = lazy(() => import('../features/explore/Functions'));
@@ -287,27 +288,7 @@ export default function App() {
   const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
   const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [];
   const idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
-  const types = useMemo(() => fieldTypes(ds), [ds]);
-  // design-formula mode: build the model matrix for the variable of interest + covariates (+ block)
-  type DesignInfo = { ok: true; d: Design; col: number; label: string; numeric: boolean; main: string } | { ok: false; error: string } | null;
-  const designInfo = useMemo((): DesignInfo => {
-    const dz = st.design;
-    if (!dz?.enabled) return null;
-    const main = dz.main || st.groupField;
-    if (!main) return { ok: false, error: 'Choose a variable of interest.' };
-    const numeric = types[main] === 'numeric' && !dz.mainAsFactor;
-    try {
-      const d = buildDesign(proc.samples, ds.metadata, {
-        main: numeric ? { name: main, type: 'numeric' } : { name: main, type: 'categorical', reference: st.groupA },
-        covariates: dz.covariates.filter((c) => c !== main && c !== dz.block).map((c) => ({ name: c, type: types[c] ?? 'categorical' })),
-        block: dz.block || undefined, standardise: dz.standardise,
-      });
-      const mc = numeric ? d.mainCols[0] : d.mainCols.find((m) => m.label.startsWith(`${st.groupB} vs`));
-      if (!mc) return { ok: false, error: `Level "${st.groupB}" has no samples with complete covariates.` };
-      if (d.X.length - d.X[0].length < 2) return { ok: false, error: 'Too few samples for this many model terms.' };
-      return { ok: true, d, col: mc.col, label: mc.label, numeric, main };
-    } catch (e) { return { ok: false, error: (e as Error).message }; }
-  }, [st.design, st.groupField, st.groupA, st.groupB, proc, ds, types]);
+  const designInfo = useMemo(() => resolveDesign(ds, proc, st), [st.design, st.groupField, st.groupA, st.groupB, proc, ds]);
   const [rResults, setRResults] = useState<RResults | null>(null);
   const [studies, setStudies] = useState<Study[]>([]);
   // Object identity distinguishes uploads with identical sample names and dimensions.
@@ -436,8 +417,16 @@ export default function App() {
             </div>
           )}
           {tab !== 'help' && !proc.samples.length && <div className="note" role="alert">No samples remain. Review the filters in Settings or <button className="link-btn" onClick={() => setStRaw(defaultSettings(dsAll))}>restore dataset defaults</button>.</div>}
+          {!['help','api','public'].includes(tab) && <section className="study-strip" aria-label="Current analysis">
+            <span><b>{ds.rankNames?.[RANKS.indexOf(st.rank)] ?? st.rank}</b> · ≥{Number((100*st.minPrevalence).toFixed(4))}% prevalence</span>
+            <span>Plot scale <b>{NORM_LABEL[st.normalisation]}</b></span>
+            <span>{designInfo ? designInfo.ok ? <><b>{designInfo.d.formula}</b> · n = {designInfo.d.samples.length}</> : <strong role="alert">{designInfo.error}</strong>
+              : st.groupA && st.groupB ? <><b>{contrast.title}</b> · {idxB.length} vs {idxA.length}</> : 'No comparison selected'}</span>
+            {tab !== 'code' && <button className="link-btn" onClick={()=>goto('code')}>Methods &amp; exports</button>}
+          </section>}
           <PageNav tab={tab} goto={goto} body={pageRef} />
           <div className="page" ref={pageRef}>
+          <PublicationContext.Provider value={ctx}>
           <Suspense fallback={<p role="status">Loading analysis…</p>}>
           <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
           {!proc.samples.length && !['data','public','metadata','workflow','help','api','lists','mapping','marker','mags','integration','meta'].includes(tab)
@@ -486,6 +475,7 @@ export default function App() {
           </>}
           </ErrorBoundary>
           </Suspense>
+          </PublicationContext.Provider>
           </div>
         </main>
       </div>

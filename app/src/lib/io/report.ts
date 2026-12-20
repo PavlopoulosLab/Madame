@@ -2,7 +2,7 @@
 // that describes exactly the analyses in the report, and the matching citations. Kept for the browser session.
 import type { Dataset, Processed, Settings } from '../core/types';
 
-export interface ReportItem { id: string; name: string; title: string; caption: string; svg: string; view: string; added: string }
+export interface ReportItem { id: string; name: string; title: string; caption: string; svg: string; view: string; added: string; methods?: string; settings?: Settings }
 
 // Keep potentially sensitive figure contents in memory for the current dataset.
 let items: ReportItem[] = [];
@@ -77,7 +77,7 @@ const RULES: { test: RegExp; text: (c: MethodsContext) => string; refs: string[]
   { test: /unifrac/i, text: () => 'Phylogenetic distances were unweighted, weighted (normalised) and generalised (α = 0.5) UniFrac, computed on the tree pruned to the observed features.', refs: ['unifrac', 'gunifrac'] },
   { test: /^rpca/, text: () => 'Robust Aitchison PCA was computed as in DEICODE/gemelli: a robust centred log-ratio transform of the non-zero values, rank-3 matrix completion (OptSpace) and PCA of the completed matrix.', refs: ['rpca'] },
   { test: /^dbrda/, text: () => 'Constrained ordination used distance-based redundancy analysis with a permutation F test (999 permutations).', refs: ['dbrda', 'vegan'] },
-  { test: /volcano|differential|consensus|upset_methods|da_/, text: (c) => c.st.design?.enabled ? 'Differential analysis used the specified design. Check the coefficient and included models in the results.' : c.proc.isRelative ? `Relative proportions were compared between ${c.st.groupB} and ${c.st.groupA} by Welch’s test on CLR values and Wilcoxon rank sum on proportions. Both tests must agree in direction at per-method BH-adjusted P < ${c.st.alpha} for an exploratory call. Count models were excluded.` : `Differential abundance between ${c.st.groupB} and ${c.st.groupA} (reference) was tested with four methods: Welch’s t-test on CLR-transformed counts, a Wilcoxon rank-sum test on relative abundances, an ALDEx2-like procedure (128 Monte-Carlo Dirichlet instances) and a LinDA-like bias-corrected CLR test. P-values were adjusted per method with the Benjamini–Hochberg procedure; taxa called at FDR < ${c.st.alpha} in the same direction by at least half of the methods were reported as consensus hits, and rankings were combined with Robust Rank Aggregation. The vote is exploratory and has no guaranteed FDR.`, refs: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'] },
+  { test: /volcano|differential|consensus|upset_methods|da_/, text: (c) => c.st.design?.enabled ? 'Differential analysis used a regression model with adjustment for the specified design terms.' : c.proc.isRelative ? `Relative proportions were compared between ${c.st.groupB} and ${c.st.groupA} by Welch’s test on CLR values and Wilcoxon rank sum on proportions. Both tests used per method Benjamini–Hochberg adjustment.` : `Differential analysis compared ${c.st.groupB} with ${c.st.groupA} (reference). P values were adjusted separately within each method using the Benjamini–Hochberg procedure. Rankings were combined by robust rank aggregation. The agreement rule is exploratory and has no guaranteed false discovery rate.`, refs: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'] },
   { test: /^network|differential_associations/, text: (c) => c.proc.isRelative ? 'Exploratory networks used CLR-transformed proportions with half the minimum positive proportion in each network as offset. Untested edges have no adjusted P value.' : 'Exploratory networks used retained abundances. Report the association metric, prevalence threshold and edge filters for each figure. Untested edges have no adjusted P value.', refs: ['aitchison'] },
   { test: /^dmm/, text: () => 'Community types were identified with Dirichlet-multinomial mixture models; the number of types was chosen by the Laplace approximation to the model evidence.', refs: ['dmm'] },
   { test: /^feast/, text: () => 'Source contributions were estimated with FEAST, including an unknown source.', refs: ['feast'] },
@@ -87,7 +87,8 @@ const RULES: { test: RegExp; text: (c: MethodsContext) => string; refs: string[]
   { test: /procrustes|omics|spls/, text: () => 'Microbiome and the second omics table were related through Spearman correlations (Benjamini–Hochberg), Mantel and Procrustes (PROTEST) tests, and sparse PLS (canonical mode).', refs: ['mixomics', 'vegan', 'bh'] },
   { test: /enrichment|replication|signature/, text: () => 'Taxon-set enrichment of the differential abundance ranking was tested with a Kolmogorov–Smirnov test against BugSigDB signatures and microbial trait sets, with over-representation analysis of consensus hits.', refs: ['bugsigdb'] },
   { test: /roc|^ml|mag_ml|cross_study|weights/, text: () => 'Classifiers were LASSO / elastic-net logistic regressions on log-standardised abundances, evaluated by repeated stratified cross-validation (AUROC with DeLong 95% intervals).', refs: ['siamcat', 'glmnet', 'delong'] },
-  { test: /forest|meta/, text: () => 'Effects were combined across studies with random-effects meta-analysis (REML), reporting I² heterogeneity.', refs: ['dl', 'metafor'] },
+  { test: /^random_forest/, text: () => 'Random forest importance was measured by the decrease in out of bag accuracy after permutation.', refs: [] },
+  { test: /^(?!random_forest).*(forest|meta)/, text: () => 'Effects were combined across studies with random-effects meta-analysis (REML), reporting I² heterogeneity.', refs: ['dl', 'metafor'] },
   { test: /over_time|trajector|beta_baseline|beta_first|volatility/, text: () => 'Repeated measures were summarised as trajectories, distances to baseline and first distances, following q2-longitudinal.', refs: ['qiime2long'] },
   { test: /decontam/, text: () => 'Contaminants were identified with decontam-style prevalence and frequency scores.', refs: ['decontam'] },
   { test: /heat_tree|cladogram/, text: () => 'Taxonomic trees were drawn as heat trees coloured by log2 median ratios (Wilcoxon, FDR).', refs: ['metacoder'] },
@@ -120,6 +121,6 @@ export function methodsFor(names: string[], c: Omit<MethodsContext, 'distances'>
   // number citations in order of first mention
   let out = text;
   const numbered = refKeys.map((k, i) => ({ k, n: i + 1 }));
-  for (const r of used) { const ns = r.refs.filter(k=>refKeys.includes(k)).map((k) => numbered.find((x) => x.k === k)!.n); const t = r.text(ctx); out = out.replace(t, `${t.replace(/\.$/, '')} [${[...new Set(ns)].join(', ')}].`); }
+  for (const r of used) { const ns = r.refs.filter(k=>refKeys.includes(k)).map((k) => numbered.find((x) => x.k === k)!.n); if (!ns.length) continue; const t = r.text(ctx); out = out.replace(t, `${t.replace(/\.$/, '')} [${[...new Set(ns)].join(', ')}].`); }
   return { text: out, refs: numbered.map((x) => REFS[x.k]) };
 }

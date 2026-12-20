@@ -115,6 +115,12 @@ Configure with `MADAME_R=off`, `MADAME_RSCRIPT`, `MADAME_R_LIBS` and `MADAME_R_T
 
 `npm start` also exposes a stateless API under `/api/v1`: upload a table and get processed data, diversity, differential abundance and the consensus as JSON. The OpenAPI description is at `/api/v1/openapi.json`, and the **API** view in the app lets you try every endpoint. See [`app/README.md`](app/README.md#rest-api) for details.
 
+The differential endpoint accepts the same design settings as the browser. Enable a model with a main field, covariates, an optional subject block and a standardisation choice. Invalid or underdetermined models return an error. When a design is enabled, the report omits unadjusted alpha and beta tests. Composition JSON retains relative abundances and adds values on the selected scale. Composition TSV uses that scale.
+
+### Preparing figures and methods
+
+Use **Export** on a chart to choose an 85 mm or 180 mm publication ZIP with an editable SVG, a 600 dpi PNG on white, a caption and workspace methods. **Methods & exports** opens the analysis archive and Markdown download. Pinned figures retain the settings in effect when captured. Review chart labels, identifiers and method details before sharing.
+
 ### Security and deployment
 
 By default `npm start` listens on `127.0.0.1` only. To serve other machines, put it behind a reverse proxy with HTTPS and set `MADAME_HOST=0.0.0.0` (and `MADAME_TRUST_PROXY=1` so rate limits see client addresses).

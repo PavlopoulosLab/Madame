@@ -13,7 +13,8 @@
     "test": "esbuild src/test/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --outfile=server-dist/index.mjs",
     "api": "npm run build:server && node server-dist/index.mjs",
-    "start": "npm run build:server && node server-dist/index.mjs"
+    "start": "npm run build:server && node server-dist/index.mjs",
+    "benchmark:large": "esbuild src/test/benchmarkLarge.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/bench-large.mjs && node node_modules/.cache/bench-large.mjs 1000 25000 && node node_modules/.cache/bench-large.mjs 2000 25000"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.0",

@@ -2,7 +2,8 @@ import { useState, useSyncExternalStore } from 'react';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { RANKS } from '../../lib/core/types';
-import { methodsFor, reportStore } from '../../lib/io/report';
+import { manuscript } from './manuscript';
+import { reportStore } from '../../lib/io/report';
 import { Seg } from '../../ui';
 
 export default function CodeTab({ ctx }: { ctx: Ctx }) {
@@ -115,11 +116,8 @@ print(res.sort_values("q_clr_t").head(20))
   const [error, setError] = useState('');
   const [includeFigures, setIncludeFigures] = useState(false);
   const figures = useSyncExternalStore(reportStore.subscribe, reportStore.get);
-  const mt = methodsFor(ctx.da && !dz ? ['volcano'] : [], { ds, proc, st });
-  if (dz && ctx.design && ctx.da) mt.text += ' Model: ' + ctx.design.d.formula + '. Contrast: ' + ctx.design.label + '.';
-  if (proc.isRelative) mt.text += ' Original read depth was unavailable. Count-dependent differential tests were excluded.';
-  if (ctx.da?.length) mt.text += ' Included method identifiers: ' + Object.keys(ctx.da[0].methods).join(', ') + '.';
-  const methods = `${mt.text}\n\nReferences\n${mt.refs.map((r, k) => `${k + 1}. ${r}`).join('\n')}`;
+  const mt = manuscript(ctx);
+  const methods = mt.text;
 
   const pack = async () => {
     setPacking(true);
@@ -128,7 +126,7 @@ print(res.sort_values("q_clr_t").head(20))
       const {exportStudy} = await import('./archive');
       await exportStudy(ctx,{
         ...(proc.isRelative ? {} : {'madame_counts.tsv':tableTsv()}), 'madame_taxonomy.tsv':taxTsv(), 'madame_metadata.tsv':metaTsv(),
-        'madame_analysis.R':R, 'madame_analysis.py':Py, 'methods.txt':methods,
+        'madame_analysis.R':R, 'madame_analysis.py':Py, 'methods.txt':methods, 'methods.md':mt.markdown,
         'references.txt':mt.refs.join('\n'),
         'madame_relative_abundance.tsv':toTsv(['taxon', ...proc.samples],proc.taxa.map((t,i) => [t,...proc.rel[i]])),
         'madame_clr.tsv':toTsv(['taxon', ...proc.samples],proc.taxa.map((t,i) => [t,...proc.clr[i]]))
@@ -152,6 +150,7 @@ print(res.sort_values("q_clr_t").head(20))
         </details>}
         {includeFigures && figures.length > 0 && <p className="small">Open figures/panels.html after extraction for a printable, two-column figure sheet.</p>}
         <button className="btn primary" disabled={packing || ctx.daStatus.busy} onClick={pack}>{packing ? 'Preparing archive…' : 'Download analysis ZIP'}</button>
+        <button className="btn" disabled={ctx.daStatus.busy} onClick={()=>download('madame_methods.md',mt.markdown,'text/markdown')}>Download methods (.md)</button>
         {error && <p role="alert">{error}</p>}
         <div className="row">
           {!proc.isRelative && <button className="btn" onClick={() => download('madame_counts.tsv', tableTsv())}>Counts ({st.rank})</button>}

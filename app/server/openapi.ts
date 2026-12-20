@@ -7,7 +7,20 @@ const settingsSchema = {
     minPrevalence: { type: 'number', description: 'Keep taxa detected in at least this fraction of samples (default 0.1).' },
     minRelAbundance: { type: 'number', description: 'Relative abundance above which a taxon counts as detected (default 0).' },
     minDepth: { type: 'integer', description: 'Drop samples with fewer reads (default: 1000, or lower if that would drop >10% of samples).' },
-    normalisation: { type: 'string', enum: ['relative', 'clr', 'rarefy', 'none'] },
+    normalisation: { type: 'string', enum: ['relative', 'clr', 'rarefy', 'none', 'absolute'] },
+    minCount: {type:'integer', minimum:0}, minCountPrev: {type:'number', minimum:0, maximum:1},
+    varDrop: {type:'number', minimum:0, maximum:1}, varFilter: {enum:['sd','iqr','cv']},
+    excluded: {type:'array',items:{type:'string'}}, removedFeatures:{type:'array',items:{type:'string'}},
+    filters: {type:'array',items:{type:'object'},description:'Metadata rules using kind in or range and a field.'},
+    absolute: {type:'object',required:['method'],properties:{
+      method:{enum:['load','spike']}, loadField:{type:'string'}, massField:{type:'string'},
+      spike:{type:'array',items:{type:'string'}}, spikeField:{type:'string'}, spikeAmount:{type:'number',exclusiveMinimum:0},
+      unit:{type:'string'}, qmp:{type:'boolean'}
+    }},
+    design: {type:'object',required:['enabled','main','block','covariates','standardise'],properties:{
+      enabled:{type:'boolean'},main:{type:'string'},block:{type:'string'},covariates:{type:'array',items:{type:'string'}},
+      standardise:{type:'boolean'}, mainAsFactor:{type:'boolean'}
+    },description:'For differential and report. Use an empty block string for independent samples.'},
     groupField: { type: 'string', description: 'Metadata column that defines the groups.' },
     groupA: { type: 'string', description: 'Reference group.' },
     groupB: { type: 'string', description: 'Compared group.' },
@@ -74,12 +87,12 @@ export const openapi = {
     '/openapi.json': { get: { summary: 'This document', responses: { 200: { description: 'OK' } } } },
     '/example/{file}': { get: { summary: 'Download a file of the built-in example', parameters: [{ name: 'file', in: 'path', required: true, schema: { type: 'string', enum: ['table', 'taxonomy', 'metadata'] } }], responses: { 200: { description: 'TSV' } } } },
     '/summary': analysis('Dataset summary', 'Samples and taxa kept, depth, taxonomy coverage per rank, metadata fields, groups and the settings actually used.'),
-    '/composition': analysis('Relative abundance', 'Top taxa (topN) per sample and per group mean.', [{ name: 'all', in: 'query', schema: { type: 'boolean' }, description: 'Return every taxon, not only the top N.' }]),
+    '/composition': analysis('Relative abundance', 'The values field and TSV follow the selected scale. Ranking, relAbundance and groupMeans use proportions.', [{ name: 'all', in: 'query', schema: { type: 'boolean' }, description: 'Return every taxon, not only the top N.' }]),
     '/alpha': analysis('Alpha diversity', 'Observed, Shannon, Simpson, Chao1 (counts only), Pielou per sample; Kruskal–Wallis across groups and Wilcoxon for groupB vs groupA.'),
     '/beta': analysis('Beta diversity', 'Distance (Bray–Curtis, Jaccard, Aitchison), PCoA (3 axes), PERMANOVA and group dispersion.'),
-    '/differential': analysis('Consensus differential abundance', 'CLR with Welch t and Wilcoxon, plus ALDEx2 and LinDA approximations for count inputs. Returns exploratory agreement and Robust Rank Aggregation. Check designChecks in JSON for study design warnings. When a screened metadata field has no shared levels the response includes X-Madame-Design-Warning.'),
+    '/differential': analysis('Consensus differential abundance', 'Enabled designs use regression with complete observations and an optional fixed subject effect. Independent groups use CLR with Welch t and Wilcoxon, plus ALDEx2 and LinDA approximations for count inputs. Returns exploratory agreement and Robust Rank Aggregation. Check designChecks in JSON for study design warnings. When a screened metadata field has no shared levels the response includes X-Madame-Design-Warning.'),
     '/heat-tree': analysis('Heat-tree statistics', 'Wilcoxon test and log2 median ratio at every node of the taxonomy, kingdom to the chosen rank.'),
-    '/report': analysis('Everything at once', 'summary + alpha + beta + differential (when two groups are defined).'),
+    '/report': analysis('Everything at once', 'Returns summary, alpha, beta and eligible differential results. Enabled design models return summary and adjusted differential results only.'),
     '/public/srascout/projects': { get: { summary: 'Search SRAscout projects (relay)', description: 'Same query parameters as SRAscout /v1/projects (assay_type, tissue, organism, disease_state, tag, accession, limit, offset, sort, …). Spaced to 1 request per 5 s and cached for 10 minutes.', responses: { 200: { description: 'SRAscout response' } } } },
     '/public/mgnify/{accession}': { get: { summary: 'Look a study up in MGnify', description: 'BioProject, SRA study or MGYS accession → MGnify study and its taxonomic abundance tables (URLs you can pass back to this API as tables).', parameters: [{ name: 'accession', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Study' }, 404: { description: 'Not in MGnify' } } } },
     '/share': { post: {

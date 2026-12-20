@@ -51,12 +51,12 @@ export function parseSession(text: string): SessionFile {
   const damaged = (what: string) => new Error(`The session file is damaged: ${what}.`);
   if (!isObj(d) || !isStrArr(d.samples) || !isStrArr(d.features) || !Array.isArray(d.counts) || d.counts.length !== d.features.length) throw damaged('the data table is incomplete');
   if (!d.counts.every((r) => Array.isArray(r) && r.length === d.samples.length)) throw damaged('rows have the wrong number of samples');
-  if (!d.counts.every((r) => r.every((v) => v === null || Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
+  if (!d.counts.every((r) => r.every((v) => Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
   if (new Set(d.samples).size !== d.samples.length || d.samples.some(s=>!s.trim())) throw damaged('sample names must be distinct and nonempty');
   if (d.isRelative !== undefined && typeof d.isRelative !== 'boolean') throw damaged('invalid measurement type');
   if (d.counts.some(r=>r.some(v=>v<0))) throw damaged('negative abundances');
-  // JSON writes NaN as null: read such cells as 0
-  if (d.counts.some((r) => r.some((v) => !Number.isFinite(v)))) d.counts = d.counts.map((r) => r.map((v) => (Number.isFinite(v) ? v : 0)));
+  const fractional = d.counts.some(r=>r.some(v=>!Number.isInteger(v)));
+  if (d.isRelative === false && fractional) throw damaged('fractional values cannot be restored as raw counts');
   if (d.taxonomy !== undefined && !isObj(d.taxonomy)) throw damaged('the taxonomy is not a table');
   if (d.metadata !== undefined && !isObj(d.metadata)) throw damaged('the sample metadata is not a table');
   if (d.metaFields !== undefined && !isStrArr(d.metaFields)) throw damaged('the metadata variables are not a list of names');
@@ -69,7 +69,7 @@ export function parseSession(text: string): SessionFile {
   const metaFields = d.metaFields ?? [...new Set(Object.values(metadata).flatMap((r) => Object.keys(r)))];
   j.dataset = {
     ...d, name: typeof d.name === 'string' && d.name ? d.name : 'Session', source: typeof d.source === 'string' ? d.source : '',
-    taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: typeof d.isRelative === 'boolean' ? d.isRelative : d.counts.some(r=>r.some(v=>!Number.isInteger(v))),
+    taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: d.isRelative ?? fractional,
   };
   checkSettings(j.settings, j.dataset.isRelative);
   checkFields(j.dataset, j.settings);

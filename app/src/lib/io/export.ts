@@ -46,8 +46,10 @@ export function serializeSvg(svg: SVGSVGElement, opts: Partial<ExportOptions> = 
     });
     const { x, y, w, h } = svgSize(svg);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('width', String(w));
-    clone.setAttribute('height', String(h));
+    const mm = o.format === 'svg' && o.widthMm;
+    if (!clone.hasAttribute('viewBox')) clone.setAttribute('viewBox',[x,y,w,h].join(' '));
+    clone.setAttribute('width', mm ? mm+'mm' : String(w));
+    clone.setAttribute('height', mm ? mm*h/w+'mm' : String(h));
     clone.removeAttribute('class');
     clone.removeAttribute('style');
     if (o.background !== 'transparent') {
@@ -120,7 +122,6 @@ export async function exportFigure(svg: SVGSVGElement, o: ExportOptions) {
 /** Write a pHYs chunk so the PNG carries its DPI (journals check this). */
 async function setPngDpi(blob: Blob, dpi: number): Promise<Blob> {
   const buf = new Uint8Array(await blob.arrayBuffer());
-  if (new TextDecoder().decode(buf.subarray(0, 200)).includes('pHYs')) return blob;
   const ppm = Math.round(dpi / 0.0254);
   const chunk = new Uint8Array(21);
   const dv = new DataView(chunk.buffer);
@@ -129,6 +130,15 @@ async function setPngDpi(blob: Blob, dpi: number): Promise<Blob> {
   dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
   dv.setUint32(17, crc32(chunk.subarray(4, 17)));
   const ihdrEnd = 8 + 25; // signature + IHDR chunk
+  // Some browsers encode a 96 dpi pHYs chunk by default. Replace it in place.
+  const view = new DataView(buf.buffer);
+  for (let at=ihdrEnd; at+12<=buf.length; at+=12+view.getUint32(at)) {
+    if (view.getUint32(at+4)===0x49444154) break;
+    if (view.getUint32(at+4)===0x70485973 && view.getUint32(at)===9) {
+      buf.set(chunk,at);
+      return new Blob([buf], {type:'image/png'});
+    }
+  }
   const out = new Uint8Array(buf.length + 21);
   out.set(buf.subarray(0, ihdrEnd), 0);
   out.set(chunk, ihdrEnd);

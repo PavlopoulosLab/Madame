@@ -391,3 +391,42 @@ test('keyboard users can filter samples, inspect chart controls and return from 
   await page.keyboard.press('Escape');
   await expect(share).toBeFocused();
 });
+
+test('absolute quantities require a selected load and positive measurements in both groups',async ({page})=>{
+  await page.goto('/#absolute');
+  const apply = page.getByRole('button',{name:'Use absolute abundances'});
+  const field = page.getByRole('combobox',{name:/Load column/});
+  await expect(field).toHaveValue('');
+  await expect(apply).toBeDisabled();
+  const data=fixture('absolute');
+  data.dataset.metaFields.push('cells_per_g');
+  data.dataset.samples.forEach((s,j)=>Object.assign(data.dataset.metadata[s],{cells_per_g:j<5?'':'100'}));
+  await restore(page,data);
+  await expect(page.getByText(/Opened the session/)).toBeVisible();
+  await field.selectOption('cells_per_g');
+  await apply.click();
+  await expect(page.getByText(/two retained samples with positive loads/)).toBeVisible();
+  await expect(page.getByRole('region',{name:'Current analysis'})).toContainText('absolute');
+  await expect(page.getByRole('button',{name:'Back to relative'})).toBeVisible();
+});
+
+test('manuscript downloads preserve print width, resolution and current workspace context', async ({page})=>{
+  await page.goto('/#composition');
+  const tools=page.getByRole('group',{name:/^Composition:.* actions/});
+  await tools.getByRole('button',{name:/Export/}).click();
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:/1 column · 85 mm/}).click();
+  const files=unzipSync(readFileSync(await (await pending).path()));
+  expect(strFromU8(files['figure.svg'])).toContain('width="85mm"');
+  const png=Buffer.from(files['figure.png']);
+  expect(png.readUInt32BE(16)).toBe(Math.round(600*85/25.4));
+  const phys=png.indexOf('pHYs');
+  expect(phys).toBeGreaterThan(0);
+  expect(png.readUInt32BE(phys+4)).toBe(Math.round(600/0.0254));
+  expect(strFromU8(files['caption-and-methods.txt'])).toContain('50 imported samples');
+  await page.getByRole('button',{name:'Methods & exports'}).click();
+  await expect(page).toHaveURL(/#code$/);
+  const md=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download methods (.md)'}).click();
+  expect(readFileSync(await (await md).path(),'utf8')).toMatch(/## Methods[\s\S]*## References/);
+});

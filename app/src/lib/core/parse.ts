@@ -49,8 +49,15 @@ export function parseGrid(text: string): Grid {
 const TAX_COL = /^(taxonomy|taxon|lineage|consensus[ _]lineage|tax)$/i;
 const META_ID = /^(sample[ _-]?id|sampleid|#sampleid|id|sample|sample-id|sample_name)$/i;
 
-function isNum(s: string) {
-  return s !== '' && !isNaN(Number(s));
+function validateCells(g: Grid, columns: number[]) {
+  for (const [k,row] of g.rows.entries()) {
+    if (!row[0] || row.length > g.header.length) throw Error('Invalid feature ID or extra columns on data row ' + (k+1));
+    for (const i of columns) {
+      const cell = row[i];
+      if (!cell || !Number.isFinite(Number(cell)) || Number(cell) < 0)
+        throw Error('Expected a finite nonnegative abundance for ' + g.header[i] + ' on data row ' + (k+1) + ' (' + row[0] + ').');
+    }
+  }
 }
 
 function emptyDataset(name: string, source: string): Dataset {
@@ -67,9 +74,9 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table'): Data
     return parseMetaPhlAn(g, name);
   }
   const ds = emptyDataset(name, 'table');
-  let taxCol = g.header.findIndex((h) => TAX_COL.test(h));
-  // numeric sample columns
-  let sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && i !== taxCol && g.rows.slice(0, 20).every((r) => r[i] === undefined || isNum(r[i])));
+  const taxCol = g.header.findIndex((h,i) => i>0 && TAX_COL.test(h));
+  const sampleCols = g.header.map((_, i) => i).filter(i => i>0 && i!==taxCol);
+  validateCells(g,sampleCols);
   // DADA2 seqtab / samples-as-rows orientation: header are sequences/taxa and first col are samples
   const firstColLineage = g.rows.slice(0, 10).filter((r) => looksLikeLineage(r[0])).length >= 3;
   const headerLineage = g.header.slice(1).filter((h) => looksLikeLineage(h) || /^[ACGT]{50,}$/.test(h)).length > g.header.length / 2;
@@ -83,7 +90,7 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table'): Data
   for (const r of g.rows) {
     if (!r[0]) continue;
     let id = r[0];
-    const vals = sampleCols.map((i) => Number(r[i]) || 0);
+    const vals = sampleCols.map((i) => Number(r[i]));
     if (vals.some((v) => v % 1 !== 0)) fracLike = true;
     const lineageStr = taxCol >= 0 ? r[taxCol] : looksLikeLineage(id) ? id : '';
     if (seen.has(id)) {
@@ -105,7 +112,7 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table'): Data
 function transposeInto(g: Grid, ds: Dataset): Dataset {
   ds.features = g.header.slice(1);
   ds.samples = g.rows.map((r) => r[0]);
-  ds.counts = ds.features.map((_, fi) => g.rows.map((r) => Number(r[fi + 1]) || 0));
+  ds.counts = ds.features.map((_, fi) => g.rows.map((r) => Number(r[fi + 1])));
   ds.isRelative = ds.counts.some(r=>r.some(v=>!Number.isInteger(v)));
   for (const f of ds.features) ds.taxonomy[f] = looksLikeLineage(f) ? parseLineage(f) : ['', '', '', '', '', '', ''];
   return ds;
@@ -115,7 +122,8 @@ function transposeInto(g: Grid, ds: Dataset): Dataset {
 export function parseMetaPhlAn(g: Grid, name: string): Dataset {
   const ds = emptyDataset(name, 'MetaPhlAn');
   ds.isRelative = true;
-  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !/tax_id|NCBI/i.test(g.header[i]) && g.rows.slice(0, 20).every((r) => isNum(r[i] ?? '0')));
+  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !/tax_id|NCBI/i.test(g.header[i]));
+  validateCells(g,sampleCols);
   ds.samples = sampleCols.map((i) => g.header[i].replace(/_(metaphlan|profile|taxonomic_profile)$/i, ''));
   const leaf = (p: string) => p.split('|').pop() || '';
   const hasSpecies = g.rows.some((r) => /^s__/.test(leaf(r[0])));
@@ -124,7 +132,7 @@ export function parseMetaPhlAn(g: Grid, name: string): Dataset {
     const path = r[0];
     if (!path || !leaf(path).startsWith(want) || path.includes('t__')) continue;
     ds.features.push(path);
-    ds.counts.push(sampleCols.map((i) => Number(r[i]) || 0));
+    ds.counts.push(sampleCols.map((i) => Number(r[i])));
     ds.taxonomy[path] = parseLineage(path);
   }
   ds.notes.push(`MetaPhlAn profile: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); values are relative abundances.`);
@@ -139,8 +147,16 @@ export function parseBiomJson(text: string, name = 'BIOM table'): Dataset {
   ds.features = b.rows.map((r: any) => String(r.id));
   ds.samples = b.columns.map((c: any) => String(c.id));
   ds.counts = ds.features.map(() => new Array(ds.samples.length).fill(0));
-  if (b.matrix_type === 'sparse') for (const [i, j, v] of b.data) ds.counts[i][j] = Number(v);
-  else b.data.forEach((row: number[], i: number) => row.forEach((v, j) => (ds.counts[i][j] = Number(v))));
+  const value = (v: unknown) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw Error('Invalid BIOM abundance.');
+    return v;
+  };
+  if (b.matrix_type === 'sparse') for (const [i, j, v] of b.data) {
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !ds.counts[i] || j<0 || j>=ds.samples.length) throw Error('Invalid BIOM index.');
+    ds.counts[i][j] = value(v);
+  }
+  else if (b.data.length!==ds.features.length || b.data.some((r:unknown[])=>!Array.isArray(r)||r.length!==ds.samples.length)) throw Error('Invalid BIOM dimensions.');
+  else b.data.forEach((row: number[], i: number) => row.forEach((v, j) => (ds.counts[i][j] = value(v))));
   b.rows.forEach((r: any) => {
     const t = r.metadata?.taxonomy;
     const str = Array.isArray(t) ? t.join(';') : typeof t === 'string' ? t : looksLikeLineage(String(r.id)) ? String(r.id) : '';

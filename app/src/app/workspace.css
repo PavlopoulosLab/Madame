@@ -161,3 +161,19 @@ details[open] summary.work-group-label::after { content: '−'; }
   .figure-head .plot-options .seg button { min-height: 36px; }
   .workspace .masthead-tools { display: none; }
 }
+
+.study-strip {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; padding:8px 12px;
+  border-left:3px solid var(--accent); background:var(--panel-2); border-radius:6px;
+  color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.study-strip b { color:var(--ink); }
+.study-strip strong { color:var(--amber); }
+.study-strip .link-btn { margin-left:auto; min-height:32px; font-weight:750; }
+.work-link.guided-step { display:flex; gap:8px; align-items:center; }
+.guided-step span { width:22px; line-height:22px; text-align:center; border-radius:50%; background:var(--panel-2); }
+.guided-step[aria-current=step] { background:var(--teal-soft); color:var(--teal); font-weight:800; }
+@media(max-width:640px) {
+  .study-strip { gap:4px 12px; font-size:12px; }
+  .study-strip .link-btn { min-height:44px; }
+}

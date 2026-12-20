@@ -56,11 +56,23 @@ function predict(tree: Node[], x: Float64Array, permF = -1, permV = 0): number {
 export interface RFResult { classes: string[]; trees: number; mtry: number; oobError: number; classError: number[]; confusion: number[][]; gini: number[]; mda: { f: number; mda: number }[]; votes: number[][] }
 
 /** X: samples × features; labels: class per sample. */
-export function randomForest(X: number[][], labels: string[], opts: { trees?: number; mtry?: number; seed?: number; minLeaf?: number } = {}): RFResult {
+export function randomForest(X: number[][], labels: string[], opts: { trees?: number; mtry?: number; seed?: number; minLeaf?: number; blocks?: string[] } = {}): RFResult {
   const classes = [...new Set(labels)].sort();
   const y = Int32Array.from(labels.map((l) => classes.indexOf(l)));
   const n = X.length, p = X[0]?.length ?? 0, nCls = classes.length;
   const trees = opts.trees ?? 500, mtry = opts.mtry ?? Math.max(1, Math.floor(Math.sqrt(p)));
+  // Sample whole subjects with replacement. All observations of a held out
+  // subject must receive votes from exactly the same trees.
+  const units = new Map<string, number[]>();
+  if (opts.blocks && opts.blocks.length !== n) throw Error('Provide one block per sample.');
+  for (let i=0; i<n; i++) {
+    const key = opts.blocks ? opts.blocks[i]?.trim() : String(i);
+    if (!key || /^(na|nan|none|null|n\/a)$/i.test(key)) throw Error('Missing block identifier for sample ' + (i+1));
+    if (!units.has(key)) units.set(key,[]);
+    units.get(key)!.push(i);
+  }
+  const bags = [...units.values()];
+  if (bags.length < 2) throw Error('At least two independent blocks are required.');
   const Xf = X.map((r) => Float64Array.from(r));
   const rng = mulberry32(opts.seed ?? 123);
   const gini = new Float64Array(p);
@@ -68,7 +80,10 @@ export function randomForest(X: number[][], labels: string[], opts: { trees?: nu
   const forest: { tree: Node[]; oob: number[] }[] = [];
   for (let t = 0; t < trees; t++) {
     const inBag = new Uint8Array(n), rows: number[] = [];
-    for (let k = 0; k < n; k++) { const i = Math.floor(rng() * n); rows.push(i); inBag[i] = 1; }
+    for (let k=0; k<bags.length; k++) {
+      const unit = bags[Math.floor(rng()*bags.length)];
+      for (const i of unit) { rows.push(i); inBag[i]=1; }
+    }
     const tree = growTree(Xf, y, nCls, rows, mtry, rng, gini, opts.minLeaf ?? 1);
     const oob: number[] = [];
     for (let i = 0; i < n; i++) if (!inBag[i]) { oob.push(i); votes[i][predict(tree, Xf[i])]++; }

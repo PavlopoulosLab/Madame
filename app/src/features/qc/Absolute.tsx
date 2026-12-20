@@ -3,27 +3,27 @@
 // proportion only because others went down).
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { idOf } from '../../workers/useTask';
 import { exampleDataset } from '../../data/example';
-import { absoluteExample, absoluteMatrix, computeLoad, numericFields, suggestSpikes, type AbsoluteSettings } from '../../lib/core/absolute';
+import { absoluteExample, absoluteMatrix, computeLoad, validLoad, numericFields, suggestSpikes, type AbsoluteSettings } from '../../lib/core/absolute';
 import { download, toTsv } from '../../lib/io/export';
-import { bh, mannWhitney } from '../../lib/stats/stats';
+import { bh, mannWhitney, median } from '../../lib/stats/stats';
 import { Field, Figure, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
 
 const sci = (v: number) => (Number.isFinite(v) ? v.toExponential(2).replace('e+', ' × 10^') : '—');
 
 // the set-up form starts again (with suggestions for the new metadata) whenever another dataset is loaded
-export default function Absolute({ ctx }: { ctx: Ctx }) { return <AbsoluteSetup key={ctx.dsAll.name} ctx={ctx} />; }
+export default function Absolute({ ctx }: { ctx: Ctx }) { return <AbsoluteSetup key={idOf(ctx.dsAll)} ctx={ctx} />; }
 
 function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
   const { dsAll, st, setSt } = ctx;
-  const nums = numericFields(dsAll);
+  const nums = useMemo(()=>numericFields(dsAll),[dsAll]);
   const spikes = useMemo(() => suggestSpikes(dsAll), [dsAll]);
-  const [draft, setDraft] = useState<AbsoluteSettings>(() => st.absolute ?? (spikes.length && !nums.some((f) => /cell|load|copies|qpcr|count/i.test(f))
-    ? { method: 'spike', spike: spikes, spikeField: nums.find((f) => /spike/i.test(f)), spikeAmount: 1e9, massField: nums.find((f) => /mass|weight/i.test(f)), unit: 'cells/g' }
-    : { method: 'load', loadField: nums.find((f) => /cell|load|copies|qpcr/i.test(f)) ?? nums[0], unit: 'cells/g' }));
+  const [draft, setDraft] = useState<AbsoluteSettings>(() => st.absolute ?? { method: 'load', unit: 'cells/g' });
   const [search, setSearch] = useState('');
   const preview = useMemo(() => computeLoad(dsAll, draft), [dsAll, draft]);
-  const okN = preview.filter((v) => Number.isFinite(v) && v > 0).length;
+  const valid = preview.filter(validLoad);
+  const okN = valid.length;
   const apply = () => setSt({ absolute: draft, normalisation: 'absolute' });
   const clear = () => setSt({ absolute: undefined, normalisation: st.normalisation === 'absolute' ? 'relative' : st.normalisation });
   const up = (p: Partial<AbsoluteSettings>) => setDraft({ ...draft, ...p });
@@ -35,13 +35,13 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
         <h2>From proportions to amounts</h2>
         <p className="lede">Sequencing measures proportions, so a taxon can look more abundant only because the others decreased. With the total microbial load of each sample, from flow cytometry or qPCR, or from a spike-in of known amount, MADAME turns relative into absolute abundances (load × proportion). Optionally it first rarefies every sample to the same number of reads per unit of load (quantitative microbiome profiling, Vandeputte et al. 2017).</p>
         <div className="row" style={{ alignItems: 'center', marginBottom: 10 }}>
-          <Seg value={draft.method} options={[{ value: 'load', label: 'Measured load (flow cytometry, qPCR)' }, { value: 'spike', label: 'Spike-in' }]} onChange={(m) => up(m === 'spike' ? { method: m, spike: draft.spike?.length ? draft.spike : spikes, spikeField: draft.spikeField ?? nums.find((f) => /spike/i.test(f)), massField: draft.massField ?? nums.find((f) => /mass|weight/i.test(f)) } : { method: m, loadField: draft.loadField ?? nums.find((f) => /cell|load|copies|qpcr/i.test(f)) ?? nums[0] })} />
+          <Seg value={draft.method} options={[{ value: 'load', label: 'Measured load (flow cytometry, qPCR)' }, { value: 'spike', label: 'Spike-in' }]} onChange={(m) => up(m === 'spike' ? { method: m, spike: draft.spike?.length ? draft.spike : spikes, spikeField: draft.spikeField } : { method: m, loadField: draft.loadField })} />
           <button className="btn small" onClick={() => { ctx.loadDataset(absoluteExample(exampleDataset())); ctx.goto('absolute'); }}>Load the simulated example</button>
         </div>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
           {draft.method === 'load' ? (
             <Field label="Load column (per sample)" hint="Cells or 16S copies, per gram or mL, or per sample if you give the mass below">
-              <select value={draft.loadField ?? ''} onChange={(e) => up({ loadField: e.target.value })}>{nums.length === 0 && <option value="">(no numeric metadata)</option>}{nums.map((f) => <option key={f}>{f}</option>)}</select>
+              <select value={draft.loadField ?? ''} onChange={(e) => up({ loadField: e.target.value })}><option value="">{nums.length ? 'Select measured microbial load' : 'No numeric metadata'}</option>{nums.map((f) => <option key={f}>{f}</option>)}</select>
             </Field>
           ) : (
             <>
@@ -70,9 +70,9 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
         <div className="row" style={{ alignItems: 'center', marginTop: 8 }}>
           <button className="btn primary" disabled={okN < 2} onClick={apply}>Use absolute abundances</button>
           {st.absolute && <button className="btn" onClick={clear}>Back to relative</button>}
-          <span className="small muted">{okN} of {dsAll.samples.length} samples have a load{okN < dsAll.samples.length ? ' (the others are shown as 0 in absolute views)' : ''}. Median {sci([...preview].filter(Number.isFinite).sort((a, b) => a - b)[Math.floor(okN / 2)])} {draft.unit}.</span>
+          <span role="status" className="small muted">{okN ? <>{okN} of {dsAll.samples.length} samples have a positive load. Median {sci(median(valid))} {draft.unit}. {okN < dsAll.samples.length && 'Samples without valid measurements are excluded on the absolute scale.'}</> : 'Select a measured load or configure a spike standard. Demographic variables are unsuitable.'}</span>
         </div>
-        {st.absolute && <div className="note info">Absolute abundances are on: composition and heatmaps (Features ▾ normalisation “absolute”) and the comparisons below use them. Compositional statistics (CLR, ALDEx2, LinDA) are unchanged by the load, by design.</div>}
+        {st.absolute && <div className="note info">Applied measurement: {st.absolute.method==='load' ? st.absolute.loadField : 'spike standard'} ({st.absolute.unit}). Workspace scale: {st.normalisation}. The comparisons below use positive loads only. CLR and count models remain compositional.</div>}
       </div>
       {st.absolute && ctx.ds.sampleLoad && <LoadByGroup ctx={ctx} />}
       {st.absolute && ctx.ds.sampleLoad && <RelVsAbs ctx={ctx} />}
@@ -82,9 +82,10 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
 
 function LoadByGroup({ ctx }: { ctx: Ctx }) {
   const { ds, st } = ctx;
-  const load = ds.samples.map((s) => ds.sampleLoad![s]);
-  const lv = ctx.levels.filter((l) => ds.samples.some((s) => (ds.metadata[s]?.[st.groupField] ?? '') === l));
-  const groups = lv.map((l) => ds.samples.map((s, j) => (ds.metadata[s]?.[st.groupField] === l && Number.isFinite(load[j]) ? load[j] : NaN)).filter(Number.isFinite));
+  const samples = ctx.proc.samples.filter(s=>validLoad(ds.sampleLoad![s]));
+  const load = samples.map((s) => ds.sampleLoad![s]);
+  const lv = ctx.levels.filter((l) => samples.some((s) => (ds.metadata[s]?.[st.groupField] ?? '') === l));
+  const groups = lv.map((l) => samples.map((s, j) => (ds.metadata[s]?.[st.groupField] === l && Number.isFinite(load[j]) ? load[j] : NaN)).filter(Number.isFinite));
   const a = groups[lv.indexOf(st.groupA)] ?? [], b = groups[lv.indexOf(st.groupB)] ?? [];
   const p = a.length > 1 && b.length > 1 ? mannWhitney(a, b).p : NaN;
   const vals = groups.flat().filter((v) => v > 0);
@@ -96,7 +97,7 @@ function LoadByGroup({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Microbial load by group" name="microbial_load" subtitle={`Total load per sample (${unit}, log scale). ${Number.isFinite(p) ? `Wilcoxon ${st.groupB} vs ${st.groupA}: p = ${fmtP(p)}.` : ''} A lower load means fewer microbes overall, which relative abundances cannot show.`}
-        onCsv={() => download('microbial_load.tsv', toTsv(['sample', 'group', `load_${unit}`], ds.samples.map((s, j) => [s, ds.metadata[s]?.[st.groupField] ?? '', load[j]])))}>
+        onCsv={() => download('microbial_load.tsv', toTsv(['sample', 'group', `load_${unit}`], samples.map((s, j) => [s, ds.metadata[s]?.[st.groupField] ?? '', load[j]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Microbial load by group" style={{ maxWidth: W }}>
           {niceTicks(lo - pad, hi + pad).filter((t) => Math.abs(t - Math.round(t * 2) / 2) < 1e-9).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{`10^${t}`}</text></g>)}
           {groups.map((g, k) => {
@@ -119,9 +120,10 @@ function RelVsAbs({ ctx }: { ctx: Ctx }) {
   const res = useMemo(() => {
     if (idxA.length < 2 || idxB.length < 2) return null;
     const load = proc.samples.map((s) => ds.sampleLoad![s] ?? NaN);
-    const abs = absoluteMatrix(proc.rel, proc.counts, load, !!st.absolute?.qmp, proc.isRelative);
-    const ok = (j: number) => Number.isFinite(load[j]);
+    const abs = st.normalisation==='absolute' ? proc.norm : absoluteMatrix(proc.rel, proc.counts, load, !!st.absolute?.qmp, proc.isRelative);
+    const ok = (j: number) => validLoad(load[j]);
     const A = idxA.filter(ok), B = idxB.filter(ok);
+    if (A.length < 2 || B.length < 2) return null;
     const mean = (v: number[]) => v.reduce((x, z) => x + z, 0) / Math.max(1, v.length);
     const rows = proc.taxa.map((t, i) => {
       const ra = A.map((j) => proc.rel[i][j]), rb = B.map((j) => proc.rel[i][j]);
@@ -131,8 +133,8 @@ function RelVsAbs({ ctx }: { ctx: Ctx }) {
     });
     const qR = bh(rows.map((r) => r.pR)), qA = bh(rows.map((r) => r.pA));
     return rows.map((r, i) => ({ ...r, qR: qR[i], qA: qA[i] }));
-  }, [proc, ds, st.absolute, idxA, idxB]);
-  if (!res) return <div className="card"><h2>Relative vs absolute differences</h2><p className="muted">Choose two groups with at least two samples each under Compare ▾.</p></div>;
+  }, [proc, ds, st.absolute, st.normalisation, idxA, idxB]);
+  if (!res) return <div className="card"><h2>Relative vs absolute differences</h2><p className="muted">Choose two groups with at least two retained samples with positive loads in each group.</p></div>;
   const al = st.alpha;
   const cls = (r: (typeof res)[number]) => {
     const sR = r.qR < al, sA = r.qA < al;

@@ -111,7 +111,7 @@ export const TASKS = {
     const D = await matrix(a);
     return pairwisePermanova(a.keep.map(i => a.keep.map(j => D[i][j])), a.labels, a.perms);
   },
-  randomForest: (a: { X: number[][]; labels: string[]; trees: number }) => randomForest(a.X, a.labels, { trees: a.trees }),
+  randomForest: (a: { X: number[][]; labels: string[]; trees: number; blocks?: string[] }) => randomForest(a.X, a.labels, { trees: a.trees, blocks:a.blocks }),
   /** LEfSe: Kruskal–Wallis on every clade, then bootstrapped LDA effect sizes */
   lefse: (a: { paths: string[][]; rel: number[][]; idxA: number[]; idxB: number[]; alpha: number }) => lefse(a.paths, a.rel, a.idxA, a.idxB, { alpha: a.alpha }),
   nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
