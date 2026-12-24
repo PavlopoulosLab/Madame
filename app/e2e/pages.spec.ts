@@ -95,3 +95,42 @@ test('the first page answers three questions with the open data, and names what 
   await expect(ask('Which samples are alike?')).toBeDisabled();
   await expect(ask('What differs?')).toBeDisabled();
 });
+
+test('on small screens the session buttons are one named menu', async ({ page }) => {
+  for (const [width, height] of [[820, 1100], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#differential');
+    const menu = page.getByRole('banner').getByRole('button', { name: 'Session: open or save' }), save = page.getByRole('button', { name: /Save session/ });
+    await expect(save).toBeHidden();
+    await menu.click();
+    await expect(page.getByRole('button', { name: /Open session/ })).toBeFocused();
+    const panel = (await page.locator('.session-panel').boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await expect(save).toBeHidden();
+    await menu.click();
+    const download = page.waitForEvent('download');
+    await save.click();
+    expect((await download).suggestedFilename()).toMatch(/\.madame\.json$/);
+    await menu.click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /Open session/ }).click();
+    await chooser;
+  }
+  // the open menu keeps its button in view while the page scrolls, and closes when the window becomes wide
+  const menu = page.getByRole('button', { name: 'Session: open or save' }), panel = page.locator('.session-panel');
+  await page.setViewportSize({ width: 820, height: 1100 });
+  await menu.click();
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(menu).toBeInViewport();
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(panel).toHaveCount(0);
+  // choosing the page that is already open closes the other menu too
+  await page.goto('/#sources');
+  const more = page.getByRole('button', { name: 'More analyses' });
+  await more.click();
+  await page.locator('.more-panel [aria-current=page]').click();
+  await expect(page.locator('.more-panel')).toHaveCount(0);
+});

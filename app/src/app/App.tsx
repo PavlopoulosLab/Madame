@@ -40,6 +40,7 @@ import { stepState } from './steps';
 import { useDiversity } from './usePhylo';
 import { VIEW } from './views';
 import { PageRail, StepFooter, StepPath, hasRail } from './StepPath';
+import { SessionButtons } from './SessionButtons';
 import { useSections } from './useSections';
 
 export type { Ctx, RResults, TabId } from './context';
@@ -376,8 +377,7 @@ export default function App() {
             <span><b>{dsAll.name}</b><small>{proc.samples.length} samples, {SOURCE[source]}</small></span>
           </button>}
           <Quick ctx={ctx} />
-          <button className="bar-btn session" title="Open a saved MADAME session file" aria-label="Open session" onClick={() => sessionInput.current?.click()}>{ICON.open}<span className="label">Open session</span></button>
-          <button className="bar-btn session" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>{ICON.save}<span className="label">Save session</span></button>
+          <SessionButtons onOpen={() => sessionInput.current?.click()} onSave={saveSession} />
           <input ref={sessionInput} type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
           <button className="bar-btn" title="Share this analysis as a link" aria-label="Share this analysis" onClick={() => setShareOpen(true)}>{ICON.share}<span className="label">Share</span></button>
           <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>

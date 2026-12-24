@@ -4,6 +4,7 @@
 /* ---------- header ---------- */
 .topbar { position: sticky; top: calc(-1 * var(--bar)); z-index: 20; background: var(--bottle); color: var(--on-bottle); --bar: 58px; }
 .topbar.plain { position: relative; top: 0; }
+.topbar:has(.session-panel) { top: 0; } /* the open menu keeps its button in view */
 .topbar.plain .brand { margin-right: auto; }
 .bar { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 20px; }
 .brand { flex: none; display: block; margin-right: 14px; }
@@ -11,8 +12,14 @@
 .bar-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .bar-btn:hover, .bar-btn[aria-expanded=true] { background: rgb(255 255 255 / .14); }
 .bar-btn kbd { font: inherit; font-weight: 500; opacity: .75; }
+.session-menu { display: none; position: relative; flex: none; }
+.session-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 31; width: min(310px, calc(100vw - 20px)); padding: 6px; border-radius: 12px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); }
+.session-panel button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.session-panel button:hover { background: var(--ground); }
+.session-panel :is(b, small) { display: block; }
+.session-panel small { font-size: 13.5px; color: var(--muted); }
 .topbar :focus-visible { outline-color: var(--tape); }
-.topbar :is(.find, .more-panel) :focus-visible { outline-color: var(--teal); }
+.topbar :is(.find, .more-panel, .session-panel) :focus-visible { outline-color: var(--teal); }
 .data-badge { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; padding: 5px 12px 5px 6px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer; }
 .data-badge:hover { background: rgb(255 255 255 / .14); }
 .community-strip { flex: none; width: 150px; height: 34px; border-radius: 3px; image-rendering: pixelated; }
@@ -148,10 +155,9 @@
   .path-text b { font-size: 13px; }
   .path-more .wide { display: none; }
 }
-/* the two session buttons keep their names longest: an arrow alone does not say what is opened or saved */
-@media (max-width: 1240px) { .bar-btn:not(.session) .label { display: none; } }
-@media (max-width: 999px) { .topbar:not(.plain) .session .label { display: none; } }
-@media (max-width: 760px) { .session .label { display: none; } }
+@media (max-width: 1240px) { .bar-btn .label { display: none; } }
+/* the session buttons always keep their names: an arrow alone does not say what is opened or saved */
+@media (max-width: 999px) { .bar-btn.session { display: none; } .session-menu { display: block; } .community-strip { width: 90px; } }
 @media (max-width: 999px) {
   .workspace.with-rail { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .rail { padding: 10px 20px; border-bottom: 1px solid var(--line); }
@@ -162,6 +168,8 @@
 }
 @media (max-width: 760px) {
   .bar { padding: 0 10px; gap: 2px; }
+  .session-menu { position: static; }
+  .session-panel { left: 10px; right: 10px; top: var(--bar); width: auto; }
   .brand { margin-right: 4px; }
   .madame-logo, .madame-logo img { width: 36px; }
   .data-badge { padding: 4px; flex: 1 1 0; }

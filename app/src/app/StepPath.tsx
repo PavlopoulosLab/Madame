@@ -1,10 +1,11 @@
 // Navigation. The path across the top is the menu: five numbered steps in the order of an analysis, then the specialist
 // topics. The rail on the left lists the pages of the open step and the sections of the open page. Every page ends with
 // one way back and one way on.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { Dataset } from '../lib/core/types';
 import { MORE, STEPS, moduleHasData, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabId } from './navigation';
 import type { StepState } from './steps';
+import { usePopover } from './usePopover';
 import type { Sections } from './useSections';
 
 type Goto = (t: TabId) => void;
@@ -36,26 +37,14 @@ export function StepPath({ tab, goto, states }: { tab: TabId; goto: Goto; states
 
 /** The specialist topics with all their pages, in one panel under the path. */
 function MoreMenu({ tab, goto, on }: { tab: TabId; goto: Goto; on: boolean }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  useEffect(() => setOpen(false), [tab]);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('.more-panel button')?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
-    const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); };
-  }, [open]);
+  const { open, setOpen, box, button } = usePopover(), id = useId();
+  useEffect(() => setOpen(false), [tab, setOpen]);
   return (
     <div className="more" ref={box}>
       <button ref={button} className={'path-step path-more' + (on ? ' on' : '')} aria-label="More analyses" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <span className="path-text"><b>More<span className="wide"> analyses</span></b><small>{on ? workspaceOf(tab)?.label : 'Networks, genomes, viruses, time'}</small></span><Chevron />
       </button>
-      {open && <div className="more-panel" id={id}><Topics goto={goto} tab={tab} /></div>}
+      {open && <div className="more-panel" id={id} data-panel><Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} /></div>}
     </div>
   );
 }
