@@ -1,0 +1,174 @@
+// The R and Python example scripts, and the tables they read. No page code in here, so the tests can run them.
+import { fieldTypes } from '../core/design';
+import { isMissing, MISSING_WORDS, notRecorded } from '../core/missing';
+import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
+import { SHEET_MARK, toTsv } from './export';
+
+/** The processed tables under the names that the scripts read. */
+export const scriptTables = (ds: Dataset, proc: Processed) => {
+  const matrix = (m: number[][]) => () => toTsv(['taxon', ...proc.samples], proc.taxa.map((t, i) => [t, ...m[i]]));
+  return {
+    'madame_counts.tsv': matrix(proc.counts),
+    'madame_taxonomy.tsv': () => toTsv(['taxon', ...RANKS.slice(0, RANKS.indexOf(proc.rank) + 1)], proc.taxa.map((t, i) => [t, ...proc.lineage[i]])),
+    'madame_metadata.tsv': () => toTsv(['sample_id', ...ds.metaFields], proc.samples.map((s) => [s, ...ds.metaFields.map((f) => ds.metadata[s]?.[f] ?? '')])),
+    'madame_relative_abundance.tsv': matrix(proc.rel),
+    'madame_clr.tsv': matrix(proc.clr),
+  };
+};
+
+export interface ScriptContext {
+  ds: Dataset; proc: Processed; st: Settings;
+  /** samples of the two compared groups */
+  idxA: number[]; idxB: number[];
+  contrast: { numeric: boolean };
+}
+
+// Patterns shared with the app, written as text for R and Python (a JSON string is valid in both).
+const MARK = JSON.stringify(SHEET_MARK.source);
+const BLANK = JSON.stringify(`^(${MISSING_WORDS})?$`);
+
+// How each script reads a table
+const readR = `# In the tables, names that a spreadsheet would run as a formula ("-80C", "+") start with an apostrophe: remove it
+plain <- function(x) sub(${MARK}, "", x, perl = TRUE)
+read_madame <- function(file, ...) {
+  x <- read.delim(file, row.names = 1, check.names = FALSE, quote = "", ...)
+  x[] <- lapply(x, function(v) if (is.character(v)) plain(v) else v)
+  dimnames(x) <- lapply(dimnames(x), plain)
+  x
+}
+`;
+const readPy = `# In the tables, names that a spreadsheet would run as a formula ("-80C", "+") start with an apostrophe: remove it
+MARK = ${MARK}
+def read_madame(file, **options):
+    x = pd.read_csv(file, sep="\\t", index_col=0, quoting=3, **options).replace(MARK, "", regex=True)
+    x.index = x.index.astype(str).str.replace(MARK, "", regex=True)
+    x.columns = x.columns.str.replace(MARK, "", regex=True)
+    return x
+`;
+
+const FALLBACK_NOTE = '# Read the exact MADAME matrix. Set the study design before running tests.\n';
+const fallbackR = `${FALLBACK_NOTE}${readR}clr <- read_madame("madame_clr.tsv")\n`;
+const fallbackPy = `${FALLBACK_NOTE}import pandas as pd\n${readPy}\nclr = read_madame("madame_clr.tsv")\n`;
+
+/** Both scripts for the current settings; they only load the CLR table where the examples do not apply. */
+export function analysisScripts({ ds, proc, st, idxA, idxB, contrast }: ScriptContext): { R: string; Python: string; warning: string } {
+  // design formula (fixed effects) and optional block, mirrored in every reference call
+  const dz = st.design?.enabled ? st.design : null;
+  const g = dz?.main || st.groupField;
+  const covariates = dz ? dz.covariates.filter((c) => c !== g && c !== dz.block) : [];
+  const fx = [g, ...covariates];
+  const blk = dz?.block || '';
+
+  // Avoid embedding arbitrary column names and labels in executable source.
+  const safeFields = [...fx, blk].filter(Boolean).every((v) => /^[A-Za-z][A-Za-z0-9._]*$/.test(v));
+  const safeLabels = [st.groupA, st.groupB, st.rank].every((v) => /^[a-zA-Z0-9 .,()_+:/-]+$/.test(v));
+  const safeNumbers = [st.alpha, st.minDepth, st.minPrevalence, st.minRelAbundance].every(Number.isFinite);
+  const warning = !safeFields || !safeLabels || !safeNumbers
+    ? 'Review field names and labels before generating scripts. Use simple identifiers and plain group labels.'
+    : !g || !st.groupField || !idxA.length || !idxB.length || st.groupA === st.groupB
+      ? 'Choose two populated groups to generate independent-group examples.' : '';
+  const limited = !!warning || proc.isRelative;
+
+  // Samples without a value stay in the exported tables, but take no part in the tests. "none" is a group, but not a
+  // number or a block (as in buildDesign).
+  const values = (f: string) => proc.samples.map((s) => ds.metadata[s]?.[f] ?? '');
+  const types = fieldTypes(ds), numeric = covariates.filter((f) => types[f] === 'numeric');
+  const noneCounts = (f: string) => f === blk || numeric.includes(f);
+  const needed = [...fx, blk].filter(Boolean);
+  const incomplete = needed.some((f) => values(f).some(noneCounts(f) ? notRecorded : isMissing));
+  const dropR = incomplete ? `
+# Leave out samples without a value for ${needed.join(', ')}. The pattern holds the words MADAME reads as "no value"
+has_value <- function(v, none_counts = FALSE) !is.na(v) & !(none_counts & tolower(trimws(v)) == "none") &
+  !grepl(${BLANK}, trimws(v), ignore.case = TRUE, perl = TRUE)
+meta <- meta[${needed.map((f) => `has_value(meta$${f}${noneCounts(f) ? ', none_counts = TRUE' : ''})`).join(' & ')}, , drop = FALSE]` : '';
+  const dropPy = incomplete ? `
+# Leave out samples without a value for ${g}. The pattern holds the words MADAME reads as "no value"
+keep = meta.index[~meta["${g}"].str.strip().str.fullmatch(${BLANK}, case=False)]
+counts, rel, clr, meta = counts[keep], rel[keep], clr[keep], meta.loc[keep]
+` : '';
+  const toNumbers = numeric.map((f) => `\nmeta$${f} <- as.numeric(meta$${f})`).join('');
+
+  const fxs = fx.join(' + ');
+  // sequential tests: the covariates go first, so that the variable of interest is adjusted for them
+  const adonisTerms = [...covariates, g].join(' + ');
+  const permArg = blk ? `how(nperm = 999, blocks = sample_data(ps)$${blk})` : '999';
+  const ancomRand = blk ? ` rand_formula = "(1 | ${blk})",` : '';
+  const maasFixed = `c(${fx.map((v) => `"${v}"`).join(', ')})${blk ? `, random_effects = "${blk}"` : ''}`;
+  const lindaF = `~ ${fxs}${blk ? ` + (1 | ${blk})` : ''}`;
+  const subsetLine = dz ? 'ps  # design formula: all samples with complete metadata' : `subset_samples(ps, ${g} %in% c("${st.groupA}", "${st.groupB}"))`;
+
+  const R = `# MADAME — examples for selected methods in R
+# Settings: rank = ${st.rank}; prevalence >= ${st.minPrevalence}; detection > ${st.minRelAbundance}; min depth = ${st.minDepth};
+#           comparison ${g}: ${st.groupB} vs ${st.groupA} (reference); FDR < ${st.alpha}
+# Files: madame_counts.tsv, madame_taxonomy.tsv, madame_metadata.tsv, madame_clr.tsv (extract the analysis ZIP)
+set.seed(11)
+library(phyloseq); library(vegan); library(ALDEx2); library(ANCOMBC); library(Maaslin2); library(MicrobiomeStat)
+
+${readR}counts <- as.matrix(read_madame("madame_counts.tsv"))
+tax    <- as.matrix(read_madame("madame_taxonomy.tsv", colClasses = "character"))
+meta   <- read_madame("madame_metadata.tsv", colClasses = "character")${dropR}${toNumbers}
+ps <- phyloseq(otu_table(counts, taxa_are_rows = TRUE), tax_table(tax), sample_data(meta))
+# Tables already reflect the selected samples. See parameters.json in the archive.
+sample_data(ps)$${g} <- relevel(factor(sample_data(ps)$${g}), ref = "${st.groupA}")
+ps2 <- ${subsetLine}
+
+# Alpha diversity
+alpha <- estimate_richness(ps, measures = c("Observed", "Shannon", "Simpson", "Chao1"))
+kruskal.test(alpha$Shannon ~ sample_data(ps)$${g})
+
+# Beta diversity: Bray–Curtis and Aitchison, PCoA, PERMANOVA
+rel <- transform_sample_counts(ps, function(x) x / sum(x))
+bc  <- phyloseq::distance(rel, "bray")
+ait <- dist(t(as.matrix(read_madame("madame_clr.tsv"))[, sample_names(ps)]))
+adonis2(bc ~ ${adonisTerms}, data = data.frame(sample_data(ps)), permutations = ${permArg}, by = "terms")
+anova(betadisper(bc, sample_data(ps)$${g}))
+plot_ordination(rel, ordinate(rel, "PCoA", distance = bc), color = "${g}")
+
+# Differential abundance with several methods, then compare
+x <- otu_table(ps2); grp <- sample_data(ps2)$${g}
+aldex_res <- aldex(as.data.frame(x), as.character(grp), mc.samples = 128, test = "t", effect = TRUE)
+ancom_res <- ancombc2(ps2, fix_formula = "${fxs}",${ancomRand} p_adj_method = "BH", prv_cut = 0)$res
+maaslin   <- Maaslin2(t(as.data.frame(x)), data.frame(sample_data(ps2)), "maaslin_out", fixed_effects = ${maasFixed},
+                      reference = "${g},${st.groupA}", normalization = "TSS", transform = "LOG")
+linda_res <- linda(as.data.frame(x), data.frame(sample_data(ps2)), formula = "${lindaF}", alpha = ${st.alpha})$output
+wilcox_p  <- apply(as.data.frame(rel@otu_table)[, colnames(x)], 1, function(v) wilcox.test(v ~ grp)$p.value)
+# Consensus: Robust Rank Aggregation over the per-method rankings
+# install.packages("RobustRankAggreg"); RobustRankAggreg::aggregateRanks(list(...))
+`;
+
+  const Python = `# MADAME — examples for selected methods in Python (pandas, scipy, scikit-bio, statsmodels)
+import numpy as np, pandas as pd
+np.random.seed(11)
+from scipy import stats
+from skbio.diversity import alpha_diversity, beta_diversity
+from skbio.stats.distance import permanova
+from skbio.stats.ordination import pcoa
+from statsmodels.stats.multitest import multipletests
+
+${readPy}
+counts = read_madame("madame_counts.tsv")      # taxa x samples (${st.rank})
+meta = read_madame("madame_metadata.tsv", dtype=str, keep_default_na=False).loc[counts.columns]
+rel = read_madame("madame_relative_abundance.tsv")
+clr = read_madame("madame_clr.tsv")
+${dropPy}
+shannon = alpha_diversity("shannon", counts.T.values.astype(int), ids=counts.columns)
+print(stats.kruskal(*[shannon[meta["${g}"] == lv] for lv in meta["${g}"].unique()]))
+
+bc = beta_diversity("braycurtis", rel.T.values, ids=counts.columns)
+print(permanova(bc, meta, column="${g}", permutations=999))
+ord_ = pcoa(bc)
+
+a, b = meta["${g}"] == "${st.groupA}", meta["${g}"] == "${st.groupB}"
+t = stats.ttest_ind(clr.loc[:, b], clr.loc[:, a], axis=1, equal_var=False)
+w = [stats.mannwhitneyu(rel.loc[i, b], rel.loc[i, a], method="asymptotic").pvalue for i in rel.index]
+def bh(values):
+    values = np.asarray(values)
+    valid = np.isfinite(values)
+    return np.where(valid, multipletests(np.where(valid, values, 1.), method="fdr_bh")[1], np.nan)
+res = pd.DataFrame({"log2FC_clr": (clr.loc[:, b].mean(axis=1) - clr.loc[:, a].mean(axis=1)) / np.log(2),
+                    "q_clr_t": bh(t.pvalue),
+                    "q_wilcoxon": bh(w)})
+print(res.sort_values("q_clr_t").head(20))
+`;
+  return { R: limited || contrast.numeric ? fallbackR : R, Python: limited || dz ? fallbackPy : Python, warning };
+}

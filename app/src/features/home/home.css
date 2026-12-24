@@ -1,0 +1,50 @@
+/* The first page: the open data, drawn large on the green of the header, and the way through the app below it. */
+.home-top { background: var(--bottle); color: var(--on-bottle); padding: 40px clamp(20px, 5vw, 72px) 36px; }
+.home-intro { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px 64px; align-items: end; margin-bottom: 44px; }
+.home-top h1 { margin: 0; font-size: clamp(36px, 5.4vw, 76px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; }
+.home-intro p { margin: 0 0 22px; max-width: 60ch; font-size: 17.5px; line-height: 1.55; }
+.home-start { display: flex; flex-wrap: wrap; gap: 10px; }
+.home-start .btn.big { padding-inline: 18px; }
+.home-top .btn { border-color: rgb(255 255 255 / .45); background: none; color: inherit; }
+.home-top .btn:hover { border-color: currentColor; background: rgb(255 255 255 / .12); }
+.home-top .tape-btn { border-color: var(--tape); background: var(--tape); color: var(--on-tape); }
+.home-top .tape-btn:hover { border-color: var(--tape-strong); background: var(--tape-strong); }
+.home-top :focus-visible { outline-color: var(--tape); }
+.home-caption { margin: 10px 0 0; font-size: 14.5px; }
+.home-caption .link-btn { color: inherit; }
+
+.community { margin: 0; }
+.community svg { display: block; width: 100%; height: clamp(180px, 34vh, 330px); cursor: pointer; }
+.community g { transition: transform 1.5s cubic-bezier(.6, 0, .2, 1); }
+.community-rest { fill: rgb(255 255 255 / .86); } /* light, so that every palette stands out on the green */
+.community rect { transition: opacity .15s; }
+.community-groups { display: flex; gap: 3px; margin-top: 6px; opacity: 0; transition: opacity .5s 1.5s; }
+.sorted .community-groups { opacity: 1; }
+.community-groups span { min-width: 0; padding: 3px 8px; background: rgb(255 255 255 / .16); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.community figcaption { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 14px; font-style: italic; }
+.community figcaption i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(255 255 255 / .55); }
+
+.home { background: var(--sheet); }
+.home-part { max-width: 1440px; margin: 0 auto; padding: 48px clamp(20px, 5vw, 72px) 0; }
+.home-part:last-child { padding-bottom: 56px; }
+.home-part h2 { margin: 0 0 22px; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; }
+.home-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.home-steps li { position: relative; }
+.home-steps li:not(:last-child)::after { content: ''; position: absolute; top: 20px; left: 40px; right: 0; height: 3px; background: var(--teal); }
+.home-steps button { display: block; width: 100%; padding: 0 20px 6px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.home-steps .path-n { position: relative; z-index: 1; width: 43px; height: 43px; margin-bottom: 12px; border: 0; background: var(--teal); color: var(--on-teal); font-size: 20px; }
+.home-steps b { display: block; font-size: 19px; font-weight: 800; }
+.home-steps button > span:last-child { display: block; margin-top: 2px; color: var(--muted); }
+.home-steps button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.home-part .topics { margin-left: -8px; }
+.home-part .topics h3 { font-size: 17px; }
+.home-reads p { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 0 0 14px; }
+.home-reads .tool-mark.text { font-size: 17px; }
+@media (max-width: 900px) {
+  .home-top { padding-top: 26px; }
+  .home-intro { grid-template-columns: minmax(0, 1fr); margin-bottom: 30px; }
+  .home-steps { grid-template-columns: minmax(0, 1fr); }
+  .home-steps li:not(:last-child)::after { top: 43px; bottom: 0; left: 20px; right: auto; width: 3px; height: auto; }
+  .home-steps button { display: grid; grid-template-columns: 43px minmax(0, 1fr); column-gap: 14px; padding-bottom: 22px; }
+  .home-steps .path-n { grid-row: 1 / 3; margin: 0; }
+}

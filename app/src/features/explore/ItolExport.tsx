@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { download } from '../../lib/io/export';
 import { zip, type ItolFile } from '../../lib/io/itol';
 import { sendTo, TOOL_INFO } from '../../lib/io/sendTo';
-import { ToolLogo } from '../../ui';
+import { Field, ToolLogo } from '../../ui';
+
+/** madame_taxonomy_itol_mean_abundance_bars.txt → Mean abundance bars */
+const fileLabel = (file: string) => { const t = file.replace(/^.*?_itol_/, '').replace(/\.txt$/, '').replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 
 export default function ItolExport({ name, newick, datasets, note }: { name: string; newick: string; datasets: ItolFile[]; note?: string }) {
   const files: ItolFile[] = [{ name: `${name}.tree`, content: newick }, ...datasets];
@@ -19,25 +22,28 @@ export default function ItolExport({ name, newick, datasets, note }: { name: str
   };
   return (
     <div className="lab-exports">
-      <div className="row" style={{ alignItems: 'center' }}>
-        <button className="btn small primary" onClick={() => download(`${name}_itol.zip`, zip(files))}><ToolLogo src={TOOL_INFO.itol.logo} alt="iTOL" h={14} /> iTOL bundle (.zip)</button>
-        <button className="btn small" onClick={() => setForm(!form)} aria-expanded={form}><ToolLogo src={TOOL_INFO.itol.logo} alt="" h={14} /> Open in iTOL…</button>
-        <button className="btn small" onClick={() => download(`${name}.tree`, newick)}>Tree (Newick)</button>
-        {datasets.map((d) => <button key={d.name} className="btn small" onClick={() => download(d.name, d.content)}>{d.name.replace(/^.*?_itol_/, '').replace(/\.txt$/, '').replace(/_/g, ' ')}</button>)}
+      <div className="row">
+        <button className="btn primary" onClick={() => download(`${name}_itol.zip`, zip(files))}>Download the iTOL bundle (.zip)</button>
+        <button className="btn" onClick={() => setForm(!form)} aria-expanded={form}><ToolLogo src={TOOL_INFO.itol.logo} alt="" h={14} /> Open in iTOL</button>
       </div>
-      {form && (
-        <div className="row" style={{ alignItems: 'center', marginTop: 8 }}>
-          <input className="input" type="password" autoComplete="off" placeholder="iTOL API key" value={key} onChange={(e) => setKey(e.target.value)} aria-label="iTOL API key" style={{ width: 220 }} />
-          <input className="input" placeholder="iTOL project" value={project} onChange={(e) => setProject(e.target.value)} aria-label="iTOL project name" style={{ width: 140 }} />
-          <button className="btn small primary" disabled={!key || !project || st.busy} onClick={() => { if (window.confirm(`Upload this tree and its ${datasets.length} annotation files to your iTOL account (project “${project}”)?`)) upload(); }}>{st.busy ? 'Uploading…' : 'Upload to iTOL'}</button>
-          {st.url && <a className="btn small primary" href={st.url} target="_blank" rel="noreferrer noopener">Open the tree in iTOL ↗</a>}
-          {st.error && <span className="small" style={{ color: 'var(--coral)' }}>{st.error}</span>}
-          <span className="small muted">iTOL batch upload needs an iTOL subscription; the API key (from your iTOL account page) is sent once through the MADAME server and not stored.</span>
+      {form && <>
+        <div className="fields" style={{ marginTop: 14 }}>
+          <Field label="iTOL API key"><input className="input" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></Field>
+          <Field label="iTOL project"><input className="input" value={project} onChange={(e) => setProject(e.target.value)} /></Field>
         </div>
-      )}
-      <p className="small muted" style={{ margin: '6px 0 0' }}>
-        Without a key: in <a href="https://itol.embl.de/upload.cgi" target="_blank" rel="noreferrer">iTOL</a>, upload the <code>.tree</code> file, then drag the annotation files onto the tree. {note}
-      </p>
+        <div className="row">
+          <button className="btn" disabled={!key || !project || st.busy} onClick={() => { if (window.confirm(`Upload this tree and its ${datasets.length} annotation files to your iTOL account (project “${project}”)?`)) upload(); }}>{st.busy ? 'Uploading…' : 'Upload to iTOL'}</button>
+          {st.url && <a className="btn" href={st.url} target="_blank" rel="noreferrer noopener">Open the tree in iTOL</a>}
+        </div>
+        {st.error && <div className="note">{st.error}</div>}
+        <p className="small muted">iTOL batch upload needs an iTOL subscription; the API key (from your iTOL account page) is sent once through the MADAME server and not stored.</p>
+      </>}
+      <p className="small" style={{ marginTop: 12 }}>Without a key: in <a href="https://itol.embl.de/upload.cgi" target="_blank" rel="noreferrer">iTOL</a>, upload the <code>.tree</code> file, then drag the annotation files onto the tree. {note}</p>
+      <div className="row">
+        <span className="small muted">Single files:</span>
+        <button className="btn small" onClick={() => download(`${name}.tree`, newick)}>Tree (Newick)</button>
+        {datasets.map((d) => <button key={d.name} className="btn small" onClick={() => download(d.name, d.content)}>{fileLabel(d.name)}</button>)}
+      </div>
     </div>
   );
 }

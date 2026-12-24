@@ -6,8 +6,9 @@ import type { Diversity } from './usePhylo';
 type Job = ReturnType<typeof runTask<'matrix'>> & { users: number; resolved?: boolean };
 const jobs = new WeakMap<Diversity, Map<Distance, Job>>();
 
-// Multiple cards often request the same distance at once. Share the job, and release it
-// when the last subscriber leaves. A changed dataset owns a new Diversity object.
+// Multiple cards often request the same distance at once: they share the job. A finished matrix stays until its
+// Diversity object is replaced (new data or settings), so coming back to a page does not compute it again; an
+// unfinished or failed one is dropped when the last subscriber leaves.
 export function useMatrix(div: Diversity, kind: Distance): {data?: number[][]; error?: string} {
   const [result, set] = useState<{ div: Diversity; kind: Distance; data?: number[][]; error?: string }>();
   useEffect(() => {
@@ -32,8 +33,7 @@ export function useMatrix(div: Diversity, kind: Distance): {data?: number[][]; e
     return () => {
       live = false;
       if (--current.users === 0) {
-        if (!current.resolved) current.cancel();
-        cache.delete(kind);
+        if (!current.resolved) { current.cancel(); cache.delete(kind); }
       }
     };
   }, [div, kind]);

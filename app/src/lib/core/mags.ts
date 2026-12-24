@@ -5,7 +5,8 @@
 //   dRep Cdb.csv                             → species-level cluster (95% ANI)
 //   DRAM product.tsv (or any genome × function table, 0/1 or 0–1 completeness) → metabolic potential
 //   CoPTR / iRep / GRiD-style genomes × samples tables → growth rates (peak-to-trough ratios)
-import { parseGrid, type Grid } from './parse';
+import { leftOutNote, noValue, numberColumns, numberReader } from './numbers';
+import { parseGrid } from './parse';
 import { parseLineage } from './taxonomy';
 import type { Dataset } from './types';
 
@@ -29,15 +30,17 @@ export function mimag(completeness?: number, contamination?: number): MimagQuali
 /** genome ids are matched without FASTA extensions and directories */
 export const genomeId = (s: string) => s.trim().replace(/^.*[\\/]/, '').replace(/\.(fa|fna|fasta|fas)(\.gz)?$/i, '');
 const lower = (s: string) => s.trim().toLowerCase().replace(/[\s_()#%-]+/g, '_').replace(/_+$/, '');
-const num = (s: string | undefined) => { const v = Number(String(s ?? '').replace(/[,%]/g, '')); return Number.isFinite(v) ? v : undefined; };
 
 export type MagFile =
   | { kind: 'quality' | 'taxonomy' | 'clusters'; tool: string; records: MagAnnotation }
-  | { kind: 'functions'; tool: string; functions: MagFunctions }
-  | { kind: 'growth'; tool: string; growth: GrowthRates };
+  // `leftOut`: columns of the file that are not used, and why
+  | { kind: 'functions'; tool: string; functions: MagFunctions; leftOut: string[] }
+  | { kind: 'growth'; tool: string; growth: GrowthRates; leftOut: string[] };
 
-export function parseMagFile(text: string, filename = ''): MagFile {
-  const g: Grid = parseGrid(text);
+/** `samples`: the loaded samples; in a growth table a column with such a name holds measurements, never remarks. */
+export function parseMagFile(text: string, filename = '', samples: string[] = []): MagFile {
+  const g = parseGrid(text);
+  const num = numberReader(g);
   const h = g.header.map(lower);
   const col = (...n: string[]) => h.findIndex((x) => n.includes(x));
   const recs: MagAnnotation = {};
@@ -45,9 +48,9 @@ export function parseMagFile(text: string, filename = ''): MagFile {
     const iId = Math.max(0, col('name', 'bin_id', 'genome', 'user_genome', 'bin'));
     const iC = col('completeness'), iX = col('contamination'), iS = col('genome_size', 'genome_size_bp', 'size'), iG = col('gc_content', 'gc'), iN = col('contig_n50', 'n50_scaffolds', 'n50'), iK = col('total_contigs', 'scaffolds', 'contigs');
     for (const r of g.rows) {
-      const c = num(r[iC]), x = num(r[iX]);
-      let gc = iG >= 0 ? num(r[iG]) : undefined; if (gc !== undefined && gc <= 1) gc *= 100;
-      recs[genomeId(r[iId])] = { completeness: c, contamination: x, quality: mimag(c, x), size: iS >= 0 ? num(r[iS]) : undefined, gc, n50: iN >= 0 ? num(r[iN]) : undefined, contigs: iK >= 0 ? num(r[iK]) : undefined };
+      const c = num(r, iC), x = num(r, iX);
+      let gc = num(r, iG); if (gc !== undefined && gc <= 1) gc *= 100;
+      recs[genomeId(r[iId])] = { completeness: c, contamination: x, quality: mimag(c, x), size: num(r, iS, true), gc, n50: num(r, iN, true), contigs: num(r, iK, true) };
     }
     return { kind: 'quality', tool: h.includes('completeness_model_used') ? 'CheckM2' : 'CheckM', records: recs };
   }
@@ -67,21 +70,28 @@ export function parseMagFile(text: string, filename = ''): MagFile {
   }
   // growth: CoPTR ("log2(PTR):genome_id/sample_id") or a table named like growth/ptr/irep
   if (/ptr|irep|grid|growth/i.test(g.header[0] ?? '') || /ptr|irep|grid|growth/i.test(filename)) {
-    const samples = g.header.slice(1);
+    const all = g.header.map((_, c) => c).slice(1), own = all.filter((c) => samples.includes(g.header[c]));
+    const { numbers, leftOut } = numberColumns(g, all.filter((c) => !own.includes(c)));
+    const cols = [...own, ...numbers].sort((a, b) => a - b);
+    if (!cols.length) throw new Error(`No sample column with growth rates. ${leftOutNote(leftOut)}`.trim());
     const values: Record<string, number[]> = {};
-    for (const r of g.rows) if (r[0]) values[genomeId(r[0])] = samples.map((_, j) => num(r[j + 1]) ?? NaN);
-    return { kind: 'growth', tool: /log2\(ptr\)/i.test(g.header[0] ?? '') ? 'CoPTR (log2 PTR)' : 'growth table', growth: { samples, values, source: filename || 'growth table' } };
+    for (const r of g.rows) if (r[0]) values[genomeId(r[0])] = cols.map((c) => num(r, c) ?? NaN);
+    return { kind: 'growth', tool: /log2\(ptr\)/i.test(g.header[0] ?? '') ? 'CoPTR (log2 PTR)' : 'growth table', growth: { samples: cols.map((c) => g.header[c]), values, source: filename || 'growth table' }, leftOut };
   }
   // functions: genome rows × function columns with booleans or 0–1 completeness (DRAM product.tsv and similar)
   const iId = Math.max(0, col('genome', 'name', 'bin', 'mag'));
-  const fcols = g.header.map((_, c) => c).filter((c) => c !== iId && g.rows.slice(0, 50).every((r) => r[c] === undefined || r[c] === '' || /^(true|false)$/i.test(r[c]) || Number.isFinite(Number(r[c]))));
+  for (const r of g.rows) r.forEach((v, c) => { if (c !== iId && /^(true|false)$/i.test(v)) r[c] = /^true$/i.test(v) ? '1' : '0'; });
+  const { numbers, leftOut } = numberColumns(g, g.header.map((_, c) => c).filter((c) => c !== iId));
+  // an empty cell means that the function is absent, but NA means that nobody knows, and there is no value for that here
+  const unknown = (c: number) => g.rows.find((r) => r[c] && noValue(r[c]))?.[c];
+  const fcols = numbers.filter((c) => unknown(c) === undefined);
+  leftOut.push(...numbers.filter((c) => !fcols.includes(c)).map((c) => `${g.header[c]} (“${unknown(c)}”)`));
   if (fcols.length >= 2 && g.rows.length >= 1) {
-    const val = (s: string | undefined) => (s === undefined || s === '' ? 0 : /^true$/i.test(s) ? 1 : /^false$/i.test(s) ? 0 : Number(s));
     const values: Record<string, number[]> = {};
-    for (const r of g.rows) if (r[iId]) values[genomeId(r[iId])] = fcols.map((c) => val(r[c]));
-    return { kind: 'functions', tool: h.includes('genome') && /product/i.test(filename) ? 'DRAM' : 'genome × function table', functions: { names: fcols.map((c) => g.header[c]), values, source: filename || 'functions' } };
+    for (const r of g.rows) if (r[iId]) values[genomeId(r[iId])] = fcols.map((c) => num(r, c) ?? 0);
+    return { kind: 'functions', tool: h.includes('genome') && /product/i.test(filename) ? 'DRAM' : 'genome × function table', functions: { names: fcols.map((c) => g.header[c]), values, source: filename || 'functions' }, leftOut };
   }
-  throw new Error('Not recognised as CheckM2/CheckM, GTDB-Tk, dRep, DRAM (genome × function) or growth-rate (CoPTR/iRep) output.');
+  throw new Error(`Not recognised as CheckM2/CheckM, GTDB-Tk, dRep, DRAM (genome × function) or growth-rate (CoPTR/iRep) output. ${leftOutNote(leftOut)}`.trim());
 }
 
 /** Attach parsed MAG files to a genome abundance table (ids matched without FASTA extensions). */
@@ -142,7 +152,7 @@ export function communityPotential(ds: Dataset, sampleIdx: number[]): { names: s
   return { names: F.names, values };
 }
 
-/** Turn MAG metabolic potential into a functional profile (functions × samples, per-MAG contributions) for the Functions view. */
+/** Turn MAG metabolic potential into a functional profile (functions × samples, per-MAG contributions) for Pathways & genes. */
 export function potentialAsFunctions(ds: Dataset): Dataset | null {
   const F = ds.magFunctions;
   if (!F) return null;

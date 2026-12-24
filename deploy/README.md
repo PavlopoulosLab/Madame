@@ -2,7 +2,7 @@
 
 MADAME is one Node.js process that serves the web app (static files) and a small API. Analyses run in the visitor's
 browser, so the server needs little CPU or memory: 1 vCPU and 1 GB RAM are enough without the R back end
-(4 vCPU / 8 GB with it). No database and no user accounts.
+(4 vCPU / 8 GB with it). Analyses sent to the REST API run on the server, in separate workers with a memory and a time limit. No database and no user accounts.
 
 ## Quick start (Docker + automatic HTTPS)
 
@@ -32,18 +32,37 @@ certificate from certbot. The unit expects the repository at `/opt/madame` (buil
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT`, `MADAME_HOST` | 8787, 127.0.0.1 | listen address (use 0.0.0.0 inside a container) |
-| `MADAME_TRUST_PROXY` | off | `1` behind your own reverse proxy, so rate limits see the client address |
+| `MADAME_TRUST_PROXY` | off | how many of your own proxies stand in front (`1` for the setups here), so that limits see the client address; see below |
 | `MADAME_SHARE` | on | `off` disables server-side snapshot links |
 | `MADAME_SHARE_DIR`, `MADAME_SHARE_DAYS` | `server-data/shares`, 30 | where snapshots are kept and for how long |
-| `MADAME_SHARE_MAX_MB`, `MADAME_SHARE_TOTAL_MB`, `MADAME_SHARE_MAX_FILES` | | size caps for snapshots |
+| `MADAME_SHARE_MAX_MB`, `MADAME_SHARE_TOTAL_MB`, `MADAME_SHARE_MAX_FILES` | 20, 1024, 2000 | size caps for snapshots: each one as stored, all together, and number of files. If you raise the first one above 25, also raise the body limit in `Caddyfile` or `nginx.conf` (30 MB in the examples) |
+| `MADAME_SHARE_MB_PER_DAY` | 200 | megabytes of snapshots one address can store per day (raise it for a class behind one address) |
+| `MADAME_UPLOADS_MB` | 200 | memory for all uploads being received or processed; one address can use half. Allow about 5 times this for the server process, and set `NODE_OPTIONS=--max-old-space-size=512` on a small machine |
+| `MADAME_API_WORKERS` | 2 (1 on a single CPU) | API analyses that run at the same time |
+| `MADAME_API_MEMORY_MB`, `MADAME_API_TIMEOUT_S` | 512, 120 | memory (per worker) and time after which an analysis is stopped |
+| `MADAME_API_MAX_QUEUE`, `MADAME_API_MAX_CELLS` | 10, 5000000 | waiting analyses before the API answers 429; largest table in features × samples |
+| `MADAME_API_PER_IP` | 4 | analyses of one address in progress at a time |
 | `MADAME_R` | on | `off` disables the R back end |
 | `MADAME_RSCRIPT`, `MADAME_R_LIBS` | `Rscript`, – | R binary and extra library path |
 | `MADAME_R_TIMEOUT_S`, `MADAME_R_MAX_QUEUE`, `MADAME_R_PER_IP` | | limits for R jobs |
-| `MADAME_*_PER_HOUR`, `MADAME_API_PER_MIN` | | rate limits |
+| `MADAME_API_PER_MIN`, `MADAME_RELAY_PER_MIN` | 120, 120 | analyses and public-data requests per address and minute |
+| `MADAME_SHARE_PER_HOUR`, `MADAME_SHARE_READS_PER_HOUR` | 20, 300 | snapshots created and opened per address and hour |
+| `MADAME_R_PER_HOUR`, `MADAME_SEND_PER_HOUR` | 30, 60 | R jobs and "Open in" requests per address and hour |
+
+### Client addresses behind a proxy
+
+Every limit counts by client address (for IPv6, by /64 network). Behind a proxy the server reads that address from
+`X-Forwarded-For`, counting from the right-hand end, because a visitor can write anything on the left.
+
+* Your proxy must set or append `X-Forwarded-For`. The Caddy and nginx examples do.
+* `MADAME_TRUST_PROXY` must be the number of proxies: `2` with, for example, a CDN in front of nginx. The inner proxy must
+  then append to the header instead of replacing it (nginx: `$proxy_add_x_forwarded_for`; Caddy: `trusted_proxies`).
+  With a number that is too low, all visitors count as one address; with one that is too high, visitors can avoid the limits.
+* Nobody should reach the server or the inner proxy without passing the outer one.
 
 ## Health and uptime
 
-* `GET /api/v1/health` returns `{"status":"ok","version":…,"uptime":…}`; Docker uses it as the container health check.
+* `GET /api/v1/health` returns `{"status":"ok","version":…,"uptime":…,"snapshots":{"enabled":…,"days":…,"maxMB":…}}`; Docker uses it as the container health check.
 * Point an external monitor (UptimeRobot, Better Stack, a university Nagios/Zabbix) at
   `https://<domain>/api/v1/health` every 5 minutes, and publish the status page link in the Help section.
 * Back up the `madame-data` volume only if you want snapshot links to survive a rebuild; everything else is rebuilt

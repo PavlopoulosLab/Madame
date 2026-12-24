@@ -1,0 +1,89 @@
+/* Load data and Data check */
+
+/* the four sources are tabs of the panel below them */
+.src-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0 0; border-bottom: 1px solid var(--line-strong); }
+.src-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-bottom: -1px; padding: 10px 16px 9px; border: 0; border-bottom: 4px solid transparent; border-radius: 8px 8px 0 0; background: none; text-align: left; cursor: pointer; }
+.src-btn span { font-size: 13.5px; color: var(--muted); }
+.src-btn:hover { background: var(--panel-2); }
+.src-btn.on { border-bottom-color: var(--teal); background: var(--teal-soft); }
+.src-btn.on span { color: var(--ink); }
+.seg-panel { margin-top: 20px; }
+
+/* one card per file; the drop boxes of a row are equally high, whatever is reported below them */
+.file-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px; }
+.main-files { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.file-slot { display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 0; align-items: start; min-width: 0; margin-bottom: 14px; }
+.drop-wrap { align-self: stretch; }
+.file-slot .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 34px 18px; }
+.file-slot .drop > b { font-size: 16px; }
+.drop-info { position: absolute; top: 8px; right: 10px; font-weight: 800; }
+/* the example hangs below its own box, so it never covers the one beside it; it opens from the i only, because opened from
+   the whole box or by focus it hides the controls below for as long as the pointer or the focus stays */
+.fp-anchor { position: static; }
+.file-slot .drop-preview { left: auto; right: 0; top: 100%; width: min(440px, 100%); }
+.file-slot .drop-preview:not(.pinned) { display: none; }
+.file-slot .drop-info:hover + .drop-preview { display: flex; }
+.file-slot.filled .drop { border-style: solid; border-color: var(--teal); }
+.file-slot.failed .drop { border-style: solid; border-color: var(--coral); }
+.file-slot .file-name { font-weight: 700; color: var(--teal); overflow-wrap: anywhere; }
+.file-slot.failed .file-name { color: var(--coral-ink); }
+.file-report { font-size: 14px; }
+.file-report p { margin: 8px 0 0; overflow-wrap: anywhere; }
+.file-report .info { color: var(--muted); }
+.file-report :is(.warning, .error) { padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn-mark) 11%, var(--panel)); }
+.file-report .error { background: color-mix(in srgb, var(--coral) 11%, var(--panel)); }
+.file-report .error b { color: var(--coral-ink); }
+.file-slot .link-btn { margin-top: 6px; min-height: 28px; font-size: 14px; text-align: left; overflow-wrap: anywhere; }
+.more-files { margin: 2px 0 14px; }
+.more-files > summary { padding: 8px 0; font-weight: 700; }
+.more-files > summary .small { font-weight: 400; }
+.load-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 12px; }
+
+.format-line .link-btn { padding: 0; }
+.study-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 16px; }
+.study-cards .result { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.study-cards .result h4 { margin: 0; }
+.study-cards p { margin: 0; font-size: 14px; }
+.study-cards .row { margin-top: auto; padding-top: 10px; }
+.study-cards .link-btn { font-size: 13.5px; min-height: 32px; }
+.try-row { align-items: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.try-row .chip { color: var(--ink); }
+.mgnify-results { margin-top: 26px; }
+.mgnify-results .result p { margin: 0 0 8px; max-width: 100ch; }
+.results-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.results-head h3 { margin: 0; font-size: 19px; outline: none; }
+.study-tables { margin-top: 10px; }
+
+.loaded-data { scroll-margin-top: 80px; } /* clear of the page header, which stays in view */
+.loaded-data h2 { outline: none; }
+.data-stats { display: flex; flex-wrap: wrap; gap: 14px 56px; }
+.data-notes { margin: 14px 0 0; padding-left: 18px; }
+.more-pages { margin-top: 16px; font-size: 14px; }
+
+/* Data check */
+.chart-660 .figure:not(.fig-max) .figure-body svg { max-width: 760px; }
+.fold .figure:not(.fig-max) .figure-body svg { max-width: 980px; }
+.fold .figure:not(.fig-max) h2 { display: none; } /* the summary already has this title */
+.scroll:has(> .left-out-list) { width: fit-content; min-width: min(100%, 560px); max-width: 100%; }
+.sizes td:nth-child(2) { width: 1%; text-align: right; }
+.sample-table :is(th, td):first-child { width: 1%; }
+.left-out td { color: var(--muted); }
+.fold > summary { font-size: 19px; }
+.fold > summary h2 { display: inline; }
+.fold > summary .lede { margin: 2px 0 0 19px; }
+.fold[open] > summary { margin-bottom: 12px; }
+.fold .fields > .btn { min-height: 36px; }
+.tax-tree mark { background: var(--teal-soft); color: inherit; }
+.tax-tree .twisty { font-size: 11px; line-height: 1; }
+.tax-tree tbody tr { cursor: pointer; }
+.resolved { margin-top: 18px; }
+
+@media (min-width: 761px) { .main-files .tool-marks { display: none; } } /* beside the page title already */
+@media (max-width: 760px) {
+  .src-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .src-btn { min-height: 48px; padding: 10px; justify-content: center; }
+  .src-btn span { display: none; }
+  .file-slot .drop { padding: 16px 30px; }
+  .data-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .data-stats .stat b { font-size: 21px; }
+}

@@ -1,0 +1,92 @@
+// The component of every view, loaded on demand. The Record type makes a view without a component a compile error.
+import { lazy, type ReactNode } from 'react';
+import type { Ctx } from './context';
+import type { TabId } from './navigation';
+import { idOf } from '../workers/useTask';
+
+const DataTab = lazy(() => import('../features/data/DataTab'));
+const CheckData = lazy(() => import('../features/data/CheckData'));
+const Metadata = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Metadata })));
+const Workflow = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Workflow })));
+const Robustness = lazy(() => import('../features/review/Explorers').then((m) => ({ default: m.Robustness })));
+const SampleReport = lazy(() => import('../features/review/SampleReport'));
+const Taxon = lazy(() => import('../features/review/Profiles').then((m) => ({ default: m.Taxon })));
+const MarkerGenes = lazy(() => import('../features/qc/MarkerGenes'));
+const MappingQC = lazy(() => import('../features/qc/MappingQC'));
+const Contamination = lazy(() => import('../features/qc/Contamination'));
+const BatchCorrection = lazy(() => import('../features/qc/BatchCorrection'));
+const Absolute = lazy(() => import('../features/qc/Absolute'));
+const Composition = lazy(() => import('../features/explore/Composition'));
+const Krona = lazy(() => import('../features/explore/Krona'));
+const Core = lazy(() => import('../features/explore/Core'));
+const NeutralModel = lazy(() => import('../features/explore/NeutralModel'));
+const Diversity = lazy(() => import('../features/explore/Diversity'));
+const HeatTree = lazy(() => import('../features/explore/HeatTree'));
+const Functions = lazy(() => import('../features/explore/Functions'));
+const CommunityTypes = lazy(() => import('../features/types/CommunityTypes'));
+const SourceTracking = lazy(() => import('../features/types/SourceTracking'));
+const Differential = lazy(() => import('../features/compare/Differential'));
+const Groups = lazy(() => import('../features/compare/Groups'));
+const Enrichment = lazy(() => import('../features/compare/Enrichment'));
+const ML = lazy(() => import('../features/compare/ML'));
+const Power = lazy(() => import('../features/compare/Power'));
+const Lists = lazy(() => import('../features/lists/Lists'));
+const Network = lazy(() => import('../features/network/Network'));
+const Patterns = lazy(() => import('../features/network/Patterns'));
+const Longitudinal = lazy(() => import('../features/studies/Longitudinal'));
+const Meta = lazy(() => import('../features/studies/Meta'));
+const Resistome = lazy(() => import('../features/resistome/Resistome'));
+const MAGs = lazy(() => import('../features/mags/MAGs'));
+const Strains = lazy(() => import('../features/strains/Strains'));
+const Virome = lazy(() => import('../features/virome/Virome'));
+const Crispr = lazy(() => import('../features/crispr/Crispr'));
+const Integration = lazy(() => import('../features/integrate/Integration'));
+const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
+const Storms = lazy(() => import('../features/reproduce/Storms'));
+const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
+const Help = lazy(() => import('../features/help/Help'));
+
+// A key starts a view afresh when what it holds in its own state no longer applies.
+export const VIEW: Record<Exclude<TabId, 'home'>, (ctx: Ctx) => ReactNode> = {
+  data: (ctx) => <DataTab ctx={ctx} publicView={false} />,
+  public: (ctx) => <DataTab ctx={ctx} publicView />,
+  check: (ctx) => <CheckData ctx={ctx} />,
+  metadata: (ctx) => <Metadata key={idOf(ctx.dsAll)} ctx={ctx} />,
+  marker: (ctx) => <MarkerGenes ctx={ctx} />,
+  mapping: (ctx) => <MappingQC ctx={ctx} />,
+  qc: (ctx) => <Contamination ctx={ctx} />,
+  batch: (ctx) => <BatchCorrection ctx={ctx} />,
+  absolute: (ctx) => <Absolute ctx={ctx} />,
+  composition: (ctx) => <Composition ctx={ctx} />,
+  krona: (ctx) => <Krona ctx={ctx} />,
+  core: (ctx) => <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>,
+  diversity: (ctx) => <Diversity ctx={ctx} />,
+  types: (ctx) => <CommunityTypes ctx={ctx} />,
+  samples: (ctx) => <SampleReport key={ctx.focused.revision} ctx={ctx} />,
+  taxon: (ctx) => <Taxon key={ctx.focused.revision} ctx={ctx} />,
+  differential: (ctx) => <Differential ctx={ctx} />,
+  heattree: (ctx) => <HeatTree ctx={ctx} />,
+  groups: (ctx) => <Groups ctx={ctx} />,
+  enrichment: (ctx) => <Enrichment ctx={ctx} />,
+  robustness: (ctx) => <Robustness ctx={ctx} />,
+  lists: (ctx) => <Lists ctx={ctx} />,
+  code: (ctx) => <CodeTab ctx={ctx} />,
+  storms: (ctx) => <Storms ctx={ctx} />,
+  workflow: (ctx) => <Workflow ctx={ctx} />,
+  api: (ctx) => <ApiTab ctx={ctx} />,
+  network: (ctx) => <Network ctx={ctx} />,
+  patterns: (ctx) => <Patterns ctx={ctx} />,
+  sources: (ctx) => <SourceTracking ctx={ctx} />,
+  ml: (ctx) => <ML key={ctx.analysisKey} ctx={ctx} />,
+  power: (ctx) => <Power ctx={ctx} />,
+  longitudinal: (ctx) => <Longitudinal ctx={ctx} />,
+  meta: (ctx) => <Meta ctx={ctx} />,
+  functions: (ctx) => <Functions ctx={ctx} />,
+  resistome: (ctx) => <Resistome ctx={ctx} />,
+  mags: (ctx) => <MAGs ctx={ctx} />,
+  strains: (ctx) => <Strains ctx={ctx} />,
+  virome: (ctx) => <Virome ctx={ctx} />,
+  crispr: (ctx) => <Crispr ctx={ctx} />,
+  integration: (ctx) => <Integration ctx={ctx} />,
+  help: (ctx) => <Help ctx={ctx} />,
+};

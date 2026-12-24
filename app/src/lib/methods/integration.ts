@@ -4,32 +4,31 @@
 //  - Mantel test between the two sample-distance matrices (vegan::mantel)
 //  - Procrustes / PROTEST between the two ordinations (vegan::protest, symmetric)
 //  - sparse PLS, canonical mode (mixOmics::spls): SVD start, soft-thresholded alternating updates, canonical deflation
+import { leftOutNote, numberColumns, numberReader } from '../core/numbers';
+import { transposeGrid, type Grid } from '../core/parse';
 import type { OmicsLayer } from '../core/types';
 import { bh, mulberry32, tTwoSided } from '../stats/stats';
 import { reportProgress } from '../progress';
 
 // ---------- reading a second table ----------
-/** Orient a parsed grid so rows = features and columns = the dataset's samples (whichever orientation matches more IDs). */
-export function layerFromGrid(header: string[], rows: string[][], name: string, sampleIds: string[]): OmicsLayer {
+/** The second table, with rows = features and columns = the loaded samples, whichever way the file has them. `leftOut`
+ *  lists the features that are not used, such as a row or column of remarks. */
+export function layerFromGrid(g: Grid, name: string, sampleIds: string[]): { layer: OmicsLayer; leftOut: string[] } {
   const known = new Set(sampleIds);
-  const colHits = header.slice(1).filter((h) => known.has(h)).length;
-  const rowHits = rows.filter((r) => known.has(r[0])).length;
-  const toNum = (s: string | undefined) => { if (s === undefined || s === '' || /^(na|nan|null|-)$/i.test(s.trim())) return NaN; const v = Number(s); return Number.isFinite(v) ? v : NaN; };
-  let features: string[], samples: string[], values: number[][];
-  if (colHits >= rowHits) {
-    samples = header.slice(1);
-    features = rows.map((r) => r[0]);
-    values = rows.map((r) => samples.map((_, j) => toNum(r[j + 1])));
-  } else {
-    samples = rows.map((r) => r[0]);
-    features = header.slice(1);
-    values = features.map((_, i) => rows.map((r) => toNum(r[i + 1])));
+  const inColumns = g.header.slice(1).filter((h) => known.has(h)).length, inRows = g.rows.filter((r) => known.has(r[0])).length;
+  const all = inColumns >= inRows ? transposeGrid(g) : g; // samples in rows, so that a feature is a column
+  const t: Grid = { ...all, rows: all.rows.filter((r) => known.has(r[0])) }; // columns of a class or a mass are no samples
+  if (t.rows.length < 3) throw new Error(`Only ${t.rows.length} sample IDs of this table match the loaded microbiome samples: check that both use the same IDs.`);
+  const num = numberReader(t);
+  const { numbers, leftOut } = numberColumns(t, t.header.map((_, c) => c).slice(1));
+  const features: string[] = [], values: number[][] = [];
+  for (const c of numbers) {
+    const v = t.rows.map((r) => num(r, c) ?? NaN);
+    if (v.filter(Number.isFinite).length < 3) { leftOut.push(`${t.header[c]} (fewer than 3 values)`); continue; }
+    features.push(t.header[c]); values.push(v);
   }
-  const matched = samples.filter((s) => known.has(s)).length;
-  if (matched < 3) throw new Error(`Only ${matched} sample IDs of this table match the loaded microbiome samples: check that both use the same IDs.`);
-  // drop non-numeric columns/rows (e.g. a "class" annotation column)
-  const keep = values.map((v) => v.filter((x) => Number.isFinite(x)).length >= 3);
-  return { name, features: features.filter((_, i) => keep[i]), samples, values: values.filter((_, i) => keep[i]) };
+  if (!features.length) throw new Error(`This table has no feature with numbers for the loaded samples. ${leftOutNote(leftOut, 'they hold too few numbers')}`.trim());
+  return { layer: { name, features, samples: t.rows.map((r) => r[0]), values }, leftOut };
 }
 
 export type Transform = 'log' | 'none' | 'clr';

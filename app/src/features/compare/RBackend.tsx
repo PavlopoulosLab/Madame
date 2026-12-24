@@ -88,36 +88,34 @@ export default function RBackend({ ctx }: { ctx: Ctx }) {
   const n = sampleIdx.length;
   return (
     <>
-      <div className="figure-head">
-        <div>
-          <h2>Reference R packages <span className="pill">server</span></h2>
-          <p className="lede" style={{ margin: 0 }}>Run the published R implementations on this exact analysis ({ctx.design ? <code>{ctx.design.d.formula}</code> : `${st.groupB} vs ${st.groupA}`}, {n} samples × {proc.taxa.length} taxa{block ? `, random intercept for ${block} where supported` : ''}) and add them to the consensus as extra methods.</p>
-        </div>
-      </div>
+      <h2>Reference R packages</h2>
+      <p className="lede">Run the published R implementations on this exact analysis on the MADAME server, and add them to the consensus as extra methods.</p>
       {!status ? <p className="small muted">Checking the server…</p> : !status.available ? (
-        <div className="note">R backend not available: {status.reason}. Start MADAME with <code>npm start</code> on a machine with R and the packages (see README).</div>
+        <p className="note info">R backend not available: {status.reason}. Start MADAME with <code>npm start</code> on a machine with R and the packages (see README).</p>
       ) : (
         <>
-          <div className="row small" style={{ marginBottom: 6 }}>
-            <AllNone onAll={() => setPicked(status.methods.filter((m) => m.available).map((m) => m.id))} onNone={() => setPicked([])} />
+          <p>Analysis: {ctx.design ? <code>{ctx.design.d.formula}</code> : `${st.groupB} vs ${st.groupA}`}, {n} samples × {proc.taxa.length} taxa{block ? `, random intercept for ${block} where supported` : ''}.</p>
+          <h3>Packages <AllNone onAll={() => setPicked(status.methods.filter((m) => m.available).map((m) => m.id))} onNone={() => setPicked([])} /></h3>
+          <div className="grid3">
             {status.methods.map((m) => (
-              <label key={m.id} title={`${DESC[m.id] ?? ''} ${m.note}`} style={{ opacity: m.available ? 1 : 0.45 }}>
+              <label key={m.id} className="check-row" title={`${DESC[m.id] ?? ''} ${m.note}`}>
                 <input type="checkbox" disabled={!m.available || !!busy} checked={picked.includes(m.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, m.id] : picked.filter((x) => x !== m.id))} />
-                {' '}{m.name} <span className="muted">{m.version ? `v${m.version}` : 'not installed'}</span>
+                <span>{m.name}<br /><span className="small muted">{m.version ? `version ${m.version}` : 'not installed'}</span></span>
               </label>
             ))}
           </div>
-          <label className="small" style={{ display: 'block', margin: '6px 0' }}>
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Send the processed count table ({n} samples × {proc.taxa.length} taxa) and the model variables ({[main, ...covariates, ...(block ? [block] : [])].join(', ')}) to this MADAME server for analysis in R. Files are deleted when the job finishes; results are kept in server memory for one hour. Unlike the rest of MADAME, this leaves your browser.
+          <label className="check-row">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>Send the processed count table ({n} samples × {proc.taxa.length} taxa) and the model variables ({[main, ...covariates, ...(block ? [block] : [])].join(', ')}) to this MADAME server for analysis in R. Files are deleted when the job finishes; results are kept in server memory for one hour. Unlike the rest of MADAME, this leaves your browser.</span>
           </label>
           <div className="row">
             <button className="btn primary" disabled={!consent || !picked.length || !!busy || n < 4 || !avail.length} onClick={run}>{busy ? 'Running in R…' : `Run ${picked.length} package${picked.length === 1 ? '' : 's'} in R`}</button>
-            {job && <span className="small muted">{job.status}{job.position ? ` (position ${job.position} in queue)` : ''}{job.elapsed_s !== undefined ? ` · ${job.elapsed_s}s` : ''}{job.log?.length ? ` · ${job.log[job.log.length - 1]}` : ''}</span>}
-            {current && <label className="small"><input type="checkbox" checked={current.include} onChange={(e) => ctx.setRResults({ ...current, include: e.target.checked })} /> include R results in the consensus</label>}
+            {job && <span className="small muted">{job.status}{job.position ? ` (position ${job.position} in queue)` : ''}{job.elapsed_s !== undefined ? `, ${job.elapsed_s} s` : ''}{job.log?.length ? `, ${job.log[job.log.length - 1]}` : ''}</span>}
           </div>
+          {current && <label className="check-row"><input type="checkbox" checked={current.include} onChange={(e) => ctx.setRResults({ ...current, include: e.target.checked })} /><span>Include the R results in the consensus</span></label>}
           {job?.status === 'error' && <div className="note">{job.error}</div>}
           {job?.failed && Object.keys(job.failed).length > 0 && <div className="note">Failed: {Object.entries(job.failed).map(([k, v]) => `${k}: ${v}`).join('; ')}</div>}
-          {current && <div className="note info">R results from {current.ran}: {current.defs.map((d) => d.short).join(', ')} {current.include ? 'are part of the consensus below (method columns, UpSet, volcano options).' : 'are hidden from the consensus.'}</div>}
+          {current && <div className="note info">R results from {current.ran}: {current.defs.map((d) => d.short).join(', ')} {current.include ? 'count as extra methods in the answer, the table and every plot.' : 'are not used in the answer.'}</div>}
           {stale && <div className="small muted">Earlier R results belong to a different analysis (samples, design or contrast changed) and are not shown. Run again to update.</div>}
         </>
       )}

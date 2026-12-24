@@ -87,7 +87,7 @@ export function parseSession(text: string): SessionFile {
   j.selected = isStrArr(j.selected) ? j.selected : [];
   // taxon lists: { id, name, taxa, source } (features/lists/Lists.tsx); malformed entries are dropped
   j.lists = (Array.isArray(j.lists) ? j.lists : []).filter((l): l is Record<string, unknown> => isObj(l) && typeof l.id === 'string' && Array.isArray(l.taxa))
-    .map((l) => ({ id: l.id as string, name: typeof l.name === 'string' ? l.name : (l.id as string), taxa: (l.taxa as unknown[]).filter((t): t is string => typeof t === 'string'), source: typeof l.source === 'string' ? l.source : '' }));
+    .map((l) => ({ id: l.id as string, name: typeof l.name === 'string' ? l.name : (l.id as string), taxa: (l.taxa as unknown[]).filter((t): t is string => typeof t === 'string'), source: typeof l.source === 'string' ? l.source : '', ...(typeof l.group === 'string' ? { group: l.group } : {}) }));
   if (typeof j.palette !== 'string') j.palette = '';
   if (typeof j.tab !== 'string') j.tab = 'data';
   return j;

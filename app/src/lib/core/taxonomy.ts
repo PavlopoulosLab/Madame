@@ -10,7 +10,9 @@ export function cleanName(raw: string): string {
   let s = raw.trim().replace(/^"|"$/g, '').trim();
   s = s.replace(/^\[([^\]]*)\]$/, '$1');
   if (UNINFORMATIVE.test(s)) return '';
-  if (/^uncultured\b/i.test(s) || /\bmetagenome$/i.test(s)) return '';
+  // "_" counts as a letter for \b: SILVA writes uncultured_bacterium and human_gut_metagenome
+  const words = s.replace(/_/g, ' ');
+  if (/^uncultured\b/i.test(words) || /\bmetagenome$/i.test(words)) return '';
   // UNITE placeholders such as Ascomycota_ord_Incertae_sedis
   if (/[ _](phy|cls|ord|fam|gen)[ _]incertae[ _]sedis$/i.test(s)) return '';
   return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
@@ -52,6 +54,18 @@ export function parseLineage(str: string): string[] {
       positional++;
     }
   }
+  return out;
+}
+
+const RANK_HEADERS = [/^(kingdom|domain)$/i, /^(phylum|division)$/i, /^class$/i, /^order$/i, /^family$/i, /^genus$/i, /^species$/i];
+/** Column of each of the 7 ranks in a table with one column per rank (-1 when absent). */
+export const rankColumns = (header: string[]): number[] => RANK_HEADERS.map((re) => header.findIndex((h) => re.test(h)));
+
+/** Lineage from one cell per rank, cleaned like a lineage string ("NA" and "uncultured" are no name). */
+export function lineageFromRanks(cells: (string | undefined)[]): string[] {
+  const out = cells.map((c) => cleanName((c ?? '').replace(/^\s*([a-z]{1,2}|D_\d)__/i, '')));
+  // addSpecies writes the epithet alone: "coli" → "Escherichia coli"
+  if (out[6] && !out[6].includes(' ') && out[5]) out[6] = `${out[5]} ${out[6]}`;
   return out;
 }
 

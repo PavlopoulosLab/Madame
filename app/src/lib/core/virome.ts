@@ -6,6 +6,7 @@
 //   vConTACT2 genome_by_genome_overview.csv → viral cluster (≈ genus)
 //   any table with an id column and some of: taxonomy, host, lifestyle, quality, completeness, length, cluster
 // Viruses get their own hierarchy: realm → kingdom → phylum → class → order → family → vOTU.
+import { isNumberColumn, numberReader } from './numbers';
 import { parseGrid } from './parse';
 import { parseLineage } from './taxonomy';
 import type { Dataset } from './types';
@@ -39,7 +40,6 @@ export type ViromeAnnotation = Record<string, VirusInfo>;
 export interface ParsedAnnotation { tool: string; records: ViromeAnnotation; fields: string[] }
 
 const lower = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g, '_');
-const num = (s: string | undefined) => { const v = Number(String(s ?? '').replace('%', '')); return Number.isFinite(v) ? v : undefined; };
 
 /** geNomad/ICTV string ("Viruses;Duplodnaviria;Heunggongvirae;Uroviricota;Caudoviricetes;;") → 6 ranks realm…family. */
 export function ictvLineage(s: string): string[] {
@@ -62,9 +62,11 @@ const QUALITY_MAP: Record<string, CheckVQuality> = { complete: 'Complete', 'high
 /** Read one annotation file and say which tool it came from. */
 export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotation {
   const g = parseGrid(text);
+  const num = numberReader(g);
   const h = g.header.map(lower);
   const col = (...names: string[]) => h.findIndex((x) => names.includes(x));
-  const records: ViromeAnnotation = {};
+  // no prototype: an ID such as "__proto__" in the file would otherwise change every object in the page
+  const records: ViromeAnnotation = Object.create(null);
   const fields = new Set<string>();
   const put = (id: string, info: VirusInfo) => {
     if (!id) return;
@@ -77,18 +79,18 @@ export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotat
   if (col('virus_score') >= 0 && col('taxonomy') >= 0) {
     tool = 'geNomad';
     const iT = col('taxonomy'), iL = col('length'), iTop = col('topology');
-    for (const r of g.rows) put(r[iId], { taxonomy: ictvLineage(r[iT] ?? ''), length: num(r[iL]), topology: r[iTop] });
+    for (const r of g.rows) put(r[iId], { taxonomy: ictvLineage(r[iT] ?? ''), length: num(r, iL, true), topology: r[iTop] });
   } else if (col('checkv_quality') >= 0) {
     tool = 'CheckV';
     const iQ = col('checkv_quality'), iC = col('completeness'), iX = col('contamination'), iL = col('contig_length'), iP = col('provirus');
-    for (const r of g.rows) put(r[iId], { quality: QUALITY_MAP[(r[iQ] ?? '').toLowerCase()] ?? 'Not-determined', completeness: num(r[iC]), contamination: num(r[iX]), length: num(r[iL]), provirus: /^yes$/i.test(r[iP] ?? '') });
+    for (const r of g.rows) put(r[iId], { quality: QUALITY_MAP[(r[iQ] ?? '').toLowerCase()] ?? 'Not-determined', completeness: num(r, iC), contamination: num(r, iX), length: num(r, iL, true), provirus: /^yes$/i.test(r[iP] ?? '') });
   } else if (col('host_genus', 'host_taxonomy', 'host_lineage') >= 0 && (col('confidence_score') >= 0 || /iphop/i.test(filename))) {
     tool = 'iPHoP';
     const iH = col('host_genus', 'host_taxonomy', 'host_lineage'), iS = col('confidence_score'), iM = col('list_of_methods');
     // the highest-confidence prediction becomes the host; all predictions are kept for host-range analyses
     const best = new Map<string, number>();
     for (const r of g.rows) {
-      const s = num(r[iS]) ?? 0;
+      const s = num(r, iS) ?? 0;
       const lin = parseLineage(r[iH] ?? '');
       const rec = (records[r[iId]] ??= {});
       rec.hosts = addHost(rec.hosts, lin, s);
@@ -100,7 +102,7 @@ export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotat
   } else if (col('virulent') >= 0 && col('temperate') >= 0) {
     tool = 'BACPHLIP';
     const iV = col('virulent'), iTm = col('temperate');
-    for (const r of g.rows) { const v = num(r[iV]) ?? 0, t = num(r[iTm]) ?? 0; put(r[iId], { lifestyle: t >= 0.5 ? 'temperate' : 'virulent', lifestyleScore: Math.max(v, t) }); }
+    for (const r of g.rows) { const v = num(r, iV) ?? 0, t = num(r, iTm) ?? 0; put(r[iId], { lifestyle: t >= 0.5 ? 'temperate' : 'virulent', lifestyleScore: Math.max(v, t) }); }
   } else if (col('vc') >= 0 && col('vc_status') >= 0) {
     tool = 'vConTACT2';
     const iVC = col('vc'), iSt = col('vc_status');
@@ -115,22 +117,24 @@ export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotat
     }
   } else {
     // PhaTYP (Accession, Pred, Score), virus–host pairs (CRISPR spacer matches…) or any table with recognisable columns
-    const iT = col('taxonomy', 'lineage', 'viral_taxonomy', 'ictv'), iH = col('host', 'host_genus', 'predicted_host', 'host_lineage'), iHC = col('host_confidence', 'confidence');
-    const iLf = col('lifestyle', 'pred', 'prediction'), iLs = col('score', 'lifestyle_score'), iQ = col('quality', 'checkv_quality', 'miuvig_quality');
+    // words such as "high" in a score column are left out
+    const scores = (c: number) => (c >= 0 && isNumberColumn(g, c) ? c : -1);
+    const iT = col('taxonomy', 'lineage', 'viral_taxonomy', 'ictv'), iH = col('host', 'host_genus', 'predicted_host', 'host_lineage'), iHC = scores(col('host_confidence', 'confidence'));
+    const iLf = col('lifestyle', 'pred', 'prediction'), iLs = scores(col('score', 'lifestyle_score')), iQ = col('quality', 'checkv_quality', 'miuvig_quality');
     const iC = col('completeness'), iL = col('length', 'contig_length'), iCl = col('cluster', 'vc', 'viral_cluster', 'genus_cluster');
     tool = iLf >= 0 && h.includes('pred') ? 'PhaTYP' : 'annotation table';
     for (const r of g.rows) {
       const lf = iLf >= 0 ? (r[iLf] ?? '').toLowerCase() : '';
       const hostLin = iH >= 0 && r[iH] ? parseLineage(/[;|]/.test(r[iH]) ? r[iH] : `g__${r[iH]}`) : undefined;
-      if (hostLin && r[iId]) { const rec = (records[r[iId]] ??= {}); rec.hosts = addHost(rec.hosts, hostLin, iHC >= 0 ? num(r[iHC]) : undefined); fields.add('hosts'); }
+      if (hostLin && r[iId]) { const rec = (records[r[iId]] ??= {}); rec.hosts = addHost(rec.hosts, hostLin, num(r, iHC)); fields.add('hosts'); }
       put(r[iId], {
         taxonomy: iT >= 0 && r[iT] ? ictvLineage(r[iT]) : undefined,
         host: hostLin && !records[r[iId]]?.host ? hostLin : undefined,
-        hostConfidence: iHC >= 0 ? num(r[iHC]) : undefined,
+        hostConfidence: num(r, iHC),
         lifestyle: /temperate|lysogen/.test(lf) ? 'temperate' : /virulent|lytic/.test(lf) ? 'virulent' : undefined,
-        lifestyleScore: iLs >= 0 ? num(r[iLs]) : undefined,
+        lifestyleScore: num(r, iLs),
         quality: iQ >= 0 ? QUALITY_MAP[(r[iQ] ?? '').toLowerCase()] : undefined,
-        completeness: iC >= 0 ? num(r[iC]) : undefined, length: iL >= 0 ? num(r[iL]) : undefined, cluster: iCl >= 0 ? r[iCl] || undefined : undefined,
+        completeness: num(r, iC), length: num(r, iL, true), cluster: iCl >= 0 ? r[iCl] || undefined : undefined,
       });
     }
     if (!fields.size) throw new Error('No viral annotation columns recognised (expected geNomad, CheckV, iPHoP, BACPHLIP, PhaTYP or vConTACT2 output, or a table with taxonomy / host / lifestyle / quality columns).');

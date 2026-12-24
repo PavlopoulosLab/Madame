@@ -1,104 +1,164 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { fmtPct, fmtP, Figure } from '../../ui';
+import { About, Empty, Field, Figure, RowButton, fmtP, fmtPct, trunc, useNarrow } from '../../ui';
 import { download, toTsv } from '../../lib/io/export';
 import { clrEvidence, diagnostics } from '../../lib/core/diagnostics';
+import { hitDirection } from '../../lib/methods/da';
 import { mean, variance, tTwoSided, bh } from '../../lib/stats/stats';
 import { calibration, predictionInterval } from '../../lib/methods/explorers';
 import type { MetaRow } from '../../lib/methods/meta';
+import NoGroups from '../compare/NoGroups';
+import { canTest } from '../compare/RunTests';
+import { sides } from '../compare/wording';
 
-export function Taxon({ctx}:{ctx:Ctx}) {
-  const {proc:p,ds,selected}=ctx;
-  const [query,search]=useState('');
-  const [choice,choose]=useState(ctx.focused.taxa);
-  const [time,setTime]=useState('');
-  const hits=p.taxa.filter(t=>t.toLowerCase().includes(query.toLowerCase()));
-  const name=hits.includes(choice)?choice:hits.find(t=>selected.has(t))??hits[0];
-  const i=p.taxa.indexOf(name);
-  const links=useMemo(()=>{
-    if(i<0 || p.samples.length<4) return [];
-    const x=p.clr[i], mx=mean(x), sx=variance(x);
-    if(!sx) return [];
-    const all=p.clr.flatMap((y,k)=>{
-      if(k===i || !variance(y)) return [];
-      const my=mean(y);
-      const r=Math.max(-1,Math.min(1,x.reduce((s,v,j)=>s+(v-mx)*(y[j]-my),0)/((x.length-1)*Math.sqrt(sx*variance(y)))));
-      return [{name:p.taxa[k],r,p:tTwoSided(r*Math.sqrt((x.length-2)/Math.max(1e-12,1-r*r)),x.length-2)}];
+const LOOK_UP = { 'NCBI Taxonomy': 'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=', PubMed: 'https://pubmed.ncbi.nlm.nih.gov/?term=', BacDive: 'https://bacdive.dsmz.de/search?search=' };
+
+export function Taxon({ ctx }: { ctx: Ctx }) {
+  const { proc: p, ds, selected, st } = ctx;
+  const [query, search] = useState('');
+  const [choice, choose] = useState(ctx.focused.taxa);
+  const [time, setTime] = useState('');
+  const hits = p.taxa.filter((t) => t.toLowerCase().includes(query.toLowerCase()));
+  const name = hits.includes(choice) ? choice : hits.find((t) => selected.has(t)) ?? hits[0];
+  const i = p.taxa.indexOf(name);
+  const links = useMemo(() => {
+    if (i < 0 || p.samples.length < 4) return [];
+    const x = p.clr[i], mx = mean(x), sx = variance(x);
+    if (!sx) return [];
+    const all = p.clr.flatMap((y, k) => {
+      if (k === i || !variance(y)) return [];
+      const my = mean(y);
+      const r = Math.max(-1, Math.min(1, x.reduce((s, v, j) => s + (v - mx) * (y[j] - my), 0) / ((x.length - 1) * Math.sqrt(sx * variance(y)))));
+      return [{ name: p.taxa[k], r, p: tTwoSided(r * Math.sqrt((x.length - 2) / Math.max(1e-12, 1 - r * r)), x.length - 2) }];
     });
-    const q=bh(all.map(t=>t.p));
-    return all.map((t,k)=>({...t,q:q[k]})).sort((a,b)=>Math.abs(b.r)-Math.abs(a.r)).slice(0,8);
-  },[p,i]);
-  const da=ctx.da?.find(r=>r.index===i);
-  const review=useMemo(()=>diagnostics(ctx),[p,ds,ctx.st,ctx.idxA,ctx.idxB,ctx.design]);
-  const ci=da && !ctx.st.design?.enabled ? clrEvidence(ctx.idxA.map(j=>p.clr[i][j]),ctx.idxB.map(j=>p.clr[i][j])) : null;
-  const data=p.samples.map((s,j)=>({s,j,v:p.rel[i]?.[j]??0,group:ctx.sampleGroup(j),time:ds.metadata[s]?.[time]??''}))
-    .sort((a,b)=>time?a.time.localeCompare(b.time,undefined,{numeric:true}):b.v-a.v);
-  const scale=data.reduce((m,r)=>Math.max(m,r.v),1e-12);
+    const q = bh(all.map((t) => t.p));
+    return all.map((t, k) => ({ ...t, q: q[k] })).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 8);
+  }, [p, i]);
+  const da = ctx.da?.find((r) => r.index === i);
+  const review = useMemo(() => diagnostics(ctx), [p, ds, st, ctx.idxA, ctx.idxB, ctx.design]);
+  const ci = da && !st.design?.enabled ? clrEvidence(ctx.idxA.map((j) => p.clr[i][j]), ctx.idxB.map((j) => p.clr[i][j])) : null;
+  const data = p.samples.map((s, j) => ({ s, j, v: p.rel[i]?.[j] ?? 0, group: ctx.sampleGroup(j), time: ds.metadata[s]?.[time] ?? '' }))
+    .sort((a, b) => (time ? a.time.localeCompare(b.time, undefined, { numeric: true }) : b.v - a.v));
+  const own = [...selected].filter((t) => p.taxa.includes(t)).slice(0, 10);
+  const open = (t: string) => { search(''); choose(t); };
+  const call = da ? hitDirection(da, ctx.methods, st.alpha) : 'ns';
+  const verdict = !da ? 'Does it differ between the groups?' : call === 'ns' ? `No clear difference, ${ctx.contrast.title}` : `${sides(ctx)[call]}, ${ctx.methods.length > 1 ? `say ${da.nSig} of ${ctx.methods.length} methods` : 'in one model'}`;
   return <>
-    <section className="card"><h2>Taxon explorer</h2>
-      <div className="row"><input type="search" value={query} aria-label="Search taxon" placeholder="Search features" onChange={e=>{search(e.target.value);choose('');}}/>
-      <select aria-label="Profile feature" value={name??''} onChange={e=>choose(e.target.value)}>{hits.map((t,k)=><option key={k}>{t}</option>)}</select>
-      {name && <button className="btn" aria-pressed={selected.has(name)} onClick={()=>ctx.toggle(name)}>{selected.has(name)?'Remove selection':'Select feature'}</button>}</div>
-      <div className="row">{[...selected].filter(t=>p.taxa.includes(t)).slice(0,10).map(t=><button key={t} className="btn small" onClick={()=>{search('');choose(t);}}>{t}</button>)}</div>
-      {i<0?<p>No retained feature matches.</p>:<>
-        <h3>{name}</h3><p>{p.lineage[i].join(' › ')}</p>
-        <div className="grid3">{[...ctx.groups].map(([g,idx])=><div key={g} className="stat"><span>{g} · n = {idx.length}</span><b>{fmtPct(mean(idx.map(j=>p.rel[i][j])))}</b><span>Mean abundance · {fmtPct(idx.filter(j=>p.rel[i][j]>0).length/idx.length)} present</span></div>)}</div>
-        <p>External searches send this label to the chosen service.</p>
-        <div className="row">{Object.entries({'NCBI Taxonomy':'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=','PubMed':'https://pubmed.ncbi.nlm.nih.gov/?term=','BacDive':'https://bacdive.dsmz.de/search?search='}).map(([label,url])=><a key={label} target="_blank" rel="noreferrer" href={url+encodeURIComponent(name)}>{label} ↗</a>)}</div>
+    <section className="card">
+      <h2>{name ?? 'No taxon matches'}</h2>
+      {i >= 0 && <p className="lede">{p.lineage[i].join(' › ')}</p>}
+      <div className="fields">
+        <Field label="Search"><input className="input" type="search" value={query} onChange={(e) => { search(e.target.value); choose(''); }} /></Field>
+        <Field label={query ? `Taxon (${hits.length} found)` : 'Taxon'}><select value={name ?? ''} disabled={!hits.length} onChange={(e) => choose(e.target.value)}>{hits.map((t, k) => <option key={k}>{t}</option>)}</select></Field>
+        {name && <button className="btn" aria-pressed={selected.has(name)} onClick={() => ctx.toggle(name)}>{selected.has(name) ? 'Remove from selected taxa' : 'Add to selected taxa'}</button>}
+      </div>
+      {own.length > 0 && <div className="row"><span className="lbl">Your selected taxa</span><div className="taglist">{own.map((t) => <button key={t} className={'chip' + (t === name ? ' on' : '')} aria-pressed={t === name} onClick={() => open(t)}>{t}</button>)}</div></div>}
+      {i < 0 ? <Empty text="No taxon left after the filters matches this search."><button className="btn" onClick={() => search('')}>Clear the search</button><button className="btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></Empty> : <>
+        <div className="grid3" style={{ marginTop: 18 }}>{[...ctx.groups].map(([g, idx]) => <div key={g} className="stat"><b>{fmtPct(mean(idx.map((j) => p.rel[i][j])))}</b><span>mean in {g} ({idx.length} samples), present in {fmtPct(idx.filter((j) => p.rel[i][j] > 0).length / idx.length)}</span></div>)}</div>
+        <p className="small muted">Look it up in {Object.entries(LOOK_UP).map(([label, url], k, all) => <span key={label}>{k ? (k === all.length - 1 ? ' or ' : ', ') : ''}<a target="_blank" rel="noreferrer" href={url + encodeURIComponent(name)}>{label}</a></span>)}. The site receives the name of the taxon.</p>
       </>}
     </section>
-    {i>=0 && <>
-    <section className="card"><Figure name="feature_profile" title={name+' by sample'} subtitle="Relative abundance. Each bar is a retained sample. Colour indicates group."
-      tools={<select value={time} aria-label="Order samples by" onChange={e=>setTime(e.target.value)}><option value="">By abundance</option>{ds.metaFields.map(f=><option key={f}>{f}</option>)}</select>}
-      onCsv={()=>download('profile.tsv',toTsv(['sample','group',time||'order_field',name],data.map(r=>[r.s,r.group,r.time,r.v])))}>
-      <svg viewBox="0 0 760 170" role="img" aria-label={'Sample abundances for '+name}><text x="0" y="13">{fmtPct(scale)}</text>
-      {data.map((r,j)=><rect key={r.s} x={j*755/data.length} y={155-130*r.v/scale} width={730/data.length} height={130*r.v/scale} fill={ctx.groupColor(r.group)}><title>{r.s} · {r.group} · {r.time} · {fmtPct(r.v)}</title></rect>)}</svg>
-    </Figure>
-    <details><summary>Inspect samples and exclude from all views</summary><div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Group</th><th>{time}</th><th>Abundance</th><th>Action</th></tr></thead><tbody>
-    {data.slice(0,200).map(r=><tr key={r.s}><td>{r.s}</td><td>{r.group}</td><td>{r.time}</td><td>{fmtPct(r.v)}</td><td><button className="btn small" onClick={()=>ctx.setSt({excluded:[...ctx.st.excluded??[],r.s]})}>Exclude {r.s}</button></td></tr>)}</tbody></table></div></details></section>
-    <section className="card"><h2>Method agreement · {ctx.contrast.title}</h2>
-       {da?<><p>{ctx.methods.length>1 ? 'Exploratory vote · '+da.nSig+'/'+ctx.methods.length+' · '+da.call : 'Single model. Agreement cannot be assessed.'}</p>
-      {ci && <p>Pointwise 95% CLR interval in log₂ units · {ci.lower.toFixed(2)} to {ci.upper.toFixed(2)}. Leave-one-out direction stability · {ci.stability===null?'undefined':fmtPct(ci.stability)}. Assumes independent observations.</p>}
-      {review.warnings.length>0 && <details><summary>Review {review.warnings.length} study design warnings</summary><ul>{review.warnings.map(w=><li key={w}>{w}</li>)}</ul></details>}
-      <table className="data"><thead><tr><th>Method</th><th>Signed effect</th><th>Adjusted p</th></tr></thead><tbody>{Object.entries(da.methods).map(([m,t])=><tr key={m}><td>{ctx.methods.find(def=>def.id===m)?.name??m}</td><td>{Number.isFinite(t.effect)?t.effect.toFixed(3):'Unavailable'}</td><td>{fmtP(t.q)}</td></tr>)}</tbody></table></>:<p>No current contrast results.</p>}
-      <div className="row">
-        {!ctx.st.design?.enabled && <button className="btn small" onClick={()=>{ctx.focus('taxa',name);ctx.goto('robustness')}}>Check filter sensitivity</button>}
-        <button className="btn small" onClick={()=>ctx.goto('meta')}>Compare studies</button>
-      </div>
-      <h3>Strongest CLR neighbours</h3><p>Pairwise Pearson correlations across all retained samples. Adjustment covers this profile only. Associations do not imply interactions.</p>
-      <div className="row">{links.map(t=><button key={t.name} className="btn small" onClick={()=>{search('');choose(t.name);}}>{t.name} · r {t.r.toFixed(2)} · q {fmtP(t.q)}</button>)}</div>
-    </section></>}
+    {i >= 0 && <>
+      <section className="card">
+        <Figure name="feature_profile" title={name + ' in every sample'} subtitle="Relative abundance. One bar per sample, coloured by group."
+          tools={<select value={time} aria-label="Order samples by" onChange={(e) => setTime(e.target.value)}><option value="">Highest first</option>{ds.metaFields.map((f) => <option key={f} value={f}>Ordered by {f}</option>)}</select>}
+          onCsv={() => download('profile.tsv', toTsv(['sample', 'group', time || 'order_field', name], data.map((r) => [r.s, r.group, r.time, r.v])))}>
+          <ProfileBars ctx={ctx} name={name} data={data} />
+          {ctx.levels.length > 1 && <div className="legend">{ctx.levels.map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{g}</span>)}</div>}
+        </Figure>
+        <details><summary>Leave single samples out of the analysis</summary><div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Group</th>{time && <th>{time}</th>}<th>Abundance</th><th data-nosort><span className="sr-only">Action</span></th></tr></thead><tbody>
+          {data.slice(0, 200).map((r) => <tr key={r.s}><td>{r.s}</td><td>{r.group}</td>{time && <td>{r.time}</td>}<td>{fmtPct(r.v)}</td><td><button className="btn small" aria-label={'Leave out ' + r.s} onClick={(e) => {
+            // this row goes away, so the focus moves to its neighbour first
+            const row = e.currentTarget.closest('tr'), next = row?.nextElementSibling ?? row?.previousElementSibling;
+            next?.querySelector('button')?.focus();
+            ctx.setSt({ excluded: [...st.excluded ?? [], r.s] });
+          }}>Leave out</button></td></tr>)}</tbody></table></div>
+          {data.length > 200 && <p className="small muted">The first 200 samples are shown.</p>}
+        </details>
+      </section>
+      <section className="card">
+        <h2>{verdict}</h2>
+        {da ? <>
+          {ci && <p className="lede">The mean CLR difference has a 95% interval of {ci.lower.toFixed(2)} to {ci.upper.toFixed(2)} (log₂ units). Leave-one-out direction: {ci.stability === null ? 'undefined' : `the same in ${fmtPct(ci.stability)} of the repeats that leave one sample out`}.</p>}
+          <div className="scroll"><table className="data"><thead><tr><th>Method</th><th>Effect in {ctx.contrast.b}</th><th>Adjusted p</th></tr></thead><tbody>{Object.entries(da.methods).map(([m, t]) => <tr key={m}><td>{ctx.methods.find((def) => def.id === m)?.name ?? m}</td><td>{Number.isFinite(t.effect) ? t.effect.toFixed(3) : 'Unavailable'}</td><td>{fmtP(t.q)}</td></tr>)}</tbody></table></div>
+          {review.warnings.length > 0 && <details className="about"><summary>{review.warnings.length === 1 ? 'One warning' : `${review.warnings.length} warnings`} about the study design</summary><ul>{review.warnings.map((w) => <li key={w}>{w}</li>)}</ul></details>}
+          <About title="How to read this">
+            <p>{ctx.methods.length > 1 ? 'The vote of the methods is exploratory.' : 'A single model was fitted, so agreement cannot be assessed.'} A positive effect means more in {ctx.contrast.b}.</p>
+            {ci && <p>The interval is pointwise, not adjusted for the number of taxa, and assumes independent observations.</p>}
+          </About>
+        </> : canTest(ctx) || st.design?.enabled ? <p className="lede">The groups have not been tested with the current settings yet.</p> : <NoGroups ctx={ctx} />}
+        <div className="row" style={{ marginTop: 12 }}>
+          {!st.design?.enabled && <button className="btn small" onClick={() => { ctx.focus('taxa', name); ctx.goto('robustness'); }}>Does it hold with other filters?</button>}
+          <button className="btn small" onClick={() => ctx.goto('meta')}>Compare across studies</button>
+        </div>
+      </section>
+      {links.length > 0 && <section className="card">
+        <h2>Taxa that rise and fall with it</h2>
+        <p className="lede">The strongest correlations across all analysed samples. A correlation does not show an interaction.</p>
+        <div className="scroll"><table className="data"><thead><tr><th>Taxon</th><th>Pearson r</th><th>Adjusted p</th></tr></thead><tbody>
+          {links.map((t) => <tr key={t.name}><td><RowButton onClick={() => open(t.name)} title="Open this taxon">{t.name}</RowButton></td><td><span className="bar-mini" aria-hidden><i style={{ width: `${100 * Math.abs(t.r)}%`, background: t.r < 0 ? '#E11D48' : '#0EA5E9' }} /></span>{t.r.toFixed(2)}</td><td>{fmtP(t.q)}</td></tr>)}
+        </tbody></table></div>
+        <About><p>Pairwise Pearson correlations of CLR values. P values are adjusted for the taxa tested against this one only.</p></About>
+      </section>}
+    </>}
   </>;
 }
 
-export function Calibration({pred,y}:{pred:number[];y:number[]}) {
-  const c=calibration(pred,y);
-  if(!c) return <p>Calibration needs finite held-out probabilities for both classes.</p>;
-  return <section className="card"><Figure title="Probability calibration" name="calibration"
-    subtitle={'Brier score '+c.brier.toFixed(3)+' · constant prevalence baseline '+c.baseline.toFixed(3)+'. Lower is better. Each circle represents a nonempty tenth of out-of-fold predictions. Small bins are uncertain.'}
-    onCsv={()=>download('calibration.tsv',toTsv(['bin_start','n','predicted','observed'],c.bins.map(b=>[b.k/10,b.n,b.prob,b.rate])))}>
-    <svg viewBox="0 0 440 250" role="img" aria-label="Observed vs predicted probability">
-      <path d="M75 15V210H395M75 210L395 15" stroke="var(--muted)" strokeDasharray="5 4" fill="none"/>
-      <text x="76" y="228">0</text><text x="390" y="228">1</text><text x="54" y="20">1</text>
-      <text x="175" y="244">Predicted probability</text><text transform="translate(40 160) rotate(-90)">Observed fraction</text>
-      {c.bins.map(b=><circle key={b.k} cx={75+b.prob*320} cy={210-b.rate*195} r={4+Math.sqrt(b.n/pred.length)*12} fill="var(--teal)" fillOpacity=".8"><title>{b.n} samples · {fmtPct(b.prob)} predicted · {fmtPct(b.rate)} observed</title></circle>)}
-    </svg></Figure></section>;
+function ProfileBars({ ctx, name, data }: { ctx: Ctx; name: string; data: { s: string; v: number; group: string; time: string }[] }) {
+  const W = 1000, H = 230, m = { l: 50, r: 4, t: 12, b: 24 };
+  const top = data.reduce((v, r) => Math.max(v, r.v), 1e-12), w = (W - m.l - m.r) / data.length;
+  const y = (v: number) => H - m.b - (H - m.b - m.t) * v / top;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="fixed" width={W} role="img" aria-label={'Sample abundances for ' + name}>
+      {[0, .5, 1].map((f) => <g key={f} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(f * top)} y2={y(f * top)} /><text x={m.l - 6} y={y(f * top) + 4} textAnchor="end">{f ? fmtPct(f * top) : '0'}</text></g>)}
+      {data.map((r, j) => <rect key={r.s} x={m.l + j * w} y={y(r.v)} width={w * .92} height={y(0) - y(r.v)} fill={ctx.groupColor(r.group)}><title>{[r.s, r.group, r.time, fmtPct(r.v)].filter(Boolean).join(', ')}</title></rect>)}
+      <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{data.length} samples</text>
+    </svg>
+  );
 }
 
-export function Replication({rows,names,pick}:{rows:MetaRow[];names:string[];pick:(s:string)=>void}) {
-  const [filter,set]=useState('');
-  const summary=rows.map(r=>{
-    const support=r.perStudy.filter(v=>v && Math.sign(v.effect)===Math.sign(r.fit.est) && v.effect!==0).length;
-    const pi=predictionInterval(r.fit);
-    return {r,support,pi};
-  });
-  return <section className="card"><h2>Cross-study replication</h2>
-    <p>Direction agreement uses studies with estimates, regardless of significance. Verify that group B means the same thing in each cohort. Dashes indicate missing estimates. The approximate 95% prediction interval uses a t distribution with k − 2 degrees of freedom and is unstable with few cohorts.</p>
-    <div className="row"><input type="search" placeholder="Filter taxa" aria-label="Filter replication" value={filter} onChange={e=>set(e.target.value)}/>
-      <button className="btn" onClick={()=>download('replication.tsv',toTsv(['feature','aliases',...names,'agree','available','I2','pooled_q','lower_PI','upper_PI'],summary.map(({r,support,pi})=>[r.taxon,r.labels.join(' | '),...r.perStudy.map(v=>v?.effect??'NA'),support,r.k,r.fit.I2,r.q,...(pi??['NA','NA'])])))}>Export replication</button></div>
-    <div className="scroll"><table className="data"><thead><tr><th>Taxon</th>{names.map((n,i)=><th key={i}>{n}</th>)}<th>Agree</th><th>I²</th><th>Pooled q</th><th>Prediction interval</th></tr></thead><tbody>
-    {summary.filter(({r})=>r.taxon.toLowerCase().includes(filter.toLowerCase())).slice(0,100).map(({r,support,pi})=><tr key={r.taxon}>
-      <td><button className="btn small" title={r.labels.join(' · ')} onClick={()=>pick(r.taxon)}>{r.taxon}</button></td>
-      {r.perStudy.map((v,i)=><td key={i}>{v?(v.effect>0?'↑ ':v.effect<0?'↓ ':'')+v.effect.toFixed(2):'—'}</td>)}
-      <td>{support}/{r.k}</td><td>{r.fit.I2.toFixed(1)}%</td><td>{fmtP(r.q)}</td><td>{pi?pi.map(x=>x.toFixed(2)).join(' to '):'Need ≥3'}</td></tr>)}</tbody></table></div><p>First 100 matches. Choose a taxon to update its forest plot.</p></section>;
+/** Predicted against observed probability of a cross-validated classifier (Prediction page). */
+export function Calibration({ pred, y }: { pred: number[]; y: number[] }) {
+  const narrow = useNarrow();
+  const c = calibration(pred, y);
+  const S = narrow ? 258 : 320; // width of the plot
+  if (!c) return <p>Calibration needs finite held-out probabilities for both classes.</p>;
+  return (
+    <section className="card"><Figure title="Probability calibration" name="calibration"
+      subtitle={`Circles on the dashed line are well calibrated. Brier score ${c.brier.toFixed(3)}, against ${c.baseline.toFixed(3)} for always predicting the overall rate (lower is better).`}
+      onCsv={() => download('calibration.tsv', toTsv(['bin_start', 'n', 'predicted', 'observed'], c.bins.map((b) => [b.k / 10, b.n, b.prob, b.rate])))}>
+      <svg viewBox={narrow ? '22 0 340 260' : '0 0 440 260'} className={narrow ? 'fit-plot' : undefined} width={520} role="img" aria-label="Observed vs predicted probability">
+        <path d={`M75 15V210H${75 + S}M75 210L${75 + S} 15`} stroke="var(--muted)" strokeDasharray="5 4" fill="none" />
+        {[0, .5, 1].map((t) => <g key={t} className="axis"><text x={75 + t * S} y="226" textAnchor="middle">{t}</text><text x="68" y={214 - t * 195} textAnchor="end">{t}</text></g>)}
+        <text x={75 + S / 2} y="248" textAnchor="middle" fontSize={12}>Predicted probability</text><text transform="translate(38 112) rotate(-90)" textAnchor="middle" fontSize={12}>Observed fraction</text>
+        {c.bins.map((b) => <circle key={b.k} cx={75 + b.prob * S} cy={210 - b.rate * 195} r={4 + Math.sqrt(b.n / pred.length) * 12} fill="var(--teal)" fillOpacity=".8"><title>{b.n} samples, {fmtPct(b.prob)} predicted, {fmtPct(b.rate)} observed</title></circle>)}
+      </svg></Figure>
+      <p className="small muted">Each circle is a tenth of the out-of-fold predictions that is not empty; its size shows the number of samples. Small bins are uncertain.</p>
+    </section>
+  );
+}
+
+/** Effects of every taxon in every study side by side (Meta-analysis page). */
+export function Replication({ rows, names, pick }: { rows: MetaRow[]; names: string[]; pick: (s: string) => void }) {
+  const [filter, set] = useState('');
+  const summary = rows.map((r) => ({
+    r, support: r.perStudy.filter((v) => v && Math.sign(v.effect) === Math.sign(r.fit.est) && v.effect !== 0).length, pi: predictionInterval(r.fit),
+  }));
+  const shown = summary.filter(({ r }) => r.taxon.toLowerCase().includes(filter.toLowerCase()));
+  return (
+    <section className="card"><h2>Do the studies agree?</h2>
+      <p className="lede">Effect of each taxon in each study. Check that group B means the same thing in every study, and choose a taxon to update its forest plot.</p>
+      <div className="fields">
+        <Field label="Find a taxon"><input className="input" type="search" value={filter} onChange={(e) => set(e.target.value)} /></Field>
+        <button className="btn" onClick={() => download('replication.tsv', toTsv(['feature', 'aliases', ...names, 'agree', 'available', 'I2', 'pooled_q', 'lower_PI', 'upper_PI'], summary.map(({ r, support, pi }) => [r.taxon, r.labels.join(' | '), ...r.perStudy.map((v) => v?.effect ?? 'NA'), support, r.k, r.fit.I2, r.q, ...(pi ?? ['NA', 'NA'])])))}>Export table</button>
+      </div>
+      <div className="scroll"><table className="data"><thead><tr><th>Taxon</th>{names.map((n, i) => <th key={i}>{n}</th>)}<th>Same direction</th><th>I²</th><th>Pooled q</th><th>Prediction interval</th></tr></thead><tbody>
+        {shown.slice(0, 100).map(({ r, support, pi }) => <tr key={r.taxon}>
+          <td><RowButton title={r.labels.join(', ') || r.taxon} onClick={() => pick(r.taxon)}>{trunc(r.taxon, 26)}</RowButton></td>
+          {r.perStudy.map((v, i) => <td key={i}>{v ? (v.effect > 0 ? '↑ ' : v.effect < 0 ? '↓ ' : '') + v.effect.toFixed(2) : <span className="muted">no estimate</span>}</td>)}
+          <td>{support} of {r.k}</td><td>{r.fit.I2.toFixed(1)}%</td><td>{fmtP(r.q)}</td><td>{pi ? pi.map((x) => x.toFixed(2)).join(' to ') : <span className="muted">needs 3 studies</span>}</td></tr>)}</tbody></table></div>
+      {shown.length > 100 && <p className="small muted">The first 100 of {shown.length} taxa are shown.</p>}
+      <About><p>Agreement in direction counts the studies with an estimate, whether it is significant or not. The approximate 95% prediction interval uses a t distribution with k − 2 degrees of freedom and is unstable with few studies.</p></About>
+    </section>
+  );
 }

@@ -1,6 +1,7 @@
 // Linear-model engine for design formulas: design matrices (treatment contrasts), QR least squares shared
-// across all features, coefficient t-tests, term F-tests, and logistic regression by IRLS (as R's glm).
-import { chi2Upper, fUpper, tTwoSided } from './stats';
+// across all features, coefficient t-tests, and logistic regression by IRLS (as R's glm).
+import { chi2Upper, tTwoSided } from './stats';
+import { isMissing, notRecorded } from '../core/missing';
 
 export type VarType = 'categorical' | 'numeric';
 export interface Term { name: string; type: VarType; levels?: string[]; reference?: string }
@@ -21,11 +22,9 @@ export interface Design {
   formula: string;
 }
 
-const isMissing = (v: string | undefined) => v === undefined || v === '' || /^(na|nan|null|none|missing|unknown)$/i.test(v.trim());
-
 /** Classify a metadata field: numeric when every non-missing value parses as a number and there are > 2 distinct values. */
 export function fieldType(values: string[]): VarType {
-  const v = values.filter((x) => !isMissing(x));
+  const v = values.filter((x) => !notRecorded(x));
   if (!v.length) return 'categorical';
   const nums = v.every((x) => x.trim() !== '' && !isNaN(Number(x)));
   return nums && new Set(v).size > 2 ? 'numeric' : 'categorical';
@@ -35,7 +34,8 @@ export function fieldType(values: string[]): VarType {
 export function buildDesign(samples: string[], meta: Record<string, Record<string, string>>, spec: DesignSpec): Design {
   const terms: Term[] = [spec.main, ...spec.covariates];
   if (spec.block) terms.push({ name: spec.block, type: 'categorical' });
-  const keep = samples.map((_, j) => j).filter((j) => terms.every((t) => !isMissing(meta[samples[j]]?.[t.name])));
+  const usable = (t: Term, v: string | undefined) => !(t.type === 'numeric' || t.name === spec.block ? notRecorded(v) : isMissing(v));
+  const keep = samples.map((_, j) => j).filter((j) => terms.every((t) => usable(t, meta[samples[j]]?.[t.name])));
   const val = (j: number, t: string) => meta[samples[j]][t];
   const X: number[][] = keep.map(() => [1]);
   const colNames = ['(Intercept)'];
@@ -111,21 +111,6 @@ export function olsFit(b: OLSBasis, X: number[][], y: number[]): OLSFit {
   return { beta, se: b.XtXinv.map((r, k) => Math.sqrt(sigma2 * r[k])), rss, sigma2 };
 }
 export const tP = (est: number, se: number, df: number) => (se > 0 && isFinite(se) ? tTwoSided(est / se, df) : 1);
-
-/** F-test of a term (several columns) by comparison with the model without those columns. */
-export function termFTest(X: number[][], cols: number[], ys: number[][]): number[] {
-  const full = olsBasis(X);
-  const keep = X[0].map((_, k) => k).filter((k) => !cols.includes(k));
-  const Xr = X.map((r) => keep.map((k) => r[k]));
-  const red = olsBasis(Xr);
-  const q = cols.length;
-  return ys.map((y) => {
-    const f = olsFit(full, X, y), r = olsFit(red, Xr, y);
-    if (f.rss <= 0) return 1;
-    const F = ((r.rss - f.rss) / q) / (f.rss / full.df);
-    return F > 0 ? fUpper(F, q, full.df) : 1;
-  });
-}
 
 // ---------------- logistic regression (IRLS, as glm(family = binomial)) ----------------
 export interface LogitFit { beta: number[]; se: number[]; converged: boolean; iterations: number }

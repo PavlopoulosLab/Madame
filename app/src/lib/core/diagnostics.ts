@@ -1,6 +1,10 @@
 import type { Processed, Dataset, Settings } from './types';
 import type { Design } from '../stats/lm';
+import { isMissing } from './missing';
+import { SUBJECT_ID, repeatedSubjects, repeatsNote } from './repeats';
 import { mean, variance, tTwoSided, welchT } from '../stats/stats';
+
+export { SUBJECT_ID };
 
 export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processed; ds: Dataset; st: Settings; idxA: number[]; idxB: number[]; design: {d: Design} | null }) {
   const warnings: string[] = [];
@@ -8,10 +12,11 @@ export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processe
   const n = Math.min(idxA.length, idxB.length);
   const indices = design ? design.d.samples : [...idxA, ...idxB];
   const samples = indices.map(j => proc.samples[j]);
-  const values = (f: string) => samples.map(s => ds.metadata[s]?.[f]?.trim() ?? '');
+  const valueOf = (f: string, j: number) => { const v = ds.metadata[proc.samples[j]]?.[f]; return isMissing(v) ? '' : v.trim(); };
+  const valuesOf = (f: string, idx: number[]) => idx.map(j => valueOf(f, j)).filter(Boolean);
   const main = st.design?.enabled ? st.design.main || st.groupField : st.groupField;
-  const missing = proc.samples.filter(s => !ds.metadata[s]?.[main]?.trim()).length;
-  if (missing) warnings.push(missing + ' retained samples lack a value for ' + main + '. Check group assignments.');
+  const missing = main ? proc.samples.filter(s => isMissing(ds.metadata[s]?.[main])).length : 0; // no field chosen: nothing can be missing
+  if (main && missing) warnings.push(missing + ' retained samples lack a value for ' + main + '. Check group assignments.');
   if (design?.d.dropped) warnings.push(design.d.dropped + ' samples omitted from the model for missing values.');
   if (!st.design?.enabled) {
     if (!st.groupField || st.groupA === st.groupB || n < 2) warnings.push('Choose two different groups with at least two observations each.');
@@ -22,28 +27,33 @@ export function diagnostics({proc, ds, st, idxA, idxB, design}: { proc: Processe
         const a = mean(idxA.map(i => proc.depth[i])), b = mean(idxB.map(i => proc.depth[i]));
         if (Math.max(a,b) > 2*Math.min(a,b)) warnings.push('Mean retained depth differs by more than twofold between groups.');
       }
-      for (const f of ds.metaFields.filter(f => f !== main)) {
-        const v = values(f);
-        const distinct = new Set(v.filter(Boolean));
-        if (/subject|patient|participant|individual|donor/i.test(f) && distinct.size < v.filter(Boolean).length && st.design?.block !== f)
-          warnings.push('Repeated IDs in ' + f + '. Review pairing and consider a subject block.');
-        if (v.every(Boolean) && distinct.size > 1 && distinct.size <= Math.min(20, samples.length/2)) {
-          const left = new Set(v.slice(0, idxA.length));
-          if (v.slice(idxA.length).every(x => !left.has(x))) {
-            disjointFields.push(f);
-            warnings.push(f + ' has no levels shared across groups. Check for confounding or a duplicate group label.');
-          }
-        }
-      }
     }
   }
+  const repeats = repeatedSubjects(ds, samples, main);
+  // a block needs subjects with samples on both sides; otherwise the model cannot tell subjects from groups
+  if (repeats && !(repeats.crossed && st.design?.enabled && st.design.block === repeats.field)) warnings.push('Repeated IDs in ' + repeats.field + '. ' + (!repeats.crossed
+    ? repeatsNote(repeats) + ' Keep one sample per subject.'
+    : st.design?.enabled ? 'Model it as the block or use one sample per subject.' : 'Review pairing and consider a subject block.'));
+  // the two groups being contrasted; a numeric variable of interest has none, nor has a design that cannot be fitted
+  const inModel = design ? design.d.terms.map(t => t.name) : [main];
+  const [left, right] = !st.design?.enabled ? [idxA, idxB] : design?.d.terms[0].type !== 'categorical' ? [[], []]
+    : [st.groupA, st.groupB].map(level => indices.filter(j => ds.metadata[proc.samples[j]]?.[main] === level));
+  if (st.groupField && st.groupA !== st.groupB && Math.min(left.length, right.length) >= 2) {
+    for (const f of ds.metaFields.filter(f => !inModel.includes(f) && f !== repeats?.field)) {
+      const a = valuesOf(f, left), b = valuesOf(f, right), levels = new Set([...a, ...b]).size;
+      // a field recorded in one group only (tumour stage) says nothing about overlap
+      if (!a.length || !b.length || levels > Math.min(20, (a.length + b.length)/2) || b.some(x => a.includes(x))) continue;
+      disjointFields.push(f);
+    }
+  }
+  const names = disjointFields.length > 1 ? disjointFields.slice(0, -1).join(', ') + ' and ' + disjointFields[disjointFields.length - 1] : disjointFields[0];
+  const confounding = names ? `The groups share no value of ${names}. ${disjointFields.length > 1 ? 'Each' : 'It'} may be another name for the groups, or a confounder. If ${disjointFields.length > 1 ? 'one' : 'it'} is a batch, group and batch effects cannot be separated from these data.` : null;
   if (proc.isRelative) warnings.push('Relative input. Differential abundance excludes count models because original read depths are unknown.');
   let zeros = 0;
   for (const row of proc.rel) for (const j of indices) if (row[j] === 0) zeros++;
   const cells = proc.taxa.length * indices.length;
   const sparsity = cells ? zeros / cells : null;
   if (sparsity !== null && sparsity > 0.8) warnings.push('Over 80% of entries are zero. Review prevalence and sensitivity to filtering.');
-  const confounding = disjointFields.length ? 'Groups have no overlap for at least one metadata field. If that field is a batch, group and batch effects cannot be separated from these data.' : null;
   return { warnings, sparsity, samples, disjointFields, confounding };
 }
 

@@ -6,7 +6,7 @@ import { chi2Upper, fUpper, lgamma, normCdf } from '../stats/stats';
 import { labelAt } from '../core/taxonomy';
 
 export type DecontamMethod = 'prevalence' | 'frequency' | 'combined' | 'either' | 'both';
-export interface DecontamRow { taxon: string; index: number; freq: number; prev: number; prevNeg: number; prevSamples: number; pFreq: number | null; pPrev: number | null; p: number | null; contaminant: boolean }
+export interface DecontamRow { taxon: string; index: number; freqNeg: number; freqSamples: number; prev: number; prevNeg: number; prevSamples: number; pFreq: number | null; pPrev: number | null; p: number | null; contaminant: boolean }
 
 // ---------- R-equivalent tests ----------
 const lchoose = (n: number, k: number) => lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1);
@@ -93,8 +93,9 @@ export function decontam(p: Processed, opts: { neg: boolean[]; conc: (number | n
     else if (opts.method === 'both') isC = pFreq !== null && pPrev !== null && pFreq < opts.threshold && pPrev < opts.threshold;
     else isC = pv !== null && pv < opts.threshold;
     const negIdx = p.samples.map((_, j) => j).filter((j) => use[j] && opts.neg[j]), smpIdx = p.samples.map((_, j) => j).filter((j) => use[j] && !opts.neg[j]);
+    const share = (idx: number[]) => idx.reduce((sum, j) => sum + rel[i][j], 0) / Math.max(1, idx.length); // blanks and samples apart: contaminants fill the blanks
     return {
-      taxon, index: i, freq: rel[i].filter((_, j) => use[j]).reduce((a, b) => a + b, 0) / use.filter(Boolean).length,
+      taxon, index: i, freqNeg: share(negIdx), freqSamples: share(smpIdx),
       prev: rel[i].filter((v, j) => use[j] && v > 0).length,
       prevNeg: negIdx.filter((j) => rel[i][j] > 0).length / Math.max(1, negIdx.length), prevSamples: smpIdx.filter((j) => rel[i][j] > 0).length / Math.max(1, smpIdx.length),
       pFreq, pPrev, p: pv, contaminant: isC,

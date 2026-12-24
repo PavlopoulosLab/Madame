@@ -6,6 +6,7 @@
 //   any genes × samples table with a class column     → abundance matrix (e.g. ARGs-OAP, ShortBRED)
 //   geNomad plasmid_summary.tsv (or a list of contigs) → plasmid contigs, so ARGs can be flagged as mobile
 // A file belongs to a sample (or to a genome) when its name contains that sample's (genome's) ID.
+import { leftOutNote, noValue, numberReader } from './numbers';
 import { parseGrid } from './parse';
 import type { Dataset, OmicsLayer } from './types';
 
@@ -14,7 +15,6 @@ export interface Resistome { hits: ArgHit[]; matrix?: { genes: string[]; samples
 
 export const emptyResistome = (): Resistome => ({ hits: [], plasmids: [], sources: [] });
 const col = (h: string[], ...re: RegExp[]) => h.findIndex((x) => re.some((r) => r.test(x.trim().toLowerCase())));
-const num = (s: string | undefined) => { const v = Number(String(s ?? '').replace('%', '')); return Number.isFinite(v) ? v : undefined; };
 /** "fluoroquinolone antibiotic; tetracycline antibiotic" → "fluoroquinolone; tetracycline"; several classes → "multidrug" */
 export function tidyClass(s: string): string {
   const parts = [...new Set(s.split(/[;/,]/).map((x) => x.trim().toLowerCase().replace(/ antibiotic$/, '').replace(/s$/, '')).filter(Boolean))];
@@ -45,27 +45,29 @@ export function sniffResistome(text: string): ResistomeFile {
 }
 
 /** Parse one resistome file; hits get the owner (sample or genome) of the file. */
-export function addResistomeFile(r: Resistome, text: string, name: string, samples: string[], genomes: string[]): { res: Resistome; kind: string; n: number } {
+export function addResistomeFile(r: Resistome, text: string, name: string, samples: string[], genomes: string[]): { res: Resistome; kind: string; n: number; notes: string[] } {
   const kind = sniffResistome(text);
   const res: Resistome = { hits: [...r.hits], matrix: r.matrix, plasmids: [...r.plasmids], sources: [...r.sources, name] };
   const g = parseGrid(text);
+  const num = numberReader(g);
   const { owner, kind: ok } = ownerOf(name, samples, genomes);
   let n = 0;
+  const notes: string[] = [];
   if (kind === 'rgi') {
     const iG = col(g.header, /^best_hit_aro$/), iC = col(g.header, /^contig$/), iD = col(g.header, /^drug class$/), iM = col(g.header, /^resistance mechanism$/), iF = col(g.header, /^amr gene family$/);
     const iI = col(g.header, /^best_identities$/), iL = col(g.header, /percentage length of reference/), iCut = col(g.header, /^cut_off$/);
     for (const row of g.rows) {
       if (!row[iG]) continue;
       if (iCut >= 0 && /loose/i.test(row[iCut] ?? '')) continue; // Perfect and Strict only, as CARD recommends
-      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: (row[iC] ?? '').replace(/_\d+$/, ''), owner, ownerKind: ok, identity: num(row[iI]), coverage: num(row[iL]), tool: 'RGI' });
+      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: (row[iC] ?? '').replace(/_\d+$/, ''), owner, ownerKind: ok, identity: num(row, iI), coverage: num(row, iL), tool: 'RGI' });
       n++;
     }
   } else if (kind === 'rgi-bwt') {
     const iG = col(g.header, /^aro term$/), iR = col(g.header, /^all mapped reads$/), iD = col(g.header, /^drug class$/), iM = col(g.header, /^resistance mechanism$/), iF = col(g.header, /^amr gene family$/), iCov = col(g.header, /^percent coverage$/);
     for (const row of g.rows) {
-      const reads = num(row[iR]) ?? 0;
+      const reads = num(row, iR, true) ?? 0;
       if (!row[iG] || !reads) continue;
-      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: '', owner, ownerKind: ok === 'file' ? 'sample' : ok, coverage: num(row[iCov]), tool: 'RGI bwt', reads });
+      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: '', owner, ownerKind: ok === 'file' ? 'sample' : ok, coverage: num(row, iCov), tool: 'RGI bwt', reads });
       n++;
     }
   } else if (kind === 'amrfinder') {
@@ -76,7 +78,7 @@ export function addResistomeFile(r: Resistome, text: string, name: string, sampl
       if (!row[iG] || (iT >= 0 && row[iT] && !/^AMR$/i.test(row[iT]))) continue; // resistance genes only (not stress/virulence)
       const own = iSam >= 0 && row[iSam] ? ownerOf(row[iSam], samples, genomes) : { owner, kind: ok };
       const sub = (row[iSub] ?? '').toLowerCase();
-      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iCl] ?? ''), mechanism: sub && sub !== (row[iCl] ?? '').toLowerCase() ? sub : 'unknown', family: row[iN] || row[iG], contig: row[iC] ?? '', owner: own.owner, ownerKind: own.kind, identity: num(row[iI]), coverage: num(row[iL]), tool: 'AMRFinderPlus' });
+      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iCl] ?? ''), mechanism: sub && sub !== (row[iCl] ?? '').toLowerCase() ? sub : 'unknown', family: row[iN] || row[iG], contig: row[iC] ?? '', owner: own.owner, ownerKind: own.kind, identity: num(row, iI), coverage: num(row, iL), tool: 'AMRFinderPlus' });
       n++;
     }
   } else if (kind === 'plasmids') {
@@ -85,16 +87,22 @@ export function addResistomeFile(r: Resistome, text: string, name: string, sampl
     n = g.rows.length;
   } else if (kind === 'matrix') {
     const iCl = col(g.header, /^(class|drug_class|drug class|type)$/), iM = col(g.header, /^(mechanism|resistance mechanism)$/);
-    const sCols = g.header.map((h, c) => ({ h, c })).filter(({ c }) => c > 0 && c !== iCl && c !== iM && g.rows.slice(0, 20).every((row) => row[c] === undefined || row[c] === '' || Number.isFinite(Number(row[c]))));
+    // other columns, such as gene lengths, look like samples but are none
+    const others = g.header.map((h, c) => ({ h, c })).filter(({ c }) => c > 0 && c !== iCl && c !== iM), sCols = others.filter(({ h }) => samples.includes(h));
+    if (!sCols.length) throw new Error(`${name}: no column has the name of a loaded sample. Check that both tables use the same sample IDs.`);
+    const unused = leftOutNote(others.filter((x) => !sCols.includes(x)).map(({ h, c }) => h || `column ${c + 1}`), 'no loaded sample has this name');
+    if (unused) notes.push(unused);
+    const empty = sCols.filter(({ c }) => g.rows.some((row) => row[0] && noValue(row[c]))).map(({ h }) => h);
+    if (empty.length) notes.push(`Cells without a value were read as 0, gene not found (${empty.slice(0, 5).join(', ')}${empty.length > 5 ? ' …' : ''}).`);
     for (const row of g.rows) {
       if (!row[0]) continue;
-      for (const { h, c } of sCols) { const v = Number(row[c]) || 0; if (v > 0) res.hits.push({ gene: row[0], drugClass: tidyClass(row[iCl] ?? ''), mechanism: iM >= 0 ? tidyMech(row[iM]) : 'unknown', family: row[0], contig: '', owner: h, ownerKind: 'sample', tool: 'ARG table', reads: v }); }
+      for (const { h, c } of sCols) { const v = num(row, c) ?? 0; if (v > 0) res.hits.push({ gene: row[0], drugClass: tidyClass(row[iCl] ?? ''), mechanism: iM >= 0 ? tidyMech(row[iM]) : 'unknown', family: row[0], contig: '', owner: h, ownerKind: 'sample', tool: 'ARG table', reads: v }); }
       n++;
     }
   } else {
     throw new Error(`${name}: not recognised as RGI output (main or bwt), AMRFinderPlus output, a genes × samples ARG table with a class column, or a geNomad plasmid summary.`);
   }
-  return { res, kind: kind!, n };
+  return { res, kind: kind!, n, notes };
 }
 
 export const isMobile = (h: ArgHit, plasmids: Set<string>) => !!h.contig && (plasmids.has(h.contig) || /plasmid/i.test(h.contig));

@@ -2,7 +2,8 @@
 // log.std normalisation fitted inside each training fold, elastic-net logistic regression (glmnet's coordinate descent),
 // lambda tuned by inner cross-validation, repeated stratified (optionally subject-blocked) outer CV, out-of-fold
 // predictions averaged over repeats, AUROC with DeLong CI, AUPRC, feature weights and robustness.
-import { chi2Upper, mulberry32, tTwoSided } from '../stats/stats';
+import { chi2Upper, median, mulberry32, tTwoSided } from '../stats/stats';
+import { isMissing, notRecorded } from '../core/missing';
 import { reportProgress } from '../progress';
 
 export type Norm = 'log.std' | 'clr.std';
@@ -139,9 +140,10 @@ function fitNorm(T: Float64Array[]): NormParams {
 const applyNorm = (T: Float64Array[], np: NormParams) => T.map((r) => r.map((v, j) => (v - np.mean[j]) / np.sd[j]));
 
 // ---------- cross-validation ----------
+const NO_SUBJECT = 'Every sample needs a nonempty subject ID for blocked validation. “unknown”, “NA” or “none” is not an ID.';
 export function foldWarning(y: number[], k: number, blocks?: string[]): string {
-  if (blocks && (blocks.length !== y.length || blocks.some(b => !b?.trim())))
-    return 'Every sample needs a nonempty subject ID for blocked validation.';
+  if (blocks && (blocks.length !== y.length || blocks.some(notRecorded)))
+    return NO_SUBJECT;
   const units = [new Set<string | number>(), new Set<string | number>()];
   y.forEach((v, i) => units[v].add(blocks ? blocks[i].trim() : i));
   const minimum = Math.min(units[0].size, units[1].size);
@@ -156,7 +158,7 @@ export function makeFolds(y: number[], k: number, rng: () => number, blocks?: st
   const n = y.length, fold = new Array(n).fill(0);
   const units: { idx: number[]; label: number }[] = [];
   if (blocks) {
-    if (blocks.length !== n || blocks.some(b => !b?.trim())) throw Error('Every sample needs a nonempty subject ID for blocked validation.');
+    if (blocks.length !== n || blocks.some(notRecorded)) throw Error(NO_SUBJECT);
     const m = new Map<string, number[]>();
     blocks.forEach((b, i) => { const id = b.trim(); if (!m.has(id)) m.set(id, []); m.get(id)!.push(i); });
     m.forEach((idx) => units.push({ idx, label: idx.every(i => y[i] === y[idx[0]]) ? y[idx[0]] : 2 }));
@@ -276,10 +278,9 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
     perRepeat.push(pred);
   }
   const avg = y.map((_, i) => perRepeat.reduce((a, pr) => a + pr[i], 0) / perRepeat.length);
-  const med = (a: number[]) => { const s = [...a].sort((x, z) => x - z); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
   return {
     pred: avg, perRepeat, auc: aucDeLong(avg, y), aucRepeats: perRepeat.map((pr) => aucDeLong(pr, y).auc), ap: prCurve(avg, y).ap, prevalence: y.filter((v) => v === 1).length / n,
-    weights: W.map((ws, j) => ({ feature: j, median: med(ws), robustness: ws.filter((v) => v !== 0).length / ws.length, meanAbs: ws.reduce((a, b) => a + Math.abs(b), 0) / ws.length })).sort((a, b) => b.meanAbs - a.meanAbs),
+    weights: W.map((ws, j) => ({ feature: j, median: median(ws), robustness: ws.filter((v) => v !== 0).length / ws.length, meanAbs: ws.reduce((a, b) => a + Math.abs(b), 0) / ws.length })).sort((a, b) => b.meanAbs - a.meanAbs),
     models: W[0]?.length ?? 0,
   };
 }
@@ -297,7 +298,7 @@ export function trainTest(relTrain: Float64Array[], yTrain: number[], relTest: F
 export function confounderScreen(values: string[][], fields: string[], y: number[]): { field: string; type: string; p: number; summary: string }[] {
   return fields.map((f, k) => {
     const v = values.map((r) => r[k]);
-    const ok = v.map((x) => x !== '' && !/^(na|nan)$/i.test(x));
+    const ok = v.map((x) => !isMissing(x));
     const nums = v.every((x, i) => !ok[i] || !isNaN(Number(x)));
     const idx = v.map((_, i) => i).filter((i) => ok[i]);
     if (idx.length < 6) return { field: f, type: '-', p: NaN, summary: 'too few values' };

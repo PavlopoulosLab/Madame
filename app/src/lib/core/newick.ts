@@ -94,13 +94,3 @@ export function taxonomyTree(features: string[], taxonomy: Record<string, string
   for (let k = 1; k < parent.length; k++) if (children[k].length === 0) length[k] = 0;
   return finish(Int32Array.from(parent), length, label, children, 0, true);
 }
-
-/** Write a tree back to Newick (labels quoted when needed). */
-export function toNewick(t: PhyloTree): string {
-  const q = (s: string) => (/[\s(),:;'[\]]/.test(s) ? `'${s.replace(/'/g, "''")}'` : s);
-  const rec = (k: number): string => {
-    const lab = q(t.label[k]) + (k === t.root ? '' : `:${+t.length[k].toPrecision(8)}`);
-    return t.children[k].length ? `(${t.children[k].map(rec).join(',')})${lab}` : lab;
-  };
-  return rec(t.root) + ';';
-}

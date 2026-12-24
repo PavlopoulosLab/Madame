@@ -1,9 +1,7 @@
-// Both versions use outlined lettering, independent of installed fonts.
-export function Logo({ hero = false }: { hero?: boolean }) {
-  return (
-    <span className={hero ? 'madame-logo hero-logo' : 'madame-logo'}>
-      {!hero && <img className="logo-light" src="./madame-light.svg" alt="MADAME" />}
-      <img className="logo-dark" src="./madame-dark.svg" alt="MADAME" />
-    </span>
-  );
-}
+// The header is dark green in both themes, so one version is enough: the full logo, and on phones its symbol alone.
+export const Logo = () => (
+  <picture className="madame-logo">
+    <source media="(max-width: 760px)" srcSet="./madame-symbol.svg" />
+    <img src="./madame-dark.svg" alt="MADAME" />
+  </picture>
+);

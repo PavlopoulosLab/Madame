@@ -4,6 +4,7 @@
 //    normalised by length;
 //  - mapping statistics per sample (samtools flagstat summaries, MultiQC general stats, any sample/total/mapped table);
 //  - assembly statistics per sample (QUAST / MetaQUAST report.tsv or transposed_report.tsv).
+import { numberReader } from './numbers';
 import type { Grid } from './parse';
 import type { Dataset } from './types';
 
@@ -26,11 +27,12 @@ export function parseCoverM(g: Grid): { features: string[]; samples: string[]; m
   if (!parsed.length || parsed.some((p) => !p)) return null;
   const samples = [...new Set(parsed.map((p) => p!.sample))];
   const metrics: Record<string, number[][]> = {};
+  const num = numberReader(g);
   const rows = g.rows.filter((r) => r[0] && !/^unmapped$/i.test(r[0]));
   parsed.forEach((p, c) => {
     const m = (metrics[p!.metric] ??= rows.map(() => new Array(samples.length).fill(NaN)));
     const j = samples.indexOf(p!.sample);
-    rows.forEach((r, i) => { const v = r[c+1]?.trim() ? Number(r[c + 1]) : NaN; m[i][j] = Number.isFinite(v) ? v : NaN; });
+    rows.forEach((r, i) => { m[i][j] = num(r, c + 1) ?? NaN; });
   });
   return { features: rows.map((r) => r[0]), samples, metrics };
 }
@@ -61,12 +63,13 @@ export function parseBreadthTable(g: Grid, ds: Dataset): CoverageInfo {
   const sCols = g.header.slice(1).map((h) => ds.samples.indexOf(h.replace(/ Covered Fraction$/, '').replace(/\.(sorted|bam)$/i, '')));
   if (sCols.filter((j) => j >= 0).length === 0) throw new Error('No column of this breadth table matches a sample of the loaded table.');
   const B = ds.features.map(() => new Array(ds.samples.length).fill(NaN));
+  const num = numberReader(g);
   let hits = 0, maxV = 0;
   for (const r of g.rows) {
     const i = fIdx.get(r[0]);
     if (i === undefined) continue;
     hits++;
-    sCols.forEach((j, c) => { if (j >= 0) { const v = Number(r[c + 1]); if (Number.isFinite(v)) { B[i][j] = v; maxV = Math.max(maxV, v); } } });
+    sCols.forEach((j, c) => { if (j >= 0) { const v = num(r, c + 1); if (v !== undefined) { B[i][j] = v; maxV = Math.max(maxV, v); } } });
   }
   if (!hits) throw new Error('No row of this breadth table matches a feature of the loaded table.');
   if (maxV > 1.0001) B.forEach((row) => row.forEach((v, j) => (row[j] = v / 100))); // percentages
@@ -84,15 +87,15 @@ export function parseMappingStats(g: Grid): MappingStats {
   const iM = find(/^mapped(_reads)?$/, /reads_mapped$/, /mapped_passed/, /^mapped_reads/);
   const iR = find(/mapped.*(percent|pct|%)/, /(percent|pct).*mapped/, /mapping_rate/, /alignment_rate/, /overall_alignment/);
   if (iT < 0 && iM < 0 && iR < 0) throw new Error('No total / mapped reads or mapping rate column found.');
+  const num = numberReader(g);
   const out: MappingStats = {};
   for (const r of g.rows) {
     if (!r[iS]) continue;
-    const num = (k: number) => (k >= 0 ? Number(String(r[k]).replace(/[%,]/g, '')) : NaN);
-    const total = num(iT), mapped = num(iM);
-    let rate = num(iR);
-    if (Number.isFinite(rate) && rate > 1) rate /= 100;
-    if (!Number.isFinite(rate) && Number.isFinite(total) && Number.isFinite(mapped) && total > 0) rate = mapped / total;
-    out[r[iS].replace(/\.(sorted|bam|flagstat|txt)$/i, '')] = { total: Number.isFinite(total) ? total : undefined, mapped: Number.isFinite(mapped) ? mapped : undefined, rate: Number.isFinite(rate) ? rate : undefined };
+    const total = num(r, iT, true), mapped = num(r, iM, true);
+    let rate = num(r, iR);
+    if (rate !== undefined && rate > 1) rate /= 100;
+    if (rate === undefined && total && mapped !== undefined) rate = mapped / total;
+    out[r[iS].replace(/\.(sorted|bam|flagstat|txt)$/i, '')] = { total, mapped, rate };
   }
   return out;
 }
@@ -107,17 +110,18 @@ export const isQuast = (g: Grid) => /^assembly$/i.test(g.header[0] ?? '') && (g.
 /** QUAST report.tsv (metrics as rows, assemblies as columns) or transposed_report.tsv (assemblies as rows). */
 export function parseQuast(g: Grid): AssemblyStats {
   const out: AssemblyStats = {};
+  const num = numberReader(g);
   const clean = (s: string) => s.replace(/\.(contigs|scaffolds|final\.contigs|fa|fasta|fna)$/gi, '').replace(/[._-](contigs|scaffolds)$/i, '');
   if (g.rows.some((r) => QUAST_KEYS[r[0]] !== undefined)) {
     g.header.slice(1).forEach((a, c) => {
       const rec: Record<string, number> = {};
-      for (const r of g.rows) { const k = QUAST_KEYS[r[0]]; const v = Number(r[c + 1]); if (k && Number.isFinite(v)) rec[k] = v; }
+      for (const r of g.rows) { const k = QUAST_KEYS[r[0]]; const v = k ? num(r, c + 1) : undefined; if (v !== undefined) rec[k] = v; }
       out[clean(a)] = rec;
     });
   } else {
     for (const r of g.rows) {
       const rec: Record<string, number> = {};
-      g.header.forEach((h, c) => { const k = QUAST_KEYS[h]; const v = Number(r[c]); if (k && Number.isFinite(v)) rec[k] = v; });
+      g.header.forEach((h, c) => { const k = QUAST_KEYS[h]; const v = k ? num(r, c) : undefined; if (v !== undefined) rec[k] = v; });
       out[clean(r[0])] = rec;
     }
   }

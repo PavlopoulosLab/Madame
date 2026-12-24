@@ -2,14 +2,16 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
+import { openData, pagesOf, steps } from './helpers';
 
 test('independent groups, prevalence preview and analysis archive', async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await page.route('**/api/v1/r/status', route => route.fulfill({ json: { available:false } }));
   await page.goto('/#differential');
   await expect(page.getByRole('heading',{name:'Study design checks'})).toBeVisible();
+  await page.locator('.da-sure > summary').click();
   await expect(page.getByText(/incomplete status response/)).toBeVisible();
-  await page.getByRole('button',{name:/Features Genus/}).click();
+  await page.getByRole('button',{name:/Change the taxonomic level and filters$/}).click();
   const slider = page.getByRole('slider',{name:'Preview minimum prevalence'});
   await slider.press('ArrowRight');
   await expect(page.getByText('Apply prevalence')).toBeVisible();
@@ -17,9 +19,9 @@ test('independent groups, prevalence preview and analysis archive', async ({page
   await expect(slider).toHaveValue('0.1');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Add to ZIP'}).first().click();
-  await page.getByRole('button',{name:'Reproducibility',exact:true}).click();
-  await page.getByRole('button',{name:'R / Python code'}).click();
-  await page.getByRole('checkbox',{name:/Include snapshots/}).check();
+  await page.getByRole('button',{name:/^Step 5: Report & export/}).click();
+  await expect(page).toHaveURL(/#code$/);
+  await page.getByRole('checkbox',{name:/Include the/}).check();
   const pending = page.waitForEvent('download');
   await page.getByRole('button',{name:'Download analysis ZIP'}).click();
   const files = unzipSync(readFileSync(await (await pending).path()));
@@ -34,19 +36,23 @@ test('independent groups, prevalence preview and analysis archive', async ({page
     name:'analysis.madame.json',mimeType:'application/json',buffer:Buffer.from(files['analysis.madame.json'])
   });
   await expect(page.getByText(/Opened the session saved/)).toBeVisible();
-  await expect(page.getByText('Current differential results included.',{exact:false})).toBeVisible();
+  await expect(page.getByText(/scripts, with the differential results/)).toBeVisible();
   expect(strFromU8(files['figures/panels.html'])).toContain('1.svg');
 });
 test('mobile search, theme and help', async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   await page.goto('/#composition');
   await page.getByRole('button',{name:'Theme: light'}).click();
-  await expect(page.getByRole('banner').getByRole('img',{name:'MADAME'})).toHaveAttribute('src',/dark.svg/);
-  await page.getByRole('button',{name:/Analyses/}).click();
-  await page.getByRole('searchbox',{name:'Find an analysis'}).fill('diversity');
-  await page.getByRole('button',{name:'Diversity',exact:true}).click();
+  await expect(page.getByRole('banner').getByRole('img',{name:'MADAME'})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.getByRole('button',{name:'Find',exact:true}).click();
+  await page.getByRole('textbox',{name:'Find'}).fill('diversity');
+  await page.getByRole('dialog',{name:'Find'}).getByRole('button',{name:'Diversity Explore',exact:true}).click();
   await expect(page).toHaveURL(/#diversity$/);
-  await page.getByRole('link',{name:'? Help'}).click();
+  await page.getByRole('button',{name:'Help',exact:true}).click();
+  await expect(page).toHaveURL(/#help\/diversity$/);
+  await expect(page.getByRole('heading',{level:1})).toHaveText(['Help']);
+  await expect(page.locator('#help-diversity')).toBeInViewport();
   await expect(page.getByRole('heading',{name:'Study design checks and uncertainty'})).toBeAttached();
 });
 
@@ -54,24 +60,27 @@ test('workflow and network navigation', async ({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/#samples');
  await expect(page.locator('.review-grid')).toBeVisible();
- const nav=page.getByRole('navigation',{name:'Analysis navigation'});
- await nav.getByRole('button',{name:'Networks & associations',exact:true}).click();
- await expect(nav.getByRole('button',{name:'Networks',exact:true})).toBeVisible();
- await nav.getByRole('button',{name:'Reproducibility',exact:true}).click();
- await nav.getByRole('button',{name:'Workflow review'}).click();
- const draft=page.getByLabel('Manuscript draft');
+ await expect(page.getByRole('button',{name:/^Networks/})).toHaveCount(0);
+ await steps(page).getByRole('button',{name:'More analyses'}).click();
+ await steps(page).getByRole('button',{name:/^Networks/}).click();
+ await expect(page).toHaveURL(/#network$/);
+ await expect(pagesOf(page,'More analyses').getByRole('button',{name:'Networks',exact:true})).toHaveAttribute('aria-current','page');
+ await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
+ await pagesOf(page,'Pages of Report & export').getByRole('button',{name:'Compare settings'}).click();
+ const draft=page.getByRole('textbox',{name:'Manuscript draft'});
  await expect(draft).toHaveValue(/samples, .* features/);
  await expect(draft).not.toHaveValue(/flagged|at least one|discoveries/);
- await page.getByLabel('Branch name').fill('Baseline');
- await page.getByRole('button',{name:'Save branch'}).click();
-  await page.getByRole('spinbutton',{name:'Depth',exact:true}).fill('120');
+ await page.getByLabel('Name for these settings').fill('Baseline');
+ await page.getByRole('button',{name:'Save settings'}).click();
+  await page.getByRole('spinbutton',{name:'Minimum reads per sample',exact:true}).fill('120');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button',{name:'Download Markdown'})).toBeDisabled();
   await expect(page.getByText(/draft belongs to earlier/)).toBeVisible();
   await page.getByRole('button',{name:'Restore Baseline'}).click();
   await page.getByRole('button',{name:'Refresh from results'}).click();
   await expect(page.getByRole('button',{name:'Download Markdown'})).toBeEnabled();
  await page.keyboard.press('Control+k');
- await page.getByRole('dialog').getByRole('button',{name:'Metadata quality',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'Clean up metadata Check data',exact:true}).click();
  await expect(page.getByRole('button',{name:'Download preview'})).toBeVisible();
 });
 
@@ -85,11 +94,10 @@ test('relative input excludes count models from results and exports',async({page
   const session={madame:'session',version:1,created:new Date().toISOString(),tab:'differential',dataset,selected:[],lists:[],
     settings:{groupField:'group',groupA:'A',groupB:'B',rank:'Genus',minDepth:0,minPrevalence:0,minRelAbundance:0,alpha:.05,normalisation:'relative',topN:10}};
   await page.locator('input[type=file]').first().setInputFiles({name:'relative.madame.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(session))});
+  await page.locator('.da-sure > summary').click();
   await expect(page.getByText(/Count models and R submission are disabled/)).toBeVisible();
   await expect(page.getByLabel('Volcano method').locator('option')).toHaveCount(3);
-  const nav=page.getByRole('navigation',{name:'Analysis navigation'});
-  await nav.getByRole('button',{name:'Reproducibility',exact:true}).click();
-  await nav.getByRole('button',{name:'R / Python code'}).click();
+  await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
   const pending=page.waitForEvent('download');
   await page.getByRole('button',{name:'Download analysis ZIP'}).click();
   const files=unzipSync(readFileSync(await (await pending).path()));
@@ -132,40 +140,36 @@ test('home opens each data source and recovers from an unavailable study', async
   await page.getByRole('button',{name:'Try a tutorial'}).click();
   await expect(page.getByRole('tab',{name:/Tutorials/})).toHaveAttribute('aria-selected','true');
   await page.goBack();
-  await page.getByRole('button',{name:'Published studies'}).click();
-  await expect(page.getByRole('tab',{name:/Real datasets/})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('button',{name:'Open a published study'}).click();
+  await expect(page.getByRole('tab',{name:/Published studies/})).toHaveAttribute('aria-selected','true');
   await page.route('**/examples/globalpatterns.json', route => route.fulfill({status:503}), {times:1});
-  await page.getByRole('tab',{name:/Real datasets/}).press('ArrowRight');
+  await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');
   await expect(page.getByRole('tab',{name:/Tutorials/})).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button');
+  const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Diversity'});
   await load.click();
   await expect(page.getByRole('alert')).toContainText('503');
   await load.click();
-  await expect(page.locator('.work-status b')).toHaveText('Published');
+  await expect(openData(page)).toContainText('published study');
   await expect(page.getByRole('img',{name:'PCoA ordination'})).toBeVisible();
 });
 
-test('keyboard resizing, view tabs, method search and focus recovery', async ({page}) => {
+test('view tabs, sections, method search and focus recovery', async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/#composition');
-  const grip = page.getByRole('separator',{name:'Resize navigation'});
-  const nav = page.getByRole('navigation',{name:'Analysis navigation'});
-  await grip.press('ArrowRight');
-  await expect(nav).toHaveCSS('width','274px');
-  await page.reload();
-  await expect(nav).toHaveCSS('width','274px');
+  await pagesOf(page,'Pages of Explore').getByRole('button',{name:'Hierarchy',exact:true}).click();
+  await expect(page.getByRole('heading',{level:2,name:/Hierarchy/}).first()).toBeInViewport();
   await page.getByRole('tab',{name:/Bars/}).press('ArrowRight');
   await expect(page.getByRole('tab',{name:/Krona/})).toBeFocused();
   await page.keyboard.press('Home');
   await expect(page).toHaveURL(/#composition$/);
-  const find = page.getByRole('searchbox',{name:'Find an analysis'});
-  await find.fill('no results expected');
-  await expect(nav.getByRole('status')).toHaveText('No matches');
-  await nav.getByRole('button',{name:'Clear search'}).click();
+  await page.getByRole('button',{name:'Find',exact:true}).click();
+  const find = page.getByRole('textbox',{name:'Find'}), box = page.getByRole('dialog',{name:'Find'});
   await expect(find).toBeFocused();
+  await find.fill('no results expected');
+  await expect(box.getByRole('status')).toContainText('Nothing found');
   await find.fill('SparCC');
-  await expect(nav.getByRole('status')).toHaveText('1 result');
+  await expect(box.getByRole('listitem')).toHaveCount(1);
   await find.press('Enter');
   await expect(page).toHaveURL(/#network$/);
   await expect(page.getByRole('main')).toBeFocused();
@@ -195,11 +199,11 @@ test('session validation preserves the current study and flags batch confounding
   input.settings.rank = 'invalid';
   await restore(page,input);
   await expect(page.getByText(/Invalid analysis setting/)).toBeVisible();
-  await expect(page.locator('.work-status b')).toHaveText('Simulated');
+  await expect(openData(page)).toContainText('example data');
   input.settings.rank = 'Genus';
   await restore(page,input);
   await expect(page.getByText(/batch effects cannot be separated/)).toBeVisible();
-  await expect(page.locator('.work-status span')).toHaveText('Test cohort');
+  await expect(openData(page).locator('b')).toHaveText('Test cohort');
 });
 
 test('no stale UniFrac results when switching studies without leaving diversity', async ({page}) => {
@@ -208,10 +212,12 @@ test('no stale UniFrac results when switching studies without leaving diversity'
   await expect(plot).toBeVisible();
   const distance = page.getByRole('combobox',{name:'Distance',exact:true}).first();
   await distance.selectOption({value:'Weighted UniFrac'});
-  await expect(page.getByText(/Weighted UniFrac distance/)).toBeVisible();
+  await expect(page.getByText(/^Weighted UniFrac distance\./)).toBeVisible();
   await restore(page,fixture('diversity'));
-  await expect(page.getByText(/Weighted UniFrac is unavailable/)).toBeVisible();
-  await expect(plot).toHaveCount(0);
+  // a session opens the page afresh, so the choice made for the other study is gone with its result
+  await expect(page.getByText(/Weighted UniFrac/)).toHaveCount(0);
+  await expect(distance).toHaveValue('Bray–Curtis');
+  await expect(plot).toBeVisible();
   await distance.selectOption({value:'Jaccard'});
   await expect(plot).toBeVisible();
   await expect(page.getByText(/Jaccard distance/).first()).toBeVisible();
@@ -241,19 +247,19 @@ test('settings links reopen the selected tutorial instead of the default example
   await page.goto('/#data/tutorial');
   await page.locator('.result').filter({hasText:'Mother–infant strain sharing'}).getByRole('button').click();
   await expect(page).toHaveURL(/#strains$/);
-  const title = await page.locator('.work-status span').innerText();
+  const title = await openData(page).locator('b').innerText();
   await page.getByRole('button',{name:'Share this analysis'}).click();
-  const link = await page.getByRole('textbox',{name:/Link ·/}).inputValue();
+  const link = await page.getByRole('textbox',{name:/^Link \(/}).inputValue();
   await page.goto('about:blank');
   await page.goto(link);
   await expect(page).toHaveURL(/#strains$/);
-  await expect(page.locator('.work-status span')).toHaveText(title);
+  await expect(openData(page).locator('b')).toHaveText(title);
 });
 
 test('save and reopen a named branch, rejecting an invalid import',async({page})=>{
  await page.goto('/#workflow');
- await page.getByLabel('Branch name').fill('Study baseline');
- await page.getByRole('button',{name:'Save branch'}).click();
+ await page.getByLabel('Name for these settings').fill('Study baseline');
+ await page.getByRole('button',{name:'Save settings'}).click();
  const saved=page.waitForEvent('download');
  await page.getByRole('button',{name:'Save session'}).click();
  const session=JSON.parse(readFileSync(await (await saved).path(),'utf8'));
@@ -271,7 +277,7 @@ test('save and reopen a named branch, rejecting an invalid import',async({page})
 test('comparison selectors swap groups without overlapping',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/#differential');
- await page.getByRole('button',{name:/^Compare /}).first().click();
+ await page.getByRole('button',{name:/Change the groups$/}).click();
  const a=page.getByLabel('Reference group',{exact:true}),b=page.getByLabel('Comparison group',{exact:true});
  const oldA=await a.inputValue(),oldB=await b.inputValue();
  await a.selectOption(oldB);
@@ -297,13 +303,13 @@ test('edited metadata stays local and survives reopening the comparison', async 
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/#metadata');
   await page.getByRole('button',{name:'Add diagnosis_clean'}).click();
-  await page.getByRole('button',{name:/^Compare IBD vs Control/}).click();
+  await page.getByRole('button',{name:/Change the groups$/}).click();
   await page.getByLabel('Group samples by').selectOption('diagnosis_clean');
   await page.keyboard.press('Escape');
   await page.goto('/#differential');
   await page.getByRole('button',{name:'Share this analysis'}).click();
   await expect(page.getByText(/would omit your local edits/)).toBeVisible();
-  await expect(page.getByRole('textbox',{name:/Link ·/})).toHaveCount(0);
+  await expect(page.getByRole('textbox',{name:/^Link \(/})).toHaveCount(0);
   const pending = page.waitForEvent('download');
   await page.getByRole('button',{name:'Save local session'}).click();
   const saved = JSON.parse(readFileSync(await (await pending).path(),'utf8'));
@@ -311,12 +317,12 @@ test('edited metadata stays local and survives reopening the comparison', async 
   await page.reload();
   await restore(page,saved);
   await expect(page.getByText(/Opened the session saved/)).toBeVisible();
-  await expect(page.getByRole('button',{name:/Compare IBD vs Control · 26 vs 24/})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Settings of this page'})).toContainText('IBD with Control (26 and 24 samples)');
   const link = {v:1, dataset:{kind:'example',name:saved.dataset.name,samples:50,features:saved.dataset.features.length},
     settings:saved.settings,tab:'differential',selected:[],lists:[],created:saved.created};
   await page.goto('/#s=0.'+Buffer.from(JSON.stringify(link)).toString('base64url'));
   await expect(page.getByText(/Missing metadata field “diagnosis_clean”/)).toBeVisible();
-  await expect(page.getByRole('button',{name:/Compare IBD vs Control · 26 vs 24/})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Settings of this page'})).toContainText('IBD with Control (26 and 24 samples)');
 });
 
 test('scales control bar and heatmap exports, including raw counts and rarefaction', async ({page}) => {
@@ -359,15 +365,15 @@ test('empty samples have no invalid statistics and can be restored', async ({pag
   await expect(page.getByText(/No samples remain/)).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/NaN|∞|Infinity/);
   await page.goto('/#composition');
-  await expect(page.getByRole('heading',{name:'Analysis paused'})).toBeVisible();
-  await page.getByRole('button',{name:'restore dataset defaults'}).click();
+  await expect(page.getByRole('heading',{name:'Nothing to analyse yet'})).toBeVisible();
+  await page.getByRole('button',{name:'restore the settings these data started with'}).click();
   await expect(page.getByRole('img',{name:'Stacked bar chart'})).toBeVisible();
 });
 
 test('keyboard users can filter samples, inspect chart controls and return from Share', async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/#composition');
-  await page.getByRole('button',{name:/^Data .*50 samples/}).click();
+  await page.getByRole('button',{name:/Change the samples$/}).click();
   await page.getByRole('button',{name:'Filter samples'}).press('Enter');
   await page.getByLabel('Add a filter rule').selectOption('diagnosis');
   const control = page.getByRole('button',{name:/^Control 24/});
@@ -405,8 +411,8 @@ test('absolute quantities require a selected load and positive measurements in b
   await expect(page.getByText(/Opened the session/)).toBeVisible();
   await field.selectOption('cells_per_g');
   await apply.click();
-  await expect(page.getByText(/two retained samples with positive loads/)).toBeVisible();
-  await expect(page.getByRole('region',{name:'Current analysis'})).toContainText('absolute');
+  await expect(page.getByText(/at least two samples with a measured load above zero/)).toBeVisible();
+  await expect(page.getByRole('region',{name:'Settings of this page'})).toContainText('absolute abundance');
   await expect(page.getByRole('button',{name:'Back to relative'})).toBeVisible();
 });
 
@@ -415,7 +421,7 @@ test('manuscript downloads preserve print width, resolution and current workspac
   const tools=page.getByRole('group',{name:/^Composition:.* actions/});
   await tools.getByRole('button',{name:/Export/}).click();
   const pending=page.waitForEvent('download');
-  await page.getByRole('button',{name:/1 column · 85 mm/}).click();
+  await page.getByRole('button',{name:/1 column \(85 mm\)/}).click();
   const files=unzipSync(readFileSync(await (await pending).path()));
   expect(strFromU8(files['figure.svg'])).toContain('width="85mm"');
   const png=Buffer.from(files['figure.png']);
@@ -424,9 +430,38 @@ test('manuscript downloads preserve print width, resolution and current workspac
   expect(phys).toBeGreaterThan(0);
   expect(png.readUInt32BE(phys+4)).toBe(Math.round(600/0.0254));
   expect(strFromU8(files['caption-and-methods.txt'])).toContain('50 imported samples');
-  await page.getByRole('button',{name:'Methods & exports'}).click();
+  await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
   await expect(page).toHaveURL(/#code$/);
   const md=page.waitForEvent('download');
   await page.getByRole('button',{name:'Download methods (.md)'}).click();
   expect(readFileSync(await (await md).path(),'utf8')).toMatch(/## Methods[\s\S]*## References/);
+});
+
+test('a PDF draws labels its font cannot write as pictures, and keeps the others as text', async ({ page }) => {
+  await page.goto('/#differential');
+  await page.getByRole('group', { name: 'Volcano plot actions' }).getByRole('button', { name: /^Export/ }).click();
+  await page.getByRole('button', { name: 'No, solid' }).click();
+  await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const pdf = readFileSync(await (await pending).path()).toString('latin1');
+  expect(pdf.startsWith('%PDF')).toBe(true);
+  expect(pdf).toContain('/Subtype /Image'); // "Higher in IBD" with its arrow
+  expect(pdf).toContain('/Helvetica');
+});
+
+test('a reload asks before it throws away data that are not saved, and never for the example', async ({ page }) => {
+  let asked = 0;
+  page.on('dialog', (d) => { asked++; expect(d.type()).toBe('beforeunload'); void d.accept(); });
+  await page.goto('/#data');
+  await page.getByRole('heading', { name: 'Where are your data?' }).click();
+  await page.reload();
+  expect(asked).toBe(0);
+  const samples = ['S1', 'S2', 'S3', 'S4'];
+  await page.locator('input[type=file]:not([hidden])').first().setInputFiles({ name: 'mine.tsv', mimeType: 'text/plain',
+    buffer: Buffer.from(['taxon\t' + samples.join('\t'), 'Blautia\t900\t800\t700\t600', 'Dorea\t1100\t1200\t1300\t1400'].join('\n')) });
+  await page.getByRole('main').getByRole('button', { name: 'Load data', exact: true }).click();
+  await expect(page.locator('.data-badge')).toContainText('4 samples');
+  await page.reload();
+  expect(asked).toBe(1);
 });

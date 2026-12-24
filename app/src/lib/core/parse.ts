@@ -1,63 +1,188 @@
 // Client-side parsers. Nothing here sends data anywhere.
 import type { Dataset } from './types';
-import { looksLikeLineage, parseLineage } from './taxonomy';
+import { lineageFromRanks, looksLikeLineage, parseLineage, rankColumns } from './taxonomy';
+import { assertCells } from './large';
 import { hashKeys, hashSequenceIds, parseConfidence } from './marker';
 import { isFunctionalGrid, parseFunctional } from './functional';
 import { coverMDataset, parseCoverM } from './coverage';
+import { isMissing } from './missing';
+import { fromSheetText } from '../io/export';
+import { DECIMAL_COMMA, THOUSANDS, THOUSANDS_POINT, commaColumns, commaHint, commasToPoints, twoWays } from './numbers';
 
 export interface Grid {
   header: string[];
   rows: string[][];
+  delimiter: string;
+  /** the file writes 10,5 for 10.5; set once its numbers have been read (./numbers) */
+  decimalCommas?: boolean;
+  /** rows and columns were swapped after reading, so messages about a column mean a row of the file */
+  turned?: boolean;
 }
 
+export interface ParseOptions {
+  /** where the samples are: 'columns' (the usual layout) or 'rows'; 'auto' transposes only when the column names are sequences or lineages */
+  orientation?: 'auto' | 'rows' | 'columns';
+  /** largest table to accept, in features × samples (default MAX_CELLS) */
+  maxCells?: number;
+}
+export interface ParsedTable extends Dataset {
+  /** the file has samples in rows and was transposed (detected, or asked for) */
+  samplesInRows?: boolean;
+}
+
+const HEADER_LINE = /^"?#\s*(OTU|SampleID|Sample ID|Feature|clade|ASV|taxon|id|Pathway|Gene ?Family)/i;
+const isComment = (line: string) => /^"?#/.test(line);
+
+// Tab, else comma, else semicolon, from the header line: semicolons are common inside lineages, and commas inside the
+// numbers of semicolon files. A header of one name has no separator (R leaves out the first cell), so the next line decides.
 function detectDelimiter(lines: string[]): string {
-  const sample = lines.slice(0, 5).join('\n');
-  const counts = { '\t': (sample.match(/\t/g) || []).length, ',': (sample.match(/,/g) || []).length, ';': 0 };
-  if (counts['\t'] >= 1) return '\t';
-  if (counts[','] >= 1) return ',';
+  for (const line of lines.slice(0, 2)) {
+    const bare = line.replace(/"[^"]*"/g, '');
+    const d = ['\t', ',', ';'].find((x) => bare.includes(x));
+    if (d) return d;
+  }
   return ';';
 }
 
-function splitLine(line: string, d: string): string[] {
-  if (d !== ',' || !line.includes('"')) return line.split(d).map((c) => c.trim());
-  const out: string[] = [];
-  let cur = '';
-  let q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q;
-    } else if (ch === d && !q) { out.push(cur.trim()); cur = ''; } else cur += ch;
-  }
-  out.push(cur.trim());
-  return out;
+/** Text of a cell, without the apostrophe that MADAME's own exports put before names that look like a formula. They
+ *  leave numbers alone, so an apostrophe before a number belongs to the name. */
+function cellText(raw: string): string {
+  const s = raw.trim();
+  return s[0] === "'" && !isNumber(s.slice(1)) ? fromSheetText(s).trim() : s;
 }
 
-/** Parse a delimited text table. Handles BIOM-TSV comment headers ("# Constructed from biom file", "#OTU ID") and QIIME 2 "#q2:types" rows. */
+/** A quoted cell can hold line breaks; more lines than this means a stray quote. */
+const MAX_CELL_LINES = 100;
+
+/**
+ * Cells of the record that starts at line `at`, and the line after it. A quote opens a cell only at its start and closes
+ * it only at its end; a quote without a partner is ordinary text, so it cannot swallow the rest of the file.
+ */
+function readRecord(lines: string[], at: number, d: string, quoted: RegExp): { cells: string[]; next: number } {
+  let text = lines[at], next = at + 1;
+  if (!text.includes('"')) return { cells: text.split(d).map(cellText), next };
+  const cells: string[] = [];
+  const match = (s: string, i: number) => { quoted.lastIndex = i; return quoted.exec(s); };
+  for (let i = 0; i <= text.length;) {
+    let m = match(text, i);
+    // still open at the end of the line: the cell may go on up to the next line that has a quote
+    for (let joined = text, upto = next; !m && /^ *"[^"]*(?:""[^"]*)*$/.test(joined.slice(i));) {
+      let k = upto;
+      while (k < lines.length && k < at + MAX_CELL_LINES && !lines[k].includes('"')) k++;
+      if (k >= lines.length || k >= at + MAX_CELL_LINES) break;
+      joined += '\n' + lines.slice(upto, k + 1).join('\n');
+      upto = k + 1;
+      m = match(joined, i);
+      if (m) { text = joined; next = upto; }
+    }
+    if (m) {
+      cells.push(cellText(m[1].replace(/""/g, '"').replace(/\s*\n\s*/g, ' ')));
+      i += m[0].length + 1;
+    } else {
+      const end = text.indexOf(d, i);
+      cells.push(cellText(text.slice(i, end < 0 ? undefined : end)));
+      i = end < 0 ? text.length + 1 : end + 1;
+    }
+  }
+  return { cells, next };
+}
+
+/** Number of cells up to the last one that is not empty. */
+const width = (cells: string[]) => { let n = cells.length; while (n && !cells[n - 1]) n--; return n; };
+
+/** Parse a delimited text table. Handles BIOM-TSV comment headers ("# Constructed from biom file", "#OTU ID"), QIIME 2
+ *  "#q2:types" rows, quoted cells, and R tables without a name above the row names. */
 export function parseGrid(text: string): Grid {
-  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim().length);
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim().length);
   let start = 0;
-  while (start < lines.length && lines[start].startsWith('#') && !/^#\s*(OTU|SampleID|Sample ID|Feature|clade|ASV|taxon|id|Pathway|Gene ?Family)/i.test(lines[start])) start++;
-  const body = lines.slice(start).filter((l, i) => i === 0 || !l.startsWith('#'));
-  if (!body.length) throw new Error('The file looks empty.');
-  const d = detectDelimiter(body);
-  const header = splitLine(body[0], d).map((h) => h.replace(/^#\s*/, ''));
-  const rows = body.slice(1).map((l) => splitLine(l, d));
-  return { header, rows };
+  while (start < lines.length && isComment(lines[start]) && !HEADER_LINE.test(lines[start])) start++;
+  if (start >= lines.length) throw new Error('The file looks empty.');
+  const d = detectDelimiter(lines.slice(start, start + 2));
+  const quoted = new RegExp(` *"([^"]*(?:""[^"]*)*)" *(?=${d}|$)`, 'y');
+  const first = readRecord(lines, start, d, quoted);
+  let header = first.cells.map((h) => h.replace(/^#\s*/, ''));
+  const rows: string[][] = [];
+  let used = width(header);
+  for (let at = first.next; at < lines.length;) {
+    if (isComment(lines[at])) { at++; continue; }
+    const { cells, next } = readRecord(lines, at, d, quoted);
+    at = next;
+    const w = width(cells);
+    if (!w) continue; // spreadsheets export empty rows as separators only
+    used = Math.max(used, w);
+    rows.push(cells);
+  }
+  // columns that are empty throughout come from separators at the line ends
+  if (header.length > used) header = header.slice(0, used);
+  for (const r of rows) if (r.length > used) r.length = used;
+  // R's write.table leaves out the header cell above the row names
+  if (rows.length && rows.every((r) => r.length === header.length + 1)) header.unshift('');
+  return { header, rows, delimiter: d };
+}
+
+/** The name above the first column. */
+export const firstHeader = (text: string): string => parseGrid(text.split('\n', 100).join('\n')).header[0];
+
+/** Rows with more cells than the header mean a shifted or badly quoted file; reading on would drop or move values. */
+function checkWidths(g: Grid) {
+  g.rows.forEach((r, k) => {
+    if (r.length > g.header.length && width(r) > g.header.length)
+      throw Error(`Data row ${k + 1} (${r[0]}) has ${width(r)} cells, but the header has ${g.header.length}. Check for a separator inside a cell, or a missing column name.`);
+  });
 }
 
 const TAX_COL = /^(taxonomy|taxon|lineage|consensus[ _]lineage|tax)$/i;
 const META_ID = /^(sample[ _-]?id|sampleid|#sampleid|id|sample|sample-id|sample_name)$/i;
+/** Columns of classifier output that hold numbers but are not samples. */
+const TAX_ID_COL = /^((ncbi[ _]?)?tax(onomy)?[ _]?id|taxonomy[ _]lvl)$/i;
+const TOTAL = /^((grand|row|column|col)[ _]?)?(total|sum)s?$/i;
+const isNumber = (v: string | undefined) => !!v && Number.isFinite(Number(v));
+
+/** What to do about a cell that is not a count or proportion. */
+function cellHint(v: string): string {
+  if (isMissing(v)) return 'Write 0 if the taxon was not detected.';
+  if (v.endsWith('%')) return 'Remove the percent signs.';
+  if (commaHint(v)) return commaHint(v);
+  if (/^-\d*\.?\d/.test(v)) return 'Log or CLR transformed tables cannot be used; load the counts or relative abundances.';
+  return 'Keep only sample columns with numbers, and name the lineage column taxonomy. Sample metadata go in their own file.';
+}
 
 function validateCells(g: Grid, columns: number[]) {
-  for (const [k,row] of g.rows.entries()) {
-    if (!row[0] || row.length > g.header.length) throw Error('Invalid feature ID or extra columns on data row ' + (k+1));
+  checkWidths(g);
+  for (const [k, row] of g.rows.entries()) {
+    if (!row[0]) throw Error(`Data row ${k + 1} has no name in its first column.`);
     for (const i of columns) {
       const cell = row[i];
-      if (!cell || !Number.isFinite(Number(cell)) || Number(cell) < 0)
-        throw Error('Expected a finite nonnegative abundance for ' + g.header[i] + ' on data row ' + (k+1) + ' (' + row[0] + ').');
+      if (isNumber(cell) && Number(cell) >= 0) continue;
+      const shown = !cell ? 'is empty' : `holds “${cell.length > 30 ? cell.slice(0, 28) + '…' : cell}”`;
+      throw Error(`Column ${g.header[i] || i + 1} ${shown} on data row ${k + 1} (${row[0].slice(0, 60)}). Abundances must be nonnegative numbers. ${cellHint(cell ?? '')}`);
     }
   }
+}
+
+/** Semicolon files come from spreadsheets that write 10,5 for 10.5. Changes the numbers in place. */
+function convertDecimalCommas(g: Grid, notes: string[]) {
+  if (g.delimiter !== ';') return;
+  let commas = false, clear = false, dots = false;
+  for (const r of g.rows) for (let i = 1; i < r.length; i++) {
+    if (DECIMAL_COMMA.test(r[i])) { commas = true; if (!THOUSANDS.test(r[i])) clear = true; }
+    else if (/^-?\d+\.\d+$/.test(r[i])) dots = true;
+  }
+  if (!commas) return;
+  if (!clear || dots) throw twoWays();
+  for (const r of g.rows) for (let i = 1; i < r.length; i++) if (DECIMAL_COMMA.test(r[i])) r[i] = r[i].replace(',', '.');
+  notes.push('Decimal commas were read as decimal points.');
+}
+
+export function transposeGrid(g: Grid): Grid {
+  checkWidths(g);
+  return { ...g, turned: !g.turned, header: ['feature', ...g.rows.map((r) => r[0])], rows: g.header.slice(1).map((h, i) => [h, ...g.rows.map((r) => r[i + 1])]) };
+}
+
+/** DADA2 sequence tables and other tables whose column names, not row names, are sequences or lineages. */
+function samplesAreRows(g: Grid): boolean {
+  if (g.rows.slice(0, 10).filter((r) => looksLikeLineage(r[0])).length >= 3 || g.header.some((h, i) => i > 0 && TAX_COL.test(h))) return false;
+  return g.header.slice(1).filter((h) => looksLikeLineage(h) || /^[ACGT]{50,}$/.test(h)).length > g.header.length / 2;
 }
 
 function emptyDataset(name: string, source: string): Dataset {
@@ -65,31 +190,38 @@ function emptyDataset(name: string, source: string): Dataset {
 }
 
 /** Generic abundance table (TSV/CSV, BIOM-TSV, QIIME 2 exported, DADA2 seqtab, Kraken/Bracken combined, MGnify). */
-export function parseAbundanceTable(text: string, name = 'Uploaded table'): Dataset {
+export function parseAbundanceTable(text: string, name = 'Uploaded table', opts: ParseOptions = {}): ParsedTable {
   const g = parseGrid(text);
-  if (isFunctionalGrid(g)) return parseFunctional(g, name);
+  assertCells(g.rows.length, g.header.length - 1, opts.maxCells);
+  const notes: string[] = [];
+  convertDecimalCommas(g, notes);
+  const asked = opts.orientation === 'rows';
+  const samplesInRows = asked || (opts.orientation !== 'columns' && samplesAreRows(g));
+  if (samplesInRows) notes.push(asked ? 'Samples were read from the rows of the file, as you chose.' : 'Detected samples as rows (DADA2-style); transposed.');
+  const ds: ParsedTable = readTable(samplesInRows ? transposeGrid(g) : g, name, opts);
+  ds.notes.unshift(...notes);
+  if (samplesInRows) ds.samplesInRows = true;
+  return ds;
+}
+
+function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
+  if (isFunctionalGrid(g)) return parseFunctional(g, name, opts.maxCells);
   const cm = parseCoverM(g);
   if (cm) return coverMDataset(cm, name);
   if (g.header.some((h) => /^clade_name$/i.test(h)) || (g.rows[0] && /^k__|\|/.test(g.rows[0][0]) && g.rows.some((r) => r[0].includes('|')))) {
     return parseMetaPhlAn(g, name);
   }
   const ds = emptyDataset(name, 'table');
-  const taxCol = g.header.findIndex((h,i) => i>0 && TAX_COL.test(h));
-  const sampleCols = g.header.map((_, i) => i).filter(i => i>0 && i!==taxCol);
-  validateCells(g,sampleCols);
-  // DADA2 seqtab / samples-as-rows orientation: header are sequences/taxa and first col are samples
-  const firstColLineage = g.rows.slice(0, 10).filter((r) => looksLikeLineage(r[0])).length >= 3;
-  const headerLineage = g.header.slice(1).filter((h) => looksLikeLineage(h) || /^[ACGT]{50,}$/.test(h)).length > g.header.length / 2;
-  if (!firstColLineage && headerLineage && taxCol < 0) {
-    ds.notes.push('Detected samples as rows (DADA2-style); transposed.');
-    return transposeInto(g, ds);
-  }
-  ds.samples = sampleCols.map((i) => g.header[i]);
+  const { samples, taxCol, rankCols } = tableColumns(g, ds.notes);
+  const sampleCols = samples.map((s) => s.col);
+  validateCells(g, sampleCols);
+  ds.samples = samples.map((s) => s.name);
   const seen = new Map<string, number>();
   let fracLike = false;
   for (const r of g.rows) {
-    if (!r[0]) continue;
-    let id = r[0];
+    const ranks = rankCols && lineageFromRanks(rankCols.map((c) => r[c]));
+    // without an ID column the first column is a rank, and many rows share its name
+    const id = ranks && rankCols.includes(0) ? ranks.filter(Boolean).join('; ') || r[0] : r[0];
     const vals = sampleCols.map((i) => Number(r[i]));
     if (vals.some((v) => v % 1 !== 0)) fracLike = true;
     const lineageStr = taxCol >= 0 ? r[taxCol] : looksLikeLineage(id) ? id : '';
@@ -101,28 +233,90 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table'): Data
     seen.set(id, ds.features.length);
     ds.features.push(id);
     ds.counts.push(vals);
-    ds.taxonomy[id] = lineageStr ? parseLineage(lineageStr) : ['', '', '', '', '', '', ''];
+    ds.taxonomy[id] = ranks ?? (lineageStr ? parseLineage(lineageStr) : ['', '', '', '', '', '', '']);
   }
+  dropTotals(ds);
   ds.isRelative = fracLike && ds.counts.length > 0;
   if (ds.isRelative) ds.notes.push('Values are fractional: treated as relative abundances (count models excluded from differential abundance).');
-  if (taxCol < 0 && !ds.features.some((f) => looksLikeLineage(f))) ds.notes.push('No taxonomy column found: upload a taxonomy file, or analyses will use feature IDs only.');
+  if (taxCol < 0 && !rankCols && !ds.features.some((f) => looksLikeLineage(f))) ds.notes.push('No taxonomy column found: upload a taxonomy file, or analyses will use feature IDs only.');
   return ds;
 }
 
-function transposeInto(g: Grid, ds: Dataset): Dataset {
-  ds.features = g.header.slice(1);
-  ds.samples = g.rows.map((r) => r[0]);
-  ds.counts = ds.features.map((_, fi) => g.rows.map((r) => Number(r[fi + 1])));
-  ds.isRelative = ds.counts.some(r=>r.some(v=>!Number.isInteger(v)));
-  for (const f of ds.features) ds.taxonomy[f] = looksLikeLineage(f) ? parseLineage(f) : ['', '', '', '', '', '', ''];
-  return ds;
+/** Which columns are samples. Taxonomy, classifier output and paired fractions are set aside, with a note. */
+function tableColumns(g: Grid, notes: string[]): { samples: { col: number; name: string }[]; taxCol: number; rankCols: number[] | null } {
+  const header = g.header;
+  const column = (c: number) => g.rows.map((r) => r[c]).filter((v) => !isMissing(v));
+  const noNumbers = (c: number) => !g.rows.some((r) => isNumber(r[c]));
+  const isText = (c: number) => noNumbers(c) && column(c).length > 0;
+  if (header.some((h) => /^kraken_assigned_reads$/i.test(h)) && header.some((h) => /^new_est_reads$/i.test(h)))
+    throw Error('This is the Bracken output of one sample. Combine the files of all samples with combine_bracken_outputs.py and load the result.');
+  const taxCol = header.findIndex((h, i) => i > 0 && TAX_COL.test(h));
+  const ranks = rankColumns(header);
+  // one rank name alone could be anything; with two or more, a rank that is NA throughout belongs to them too
+  const named = ranks.filter((c) => c >= 0 && isText(c)).length >= 2 ? ranks.map((c) => (c >= 0 && noNumbers(c) ? c : -1)) : [];
+  const rankCols = taxCol < 0 && named.length ? named : null;
+  const notSample = (h: string, c: number) => TAX_ID_COL.test(h)
+    || (/^(rank|sequence|confidence)$/i.test(h) && isText(c))
+    || (/^confidence$/i.test(h) && column(c).every((v) => Number(v) >= 0 && Number(v) <= 1));
+  const skipped: string[] = [];
+  let samples: { col: number; name: string }[] = [];
+  header.forEach((name, col) => {
+    if (!col || col === taxCol || named.includes(col)) return;
+    if (notSample(name, col)) skipped.push(name); else samples.push({ col, name });
+  });
+  if (!samples.length && (taxCol >= 0 || named.length)) throw Error('This looks like a taxonomy file, not an abundance table. Load it as the taxonomy file.');
+  if ((!header[0] || META_ID.test(header[0])) && samples.length && samples.filter((s) => isText(s.col)).length > samples.length / 2)
+    throw Error('This looks like a sample metadata table (one row per sample, mostly text columns), not an abundance table. Load it as the sample metadata file.');
+  // Bracken's combined table has reads (_num) and fractions (_frac) for each sample
+  const names = new Set(samples.map((s) => s.name));
+  const reads = samples.filter((s) => /._num$/i.test(s.name));
+  const fraction = (n: string) => n.replace(/_num$/i, '_frac');
+  if (reads.length && reads.every((s) => names.has(fraction(s.name)))) {
+    const fractions = new Set(reads.map((s) => fraction(s.name)));
+    samples = samples.filter((s) => !fractions.has(s.name));
+    const short = samples.map((s) => ({ ...s, name: s.name.replace(/(\.bracken)?_num$/i, '') }));
+    if (new Set(short.map((s) => s.name)).size === short.length) samples = short;
+    notes.push('Bracken table: the read counts (_num) are used and the fractions (_frac) left out.');
+  }
+  if (skipped.length) notes.push(`Columns that are not samples were left out: ${skipped.join(', ')}.`);
+  return { samples, taxCol, rankCols };
+}
+
+/** Drop a row or column named total or sum when it does hold the sum of the others: it would count as a sample or taxon. */
+function dropTotals(ds: Dataset) {
+  const isSum = (total: number[], sum: number[]) => {
+    const size = sum.reduce((a, b) => a + b, 0);
+    return size > 0 && total.reduce((a, v, i) => a + Math.abs(v - sum[i]), 0) <= size * 1e-3; // rounded tables do not add up exactly
+  };
+  const cols = ds.samples.map((s, j) => (TOTAL.test(s) ? j : -1)).filter((j) => j >= 0);
+  if (cols.length && cols.length < ds.samples.length) {
+    const sums = ds.counts.map((r) => r.reduce((a, v, j) => (cols.includes(j) ? a : a + v), 0));
+    const drop = cols.filter((j) => isSum(ds.counts.map((r) => r[j]), sums));
+    if (drop.length) {
+      ds.notes.push(`${drop.map((j) => ds.samples[j]).join(', ')} holds the sum of all samples and was left out.`);
+      ds.samples = ds.samples.filter((_, j) => !drop.includes(j));
+      ds.counts = ds.counts.map((r) => r.filter((_, j) => !drop.includes(j)));
+    }
+  }
+  const rows = ds.features.map((f, i) => (TOTAL.test(f) ? i : -1)).filter((i) => i >= 0);
+  if (rows.length && rows.length < ds.features.length) {
+    const sums = new Array<number>(ds.samples.length).fill(0);
+    ds.counts.forEach((r, i) => { if (!rows.includes(i)) r.forEach((v, j) => (sums[j] += v)); });
+    const drop = rows.filter((i) => isSum(ds.counts[i], sums));
+    if (drop.length) {
+      ds.notes.push(`${drop.map((i) => ds.features[i]).join(', ')} holds the sum of all features and was left out.`);
+      drop.forEach((i) => delete ds.taxonomy[ds.features[i]]);
+      ds.features = ds.features.filter((_, i) => !drop.includes(i));
+      ds.counts = ds.counts.filter((_, i) => !drop.includes(i));
+    }
+  }
 }
 
 /** MetaPhlAn merged table (clade_name, optional NCBI_tax_id, samples). Keeps the deepest complete level (species, else genus). */
 export function parseMetaPhlAn(g: Grid, name: string): Dataset {
   const ds = emptyDataset(name, 'MetaPhlAn');
   ds.isRelative = true;
-  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !/tax_id|NCBI/i.test(g.header[i]));
+  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !/tax_id|NCBI|additional_species/i.test(g.header[i]));
   validateCells(g,sampleCols);
   ds.samples = sampleCols.map((i) => g.header[i].replace(/_(metaphlan|profile|taxonomic_profile)$/i, ''));
   const leaf = (p: string) => p.split('|').pop() || '';
@@ -140,9 +334,11 @@ export function parseMetaPhlAn(g: Grid, name: string): Dataset {
 }
 
 /** BIOM 1.0 (JSON). BIOM 2 is HDF5 and needs a server-side reader. */
-export function parseBiomJson(text: string, name = 'BIOM table'): Dataset {
+export function parseBiomJson(text: string, name = 'BIOM table', opts: ParseOptions = {}): Dataset {
   const b = JSON.parse(text);
   if (!b.rows || !b.columns || !b.data) throw new Error('Not a BIOM 1.0 JSON file (BIOM 2.x is HDF5: convert with `biom convert --to-json` or export TSV).');
+  if (!Array.isArray(b.rows) || !Array.isArray(b.columns) || !Array.isArray(b.data)) throw Error('Invalid BIOM dimensions.');
+  assertCells(b.rows.length, b.columns.length, opts.maxCells);
   const ds = emptyDataset(name, 'BIOM');
   ds.features = b.rows.map((r: any) => String(r.id));
   ds.samples = b.columns.map((c: any) => String(c.id));
@@ -176,41 +372,60 @@ export function parseBiomJson(text: string, name = 'BIOM table'): Dataset {
 /** Taxonomy file: QIIME 2 (Feature ID, Taxon, Confidence), or one column per rank. */
 export function parseTaxonomyFile(text: string): Record<string, string[]> {
   const g = parseGrid(text);
+  checkWidths(g);
   const out: Record<string, string[]> = {};
-  const taxCol = g.header.findIndex((h) => TAX_COL.test(h));
-  const rankCols = ['kingdom|domain', 'phylum|division', 'class', 'order', 'family', 'genus', 'species'].map((r) => g.header.findIndex((h) => new RegExp(`^(${r})$`, 'i').test(h)));
+  let taxCol = g.header.findIndex((h) => TAX_COL.test(h));
+  const rankCols = rankColumns(g.header);
+  // MADAME's own taxonomy file: "taxon" heads the IDs, and the ranks follow in their own columns
+  if (taxCol === 0 && rankCols.some((c) => c > 0)) taxCol = -1;
   for (const r of g.rows) {
     if (!r[0]) continue;
     if (taxCol >= 0) out[r[0]] = parseLineage(r[taxCol]);
-    else if (rankCols.some((c) => c >= 0)) out[r[0]] = rankCols.map((c) => (c >= 0 ? (r[c] || '').replace(/^[a-z]__/i, '').replace(/_/g, ' ') : ''));
+    else if (rankCols.some((c) => c >= 0)) out[r[0]] = lineageFromRanks(rankCols.map((c) => r[c]));
     else out[r[0]] = parseLineage(r[1] || '');
   }
   return hashKeys(out);
 }
 
-export function parseMetadata(text: string): { metadata: Record<string, Record<string, string>>; fields: string[] } {
+/** `notes` lists what was changed or left as text, for the file checks. */
+export function parseMetadata(text: string): { metadata: Record<string, Record<string, string>>; fields: string[]; notes: string[] } {
   const g = parseGrid(text);
-  const rows = g.rows.filter((r) => !/^#q2:/.test(r[0]));
+  checkWidths(g);
+  const notes: string[] = [];
   const idCol = Math.max(0, g.header.findIndex((h) => META_ID.test(h)));
-  const fields = g.header.filter((_, i) => i !== idCol);
+  const cols = g.header.map((_, i) => i).filter((i) => i !== idCol && g.header[i]);
+  // in other files a comma inside a number is unusual, and the values may be codes, so nothing is changed there
+  const { decimal, unclear } = commaColumns(g), names = (cs: number[]) => cs.filter((c) => cols.includes(c)).map((c) => g.header[c]).join(', ');
+  if (names(decimal)) {
+    if (g.delimiter === ';') {
+      commasToPoints(g, decimal.filter((c) => c !== idCol));
+      notes.push(`Decimal commas were read as decimal points in ${names(decimal)}.`);
+      const points = names(cols.filter((c) => !decimal.includes(c) && g.rows.some((r) => THOUSANDS_POINT.test(r[c]))));
+      if (points) notes.push(`${points}: values such as 12.345 were read with a decimal point. If the point separates thousands, remove it from the file.`);
+    } else notes.push(`${names(decimal)}: values with a comma, such as 1,5, were kept as text. If they are numbers, write them with a dot.`);
+  }
+  if (names(unclear)) notes.push(`${names(unclear)}: values such as 1,234 can mean 1.234 or 1234, so they were kept as text. Use a dot as the decimal separator and no thousands separator.`);
   const metadata: Record<string, Record<string, string>> = {};
-  for (const r of rows) {
+  for (const r of g.rows) {
+    if (!r[idCol]) continue;
     const md: Record<string, string> = {};
-    g.header.forEach((h, i) => { if (i !== idCol) md[h] = r[i] ?? ''; });
+    for (const i of cols) md[g.header[i]] = r[i] ?? '';
     metadata[r[idCol]] = md;
   }
-  return { metadata, fields };
+  return { metadata, fields: cols.map((i) => g.header[i]), notes };
 }
 
 /** Detect file kind by name and content, and parse as an abundance table. */
-export function parseAnyAbundance(text: string, filename: string): Dataset {
+export function parseAnyAbundance(text: string, filename: string, opts: ParseOptions = {}): ParsedTable {
   const t = text.trimStart();
   if (/\.qza$/i.test(filename)) throw new Error('QIIME 2 .qza archives are not read in the browser yet: export with `qiime tools export` and upload the TSV/BIOM-JSON.');
-  if (t.startsWith('\u0089HDF')) throw new Error('This is BIOM 2 (HDF5). Convert with `biom convert -i table.biom -o table.json --to-json` or export TSV.');
+  if (/^[\u0089\uFFFD]HDF/.test(t)) // the first byte is not valid UTF-8
+    throw new Error('This is BIOM 2 (HDF5). Convert with `biom convert -i table.biom -o table.json --to-json` or export TSV.');
   // DADA2 names ASVs by sequence: switch to QIIME 2-style MD5 IDs, keeping the sequences
-  const data = t.startsWith('{') ? parseBiomJson(text, filename) : parseAbundanceTable(text, filename);
-  if (new Set(data.samples).size !== data.samples.length || data.samples.some(id=>!id.trim()))
-    throw Error('Provide a unique nonempty identifier for every sample.');
+  const data = t.startsWith('{') ? parseBiomJson(text, filename, opts) : parseAbundanceTable(text, filename, opts);
+  if (data.samples.some((id) => !id.trim())) throw Error('A sample has no name. Give every sample a name.');
+  const names = new Set<string>(), twice = data.samples.find((id) => names.size === names.add(id).size);
+  if (twice !== undefined) throw Error(`The sample name “${twice}” appears more than once. Give every sample a unique name.`);
   if (data.counts.some(row=>row.length!==data.samples.length || row.some(v=>!Number.isFinite(v)||v<0)))
     throw Error('Abundance tables require finite nonnegative values and one entry per sample.');
   return hashSequenceIds(data);
@@ -219,6 +434,6 @@ export function parseAnyAbundance(text: string, filename: string): Dataset {
 /** Classification confidence from a QIIME 2 taxonomy.tsv (null when the file has none). */
 export function parseTaxonomyConfidence(text: string): Record<string, number> | null {
   const g = parseGrid(text);
-  const c = parseConfidence(g.header, g.rows);
+  const c = parseConfidence(g);
   return c && hashKeys(c);
 }

@@ -1,11 +1,12 @@
-// Security helpers for the MADAME server: response headers (CSP, nosniff, framing), a per-IP rate limiter,
-// and a bounded body reader for upstream (relay) responses.
+// Security helpers for the MADAME server: response headers (CSP, nosniff, framing), the client address, a rate limiter
+// per address, and a bounded body reader for upstream (relay) responses.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIPv6 } from 'node:net';
 import { ApiError } from './analysis';
 
 /**
  * Content Security Policy for the web app: scripts only from this origin (no inline script), network calls only to
- * this origin (SRAscout and MGnify go through the relay), no plugins, no framing. Inline styles stay allowed
+ * this origin (MGnify goes through the relay), no plugins, no framing. Inline styles stay allowed
  * because React and d3 set style attributes; images may be data:/blob: (figure export, QR codes).
  */
 export const CSP = [
@@ -27,41 +28,60 @@ export function setSecurityHeaders(res: ServerResponse, html = false) {
   if (html) res.setHeader('Content-Security-Policy', CSP);
 }
 
-/** Client address (the socket address; X-Forwarded-For only when MADAME_TRUST_PROXY=1, i.e. behind your own proxy). */
-export function clientIp(req: IncomingMessage): string {
-  if (process.env.MADAME_TRUST_PROXY === '1') {
-    const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (xf) return xf;
-  }
-  return req.socket.remoteAddress || 'unknown';
+// how many of your own proxies stand in front of the server (0 = none)
+const PROXIES = Math.max(0, Math.floor(Number(process.env.MADAME_TRUST_PROXY)) || 0);
+
+/** The address that limits count by. IPv6 visitors get a whole /64 network, so its addresses count as one. */
+export function addressKey(address: string): string {
+  // "[2001:db8::1]:443" and "192.0.2.1:443" are forms that some proxies write
+  const ip = address.trim().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/^([\d.]+):\d+$/, '$1').replace(/%.*$/, '');
+  if (!isIPv6(ip)) return ip;
+  // the URL parser writes every IPv6 address in one way: hexadecimal groups with at most one "::"
+  const [head, tail = []] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::').map((x) => x.split(':').filter(Boolean));
+  const groups = [...head, ...Array<string>(8 - head.length - tail.length).fill('0'), ...tail];
+  // ::ffff:a.b.c.d is an IPv4 visitor on an IPv6 socket
+  if (groups.slice(0, 6).join(':') === '0:0:0:0:0:ffff') return groups.slice(6).flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 255]).join('.');
+  return groups.slice(0, 4).join(':') + '::/64';
 }
 
-/** Fixed-window rate limiter: at most `max` events per `windowMs` per key. */
+/** Client address. Behind your own proxies (MADAME_TRUST_PROXY = how many) it is taken from the right-hand end of
+ * X-Forwarded-For: each proxy adds the address it saw there, and anything further left can be invented by the visitor. */
+export function clientIp(req: IncomingMessage): string {
+  const seen = PROXIES ? String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return addressKey(seen.at(-PROXIES) ?? seen[0] ?? req.socket.remoteAddress ?? 'unknown');
+}
+
+/** Fixed-window rate limiter: at most `max` (events, or any other amount) per `windowMs` per key. */
 export function rateLimiter(max: number, windowMs: number, what: string) {
   const hits = new Map<string, { start: number; n: number }>();
   setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (now - v.start > windowMs) hits.delete(k); }, windowMs).unref();
-  return (key: string) => {
+  return (key: string, amount = 1) => {
     const now = Date.now();
-    const h = hits.get(key);
-    if (!h || now - h.start > windowMs) { hits.set(key, { start: now, n: 1 }); return; }
-    if (++h.n > max) throw new ApiError(429, `Too many ${what} from this address; try again in ${Math.ceil((h.start + windowMs - now) / 60000)} min.`);
+    let h = hits.get(key);
+    if (!h || now - h.start > windowMs) hits.set(key, h = { start: now, n: 0 });
+    if (h.n + amount > max) {
+      const minutes = Math.ceil((h.start + windowMs - now) / 60000);
+      throw new ApiError(429, `Too many ${what} from this address; try again in ${minutes > 120 ? `${Math.ceil(minutes / 60)} hours` : `${minutes} min`}.`);
+    }
+    h.n += amount;
   };
 }
 
-/** Read a fetch Response body up to `max` bytes (throws 502 when larger). */
-export async function readLimited(r: Response, max: number): Promise<Buffer> {
-  const len = Number(r.headers.get('content-length') || 0);
-  if (len > max) throw new ApiError(502, `Upstream response too large (${(len / 1048576).toFixed(1)} MB).`);
-  if (!r.body) return Buffer.alloc(0);
-  const reader = r.body.getReader();
-  const chunks: Uint8Array[] = [];
+/** The body of a fetch Response, piece by piece; fails with 502 after `max` bytes. */
+export async function* limited(r: Response, max: number): AsyncGenerator<Uint8Array> {
+  const tooLarge = () => new ApiError(502, `Upstream response larger than ${max / 1048576} MB.`);
+  if (Number(r.headers.get('content-length') || 0) > max) { await r.body?.cancel(); throw tooLarge(); }
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > max) { await reader.cancel(); throw new ApiError(502, `Upstream response larger than ${max / 1048576} MB.`); }
-    chunks.push(value);
+  for await (const chunk of (r.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > max) throw tooLarge();
+    yield chunk;
   }
+}
+
+/** Read a whole fetch Response body of at most `max` bytes. */
+export async function readLimited(r: Response, max: number): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of limited(r, max)) chunks.push(chunk);
   return Buffer.concat(chunks);
 }

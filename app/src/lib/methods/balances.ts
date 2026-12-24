@@ -1,5 +1,5 @@
-// Log-ratio biomarker signatures, as coda4microbiome's coda_glmnet (Calle, Pujolassos & Susin 2023, Bioinformatics
-// 39:btad018): elastic-net regression (α = 0.9) of the outcome on ALL pairwise log-ratios log(x_i / x_j), λ chosen by
+// Log-ratio biomarker signatures, as coda4microbiome's coda_glmnet (Calle, Pujolassos & Susin 2023, BMC
+// Bioinformatics 24:82): elastic-net regression (α = 0.9) of the outcome on ALL pairwise log-ratios log(x_i / x_j), λ chosen by
 // 10-fold cross-validation (lambda.1se), then each taxon's coefficient = the sum of the coefficients of the log-ratios
 // it enters (+ as numerator, − as denominator). The model is a log-contrast Σ c_t·log x_t with Σ c_t = 0: a balance
 // between the positive (numerator) and negative (denominator) taxa, invariant to sequencing depth (up to the zero pseudocount).

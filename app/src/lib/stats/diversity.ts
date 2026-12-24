@@ -1,5 +1,5 @@
 import type { Processed } from '../core/types';
-import { mulberry32 } from './stats';
+import { mulberry32, reaches } from './stats';
 import type { PhyloDistance } from './phylo';
 import { reportProgress } from '../progress';
 
@@ -39,8 +39,28 @@ export type BasicDistance = 'Bray–Curtis' | 'Jaccard' | 'Aitchison';
 export type Distance = BasicDistance | PhyloDistance;
 export const DISTANCES: BasicDistance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
 
+/** Jaccard on presence/absence: only the taxa present in the second sample of a pair are visited. */
+function jaccard(rel: number[][], n: number): number[][] {
+  const present = Array.from({ length: n }, (_, j) => Int32Array.from(rel.keys()).filter((i) => rel[i][j] > 0));
+  const D = Array.from({ length: n }, () => new Array(n).fill(0));
+  const mark = new Uint8Array(rel.length);
+  for (let a = 0; a < n; a++) {
+    for (const i of present[a]) mark[i] = 1;
+    for (let b = a + 1; b < n; b++) {
+      const y = present[b];
+      let inter = 0;
+      for (let k = 0; k < y.length; k++) inter += mark[y[k]];
+      const uni = present[a].length + y.length - inter;
+      D[a][b] = D[b][a] = uni ? 1 - inter / uni : 0;
+    }
+    for (const i of present[a]) mark[i] = 0;
+  }
+  return D;
+}
+
 export function distanceMatrix(p: Processed, kind: BasicDistance): number[][] {
   const n = p.samples.length;
+  if (kind === 'Jaccard') return jaccard(p.rel, n);
   const col = (m: number[][], j: number) => m.map((r) => r[j]);
   const cols = kind === 'Aitchison' ? Array.from({ length: n }, (_, j) => col(p.clr, j)) : Array.from({ length: n }, (_, j) => col(p.rel, j));
   const D = Array.from({ length: n }, () => new Array(n).fill(0));
@@ -52,10 +72,6 @@ export function distanceMatrix(p: Processed, kind: BasicDistance): number[][] {
         let num = 0, den = 0;
         for (let i = 0; i < x.length; i++) { num += Math.abs(x[i] - y[i]); den += x[i] + y[i]; }
         d = den ? num / den : 0;
-      } else if (kind === 'Jaccard') {
-        let inter = 0, uni = 0;
-        for (let i = 0; i < x.length; i++) { const A = x[i] > 0, B = y[i] > 0; if (A || B) uni++; if (A && B) inter++; }
-        d = uni ? 1 - inter / uni : 0;
       } else {
         for (let i = 0; i < x.length; i++) d += (x[i] - y[i]) ** 2;
         d = Math.sqrt(d);
@@ -100,12 +116,13 @@ export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: num
   return { coords, explained: vals.map((l) => (trace > 0 ? Math.max(0, l) / trace : 0)) };
 }
 
-/** PERMANOVA (Anderson 2001) with label permutations. */
+/** PERMANOVA (Anderson 2001) with label permutations. NaN where there is nothing to test: fewer than two groups, no
+ * replicates in any group or identical profiles. F = Infinity (perfect separation) is a valid result. */
 export function permanova(D: number[][], labels: string[], perms = 999, seed = 1): { F: number; R2: number; p: number } {
   const n = D.length;
   const levels = [...new Set(labels)];
   const a = levels.length;
-  if (a < 2) return { F: NaN, R2: NaN, p: NaN };
+  if (a < 2 || n <= a || !D.some((r) => r.some((d) => d >= 1e-12))) return { F: NaN, R2: NaN, p: NaN };
   let SST = 0;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) SST += D[i][j] ** 2;
   SST /= n;
@@ -130,7 +147,7 @@ export function permanova(D: number[][], labels: string[], perms = 999, seed = 1
   for (let p = 0; p < perms; p++) {
     if ((p & 15) === 0) reportProgress(p / perms);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [lab[i], lab[j]] = [lab[j], lab[i]]; }
-    if (fstat(lab) >= F) ge++;
+    if (reaches(fstat(lab), F)) ge++;
   }
   const W = ssw(labels);
   return { F, R2: 1 - W / SST, p: (ge + 1) / (perms + 1) };

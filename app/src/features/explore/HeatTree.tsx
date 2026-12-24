@@ -4,19 +4,23 @@ import type { Ctx } from '../../app/context';
 import Cladogram from './Cladogram';
 import Lefse from './Lefse';
 import ItolCard from './ItolCard';
+import NoGroups from '../compare/NoGroups';
+import { depthNames } from './names';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { PAGE_W, textWidth, thinRim } from './chart';
+import { About, Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc } from '../../ui';
 
 export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
   const stats = useMemo(() => (idxA.length > 1 && idxB.length > 1 ? treeStats(proc, idxA, idxB) : []), [proc, idxA, idxB]);
-  if (!stats.length) return <><div className="card"><h2>Differential heat tree</h2><p className="muted">Pick two groups with at least 2 samples each.</p></div><ItolCard ctx={ctx} /></>;
+  if (!stats.length) return <><div className="card"><h2>Differential heat tree</h2><NoGroups ctx={ctx} /></div><ItolCard ctx={ctx} /></>;
   return <><HeatTreeView ctx={ctx} stats={stats} /><div className="card"><Cladogram ctx={ctx} /></div><Lefse ctx={ctx} /><ItolCard ctx={ctx} /></>;
 }
 
 function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
-  const { proc, st, selected } = ctx;
+  const { st, selected } = ctx;
+  const ranks = depthNames(ctx);
   const [labels, setLabels] = useState<'sig' | 'all' | 'none'>('sig');
   const [layout, setLayout] = useState<'radial' | 'tidy'>('radial');
 
@@ -28,18 +32,17 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
     return h.sort((a, b) => (b.data.meanAll - a.data.meanAll));
   }, [stats]);
 
-  const S = 760;
-  const R = S / 2 - 110;
+  // radial: the tree in the middle, names around it; tidy: the full width, with names hanging below the leaves
+  const W = PAGE_W, H = layout === 'radial' ? 880 : 680;
+  // the tidy tree starts at the first rank: the root itself is not drawn
+  const R = 275, tw = W - 60, step = (H - 210) / Math.max(1, root.height - 1), th = step * root.height;
   const laid = useMemo(() => {
     if (layout === 'radial') return d3.cluster<TreeNodeStat>().size([2 * Math.PI, R]).separation((a, b) => (a.parent === b.parent ? 1 : 1.4))(root.copy());
-    return d3.tree<TreeNodeStat>().size([S - 80, S - 160])(root.copy());
-  }, [root, layout]);
+    return d3.tree<TreeNodeStat>().size([tw, th])(root.copy());
+  }, [root, layout, tw, th]);
   const pos = (d: d3.HierarchyPointNode<TreeNodeStat>) => {
-    if (layout === 'radial') {
-      const r = d.y;
-      return [r * Math.cos(d.x - Math.PI / 2), r * Math.sin(d.x - Math.PI / 2)];
-    }
-    return [d.x - (S - 80) / 2, d.y - (S - 160) / 2];
+    if (layout === 'radial') return [d.y * Math.cos(d.x - Math.PI / 2), d.y * Math.sin(d.x - Math.PI / 2)];
+    return [d.x - tw / 2, d.y - step - H / 2 + 40];
   };
   const lim = Math.min(6, Math.max(1, ...stats.filter((s) => s.q < st.alpha).map((s) => Math.abs(s.log2fc))));
   const size = d3.scaleSqrt().domain([0, 1]).range([1.5, 26]);
@@ -48,16 +51,33 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   const NS = '#94A3B8';
   const col = (s: TreeNodeStat) => (s.id === '__root' || s.q >= st.alpha ? NS : diverging(s.log2fc / lim));
 
+  // Names. The leaves come first, in the order significant, then abundant, as far apart as their text needs; the inner
+  // nodes then take the room that is left between the nodes and those names.
+  const isSig = (s: TreeNodeStat) => s.q < st.alpha;
+  const byWeight = (a: d3.HierarchyPointNode<TreeNodeStat>, b: d3.HierarchyPointNode<TreeNodeStat>) => +isSig(b.data) - +isSig(a.data) || b.data.meanAll - a.data.meanAll;
+  const wanted = labels === 'none' ? [] : nodes.filter((n) => (labels === 'all' ? n.depth > 1 : !n.children ? isSig(n.data) : n.depth === 2 || (isSig(n.data) && n.depth === laid.height - 1)));
+  const leaves = wanted.filter((n) => !n.children).sort(byWeight);
+  const rim = layout === 'radial' ? thinRim(leaves, (n) => n.x, 14 / R) : leaves.reduce<typeof leaves>((kept, n) => (kept.every((k) => Math.abs(k.x - n.x) >= 13) ? [...kept, n] : kept), []);
+  const taken = [
+    ...nodes.map((n) => { const [x, y] = pos(n); return { x, y, r: size(n.data.meanAll) }; }),
+    ...rim.flatMap((n) => { const [x, y] = pos(n), a = layout === 'radial' ? n.x - Math.PI / 2 : Math.PI / 2, r0 = size(n.data.meanAll) + 4;
+      return Array.from({ length: Math.ceil(textWidth(trunc(n.data.name, 24), 12) / 6) + 1 }, (_, k) => ({ x: x + (r0 + k * 6) * Math.cos(a), y: y + (r0 + k * 6) * Math.sin(a), r: 6 })); }),
+  ];
+  const inner = placeLabels(wanted.filter((n) => n.children).sort((a, b) => a.depth - b.depth || byWeight(a, b)).map((n) => { const [x, y] = pos(n), side = x < 0 ? 'left' as const : 'right' as const; return { key: n.data.id, x: x + (side === 'left' ? -1 : 1) * Math.max(0, size(n.data.meanAll) - 5), y, text: trunc(n.data.name, 24), fontSize: 12, side }; }),
+    { x0: -W / 2, x1: W / 2, y0: -H / 2, y1: H / 2 }, taken);
+  const left = wanted.length - rim.length - inner.length;
+  const halo = { pointerEvents: 'none' as const, paintOrder: 'stroke' as const, stroke: 'var(--panel)', strokeWidth: 3 };
+
   return (
     <div className="card">
       <Figure title="Differential heat tree" name="heat_tree"
-        subtitle={<>Every rank at once. Node and edge size = mean relative abundance; colour = log2 median ratio {st.groupB}/{st.groupA} (<span style={{ color: 'var(--coral)' }}>coral up</span>, <span style={{ color: 'var(--teal)' }}>teal down</span>), grey = not significant (Wilcoxon, FDR ≥ {st.alpha}). Click a leaf to select it.</>}
+        subtitle={<>Every rank at once, {ranks[0].toLowerCase()} {layout === 'radial' ? 'in the centre' : 'at the top'}: <b style={{ color: 'var(--coral-ink)' }}>red</b> is higher in {st.groupB}, <b style={{ color: 'var(--teal)' }}>green</b> higher in {st.groupA}, grey not significant (Wilcoxon, FDR ≥ {st.alpha}). A larger circle is a more abundant taxon.{left > 0 && ` ${left} names do not fit; point at a circle to read it.`}</>}
         tools={<>
           <Seg value={layout} options={[{ value: 'radial', label: 'Radial' }, { value: 'tidy', label: 'Tree' }]} onChange={setLayout} />
           <Seg value={labels} options={[{ value: 'sig', label: 'Label hits' }, { value: 'all', label: 'All labels' }, { value: 'none', label: 'No labels' }]} onChange={setLabels} />
         </>}
         onCsv={() => download('heat_tree_nodes.tsv', toTsv(['node', 'rank_depth', 'mean_rel', 'log2_median_ratio', 'q'], stats.map((s) => [s.id.replace(/\|/g, ';'), s.depth, s.meanAll, s.log2fc, s.q])))}>
-        <svg viewBox={`${-S / 2} ${-S / 2} ${S} ${S}`} role="img" aria-label="Heat tree">
+        <svg viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} width={W} role="img" aria-label="Heat tree">
           {laid.links().filter((l) => l.source.depth > 0).map((l) => {
             const [x0, y0] = pos(l.source), [x1, y1] = pos(l.target);
             return <line key={l.target.data.id} x1={x0} y1={y0} x2={x1} y2={y1} stroke={col(l.target.data)} strokeWidth={width(l.target.data.meanAll)} strokeLinecap="round" opacity={l.target.data.q < st.alpha ? 0.9 : 0.45} />;
@@ -69,31 +89,32 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
             return (
               <circle key={s.id} cx={x} cy={y} r={size(s.meanAll)} fill={col(s)} stroke={isSel ? 'var(--ink)' : 'var(--panel)'} strokeWidth={isSel ? 2.5 : 1} style={{ cursor: 'pointer' }}
                 onClick={() => !n.children && ctx.toggle(s.name)}
-                onMouseMove={(e) => showTip(e, `<b>${esc(s.name)}</b><br>${esc(s.id.split('|').slice(0, -1).join(' › '))}<br>mean ${fmtPct(s.meanAll)} · log2 ratio ${s.log2fc.toFixed(2)} · q ${fmtP(s.q)}`)} onMouseLeave={hideTip} />
+                onMouseMove={(e) => showTip(e, `<b>${esc(s.name)}</b><br>${esc(s.id.split('|').slice(0, -1).join(' › '))}<br>mean ${fmtPct(s.meanAll)}<br>log2 ratio ${s.log2fc.toFixed(2)}, q = ${fmtP(s.q)}`)} onMouseLeave={hideTip} />
             );
           })}
-          {labels !== 'none' && nodes.filter((n) => labels === 'all' ? n.depth > 1 : !n.children ? n.data.q < st.alpha : n.depth === 2 || (n.data.q < st.alpha && n.depth === laid.height - 1)).map((n) => {
-            const [x, y] = pos(n);
-            const s = n.data;
-            const r = size(s.meanAll);
-            const leaf = !n.children;
-            const halo = { pointerEvents: 'none' as const, paintOrder: 'stroke' as const, stroke: 'var(--panel)', strokeWidth: 3 };
-            if (layout === 'radial' && leaf) {
-              const deg = (n.x * 180) / Math.PI - 90;
-              const flip = n.x > Math.PI;
-              return <text key={'t' + s.id} transform={`rotate(${deg}) translate(${R + r + 4},0) rotate(${flip ? 180 : 0})`} textAnchor={flip ? 'end' : 'start'} dy="0.32em" fontSize={10}
-                fontWeight={s.q < st.alpha ? 700 : 400} style={{ ...halo, fill: s.q < st.alpha ? (s.log2fc > 0 ? 'var(--coral)' : 'var(--teal)') : undefined }}>{trunc(s.name, 24)}</text>;
-            }
-            return <text key={'t' + s.id} x={x} y={y - r - 4} textAnchor="middle" fontSize={leaf ? 9.5 : 11} fontWeight={leaf ? 400 : 700} style={halo}>{trunc(s.name, 24)}</text>;
+          {rim.map((n) => {
+            const s = n.data, [x, y] = pos(n), off = size(s.meanAll) + 4;
+            const deg = layout === 'radial' ? (n.x * 180) / Math.PI - 90 : 90;
+            const flip = layout === 'radial' && n.x > Math.PI;
+            return <text key={'t' + s.id} transform={`translate(${x},${y}) rotate(${deg}) translate(${off},0) rotate(${flip ? 180 : 0})`} textAnchor={flip ? 'end' : 'start'} dy="0.32em" fontSize={12}
+              fontWeight={isSig(s) ? 700 : 400} style={{ ...halo, fill: isSig(s) ? (s.log2fc > 0 ? 'var(--coral-ink)' : s.log2fc < 0 ? 'var(--teal)' : undefined) : undefined }}>{trunc(s.name, 24)}</text>;
           })}
+          {inner.map((l) => <g key={'t' + l.key} style={{ pointerEvents: 'none' }}>
+            {l.moved && <line x1={l.px} y1={l.py} x2={l.anchor === 'start' ? l.x - 2 : l.x + 2} y2={l.y - 4} stroke="var(--muted)" strokeWidth={0.8} />}
+            <text x={l.x} y={l.y} textAnchor={l.anchor} fontSize={12} fontWeight={600} style={halo}>{l.text}</text>
+          </g>)}
           <defs><linearGradient id="ht-grad">{Array.from({ length: 11 }, (_, k) => <stop key={k} offset={`${k * 10}%`} stopColor={diverging(k / 5 - 1)} />)}</linearGradient></defs>
-          <rect x={-S / 2 + 12} y={S / 2 - 34} width={150} height={9} fill="url(#ht-grad)" />
-          <text x={-S / 2 + 12} y={S / 2 - 12} fontSize={10}>−{lim.toFixed(1)}</text>
-          <text x={-S / 2 + 162} y={S / 2 - 12} fontSize={10} textAnchor="end">+{lim.toFixed(1)}</text>
-          <text x={-S / 2 + 12} y={S / 2 - 40} fontSize={10} style={{ fill: 'var(--muted)' }}>log2 median ratio</text>
+          <g transform={`translate(${-W / 2 + 2},${-H / 2 + 14})`}>
+            <text y={0} fontSize={12}>log2 median ratio</text>
+            <rect y={8} width={160} height={10} fill="url(#ht-grad)" />
+            <text y={33} fontSize={11}>−{lim.toFixed(1)}</text><text x={80} y={33} fontSize={11} textAnchor="middle">0</text><text x={160} y={33} fontSize={11} textAnchor="end">+{lim.toFixed(1)}</text>
+          </g>
         </svg>
       </Figure>
-      <p className="small muted">Heat trees (after metacoder) show where along the taxonomy a shift happens: a whole family moving together reads differently from a single genus. Ranks shown: Kingdom to {proc.rank}.</p>
+      <About>
+        <p>Heat trees (after metacoder) show where along the taxonomy a shift happens: a whole family moving together reads differently from a single genus. Levels shown: {ranks[0]} to {ranks[ranks.length - 1]}.</p>
+        <p>Node and edge size is the mean relative abundance; colour is the log2 median ratio {st.groupB}/{st.groupA}. A click on a leaf adds it to your selected taxa.</p>
+      </About>
     </div>
   );
 }

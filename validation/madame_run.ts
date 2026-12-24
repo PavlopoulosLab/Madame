@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseAbundanceTable, parseMetadata } from '../app/src/lib/core/parse';
 import { processDataset, groupsOf } from '../app/src/lib/core/process';
-import { runDA, METHODS } from '../app/src/lib/methods/da';
+import { runDA, TWO_GROUP_METHODS as METHODS } from '../app/src/lib/methods/da';
 import type { Settings } from '../app/src/lib/core/types';
 
 const [countsPath, groupsPath, A, B, out] = process.argv.slice(2);

@@ -1,13 +1,18 @@
 // STORMS reporting checklist (Strengthening The Organization and Reporting of Microbiome Studies; Mirzayi et al. 2021,
 // Nat Med). Items MADAME knows are filled from the data and settings; the others (study design, sampling, laboratory
 // work) are typed in and remembered for this dataset. Export as Markdown or TSV for the supplement.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { detectMarker, describeMarker } from '../../lib/core/marker';
 import { describeAbsolute } from '../../lib/core/absolute';
 import { describeFilters } from '../../lib/core/subset';
-import { RANKS, type Dataset } from '../../lib/core/types';
+import { isMissing } from '../../lib/core/missing';
+import { rankLabel } from '../../lib/core/process';
+import { type Dataset } from '../../lib/core/types';
+import { requiredVotes } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
+import { About } from '../../ui';
+import { rowsName } from '../compare/wording';
 
 interface Item { section: string; id: string; item: string; auto?: string; hint?: string }
 
@@ -34,7 +39,7 @@ function buildItems(ctx: Ctx): Item[] {
   const detected = detectMarker(dsAll);
   const marker = detected !== 'unknown' && looksAmplicon(dsAll) ? detected : 'unknown';
   const kind = dsAll.kind === 'functions' ? 'functional profiles (pathways / gene families)' : dsAll.kind === 'virome' ? 'viral OTUs (virome)' : dsAll.mags ? 'metagenome-assembled genomes' : marker !== 'unknown' ? `${marker} amplicon sequencing` : 'taxonomic profiles (sequencing approach, amplicon or shotgun: to add)';
-  const groupSizes = st.groupField ? levels.map((l) => `${l} (n=${groups.get(l)?.length ?? 0})`).join(', ') : '';
+  const groupSizes = st.groupField ? levels.map((l) => `${isMissing(l) ? 'without a value' : l} (n=${groups.get(l)?.length ?? 0})`).join(', ') : '';
   const isCtl = (s: string, f: string) => CONTROL_VALUE.test((dsAll.metadata[s]?.[f] ?? '').trim());
   const ctlFields = dsAll.metaFields.filter((f) => CONTROL_FIELD.test(f) && dsAll.samples.some((s) => isCtl(s, f)));
   const blanks = dsAll.samples.filter((s) => ctlFields.some((f) => isCtl(s, f))).length;
@@ -52,19 +57,21 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Methods: laboratory', id: '4.4', item: 'Sequencing platform, run and read length', hint: 'e.g. Illumina MiSeq 2×250 bp' },
     { section: 'Methods: laboratory', id: '4.5', item: 'Negative and positive controls (blanks, mock communities)', auto: blanks ? `${blanks} control samples (blank / negative / mock) found in the metadata (${ctlFields.join(', ')})${st.removedFeatures?.length ? `; ${st.removedFeatures.length} contaminant features removed (decontam-style, MADAME)` : ''}` : 'No blank or mock samples recognised in the metadata' },
     { section: 'Methods: laboratory', id: '4.6', item: 'Batch effects (runs, extraction batches) and correction', auto: dsAll.batchCorrection ? `Batch correction on “${dsAll.batchCorrection.field}” (MMUPHin-style), protecting ${dsAll.batchCorrection.covariates.join(', ') || 'no variables'}` : undefined },
-    { section: 'Methods: bioinformatics', id: '5.1', item: 'Processing pipeline, versions and parameters (denoising/clustering, profiling)', auto: `Input: ${dsAll.source}${dsAll.notes[0] ? ` (${dsAll.notes[0].slice(0, 120)})` : ''}`, hint: 'e.g. QIIME 2 2024.10 with DADA2; MetaPhlAn 4.1' },
+    { section: 'Methods: bioinformatics', id: '5.1', item: 'Processing pipeline, versions and parameters (denoising/clustering, profiling)', auto: `Input: ${dsAll.source}${dsAll.notes[0] ? ` (${dsAll.notes[0].replace(/[.;]\s*$/, '')})` : ''}`, hint: 'e.g. QIIME 2 2024.10 with DADA2; MetaPhlAn 4.1' },
     { section: 'Methods: bioinformatics', id: '5.2', item: 'Reference database for taxonomy and its version', hint: 'e.g. SILVA 138.1, GTDB r220, UNITE 10' },
-    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${proc.rank.toLowerCase()}-level taxa in ${proc.samples.length} samples analysed` },
-    { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${(dsAll.rankNames ? dsAll.rankNames[RANKS.indexOf(st.rank)] : st.rank)} level; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
+    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${rowsName(ds, proc)} in ${proc.samples.length} samples analysed` },
+    { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${proc.unranked ? 'Features as supplied (no taxonomy)' : `${rankLabel(ds, proc)} level`}; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
     { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
-    { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least two and at least half of the methods in the same direction at per-method adjusted P < ${st.alpha}` },
+    { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: ctx.methods.length > 1
+      ? `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least ${requiredVotes(ctx.methods.length)} of ${ctx.methods.length} methods in the same direction at per-method adjusted P < ${st.alpha}`
+      : `${ctx.methods.map((m) => m.name).join(', ')}; adjusted P < ${st.alpha}` },
     { section: 'Methods: statistics', id: '6.3', item: 'Handling of repeated measures / non-independence', auto: st.design?.block ? `Blocking factor ${st.design.block} in the design formula` : undefined, hint: 'Subject as block or random effect, or one sample per subject' },
-    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'See Time & studies › Sample size' },
+    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'The Sample size page estimates the power' },
     { section: 'Results', id: '7.1', item: 'Number of samples and reads after each filtering step', auto: `${dsAll.samples.length} samples loaded, ${ds.samples.length} after sample filters, ${proc.samples.length} after the depth cut-off; ${dsAll.features.length} features → ${proc.taxa.length} taxa` },
     { section: 'Results', id: '7.2', item: 'Effect sizes with confidence intervals, not only p-values', hint: 'Fold changes and intervals are in the differential-abundance table (TSV)' },
     { section: 'Discussion', id: '8.1', item: 'Limitations (compositionality, confounding, causality)', hint: 'Relative data; observational design; database coverage' },
     { section: 'Reproducibility', id: '9.1', item: 'Raw data deposition (accessions)', hint: 'e.g. ENA PRJEB…, SRA PRJNA…' },
-    { section: 'Reproducibility', id: '9.2', item: 'Processed data and analysis code', auto: 'MADAME session file, R / Python scripts and methods text (Reproduce › R / Python code)' },
+    { section: 'Reproducibility', id: '9.2', item: 'Processed data and analysis code', auto: 'MADAME session file, R / Python scripts and methods text (Report & export › Methods & exports)' },
   ];
 }
 
@@ -79,27 +86,30 @@ export default function Storms({ ctx }: { ctx: Ctx }) {
   const text = (it: Item) => [it.auto, notes[it.id]].filter(Boolean).join('. ');
   const done = items.filter((it) => text(it)).length;
   const md = () => ['# STORMS checklist', '', `Dataset: ${ctx.dsAll.name}`, '', '| Section | Item | Reported |', '|---|---|---|', ...items.map((it) => `| ${it.section} | ${it.id} ${it.item} | ${text(it).replace(/\|/g, '/') || '—'} |`)].join('\n');
+  const sections = [...new Set(items.map((it) => it.section))];
   return (
-    <div className="card">
-      <h2>STORMS reporting checklist</h2>
-      <p className="lede">The STORMS checklist (Mirzayi et al. 2021) lists what a microbiome paper should report. MADAME fills in what it knows from your data and settings (teal); add the rest (laboratory work, study design) below. Notes are kept in this browser for this dataset. Export it for the supplementary material. {done} of {items.length} items have content.</p>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <button className="btn small primary" onClick={() => download('STORMS_checklist.md', md(), 'text/markdown')}>Download (Markdown)</button>
-        <button className="btn small" onClick={() => download('STORMS_checklist.tsv', toTsv(['section', 'item', 'from MADAME', 'your notes'], items.map((it) => [it.section, `${it.id} ${it.item}`, it.auto ?? '', notes[it.id] ?? ''])))}>TSV</button>
+    <section className="card">
+      <h2>{done} of {items.length} items are filled in</h2>
+      <p className="lede">MADAME fills in what it knows from your data and settings. Add the study design and the laboratory work, then download the checklist for your supplement.</p>
+      <div className="fields">
+        <button className="btn primary" onClick={() => download('STORMS_checklist.md', md(), 'text/markdown')}>Download checklist (Markdown)</button>
+        <button className="btn" onClick={() => download('STORMS_checklist.tsv', toTsv(['section', 'item', 'from MADAME', 'your notes'], items.map((it) => [it.section, `${it.id} ${it.item}`, it.auto ?? '', notes[it.id] ?? ''])))}>Download as TSV</button>
       </div>
-      <div className="scroll">
-        <table className="data storms" data-nosort>
-          <thead><tr><th>Section</th><th>Item</th><th>From MADAME</th><th>Your notes</th></tr></thead>
-          <tbody>{items.map((it) => (
+      <div style={{ overflowX: 'auto' }}><table className="data storms" data-nosort style={{ minWidth: 760 }}>
+        <colgroup><col width="33%" /><col width="35%" /><col /></colgroup>
+        <thead><tr><th>Item</th><th>From MADAME</th><th>Your notes</th></tr></thead>
+        <tbody>{sections.map((section) => <Fragment key={section}>
+          <tr><th colSpan={3} scope="rowgroup">{section}</th></tr>
+          {items.filter((it) => it.section === section).map((it) => (
             <tr key={it.id}>
-              <td className="muted">{it.section}</td>
-              <td><b>{it.id}</b> {it.item}</td>
-              <td style={{ color: it.auto ? 'var(--teal)' : undefined, whiteSpace: 'normal', minWidth: 220 }}>{it.auto ?? <span className="muted">—</span>}</td>
-              <td style={{ minWidth: 240 }}><input className="input" style={{ width: '100%' }} value={notes[it.id] ?? ''} placeholder={it.hint ?? ''} onChange={(e) => put(it.id, e.target.value)} aria-label={`Notes for ${it.item}`} /></td>
+              <td>{it.id} {it.item}</td>
+              <td>{it.auto ?? <span className="muted">Not known</span>}</td>
+              <td><textarea className="input" rows={2} value={notes[it.id] ?? ''} placeholder={it.hint ?? ''} onChange={(e) => put(it.id, e.target.value.replace(/\n/g, ' '))} aria-label={`Notes for ${it.item}`} /></td>
             </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    </div>
+          ))}
+        </Fragment>)}</tbody>
+      </table></div>
+      <About title="About this checklist"><p>STORMS (Strengthening The Organization and Reporting of Microbiome Studies, Mirzayi et al. 2021) lists what a microbiome paper should report. Your notes are kept in this browser for this dataset.</p></About>
+    </section>
   );
 }

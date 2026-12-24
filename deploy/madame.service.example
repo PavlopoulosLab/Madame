@@ -12,6 +12,8 @@ Environment=PORT=8787 MADAME_HOST=127.0.0.1 MADAME_TRUST_PROXY=1 MADAME_SHARE_DI
 ExecStart=/usr/bin/node server-dist/index.mjs
 Restart=always
 RestartSec=5
+# a temporary folder of its own: files of R jobs are out of reach of other users of this machine
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

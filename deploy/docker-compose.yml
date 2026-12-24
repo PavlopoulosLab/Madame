@@ -7,7 +7,7 @@ services:
     build: { context: ../app, dockerfile: ../deploy/Dockerfile }   # or ../deploy/Dockerfile.r for the R methods
     restart: unless-stopped
     environment:
-      MADAME_TRUST_PROXY: "1"          # behind Caddy: take the client address from X-Forwarded-For (rate limits)
+      MADAME_TRUST_PROXY: "1"          # one proxy (Caddy) in front: limits use the client address it reports; see README.md
       MADAME_SHARE_DAYS: "30"
       MADAME_SHARE_TOTAL_MB: "2000"
     volumes: [ "madame-data:/data" ]

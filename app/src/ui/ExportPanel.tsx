@@ -64,13 +64,14 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
   };
   return (
     <div className="export-panel" ref={ref} role="dialog" aria-label="Export figure">
-      <div className="lbl">Publication ZIP</div>
-      <p className="small muted">Editable SVG, 600 dpi PNG on white, caption and workspace methods. Review dataset labels before sharing.</p>
+      <div className="cp-head"><b>Export this figure</b><button className="btn small" onClick={onClose} aria-label="Close">✕</button></div>
+      <div className="lbl">For a paper, as a ZIP</div>
+      <p className="small muted">Editable SVG, 600 dpi PNG on white, caption and methods text. Check the names in the figure before you share it.</p>
       <div className="row">
-        {[85,180].map((w,i)=><button key={w} className="btn small" disabled={busy || !svg} onClick={()=>publication(w)}>{i+1} {i?'columns':'column'} · {w} mm</button>)}
+        {[85,180].map((w,i)=><button key={w} className="btn small" disabled={busy || !svg} onClick={()=>publication(w)}>{i+1} {i?'columns':'column'} ({w} mm)</button>)}
       </div>
       <hr />
-      <div className="export-ask"  role="group" aria-label="Transparent background?">
+      <div className="export-ask" role="group" aria-label="Transparent background?">
         <div className="lbl" style={{ marginTop: 0 }}>Transparent background?</div>
         <div className="row" style={{ gap: 6 }}>
           <button type="button" className={'btn small' + (transparent === true ? ' primary' : '')} aria-pressed={transparent === true} onClick={() => setTransparent(true)}>Yes, transparent</button>
@@ -80,6 +81,7 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
           <div style={{ marginTop: 6 }}><Seg value={solid} options={[{ value: 'white', label: 'White' }, { value: 'theme', label: 'Theme colour' }] as { value: Background; label: string }[]} onChange={(b) => set({ background: b })} /></div>
         )}
         {transparent && o.format === 'jpeg' && <div className="small" style={{ marginTop: 6, color: 'var(--amber)' }}>JPEG cannot be transparent and will get a white background. Choose PNG, WebP, SVG or PDF to keep it transparent.</div>}
+        {transparent === null && <p className="small muted" style={{ margin: '6px 0 0' }}>Answer this to download the figure.</p>}
       </div>
       <div className="lbl">Format</div>
       <Seg value={o.format} options={[{ value: 'png', label: 'PNG' }, { value: 'svg', label: 'SVG' }, { value: 'pdf', label: 'PDF' }, { value: 'jpeg', label: 'JPEG' }, { value: 'webp', label: 'WebP' }] as { value: ImageFormat; label: string }[]} onChange={(f) => set({ format: f })} />
@@ -101,10 +103,9 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
       </div>
       <label className="small" style={{ display: 'block', marginBottom: 8 }}><input type="checkbox" checked={o.lightTheme} onChange={(e) => set({ lightTheme: e.target.checked })} /> Light colours (recommended for print, even in dark mode)</label>
       <Field label="File name"><input type="text" value={file} onChange={(e) => setFile(e.target.value)} /></Field>
-      {px && <div className="small muted" style={{ marginBottom: 8 }}>{px.width.toLocaleString()} × {px.height.toLocaleString()} px</div>}
-      {transparent === null && <div className="small muted" style={{ marginBottom: 6 }}>Choose whether the background is transparent to enable Download.</div>}
+      {px && <div className="small muted" style={{ marginBottom: 8 }}>{px.width.toLocaleString('en')} × {px.height.toLocaleString('en')} px</div>}
       {err && <div role="alert" className="note">{err}</div>}
-      <div className="row"><button className="btn primary" disabled={!svg || busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
+      <div className="row export-go"><button className="btn primary" disabled={!svg || busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
     </div>
   );
 }

@@ -1,11 +1,23 @@
-// Multi-term PERMANOVA (vegan::adonis2, by = "terms": sequential sums of squares) with optional strata,
-// and single-variable R² for every metadata variable ("variance explained" chart, as in Falony 2016 / Gacesa 2022).
-import { mulberry32 } from './stats';
+// Multi-term PERMANOVA (vegan::adonis2, by = "terms": sequential sums of squares) with optional strata. Covariates enter
+// before the variable of interest, so its row is adjusted for them, as in the differential models of the same design.
+// Also single-variable R² for every metadata variable ("variance explained" chart, as in Falony 2016 / Gacesa 2022).
+import { mulberry32, reaches } from './stats';
 import { invertSPD, type Design } from './lm';
 import { reportProgress } from '../progress';
 
 export interface PermTerm { term: string; df: number; ss: number; r2: number; F: number; p: number }
-export interface PermResult { rows: PermTerm[]; residual: { df: number; ss: number; r2: number }; total: { df: number; ss: number }; permutations: number; strata?: string }
+export interface PermResult {
+  /** in testing order: covariates, then the variable of interest, then the block when it is tested */
+  rows: PermTerm[];
+  /** the variable of interest: the one row adjusted for every covariate */
+  main: string;
+  /** the terms in testing order, e.g. "~ site + group" */
+  formula: string;
+  residual: { df: number; ss: number; r2: number };
+  total: { df: number; ss: number };
+  permutations: number;
+  strata?: string;
+}
 
 /** Gower-centred matrix G = −½ J D² J. */
 function gower(D: number[][]): number[][] {
@@ -40,35 +52,42 @@ export function permanovaDesign(Dfull: number[][], d: Design, perms = 999, block
   const D = S.map((i) => S.map((j) => Dfull[i][j]));
   const n = D.length;
   const G = gower(D);
-  const terms = d.terms.filter((t) => includeBlockTerm || t.type !== 'block');
+  const [main, ...others] = d.terms;
+  const terms = [...others.filter((t) => t.type !== 'block'), main, ...(includeBlockTerm ? others.filter((t) => t.type === 'block') : [])];
   const cum: number[][] = [];
   let cols = [0];
   for (const t of terms) { cols = [...cols, ...t.cols]; cum.push(cols); }
   const Hs = cum.map((c) => hat(d.X, c));
   const SST = G.reduce((s, r, i) => s + r[i], 0);
+  // a sum of squares that is only rounding error is zero, so perfect separation gives F = Infinity and ties are seen
+  const clean = (ss: number) => (Math.abs(ss) < 1e-12 * SST ? 0 : ss);
   const stats = (perm?: Int32Array) => {
     const tr = Hs.map((H) => trProd(G, H, perm));
-    const ss = tr.map((t, k) => t - (k ? tr[k - 1] : 0));
-    const res = SST - tr[tr.length - 1];
+    const ss = tr.map((t, k) => clean(t - (k ? tr[k - 1] : 0)));
+    const res = clean(SST - tr[tr.length - 1]);
     return { ss, res };
   };
   const obs = stats();
   const dfs = terms.map((t) => t.cols.length);
   const dfRes = n - 1 - dfs.reduce((a, b) => a + b, 0);
-  const Fobs = obs.ss.map((s, k) => (s / dfs[k]) / (obs.res / dfRes));
+  // no statistic exists when all samples are identical, no residual degrees of freedom are left, or a term has one level
+  const varies = D.some((r) => r.some((v) => v > 1e-12));
+  const testable = dfs.map((df) => varies && dfRes > 0 && df > 0);
+  const Fobs = obs.ss.map((s, k) => (testable[k] ? (s / dfs[k]) / (obs.res / dfRes) : NaN));
   const ge = new Array(terms.length).fill(0);
   const rng = mulberry32(seed);
   const groups: number[][] = blocks ? [...new Set(blocks)].map((b) => blocks.map((x, i) => (x === b ? i : -1)).filter((i) => i >= 0)) : [S.map((_, i) => i)];
   const perm = new Int32Array(n);
-  for (let p = 0; p < perms; p++) {
+  for (let p = 0; p < perms && testable.some(Boolean); p++) {
     if ((p & 15) === 0) reportProgress(p / perms);
     for (let i = 0; i < n; i++) perm[i] = i;
     for (const g of groups) for (let k = g.length - 1; k > 0; k--) { const r = Math.floor(rng() * (k + 1)); const a = g[k], b = g[r]; const t = perm[a]; perm[a] = perm[b]; perm[b] = t; }
     const st = stats(perm);
-    st.ss.forEach((s, k) => { if ((s / dfs[k]) / (st.res / dfRes) >= Fobs[k] - 1e-12) ge[k]++; });
+    st.ss.forEach((s, k) => { if (reaches((s / dfs[k]) / (st.res / dfRes), Fobs[k])) ge[k]++; });
   }
   return {
-    rows: terms.map((t, k) => ({ term: t.name, df: dfs[k], ss: obs.ss[k], r2: obs.ss[k] / SST, F: Fobs[k], p: (ge[k] + 1) / (perms + 1) })),
-    residual: { df: dfRes, ss: obs.res, r2: obs.res / SST }, total: { df: n - 1, ss: SST }, permutations: perms, strata: blocks ? 'within blocks' : undefined,
+    rows: terms.map((t, k) => ({ term: t.name, df: dfs[k], ss: obs.ss[k], r2: varies ? obs.ss[k] / SST : NaN, F: Fobs[k], p: Number.isNaN(Fobs[k]) ? NaN : (ge[k] + 1) / (perms + 1) })),
+    main: main.name, formula: `~ ${terms.map((t) => t.name).join(' + ')}`,
+    residual: { df: dfRes, ss: obs.res, r2: varies ? obs.res / SST : NaN }, total: { df: n - 1, ss: SST }, permutations: perms, strata: blocks ? 'within blocks' : undefined,
   };
 }

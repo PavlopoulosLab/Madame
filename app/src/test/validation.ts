@@ -1,3 +1,4 @@
+import { anosim, mirkat } from '../lib/stats/assoc';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { parseAbundanceTable, parseMetadata } from '../lib/core/parse';
@@ -7,7 +8,7 @@ import { diagnostics, clrEvidence } from '../lib/core/diagnostics';
 import { mulberry32, randPoisson } from '../lib/stats/stats';
 import { makeArchive } from '../features/reproduce/archive';
 import { unzipSync, strFromU8 } from 'fflate';
-import type { Settings } from '../lib/core/types';
+import type { Dataset, Settings } from '../lib/core/types';
 
 const read = (file:string) => readFileSync('../validation/'+file+'.tsv','utf8');
 function rows(file:string) {
@@ -72,7 +73,7 @@ for (const signal of [false,true]) {
     const ds={samples,features,counts,taxonomy:{},metadata,metaFields:['group','subject','batch'],isRelative:false,notes:[],source:'test',name:'test'};
     const proc=processDataset(ds,settings);
     const check=diagnostics({proc,ds,st:settings,idxA,idxB,design:null});
-    assert.ok(check.warnings.some(x=>x.includes('subject')) && check.warnings.some(x=>x.includes('batch')));
+    assert.ok(check.warnings.some(x=>x.includes('subject')) && check.confounding?.includes('batch'));
     const hits=runDA(proc,idxA,idxB).filter(x=>x.call!=='ns');
     if(hits.length) runsWithHits++;
     const tp=Number(signal && hits.some(x=>x.index===0 && x.call==='up'));
@@ -155,7 +156,7 @@ assert.deepEqual(Object.keys(pairedRows[0].methods),['clr_lm','aldex_glm','linda
 console.log('Upload, API and blocked-design checks passed');
 
 import { checkSettings } from '../lib/core/settings';
-import { WORKSPACE, TABS, tabFromHash, workflowGroup, matchesTool } from '../app/navigation';
+import { WORKSPACE, TABS, PATH, STEPS, neighbours, parentOf, tabFromHash, workflowGroup, workspaceOf, matchesTool } from '../app/navigation';
 import { alphaDiversity, distanceMatrix, pcoa, DISTANCES } from '../lib/stats/diversity';
 import { sampleDistances } from '../lib/stats/assoc';
 import { parseSession } from '../lib/io/session';
@@ -185,6 +186,14 @@ for (const t of TABS) {
   assert.equal(tabFromHash('#'+t.id),t.id);
   if (t.parent) assert.equal(workflowGroup(t.id),workflowGroup(t.parent));
 }
+// every page leads on: no dead end between loading data and the report, and each step is on the path
+assert.deepEqual(STEPS.map(g => g.step),[1,2,3,4,5]);
+assert.ok(STEPS.every(g => PATH.some(t => workspaceOf(t) === g)));
+for (const t of TABS) {
+  let at: typeof t.id = t.id, hops = 0;
+  if (at === 'home' || at === 'help') continue;
+  while (parentOf(at) !== 'code' && workspaceOf(at)?.id !== 'report') { const next: typeof t.id | undefined = neighbours(at).next; assert.ok(next && ++hops < 8, t.id); at = next; }
+}
 assert.ok(matchesTool('diversity','PCoA beta'));
 assert.ok(matchesTool('network','SparCC'));
 for (const kind of DISTANCES) {
@@ -195,6 +204,40 @@ for (const kind of DISTANCES) {
 }
 assert.throws(()=>sampleDistances({n:3},['Weighted UniFrac']),/needs a tree/);
 console.log('Settings, routing and distance regression checks passed');
+
+import { dataChecks, leftOut } from '../lib/core/checks';
+import { isMissing } from '../lib/core/missing';
+{
+  assert.ok(['', '  ', 'NA', 'n/a', 'NaN', 'null', 'Unknown', 'not collected', 'missing: control sample', null, undefined].every(isMissing));
+  assert.ok(!['none', '0', 'no', 'Nanopore', 'missing teeth'].some(isMissing));
+  const ids = ['s1','s2','s3','s4','s5'];
+  const study: Dataset = {name:'checks',source:'test',samples:ids,features:['x','y'],taxonomy:{},isRelative:false,notes:[],
+    counts:[[10,900,800,700,0],[5,100,200,300,0]],metaFields:['arm'],metadata:Object.fromEntries(ids.map((s,i)=>[s,{arm:i%2?'b':'a'}]))};
+  const st: Settings = {...settings,minDepth:100,groupField:'arm',groupA:'a',groupB:'b'};
+  const proc = processDataset(study,st), at = (g: string) => proc.samples.flatMap((s,j)=>study.metadata[s].arm===g?[j]:[]);
+  assert.deepEqual(leftOut(study,proc,st).map(x=>[x.sample,x.reads,x.reason]),[['s1',15,'below 100 reads'],['s5',0,'no reads']]);
+  const found = (over: Partial<Settings>, d = study) => { const s = {...st,...over}, p = processDataset(d,s);
+    return Object.fromEntries(dataChecks({dsAll:d,ds:d,proc:p,st:s,idxA:at('a'),idxB:at('b')}).map(c=>[c.id,c.level])); };
+  assert.equal(found({}).samples,'warn');
+  assert.equal(found({}).groups,'warn');
+  assert.equal(found({minDepth:1e6}).samples,'stop');
+  assert.equal(found({groupField:''},{...study,metaFields:[],metadata:{}}).metadata,'warn');
+  // a study with only numbers: every age is a group of one sample, so the design formula is offered, and it is judged by whether it works
+  const many = Array.from({length:10},(_,i)=>`p${i}`);
+  const aged: Dataset = {...study,samples:many,counts:[many.map((_,i)=>900+i*7),many.map((_,i)=>800-i*5)],metaFields:['age','plate'],metadata:Object.fromEntries(many.map((s,i)=>[s,{age:String(20+3*i),plate:String(120+6*i)}]))};
+  const groups = (design?: Partial<Settings['design']>) => { const s = {...st,groupField:'age',groupA:'20',groupB:'23',design:{enabled:!!design,main:'age',covariates:[],block:'',standardise:true,...design}} as Settings;
+    return dataChecks({dsAll:aged,ds:aged,proc:processDataset(aged,s),st:s,idxA:[0],idxB:[1]}).find(c=>c.id==='groups')!; };
+  assert.equal(groups().action,'Use a design formula');
+  assert.deepEqual([groups({}).level,groups({}).title],['ok','A design formula tests age']);
+  // the depth check says what the study design checks of the comparison say
+  const deep: Dataset = {...study,counts:[[1000,2500,1000,2500,0],[1000,2500,1000,2500,0]]}, deepProc = processDataset(deep,st);
+  const reads = (d: Dataset, p = deepProc) => dataChecks({dsAll:d,ds:d,proc:p,st,idxA:[0,2],idxB:[1,3]}).find(c=>c.id==='reads')!;
+  assert.deepEqual([reads(deep).level,/^b has more than twice the reads per sample of a \(5,000 against 2,000/.test(reads(deep).detail)],['warn',true]);
+  const even: Dataset = {...study,counts:[[1000,1500,1000,1500,0],[1000,1500,1000,1500,0]]};
+  assert.equal(reads(even,processDataset(even,st)).level,'ok');
+  assert.deepEqual([groups({covariates:['plate']}).level,/singular/.test(groups({covariates:['plate']}).detail)],['warn',true]);
+  console.log('Data checks passed');
+}
 
 import { cooccurrence } from '../lib/methods/network';
 import { metaAnalyse, harmonise, type StudyEffects } from '../lib/methods/meta';
@@ -244,3 +287,19 @@ assert.equal(rp.counts[2][0],rp.rel[2][0]);
 assert.throws(()=>parseSession(JSON.stringify({...session,settings:{...settings,groupField:'unknown'}})), /Missing metadata/);
 console.log('Subject detection, mixed blocks and measurement checks passed');
 import './workbench';
+import './parsing';
+import './statistics';
+import './pages';
+
+// distances that are all equal carry no information: no R, no p, and no say in the omnibus test
+{
+  const flat=Array.from({length:8},(_,i)=>Array.from({length:8},(_,j)=>i===j?0:.5)), zero=flat.map(r=>r.map(()=>0));
+  const real=flat.map((r,i)=>r.map((_,j)=>i===j?0:(i<4)===(j<4)?.2+.01*(i+j):.8-.01*(i+j)));
+  const y=[0,0,0,0,1,1,1,1], labels=y.map(v=>v?'B':'A');
+  for (const D of [flat,zero]) { const a=anosim(D,labels,99); assert.ok(Number.isNaN(a.R)&&Number.isNaN(a.p)); }
+  const both=mirkat([real,flat],y,null,'D',99), one=mirkat([real],y,null,'D',99);
+  assert.ok(Number.isNaN(both.kernels[1].p)&&Number.isNaN(both.kernels[1].R2));
+  assert.equal(both.kernels[0].p,one.kernels[0].p);
+  assert.ok(Number.isFinite(both.omnibusP)&&Number.isNaN(mirkat([zero,flat],y,null,'D',99).omnibusP));
+}
+console.log('Association tests without variation passed');

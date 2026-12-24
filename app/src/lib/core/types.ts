@@ -144,6 +144,8 @@ export interface DesignSettings { enabled: boolean; main: string; covariates: st
 
 /** A taxon table after filtering and collapsing, ready for analysis. */
 export interface Processed {
+  /** the table has no taxonomy: rows are the features as supplied, whatever `rank` says */
+  unranked?: boolean;
   rank: Rank;
   samples: string[];
   taxa: string[]; // display labels (unique)

@@ -13,6 +13,7 @@ import type { Dataset, Processed } from '../core/types';
 import { parseNewick, taxonomyTree, type PhyloTree } from '../core/newick';
 import { reportProgress, subProgress } from '../progress';
 import { distanceMatrix, type BasicDistance, type Distance } from './diversity';
+import { symEigen } from './eigen';
 import { logitFit } from './lm';
 import { matchTree, PHYLO_DISTANCES, unifrac, type PhyloDistance, type TreeMatch } from './phylo';
 import { mulberry32 } from './stats';
@@ -68,12 +69,13 @@ export function anosim(D: number[][], labels: string[], perms: number | number[]
   const g = Int32Array.from(labels, (l) => levels.indexOf(l));
   const I = new Int32Array(M), J = new Int32Array(M), d = new Float64Array(M);
   for (let j = 0, k = 0; j < n; j++) for (let i = j + 1; i < n; i++, k++) { I[k] = i; J[k] = j; d[k] = D[i][j]; }
+  const same = d.every((v) => v === d[0]); // equal distances have no ranks to compare
   const rk = rankAvg(d);
   const total = (M * (M + 1)) / 2, div = M / 2;
   const stat = (lab: Int32Array) => {
     let sw = 0, nw = 0;
     for (let k = 0; k < M; k++) if (lab[I[k]] === lab[J[k]]) { sw += rk[k]; nw++; }
-    return nw === 0 || nw === M ? NaN : ((total - sw) / (M - nw) - sw / nw) / div;
+    return nw === 0 || nw === M || same ? NaN : ((total - sw) / (M - nw) - sw / nw) / div;
   };
   const R = stat(g);
   let sw = 0, nw = 0;
@@ -99,97 +101,6 @@ export function anosim(D: number[][], labels: string[], perms: number | number[]
 }
 
 // ---------------- kernels ----------------
-/** Symmetric eigen-decomposition by Householder tridiagonalisation + implicit QL (JAMA tred2/tql2). A is n×n
- *  row-major; returns eigenvalues d and eigenvectors as the columns of V (row-major, unsorted). O(n³). */
-export function symEigen(A: Float64Array, n: number): { d: Float64Array; V: Float64Array } {
-  const V = Float64Array.from(A), d = new Float64Array(n), e = new Float64Array(n);
-  const v = (i: number, j: number) => i * n + j;
-  for (let j = 0; j < n; j++) d[j] = V[v(n - 1, j)];
-  for (let i = n - 1; i > 0; i--) {
-    let scale = 0, h = 0;
-    for (let k = 0; k < i; k++) scale += Math.abs(d[k]);
-    if (scale === 0) {
-      e[i] = d[i - 1];
-      for (let j = 0; j < i; j++) { d[j] = V[v(i - 1, j)]; V[v(i, j)] = 0; V[v(j, i)] = 0; }
-    } else {
-      for (let k = 0; k < i; k++) { d[k] /= scale; h += d[k] * d[k]; }
-      let f = d[i - 1], g = Math.sqrt(h);
-      if (f > 0) g = -g;
-      e[i] = scale * g; h -= f * g; d[i - 1] = f - g;
-      for (let j = 0; j < i; j++) e[j] = 0;
-      for (let j = 0; j < i; j++) {
-        f = d[j]; V[v(j, i)] = f; g = e[j] + V[v(j, j)] * f;
-        for (let k = j + 1; k <= i - 1; k++) { g += V[v(k, j)] * d[k]; e[k] += V[v(k, j)] * f; }
-        e[j] = g;
-      }
-      f = 0;
-      for (let j = 0; j < i; j++) { e[j] /= h; f += e[j] * d[j]; }
-      const hh = f / (h + h);
-      for (let j = 0; j < i; j++) e[j] -= hh * d[j];
-      for (let j = 0; j < i; j++) {
-        f = d[j]; g = e[j];
-        for (let k = j; k <= i - 1; k++) V[v(k, j)] -= f * e[k] + g * d[k];
-        d[j] = V[v(i - 1, j)]; V[v(i, j)] = 0;
-      }
-    }
-    d[i] = h;
-  }
-  for (let i = 0; i < n - 1; i++) {
-    V[v(n - 1, i)] = V[v(i, i)]; V[v(i, i)] = 1;
-    const h = d[i + 1];
-    if (h !== 0) {
-      for (let k = 0; k <= i; k++) d[k] = V[v(k, i + 1)] / h;
-      for (let j = 0; j <= i; j++) {
-        let g = 0;
-        for (let k = 0; k <= i; k++) g += V[v(k, i + 1)] * V[v(k, j)];
-        for (let k = 0; k <= i; k++) V[v(k, j)] -= g * d[k];
-      }
-    }
-    for (let k = 0; k <= i; k++) V[v(k, i + 1)] = 0;
-  }
-  for (let j = 0; j < n; j++) { d[j] = V[v(n - 1, j)]; V[v(n - 1, j)] = 0; }
-  if (n) V[v(n - 1, n - 1)] = 1;
-  e[0] = 0;
-  // tql2
-  for (let i = 1; i < n; i++) e[i - 1] = e[i];
-  if (n) e[n - 1] = 0;
-  let f = 0, tst1 = 0;
-  const eps = 2 ** -52;
-  for (let l = 0; l < n; l++) {
-    tst1 = Math.max(tst1, Math.abs(d[l]) + Math.abs(e[l]));
-    let m = l;
-    while (m < n) { if (Math.abs(e[m]) <= eps * tst1) break; m++; }
-    if (m > l) {
-      let iter = 0;
-      do {
-        if (++iter > 200) throw new Error('Eigen-decomposition did not converge.');
-        let g = d[l], p = (d[l + 1] - g) / (2 * e[l]), r = Math.hypot(p, 1);
-        if (p < 0) r = -r;
-        d[l] = e[l] / (p + r); d[l + 1] = e[l] * (p + r);
-        const dl1 = d[l + 1];
-        let h = g - d[l];
-        for (let i = l + 2; i < n; i++) d[i] -= h;
-        f += h;
-        p = d[m];
-        let c = 1, c2 = c, c3 = c, s = 0, s2 = 0;
-        const el1 = e[l + 1];
-        for (let i = m - 1; i >= l; i--) {
-          c3 = c2; c2 = c; s2 = s;
-          g = c * e[i]; h = c * p; r = Math.hypot(p, e[i]);
-          e[i + 1] = s * r; s = e[i] / r; c = p / r;
-          p = c * d[i] - s * g;
-          d[i + 1] = h + s * (c * g + s * d[i]);
-          for (let k = 0; k < n; k++) { h = V[v(k, i + 1)]; V[v(k, i + 1)] = s * V[v(k, i)] + c * h; V[v(k, i)] = c * V[v(k, i)] - s * h; }
-        }
-        p = (-s * s2 * c3 * el1 * e[l]) / dl1;
-        e[l] = s * p; d[l] = c * p;
-      } while (Math.abs(e[l]) > eps * tst1);
-    }
-    d[l] += f; e[l] = 0;
-  }
-  return { d, V };
-}
-
 export interface Kernel { K: Float64Array; n: number; negEigen: number; negShare: number }
 
 /** MiRKAT::D2K: K = −½ J D² J, then negative eigenvalues set to 0 (K made positive semi-definite). Row-major n×n. */
@@ -205,12 +116,14 @@ export function d2k(D: number[][]): Kernel {
   for (let k = 0; k < n; k++) { (d[k] < 0 ? neg : pos).push(k); if (d[k] < 0) sNeg -= d[k]; sAbs += Math.abs(d[k]); }
   // K = Σ_{λ>0} λ v vᵀ; equivalently B − Σ_{λ<0} λ v vᵀ, whichever needs fewer terms
   const useNeg = neg.length < pos.length, set = useNeg ? neg : pos;
-  const K = useNeg ? Float64Array.from(B) : new Float64Array(n * n);
+  const K = new Float64Array(n * n);
   const sg = useNeg ? -1 : 1;
+  for (const k of set) for (let i = 0; i < n; i++) {
+    const c = d[k] * V[k * n + i];
+    for (let j = i; j < n; j++) K[i * n + j] += c * V[k * n + j];
+  }
   for (let i = 0; i < n; i++) for (let j = i; j < n; j++) {
-    let s = 0;
-    for (const k of set) s += d[k] * V[i * n + k] * V[j * n + k];
-    const val = (useNeg ? (B[i * n + j] + B[j * n + i]) / 2 : 0) + sg * s;
+    const val = (useNeg ? (B[i * n + j] + B[j * n + i]) / 2 : 0) + sg * K[i * n + j];
     K[i * n + j] = val; K[j * n + i] = val;
   }
   return { K, n, negEigen: neg.length, negShare: sAbs > 0 ? sNeg / sAbs : 0 };
@@ -269,6 +182,8 @@ export function mirkat(Ds: number[][][], y: number[], X: number[][] | null, type
     return s;
   };
   const P = typeof perms === 'number' ? perms : perms.length, nk = Ds.length;
+  // equal distances give a kernel that no permutation changes: there is nothing to test, and it does not enter the omnibus
+  const usable = Ds.map((D) => D.some((r, i) => r.some((v, j) => i !== j && v !== D[0][1])));
   // Q_all[k][0] = observed, Q_all[k][b + 1] = permutation b (the same permutation for every kernel)
   const Qall = Array.from({ length: nk }, () => new Float64Array(P + 1));
   for (let k = 0; k < nk; k++) Qall[k][0] = quad(kern[k].K, res) / s2;
@@ -284,8 +199,8 @@ export function mirkat(Ds: number[][][], y: number[], X: number[][] | null, type
   // p_all = 1 − (rank − 1)/(nperm + 1) within each kernel (average ranks), as MiRKAT
   const pAll = Qall.map((q) => { const r = rankAvg(q); return Float64Array.from(r, (x) => 1 - (x - 1) / (P + 1)); });
   let omnibusP = NaN;
-  if (nk > 1) {
-    const minP = new Float64Array(P + 1).map((_, b) => { let m = Infinity; for (let k = 0; k < nk; k++) if (pAll[k][b] < m) m = pAll[k][b]; return m; });
+  if (nk > 1 && usable.some(Boolean)) {
+    const minP = new Float64Array(P + 1).map((_, b) => { let m = Infinity; for (let k = 0; k < nk; k++) if (usable[k] && pAll[k][b] < m) m = pAll[k][b]; return m; });
     omnibusP = rankAvg(minP)[0] / (P + 1);
   }
   // kernel R² (MiRKAT returnR2): squared correlation of vec(K) with vec(z zᵀ), z = standardised y (no covariates)
@@ -300,7 +215,7 @@ export function mirkat(Ds: number[][][], y: number[], X: number[][] | null, type
   });
   reportProgress(1);
   return {
-    kernels: kern.map((k, i) => ({ name: names?.[i] ?? `K${i + 1}`, Q: Qall[i][0], p: pAll[i][0], R2: R2[i], negEigen: k.negEigen, negShare: k.negShare })),
+    kernels: kern.map((k, i) => ({ name: names?.[i] ?? `K${i + 1}`, Q: Qall[i][0], p: usable[i] ? pAll[i][0] : NaN, R2: usable[i] ? R2[i] : NaN, negEigen: k.negEigen, negShare: k.negShare })),
     omnibusP, n, covariateDf: px - 1, type, permutations: P, s2,
   };
 }

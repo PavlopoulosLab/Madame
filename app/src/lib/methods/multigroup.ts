@@ -9,12 +9,13 @@
 import { bh, kruskalWallis, mannWhitney } from '../stats/stats';
 import { permanova } from '../stats/diversity';
 import { reportProgress, subProgress } from '../progress';
+import { isMissing } from '../core/missing';
 
 export interface PairResult { a: string; b: string; fc: number[]; p: number[]; q: number[] }
 export interface MultiGroupResult { levels: string[]; pGlobal: number[]; qGlobal: number[]; means: number[][]; pairs: PairResult[] }
 
 export function multiGroup(clr: number[][], rel: number[][], groups: Record<string, number[]>): MultiGroupResult {
-  const levels = Object.keys(groups).filter((l) => groups[l].length >= 2);
+  const levels = Object.keys(groups).filter((l) => !isMissing(l) && groups[l].length >= 2);
   const pGlobal = clr.map((row) => kruskalWallis(levels.map((l) => groups[l].map((j) => row[j]))).p);
   const means = rel.map((row) => levels.map((l) => groups[l].reduce((s, j) => s + row[j], 0) / groups[l].length));
   const pairs: PairResult[] = [];
@@ -29,7 +30,7 @@ export function multiGroup(clr: number[][], rel: number[][], groups: Record<stri
 
 /** Global and pairwise PERMANOVA (BH-adjusted pairwise p-values). */
 export function pairwisePermanova(D: number[][], labels: string[], perms: number) {
-  const levels = [...new Set(labels)].filter((l) => labels.filter((x) => x === l).length >= 2);
+  const levels = [...new Set(labels)].filter((l) => !isMissing(l) && labels.filter((x) => x === l).length >= 2);
   const keepAll = labels.map((l, i) => (levels.includes(l) ? i : -1)).filter((i) => i >= 0);
   const sub = (idx: number[]) => idx.map((i) => idx.map((j) => D[i][j]));
   // one slot of the progress range per test (global + pairs), so permanova's own progress does not reset the bar
@@ -43,18 +44,19 @@ export function pairwisePermanova(D: number[][], labels: string[], perms: number
     pairs.push({ a: levels[i], b: levels[k], R2: r.R2, F: r.F, p: r.p, q: NaN });
     reportProgress((1 + pairs.length) / total);
   }
-  const q = bh(pairs.map((x) => x.p));
-  pairs.forEach((x, i) => (x.q = q[i]));
+  // a pair without a test (identical samples) must not raise the q-values of the others
+  const tested = pairs.filter((x) => Number.isFinite(x.p)), q = bh(tested.map((x) => x.p));
+  tested.forEach((x, i) => (x.q = q[i]));
   return { levels, global, pairs };
 }
 
 /** Per-subject slopes of CLR against time, compared between groups. */
 export function groupByTime(clr: number[][], subjectOf: string[], timeOf: number[], groupOf: string[]) {
-  const subjects = [...new Set(subjectOf.filter((s, j) => s && Number.isFinite(timeOf[j])))];
+  const subjects = [...new Set(subjectOf.filter((s, j) => !isMissing(s) && Number.isFinite(timeOf[j])))];
   const idx = subjects.map((s) => subjectOf.map((x, j) => (x === s && Number.isFinite(timeOf[j]) ? j : -1)).filter((j) => j >= 0)).map((v, k) => ({ s: subjects[k], v }));
-  const usable = idx.filter((x) => new Set(x.v.map((j) => timeOf[j])).size >= 2);
   const grpOfSubject = (v: number[]) => groupOf[v[0]];
-  const levels = [...new Set(usable.map((x) => grpOfSubject(x.v)))].filter(Boolean);
+  const usable = idx.filter((x) => new Set(x.v.map((j) => timeOf[j])).size >= 2 && !isMissing(grpOfSubject(x.v)));
+  const levels = [...new Set(usable.map((x) => grpOfSubject(x.v)))];
   const slopeOf = (row: number[], v: number[]) => {
     const t = v.map((j) => timeOf[j]), y = v.map((j) => row[j]);
     const mt = t.reduce((a, b) => a + b, 0) / t.length, my = y.reduce((a, b) => a + b, 0) / y.length;

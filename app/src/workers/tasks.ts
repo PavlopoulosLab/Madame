@@ -3,7 +3,7 @@
 import type { Processed, Settings } from '../lib/core/types';
 import { runDA } from '../lib/methods/da';
 import { runDesignDA } from '../lib/methods/designDA';
-import { cooccurrence, type Assoc } from '../lib/methods/network';
+import { cooccurrence, differentialAssociations, sparccMatrix, strongestEdges, type Assoc, type Net } from '../lib/methods/network';
 import { sparcc, sparccPermutation } from '../lib/methods/sparcc';
 import { permanova, type Distance } from '../lib/stats/diversity';
 import type { DistSource } from '../lib/stats/assoc';
@@ -15,6 +15,7 @@ import { breakaway } from '../lib/stats/richness';
 import { modules, nodf, nullTest } from '../lib/stats/bipartiteNet';
 import { crossValidate, trainTest, type MLOptions } from '../lib/methods/ml';
 import { harmonise, studyEffects, type Study } from '../lib/methods/meta';
+import { isMissing } from '../lib/core/missing';
 import { reportProgress, subProgress } from '../lib/progress';
 import { adjustBatch } from '../lib/methods/batch';
 import { dbrda, rpca } from '../lib/stats/ordination';
@@ -30,14 +31,12 @@ import { computeLayout, type Layout, type LEdge, type LNode } from '../features/
 
 type NetOpts = { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null };
 
-// per-worker cache of expensive intermediate results (e.g. SparCC matrices), small and bounded
-const cache = new Map<string, unknown>();
-function cached<T>(key: string, fn: () => T): T {
-  if (cache.has(key)) return cache.get(key) as T;
-  const v = fn();
-  cache.set(key, v);
-  if (cache.size > 8) cache.delete(cache.keys().next().value!);
-  return v;
+/** PERMANOVA over the samples that have a value; the ones without are not a group of their own */
+function groupPermanova(D: number[][], labels: string[], perms: number) {
+  const keep = labels.map((_, j) => j).filter((j) => !isMissing(labels[j]));
+  const known = keep.map((j) => labels[j]), groups = new Set(known).size, n = keep.length;
+  if (groups < 2 || groups >= n) return { F: NaN, R2: NaN, p: NaN, n };
+  return { ...permanova(n === labels.length ? D : keep.map((i) => keep.map((j) => D[i][j])), known, perms), n };
 }
 
 /** Bray–Curtis on relative abundances (features × samples), for before/after batch checks */
@@ -102,14 +101,14 @@ export const TASKS = {
     const res = subProgress(0, 0.4, () => adjustBatch(a.counts, a.batch, a.covCols));
     const summary = (C: number[][], lo: number, hi: number) => subProgress(lo, hi, () => {
       const D = brayCurtis(C);
-      return { pc: pcoa(D, 2), batch: subProgress(0, 0.5, () => permanova(D, a.batch, 199)), cov: a.covLabel ? subProgress(0.5, 1, () => permanova(D, a.covLabel!, 199)) : null };
+      return { pc: pcoa(D, 2), batch: subProgress(0, 0.5, () => groupPermanova(D, a.batch, 199)), cov: a.covLabel ? subProgress(0.5, 1, () => groupPermanova(D, a.covLabel!, 199)) : null };
     });
     return { ...res, before: summary(a.counts, 0.4, 0.7), after: summary(res.adjusted, 0.7, 1) };
   },
-  /** cytoscape.js network layouts (headless) */
   pairwisePermanova: async (a: MatrixInput & { keep: number[]; labels: string[]; perms: number }) => {
     const D = await matrix(a);
-    return pairwisePermanova(a.keep.map(i => a.keep.map(j => D[i][j])), a.labels, a.perms);
+    const known = a.keep.map((_, k) => k).filter(k => !isMissing(a.labels[k])), rows = known.map(k => a.keep[k]);
+    return pairwisePermanova(rows.map(i => rows.map(j => D[i][j])), known.map(k => a.labels[k]), a.perms);
   },
   randomForest: (a: { X: number[][]; labels: string[]; trees: number; blocks?: string[] }) => randomForest(a.X, a.labels, { trees: a.trees, blocks:a.blocks }),
   /** LEfSe: Kruskal–Wallis on every clade, then bootstrapped LDA effect sizes */
@@ -117,29 +116,33 @@ export const TASKS = {
   nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
   powerPermanova: async (a: MatrixInput & { idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(await matrix(a), a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
+  /** network layouts: d3 or headless cytoscape.js */
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),
-  /** two-group differential abundance (CLR-t, Wilcoxon, ALDEx2-like, LinDA-like, consensus) */
-  da: (a: { proc: Processed; idxA: number[]; idxB: number[]; alpha: number }) => runDA(a.proc, a.idxA, a.idxB, a.alpha),
-  /** whichever applies: design formula when given, else two groups */
+  /** differential abundance: the design formula when given, else two groups */
   differential: (a: { proc: Processed; alpha: number; idxA?: number[]; idxB?: number[]; design?: { d: Design; col: number } }) =>
     a.design ? runDesignDA(a.proc, a.design.d, a.design.col, a.alpha) : runDA(a.proc, a.idxA!, a.idxB!, a.alpha),
-  /** design-formula differential abundance */
-  designDA: (a: { proc: Processed; design: Design; col: number; alpha: number }) => runDesignDA(a.proc, a.design, a.col, a.alpha),
 
-  /** one network, or two (compare mode) plus the network on all samples */
-  networks: (a: { proc: Processed; sets: number[][]; opts: NetOpts; cacheKey: string }) =>
-    a.sets.map((s, k) => subProgress(k / a.sets.length, (k + 1) / a.sets.length, () => cooccurrence(a.proc, s, {
-      ...a.opts,
-      // SparCC does not depend on the edge thresholds: keep it, so moving a slider only re-thresholds
-      sparccFn: (counts) => cached(`${a.cacheKey}|${k}|${counts.length}`, () => sparcc(counts, { iter: 20 })),
-    }))),
+  /** SparCC for each set of samples (taxa × samples counts). Kept by the page: moving a threshold only rebuilds the edges */
+  sparccMatrices: (a: { counts: number[][][] }) =>
+    a.counts.map((c, k) => subProgress(k / a.counts.length, (k + 1) / a.counts.length, () => sparccMatrix(c))),
+  /** one network per set of samples; with two sets (compare mode) also how their associations differ */
+  networks: (a: { proc: Processed; sets: number[][]; opts: NetOpts; sc?: (number[][] | null)[] | null; draw: number }) => {
+    const nets = a.sets.map((s, k) => subProgress(k / a.sets.length, (k + 1) / a.sets.length, () => cooccurrence(a.proc, s, { ...a.opts, sc: a.sc?.[k] })));
+    return {
+      // the list of tested pairs (millions for large tables) stays here
+      nets: nets.map((n): Net => ({ ...n, pairs: [] })),
+      // edges to draw when there are more than `draw`; the clone keeps them the same objects as in nets
+      drawn: strongestEdges(nets, a.draw),
+      diff: nets.length === 2 ? differentialAssociations(nets[0], nets[1], a.opts.minAbs) : null,
+    };
+  },
   /** SparCC permutation p-values for the given counts (taxa × samples) */
   sparccPermutation: async (a: { counts: number[][]; perms: number }) => {
     const obs = subProgress(0, 0.1, () => sparcc(a.counts, { iter: 20 }));
     return subProgress(0.1, 1, () => sparccPermutation(a.counts, obs, { perms: a.perms }));
   },
 
-  permanova: (a: { D: number[][]; labels: string[]; perms: number }) => permanova(a.D, a.labels, a.perms),
+  permanova: (a: { D: number[][]; labels: string[]; perms: number }) => groupPermanova(a.D, a.labels, a.perms),
   permanovaDesign: (a: { D: number[][]; design: Design; perms: number; blocks?: string[] }) => permanovaDesign(a.D, a.design, a.perms, a.blocks),
   /** single-variable PERMANOVA R² for every metadata field (Falony et al. 2016) */
   varianceExplained: (a: { D: number[][]; samples: string[]; metadata: Record<string, Record<string, string>>; fields: string[]; perms: number }) => {
@@ -148,7 +151,7 @@ export const TASKS = {
       reportProgress(k / a.fields.length);
       const vals = a.samples.map((s) => a.metadata[s]?.[f] ?? '');
       const type = fieldType(vals);
-      const lv = new Set(vals.filter((v) => v)).size;
+      const lv = new Set(vals.filter((v) => !isMissing(v))).size;
       if (type === 'categorical' && (lv < 2 || lv >= a.samples.length * 0.8)) return;
       try {
         const d = buildDesign(a.samples, a.metadata, { main: { name: f, type }, covariates: [], standardise: true });
@@ -192,8 +195,10 @@ export const TASKS = {
   /** machine learning across studies: within-study CV, study-to-study transfer, leave-one-study-out */
   crossStudy: async (a: { studies: Study[]; settings: Settings; rank: string; opts: MLOptions }) => {
     const eff = a.studies.map((s) => studyEffects(s, { ...a.settings, minPrevalence: 0, minRelAbundance: 0, minCount:0, varDrop:0 }, 'clr'));
-    if(a.studies.some(s=>s.a===s.b)||eff.some(e=>Math.min(e.nA,e.nB)<a.opts.folds))
-      throw Error('Each study needs distinct groups and at least one sample per group per fold.');
+    a.studies.forEach((s, i) => {
+      if (s.a === s.b) throw Error(`${s.name}: choose two different groups.`);
+      if (Math.min(eff[i].nA, eff[i].nB) < a.opts.folds) throw Error(`${s.name} has ${eff[i].nA} and ${eff[i].nB} usable samples in its groups; ${a.opts.folds} folds need at least ${a.opts.folds} in each.`);
+    });
     const groups = harmonise(eff, a.rank).filter((g) => g.members.every((m) => m !== null));
     if(!groups.length) throw Error('No unambiguous features are shared across studies.');
     const data = eff.map((e, s) => {

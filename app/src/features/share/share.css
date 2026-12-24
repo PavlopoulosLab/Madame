@@ -1,0 +1,8 @@
+/* The Share dialog, beyond what styles.css gives it */
+.share-dialog .figure-head { flex-wrap: nowrap; }
+.share-dialog .figure-head h2 { margin: 0; }
+.share-dialog .seg + .share-body { margin-top: 14px; }
+.share-body p { margin: 0 0 10px; }
+.share-copy { display: flex; align-items: center; gap: 8px; }
+.share-copy .btn { flex: none; min-height: 36px; }
+.share-qr img { display: block; width: 100%; }

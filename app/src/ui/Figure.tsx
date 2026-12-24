@@ -1,25 +1,26 @@
 // Card-level figure wrapper: title, subtitle, tools, export menu and data download.
 import { PublicationContext } from "./PublicationContext";
-import { manuscript } from "../features/reproduce/manuscript";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { FigureColorPanel, useFigureColors, useRecolor } from './FigureColors';
 import { FigureStylePanel, isDefaultStyle, useFigureStyle, useRestyle } from './FigureStyle';
 import { colorStore } from './palette';
 import { ExportPanel } from './ExportPanel';
 import { reportStore } from '../lib/io/report';
+import { announce } from '../lib/announce';
 import { serializeSvg } from '../lib/io/export';
 
 export function Figure(props: { title: string; subtitle?: ReactNode; name: string; children: ReactNode; tools?: ReactNode; onCsv?: () => void }) {
-  const workspace = useContext(PublicationContext);
+  const publication = useContext(PublicationContext);
   const description = () => {
     const caption = capRef.current?.textContent?.trim() || '';
-    const methods = workspace ? manuscript(workspace, location.hash.split('/')[0]==='#differential').text : '';
-    return [props.title,caption,'Workspace methods',methods].filter(Boolean).join('\n\n');
+    const methods = publication?.methods(props.name) ?? '';
+    return [props.title,caption,'Methods',methods].filter(Boolean).join('\n\n');
   };
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState(false);
-  const capRef = useRef<HTMLParagraphElement>(null);
+  const { cut, chart } = useChart(ref);
+  const capRef = useRef<HTMLDivElement>(null);
   const svg = () => ref.current?.querySelector('svg') as SVGSVGElement | null;
   const [colOpen, setColOpen] = useState(false);
   const [fc, setFc] = useFigureColors(props.name);
@@ -46,7 +47,15 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
       if (e.key === 'Escape') trigger?.focus();
     };
     panel.addEventListener('keydown', restore);
-    return () => panel.removeEventListener('keydown', restore);
+    // the panel covers the controls after it, so it closes when the keyboard leaves it
+    const leave = (e: FocusEvent) => { if (!panel.parentElement?.contains(e.target as Node)) closeAll(); };
+    document.addEventListener('focusin', leave);
+    return () => {
+      panel.removeEventListener('keydown', restore);
+      document.removeEventListener('focusin', leave);
+      // the panel is gone by now: focus that was inside it has fallen to <body>
+      if (document.activeElement === document.body) trigger?.focus({ preventScroll: true });
+    };
   }, [open, styleOpen, colOpen]);
   useEffect(() => {
     if (!max) return;
@@ -69,11 +78,12 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
       <div className="figure-head">
         <div>
           <h2>{props.title}</h2>
-          {props.subtitle && <p ref={capRef} className="lede" style={{ margin: 0 }}>{props.subtitle}</p>}
+          {props.subtitle && <div ref={capRef} className="lede">{props.subtitle}</div>}
         </div>
         {props.tools && <div className="figure-tools plot-options" role="group" aria-label={props.title + ' options'}>{props.tools}</div>}
         <div className="figure-tools plot-actions" role="group" aria-label={props.title + ' actions'}>
           <button className="btn small fig-max-btn" title={max ? 'Close full screen (Esc)' : 'Show full screen'} aria-pressed={max} onClick={() => { closeAll(); setMax(!max); }}>{max ? '✕ Close' : <svg viewBox="0 0 16 16" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>}{max ? '' : <span className="sr-only">Full screen</span>}</button>
+          {chart && <>
           <span style={{ position: 'relative' }}>
             <button className={'btn small' + (!isDefaultStyle(fs.own) ? ' tinted' : '')} title="Style: label sizes, font, point size, line width, opacity, gridlines, legend, width" aria-expanded={styleOpen} onClick={() => { const v = !styleOpen; closeAll(); setStyleOpen(v); }}>
               <span className="aa-ico" aria-hidden>Aa</span> Style ▾
@@ -94,15 +104,40 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
             const chart = svg();
             if (!chart) return;
             reportStore.add({name: props.name, title: props.title, caption: capRef.current?.textContent ?? '',
-              methods: description(), settings: workspace ? structuredClone(workspace.st) : undefined,
+              methods: description(), settings: publication ? structuredClone(publication.settings()) : undefined,
               svg: serializeSvg(chart,{format:'svg',widthMm:180}), view: location.hash.split('/')[0]});
-            setAdded(true);
+            setAdded(true); announce('Added to the ZIP');
             window.setTimeout(() => setAdded(false), 1600);
           }}>{added ? 'Added ✓' : 'Add to ZIP'}</button>
+          </>}
           {props.onCsv && <button className="btn small" title="Download the data behind this figure" onClick={props.onCsv}>TSV</button>}
         </div>
       </div>
+      {cut && !max && <p className="fig-hint">The chart is wider than this space. Scroll it sideways, or open it full screen.</p>}
       <div className="figure-body" ref={ref}>{props.children}</div>
     </div>
   );
+}
+
+/** Whether there is a chart, and whether it is wider than its frame (phones). Also sets the least readable width of the chart from its own drawing size. */
+function useChart(ref: RefObject<HTMLDivElement | null>) {
+  const [cut, setCut] = useState(false);
+  const [chart, setChart] = useState(true); // false for a figure that holds a table only
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      setChart(!el.childElementCount || !!el.querySelector('svg:not(.tool-logo)') || !el.querySelector('table'));
+      const svgs = [...el.querySelectorAll('svg')], width = svgs.reduce((w, s) => Math.max(w, s.viewBox.baseVal?.width ?? 0), 0);
+      // a chart shrinks to 80% of the size it is drawn at, then it scrolls: smaller text could not be read
+      for (const s of svgs) if (s.viewBox.baseVal?.width) s.style.setProperty('--least', Math.round(0.8 * Math.min(1140, s.viewBox.baseVal.width, Number(s.getAttribute('width')) || Infinity, parseFloat(s.style.maxWidth) || Infinity)) + 'px');
+      if (width) el.style.setProperty('--fig-min', `${Math.min(1140, width)}px`);
+      setCut(el.scrollWidth > el.clientWidth + 8);
+    };
+    const size = new ResizeObserver(check), content = new MutationObserver(check); // charts arrive after the calculation
+    size.observe(el);
+    content.observe(el, { childList: true, subtree: true });
+    return () => { size.disconnect(); content.disconnect(); };
+  }, [ref]);
+  return { cut, chart };
 }

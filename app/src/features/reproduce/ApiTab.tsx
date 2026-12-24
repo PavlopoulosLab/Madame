@@ -3,18 +3,19 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { openapi } from '../../../server/openapi';
 import { buildState } from '../../lib/io/share';
+import { About, Field, Seg } from '../../ui';
 
 // ---------- spec → endpoint list ----------
 type Group = 'analysis' | 'example' | 'public' | 'share' | 'meta';
-interface Param { name: string; in: 'query' | 'path'; enum?: string[]; type: string; description?: string; required?: boolean; default?: string }
+interface Param { name: string; in: 'query' | 'path' | 'header'; enum?: string[]; type: string; description?: string; required?: boolean; default?: string }
 interface Endpoint { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; description?: string; group: Group; params: Param[]; body: boolean; jsonBody?: boolean }
 
 const GROUPS: { id: Group; title: string; text: string }[] = [
-  { id: 'analysis', title: 'Analysis', text: 'POST a table (or use the example) and get results. Stateless: nothing is stored.' },
-  { id: 'example', title: 'Example data', text: 'Files of the built-in simulated IBD vs control dataset.' },
-  { id: 'public', title: 'Public data relay', text: 'Server-side relay to SRAscout and MGnify (they send no CORS headers).' },
-  { id: 'share', title: 'Shared links', text: 'Opt-in snapshot links: the only endpoints that store data, for a limited time. Settings-only links need no server.' },
-  { id: 'meta', title: 'Meta', text: 'Index, health and this API description.' },
+  { id: 'analysis', title: 'Analysis', text: 'Send a table, or use the example, and get the results back. Nothing is stored.' },
+  { id: 'example', title: 'Example data', text: 'The files of the built-in simulated IBD and control dataset.' },
+  { id: 'public', title: 'Public data', text: 'Passes your search on to SRAscout and MGnify, which web pages cannot call directly (they send no CORS headers).' },
+  { id: 'share', title: 'Shared links', text: 'The only endpoints that store data, and only for a limited time. Links that hold settings alone need no server.' },
+  { id: 'meta', title: 'About the API', text: 'Index, status and the machine-readable description of this API.' },
 ];
 
 const SRASCOUT_PARAMS: Param[] = [
@@ -35,6 +36,7 @@ function buildEndpoints(): Endpoint[] {
       if (path === '/public/srascout/projects') params = SRASCOUT_PARAMS;
       if (path === '/public/mgnify/{accession}') params = params.map((p) => ({ ...p, default: 'PRJEB1220', description: 'BioProject, SRA study or MGYS accession' }));
       if (path === '/example/{file}') params = params.map((p) => ({ ...p, default: 'metadata' }));
+      if (method === 'delete') params = [...params, { name: 'token', in: 'header', type: 'string', required: true, description: 'Delete token returned when the snapshot was created' }];
       out.push({ id: `${method} ${path}`, method: method.toUpperCase() as Endpoint['method'], path, summary: op.summary, description: op.description, group, params, body: !!op.requestBody && path !== '/share', jsonBody: path === '/share' });
     }
   }
@@ -118,13 +120,14 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
   const qs = new URLSearchParams(queryParams.filter((p) => params[p.name] && params[p.name] !== 'false' && !(p.name === 'format' && params[p.name] === 'json')).map((p) => [p.name, params[p.name]])).toString();
   const relUrl = `/api/v1${path === '/' ? '' : path}${qs ? '?' + qs : ''}`;
   const absUrl = apiOrigin() + relUrl;
+  const token = ep.params.some((p) => p.in === 'header') ? params.token || '' : null;
   const multipart = ep.body && !useExample;
   const missingTable = (ep.body && !useExample && !files.table) || (!!ep.jsonBody && !jsonText.trim());
 
   const snippet = useMemo(() => {
     if (lang === 'curl') {
       if (ep.method === 'GET') return `curl "${absUrl}"`;
-      if (ep.method === 'DELETE') return `curl -X DELETE "${absUrl}"`;
+      if (ep.method === 'DELETE') return `curl -X DELETE "${absUrl}" \\\n  -H "Authorization: Bearer ${token || '<deleteToken>'}"`;
       if (ep.jsonBody) return `curl -X POST "${absUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d @snapshot.json`;
       if (!multipart) return `curl -X POST "${absUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ example: true, ...(Object.keys(cleanSettings).length ? { settings: cleanSettings } : {}) })}'`;
       const parts = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `-F ${k}=@${files[k]!.name}`);
@@ -138,7 +141,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
       const pqArg = Object.keys(q).length ? ', params=params' : '';
       const out = params.format === 'tsv' || ep.path.startsWith('/example') ? 'print(r.text)' : 'print(r.json())';
       if (ep.method === 'GET') return `${base}${pq}r = requests.get(url${pqArg})\nr.raise_for_status()\n${out}`;
-      if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg})\nr.raise_for_status()\nprint(r.json())`;
+      if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg}, headers={"Authorization": "Bearer ${token || '<deleteToken>'}"})\nr.raise_for_status()\nprint(r.json())`;
       if (ep.jsonBody) return `import json\n${base}with open("snapshot.json") as f:\n    body = json.load(f)  # {"dataset": {...}, "state": {...}}\nr = requests.post(url, json=body)\nr.raise_for_status()\nprint(r.json())  # keep deleteToken safe`;
       if (!multipart) return `${base}${pq}body = ${JSON.stringify({ example: true, settings: cleanSettings }, null, 4).replace(/true/g, 'True')}\nr = requests.post(url, json=body${pqArg})\nr.raise_for_status()\n${out}`;
       const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `    "${k}": open("${files[k]!.name}", "rb"),`).join('\n') || '    "table": open("feature-table.tsv", "rb"),';
@@ -148,7 +151,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
     const base = `library(httr2)\n\nreq <- request("${apiOrigin()}/api/v1${path === '/' ? '' : path}")${rq ? ` |>\n  req_url_query(${rq})` : ''}`;
     const tail = params.format === 'tsv' || ep.path.startsWith('/example') ? 'resp_body_string()' : 'resp_body_json()';
     if (ep.method === 'GET') return `${base}\nres <- req |> req_perform() |> ${tail}`;
-    if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_perform() |> resp_body_json()`;
+    if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_auth_bearer_token("${token || '<deleteToken>'}") |> req_perform() |> resp_body_json()`;
     if (ep.jsonBody) return `${base}\nres <- req |>\n  req_body_file("snapshot.json", type = "application/json") |>\n  req_perform() |> resp_body_json()`;
     if (!multipart) {
       const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${typeof v === 'number' ? v : `"${v}"`}`).join(', ');
@@ -157,11 +160,12 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
     const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `${k} = curl::form_file("${files[k]!.name}")`);
     const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = "${v}"`);
     return `${base}\nres <- req |>\n  req_body_multipart(${[...(f.length ? f : ['table = curl::form_file("feature-table.tsv")']), ...s].join(',\n                     ')}) |>\n  req_perform() |> ${tail}`;
-  }, [lang, absUrl, multipart, files, JSON.stringify(cleanSettings), qs, path]);
+  }, [lang, absUrl, multipart, files, JSON.stringify(cleanSettings), qs, path, token]);
 
   const send = async () => {
     setBusy(true); setErr(''); setResp(null);
     const init: RequestInit = { method: ep.method };
+    if (token !== null) init.headers = { Authorization: `Bearer ${token.trim()}` };
     if (ep.jsonBody) {
       init.headers = { 'Content-Type': 'application/json' };
       init.body = jsonText;
@@ -209,43 +213,43 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
       </button>
       {open && (
         <div className="api-ep-body">
-          {ep.description && <p className="lede" style={{ marginTop: 0 }}>{ep.description}</p>}
+          {ep.description && <p className="lede">{ep.description}</p>}
           <div className="api-cols">
             <div className="api-inputs">
               {ep.jsonBody && (
                 <fieldset className="api-fs">
                   <legend>JSON body</legend>
-                  <div className="note" style={{ marginTop: 0 }}>This endpoint <b>stores</b> the dataset on the server (expires after 30 days by default). Only send data you are allowed to share.</div>
-                  <div className="row" style={{ marginBottom: 6 }}>
-                    <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: ctx.ds, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill with the app's current dataset and state</button>
+                  <p className="note">This endpoint stores the dataset on the server for 30 days by default. Only send data you are allowed to share.</p>
+                  <div className="row">
+                    <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: ctx.ds, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
                     {jsonText && <span className="small muted">{prettyBytes(new Blob([jsonText]).size)}</span>}
                   </div>
-                  <textarea className="input api-body" rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
+                  <textarea className="input api-body" style={{ marginTop: 8 }} rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
                     placeholder='{"dataset": {...}, "state": {...}}' onChange={(e) => setJsonText(e.target.value)} />
-                  {jsonText.length > 20000 && <div className="small muted">Large body shown truncated (read-only); the full JSON is sent.</div>}
+                  {jsonText.length > 20000 && <div className="small muted">Only the first part is shown. The full JSON is sent.</div>}
                 </fieldset>
               )}
               {ep.body && (
                 <fieldset className="api-fs">
                   <legend>Data</legend>
-                  <label className="api-toggle"><input type="checkbox" checked={useExample} onChange={(e) => setUseExample(e.target.checked)} /> Use the built-in example dataset</label>
+                  <label className="api-toggle"><input type="checkbox" checked={useExample} onChange={(e) => setUseExample(e.target.checked)} /> Use the example dataset</label>
                   {!useExample && (
                     <div className="api-files">
                       {(['table', 'taxonomy', 'metadata'] as const).map((k) => (
-                        <label key={k} className="api-file">
-                          <span className="lbl">{k}{k === 'table' ? ' (required)' : ' (optional)'}</span>
-                          <input type="file" onChange={(e) => setFiles({ ...files, [k]: e.target.files?.[0] ?? null })} />
-                          {files[k] && <span className="small muted">{files[k]!.name} · {prettyBytes(files[k]!.size)}</span>}
-                        </label>
+                        <div key={k} className="row">
+                          <label className="btn small">Choose {k}<input type="file" className="sr-only" onChange={(e) => setFiles({ ...files, [k]: e.target.files?.[0] ?? null })} /></label>
+                          <span className="small muted">{files[k] ? `${files[k]!.name} (${prettyBytes(files[k]!.size)})` : k === 'table' ? 'Required' : 'Optional'}</span>
+                        </div>
                       ))}
-                      <span className="small muted">Sent as multipart/form-data. Max 25 MB per request.</span>
+                      <span className="small muted">The files are sent to this MADAME server, analysed in memory and not stored. The limit is 25 MB per request.</span>
                     </div>
                   )}
                 </fieldset>
               )}
               {ep.body && (
                 <fieldset className="api-fs">
-                  <legend>Settings <span className="muted small">(blank = server default)</span></legend>
+                  <legend>Settings</legend>
+                  <p className="small muted" style={{ marginTop: 0 }}>Leave a field empty to use the default of the server.</p>
                   <div className="api-grid">
                     {settingKeys.map((k) => {
                       const sch = SETTINGS_SCHEMA[k];
@@ -267,7 +271,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                     })}
                   </div>
                   <div className="row">
-                    <button className="btn small" onClick={() => setSettings({ rank: ctx.st.rank, groupField: ctx.st.groupField, groupA: ctx.st.groupA, groupB: ctx.st.groupB, alpha: String(ctx.st.alpha), minPrevalence: String(ctx.st.minPrevalence), minDepth: String(ctx.st.minDepth), normalisation: ctx.st.normalisation, ...(settingKeys.includes('topN') ? { topN: String(ctx.st.topN) } : {}) })}>Use the app's current settings</button>
+                    <button className="btn small" onClick={() => setSettings({ rank: ctx.st.rank, groupField: ctx.st.groupField, groupA: ctx.st.groupA, groupB: ctx.st.groupB, alpha: String(ctx.st.alpha), minPrevalence: String(ctx.st.minPrevalence), minDepth: String(ctx.st.minDepth), normalisation: ctx.st.normalisation, ...(settingKeys.includes('topN') ? { topN: String(ctx.st.topN) } : {}) })}>Use the current settings</button>
                     <button className="btn small" onClick={() => setSettings({})}>Reset</button>
                   </div>
                 </fieldset>
@@ -296,18 +300,16 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                 </fieldset>
               )}
               <div className="row api-send">
-                <button className="btn primary" disabled={busy || missingTable} onClick={send}>{busy ? 'Sending…' : 'Send request'}</button>
+                <button className="btn primary" disabled={busy || missingTable} onClick={send}>{busy ? 'Sending' : 'Send request'}</button>
                 <code className="api-url" title={absUrl}>{ep.method} {relUrl}</code>
               </div>
-              {missingTable && <div className="small muted">Choose a table file, or tick “Use the built-in example dataset”.</div>}
-              {online === false && !err && !resp && <div className="small muted">The API server looks offline; see the note at the top.</div>}
+              {missingTable && <div className="small muted">{ep.jsonBody ? 'Fill in the JSON body first.' : 'Choose a table, or use the example dataset.'}</div>}
+              {online === false && !err && !resp && <div className="small muted">The API is not running. The note at the top of the page says how to start it.</div>}
             </div>
 
             <div className="api-code">
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <div className="seg">
-                  {(['curl', 'python', 'r'] as const).map((l) => <button key={l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>{l === 'curl' ? 'curl' : l === 'python' ? 'Python' : 'R'}</button>)}
-                </div>
+              <div className="row">
+                <Seg value={lang} options={[{ value: 'curl', label: 'curl' }, { value: 'python', label: 'Python' }, { value: 'r', label: 'R' }]} onChange={setLang} />
                 <button className="btn small" onClick={() => copy(snippet, setFlash)}>{flash || 'Copy'}</button>
               </div>
               <pre className="api-pre">{snippet}</pre>
@@ -324,13 +326,8 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
             <div className="api-resp">
               <div className="api-resp-head">
                 <span className={`api-status s${String(resp.status)[0]}`}>{resp.status} {resp.statusText}</span>
-                <span className="pill">{resp.ms.toFixed(0)} ms</span>
-                <span className="pill">{prettyBytes(resp.size)}</span>
-                <span className="pill">{resp.contentType.split(';')[0]}</span>
-                <span style={{ flex: 1 }} />
-                <div className="seg">
-                  {(['pretty', 'raw', 'headers'] as const).map((v) => <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v === 'pretty' ? (resp.tsv ? 'Table' : 'Tree') : v === 'raw' ? 'Raw' : 'Headers'}</button>)}
-                </div>
+                <span className="small muted">{prettyBytes(resp.size)} in {resp.ms.toFixed(0)} ms, {resp.contentType.split(';')[0]}</span>
+                <Seg value={view} options={[{ value: 'pretty', label: resp.tsv ? 'Table' : 'Tree' }, { value: 'raw', label: 'Raw' }, { value: 'headers', label: 'Headers' }]} onChange={setView} />
                 <button className="btn small" onClick={() => copy(resp.text, setFlash)}>{flash || 'Copy'}</button>
                 <button className="btn small" onClick={() => download(fileName, resp.text, resp.contentType)}>Download</button>
               </div>
@@ -338,12 +335,12 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                 {view === 'headers' ? (
                   <table className="data"><tbody>{resp.headers.map(([k, v]) => <tr key={k}><td><code>{k}</code></td><td style={{ whiteSpace: 'normal' }}>{v}</td></tr>)}</tbody></table>
                 ) : view === 'raw' || (!resp.json && !resp.tsv) ? (
-                  <pre className="api-pre">{resp.text.length > 200000 ? resp.text.slice(0, 200000) + '\n… (truncated; use Download)' : resp.text}</pre>
+                  <pre className="api-pre" style={resp.json ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{resp.text.length > 200000 ? resp.text.slice(0, 200000) + '\n… (shortened, download it for the rest)' : resp.text}</pre>
                 ) : resp.tsv ? (
                   <div className="scroll"><table className="data">
                     <thead><tr>{resp.tsv[0].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
                     <tbody>{resp.tsv.slice(1).filter((r) => r.length > 1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c.length > 40 ? c.slice(0, 39) + '…' : c}</td>)}</tr>)}</tbody>
-                  </table>{resp.text.split('\n').length > 101 && <div className="small muted" style={{ padding: 8 }}>Showing the first 100 rows; download for all.</div>}</div>
+                  </table>{resp.text.split('\n').length > 101 && <p className="small muted">The first 100 rows are shown. Download the file for all of them.</p>}</div>
                 ) : (
                   <div className="api-json"><JsonNode v={resp.json} depth={0} /></div>
                 )}
@@ -378,32 +375,26 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <div className="card">
-        <div className="figure-head">
-          <div>
-            <h2>REST API explorer</h2>
-            <p className="lede" style={{ margin: 0 }}>
-              Every analysis in MADAME is also an HTTP endpoint for scripts and pipelines. It runs the same code as this app, so the numbers match.
-              Open an endpoint, set its inputs, press <b>Send</b> to run the real request, and copy the matching curl, Python or R code.
-            </p>
-          </div>
-          <div className="figure-tools">
-            <span className={'api-online ' + (online === null ? 'wait' : online ? 'up' : 'down')}>{online === null ? 'checking…' : online ? `API online${version ? ` · v${version}` : ''}` : 'API offline'}</span>
-            <button className="btn small" onClick={check}>Recheck</button>
-            <a className="btn small" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">openapi.json</a>
-          </div>
+      <section className="card">
+        <h2>Choose an endpoint</h2>
+        <p className="lede">Open one, set its inputs, send the request and copy the code for your script. The API runs the same code as this app, so the numbers match.</p>
+        <div className="row">
+          <span role="status" className={'api-online ' + (online === null ? 'wait' : online ? 'up' : 'down')}>{online === null ? 'Checking the API' : online ? `The API is running${version ? ` (version ${version})` : ''}` : 'The API is not running'}</span>
+          <button className="link-btn" onClick={check}>Check again</button>
         </div>
         {online === false && (
-          <div className="note">
-            The API server is not running. In <code>app/</code>, start it with <code>npm run api</code> (port 8787; <code>npm run dev</code> forwards <code>/api</code> to it),
-            or run <code>npm run build && npm start</code> to serve the web app and API together. Then press Recheck.
-          </div>
+          <p className="note">
+            Start the server in <code>app/</code> with <code>npm run api</code> (port 8787, <code>npm run dev</code> forwards <code>/api</code> to it),
+            or run <code>npm run build && npm start</code> to serve the web app and the API together. Then check again.
+          </p>
         )}
-        <div className="row" style={{ marginTop: 10 }}>
-          <input className="input" style={{ maxWidth: 320 }} placeholder="Filter endpoints…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <span className="small muted">Base URL <code>{apiOrigin()}/api/v1</code> · stateless, data never stored · 25 MB limit · <code>?format=tsv</code> for flat tables</span>
-        </div>
-      </div>
+        <div className="fields"><Field label="Filter endpoints"><input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></Field></div>
+        {!shown.length && <p className="small muted">No endpoint matches.</p>}
+        <About title="Address, limits and formats">
+          <p>The base URL is <code>{apiOrigin()}/api/v1</code>. Analysis data are never stored, and a request can hold up to 25 MB. Add <code>?format=tsv</code> for flat tables.</p>
+          <p><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">Open the OpenAPI description (openapi.json)</a></p>
+        </About>
+      </section>
 
       <datalist id="api-example-fields">{EXAMPLE_FIELDS.map((f) => <option key={f} value={f} />)}</datalist>
 
@@ -411,11 +402,11 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
         const eps = shown.filter((e) => e.group === g.id);
         if (!eps.length) return null;
         return (
-          <div key={g.id} className="card api-group">
+          <section key={g.id} className="card">
             <h2>{g.title}</h2>
             <p className="lede">{g.text}</p>
             {eps.map((ep) => <EndpointCard key={ep.id} ep={ep} ctx={ctx} online={online} defaultOpen={ep.path === '/differential'} />)}
-          </div>
+          </section>
         );
       })}
     </>

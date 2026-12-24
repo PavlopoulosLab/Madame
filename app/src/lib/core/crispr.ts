@@ -7,7 +7,8 @@
 // Spacers are matched to viral sequences (vOTUs) allowing up to k mismatches on either strand. With k mismatches,
 // at least one of k+1 non-overlapping pieces of the spacer matches exactly (pigeonhole), so only those seeds are
 // looked up and each hit is then verified over the whole spacer.
-import { parseGrid } from './parse';
+import { numberReader } from './numbers';
+import { parseGrid, type Grid } from './parse';
 import { parseLineage } from './taxonomy';
 import type { Dataset } from './types';
 import { reportProgress } from '../progress';
@@ -67,12 +68,22 @@ const col = (h: string[], ...re: RegExp[]) => h.findIndex((x) => re.some((r) => 
 
 export function parseCctyperCrisprs(text: string): CrisprArray[] {
   const g = parseGrid(text);
+  const num = numberReader(g);
   const iC = col(g.header, /^contig$/), iA = col(g.header, /^crispr$/), iS = col(g.header, /^start$/), iE = col(g.header, /^end$/);
   const iR = col(g.header, /consensus_repeat/), iT = col(g.header, /^subtype$/, /^prediction$/), iX = col(g.header, /^sample$/);
   return g.rows.filter((r) => r[iC]).map((r) => ({
-    id: r[iA] || `${r[iC]}_${r[iS]}`, contig: r[iC], host: r[iC], sample: iX >= 0 ? r[iX] : undefined, start: +r[iS] || undefined, end: +r[iE] || undefined,
+    id: r[iA] || `${r[iC]}_${r[iS]}`, contig: r[iC], host: r[iC], sample: iX >= 0 ? r[iX] : undefined, start: num(r, iS, true), end: num(r, iE, true),
     repeat: iR >= 0 ? clean(r[iR] ?? '') : undefined, subtype: iT >= 0 && r[iT] && !/unknown|ambiguous/i.test(r[iT]) ? r[iT] : undefined, spacers: [], tool: 'CRISPRCasTyper',
   }));
+}
+
+/** PropagAtE output: is a prophage active (induced)? null when the table is of another kind. */
+export function parseProphageActivity(g: Grid): { records: Record<string, { active: boolean; ratio?: number }>; n: number } | null {
+  const iP = col(g.header, /prophage/), iA = col(g.header, /^active|activity/), iR = col(g.header, /ratio/);
+  if (iP < 0 || iA < 0) return null;
+  const num = numberReader(g);
+  const records = Object.fromEntries(g.rows.filter((r) => r[iP]).map((r) => [r[iP].split('|')[0], { active: /^(active|yes|true|1)/i.test(r[iA] ?? ''), ratio: num(r, iR) }]));
+  return { records, n: g.rows.length };
 }
 
 export function parseCasOperons(text: string): CasOperon[] {
@@ -213,7 +224,7 @@ export function spacerSharing(d: CrisprData, samples: string[]) {
 
 /** Viruses targeted by CRISPR, as host evidence for the virome (host lineage from GTDB-Tk, else the host name as genus). */
 export function crisprHostEvidence(matches: SpacerMatch[], hostLineage: Record<string, string[]>): Record<string, string[][]> {
-  const out: Record<string, string[][]> = {};
+  const out: Record<string, string[][]> = Object.create(null); // keys come from the file
   for (const m of matches) {
     const lin = hostLineage[m.host] ?? ['Bacteria', '', '', '', '', m.host.replace(/[_ .-]?(MAG|bin)?[_ .-]?\d+$/i, ''), ''];
     const list = (out[m.virus] ??= []);

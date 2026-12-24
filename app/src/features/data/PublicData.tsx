@@ -1,10 +1,10 @@
 // Public studies: search MGnify's analysed studies by keyword and biome, list each study's taxonomic tables, and
 // import one (with MGnify's sample metadata) as the working dataset. Only search words and accessions leave the
 // browser. SRAscout, for finding raw-read projects that MGnify has not analysed, is linked, not queried.
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { importMgnify, mgnifyLookup, mgnifyStudyLink, ncbiLink, searchMgnify, srascoutSearchLink, type MgnifyPage, type MgnifyStudy } from '../../lib/io/remote';
-import { Field, ToolMark, trunc } from '../../ui';
+import { importMgnify, mgnifyLookup, mgnifyStudyLink, ncbiLink, searchMgnify, srascoutSearchLink, type MgnifyHit, type MgnifyPage, type MgnifyStudy } from '../../lib/io/remote';
+import { About, Empty, Field, trunc } from '../../ui';
 
 const BIOMES: { label: string; id: string }[] = [
   { label: 'Any biome', id: '' },
@@ -36,17 +36,22 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   const [lineage, setLineage] = useState(BIOMES[1].id);
   const [ordering, setOrdering] = useState('-last_update');
   const [page, setPage] = useState<MgnifyPage | null>(null);
+  const [asked, setAsked] = useState({ search: '', lineage, ordering }); // the search the results belong to, whatever is typed since
   const [busy, setBusy] = useState(false);
+  const found = useRef<HTMLHeadingElement>(null);
   const [err, setErr] = useState('');
   const [studies, setStudies] = useState<Record<string, StudyState>>({});
   const [importing, setImporting] = useState<Record<string, string>>({});
 
   const run = async (p: { search: string; lineage: string; ordering: string; page?: number }) => {
     setBusy(true); setErr('');
-    try { setPage(await searchMgnify(p)); } catch (e) { setErr((e as Error).message); }
+    try { setPage(await searchMgnify(p)); setAsked({ search: p.search, lineage: p.lineage, ordering: p.ordering }); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
+    // the button that was pressed is switched off while it works, which drops the focus: go on at the results
+    requestAnimationFrame(() => { if (document.activeElement === document.body) found.current?.focus(); });
   };
-  const go = (n = 1) => run({ search: search.trim(), lineage, ordering, page: n });
+  const go = () => run({ search: search.trim(), lineage, ordering, page: 1 });
+  const turn = (n: number) => run({ ...asked, page: n });
 
   const tables = async (acc: string) => {
     setStudies((m) => ({ ...m, [acc]: 'loading' }));
@@ -55,86 +60,72 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   };
   const load = async (st: MgnifyStudy, url: string, label: string) => {
     setImporting((m) => ({ ...m, [st.accession]: 'loading' }));
-    try { ctx.loadDataset(await importMgnify(st.accession, st.accession, st.name, url, label)); ctx.goto('data'); }
+    try { ctx.loadDataset(await importMgnify(st.accession, st.accession, st.name, url, label)); ctx.goto('check'); }
     catch (e) { setImporting((m) => ({ ...m, [st.accession]: (e as Error).message })); }
   };
 
+  const words = useId();
   return (
     <>
-      <div className="card">
-        <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0 }}>Public studies from MGnify</h2>
-          <ToolMark id="mgnify" h={22} link />
-        </div>
-        <p className="lede">Search the studies that MGnify (EMBL-EBI) has already analysed, by keyword and biome, and load a study's taxonomic table with its sample metadata. The study then becomes the working dataset for every view, like your own files. Only your search words go to MGnify.</p>
-        <div className="taglist" style={{ marginBottom: 12 }}>
-          {PRESETS.map((p) => <button key={p.label} className="chip" onClick={() => { setSearch(p.search); setLineage(p.lineage); run({ search: p.search, lineage: p.lineage, ordering }); }}>{p.label}</button>)}
-        </div>
-        <div className="grid3" style={{ gridTemplateColumns: 'minmax(220px, 2fr) repeat(auto-fit, minmax(160px, 1fr))' }}>
-          <Field label="Keywords (title, abstract, accession)">
-            <input type="text" value={search} placeholder="e.g. colorectal, PRJEB6070, antibiotics" onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); }} />
-          </Field>
+      <p className="lede">Load the taxonomic table and the sample metadata of a study that MGnify (EMBL-EBI) has analysed. Only your search words go to MGnify.</p>
+      <form onSubmit={(e) => { e.preventDefault(); go(); }}>
+        <div className="fields">
+          <div className="field wide"><label htmlFor={words}>Keywords or accession</label>
+            <input id={words} type="text" value={search} placeholder="colorectal, PRJEB6070, antibiotics" onChange={(e) => setSearch(e.target.value)} /></div>
           <Field label="Biome"><select value={lineage} onChange={(e) => setLineage(e.target.value)}>{BIOMES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Field>
-          <Field label="Sort"><select value={ordering} onChange={(e) => setOrdering(e.target.value)}>
-            <option value="-last_update">recently updated</option><option value="-samples_count">most samples</option><option value="samples_count">fewest samples</option>
+          <Field label="Sort by"><select value={ordering} onChange={(e) => setOrdering(e.target.value)}>
+            <option value="-last_update">Recently updated</option><option value="-samples_count">Most samples</option><option value="samples_count">Fewest samples</option>
           </select></Field>
         </div>
-        <div className="row" style={{ alignItems: 'center' }}>
-          <button className="btn primary" disabled={busy} onClick={() => go()}>{busy ? 'Searching…' : 'Search MGnify'}</button>
-          <span className="small muted">Looking for raw-read projects that MGnify has not analysed? <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">Search SRAscout ↗</a> (then process them yourself and upload the table).</span>
-        </div>
-        {err && <div className="note">MGnify could not be reached: {err}</div>}
+        <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Searching…' : 'Search MGnify'}</button></div>
+      </form>
+      <div className="taglist try-row" role="group" aria-label="Example searches"><span>Or try</span>
+        {PRESETS.map((p) => <button key={p.label} type="button" className="chip" disabled={busy} onClick={() => { setSearch(p.search); setLineage(p.lineage); run({ search: p.search, lineage: p.lineage, ordering }); }}>{p.label}</button>)}
       </div>
+      {err && <div className="note" role="alert">MGnify could not be reached: {err}</div>}
 
       {page && (
-        <div className="card">
-          <div className="figure-head">
-            <div><h2>{page.count.toLocaleString()} studies</h2><p className="lede" style={{ margin: 0 }}>Page {page.page} of {page.pages}. “Show tables” lists the study's taxonomic abundance tables (amplicon studies have SSU/LSU or ITS tables; some assembly studies have none).</p></div>
-            <div className="figure-tools">
-              <button className="btn small" disabled={busy || page.page <= 1} onClick={() => go(page.page - 1)}>← Previous</button>
-              <button className="btn small" disabled={busy || page.page >= page.pages} onClick={() => go(page.page + 1)}>Next →</button>
-            </div>
+        <div className="mgnify-results">
+          <div className="results-head" role="status">
+            <h3 ref={found} tabIndex={-1}>{page.count.toLocaleString('en')} {page.count === 1 ? 'study' : 'studies'}</h3>
+            {page.pages > 1 && <span className="row"><span className="muted">Page {page.page} of {page.pages}</span>
+              <button className="btn small" disabled={busy || page.page <= 1} onClick={() => turn(page.page - 1)}>Previous</button>
+              <button className="btn small" disabled={busy || page.page >= page.pages} onClick={() => turn(page.page + 1)}>Next</button></span>}
           </div>
-          {page.results.length === 0 && <p className="muted">No study matches. Try fewer keywords or another biome.</p>}
-          {page.results.map((h) => {
-            const st = studies[h.accession];
-            const imp = importing[h.accession];
-            return (
-              <div key={h.accession} className="result">
-                <h4>{h.name}</h4>
-                <div className="row small muted" style={{ marginBottom: 4 }}>
-                  <b style={{ color: 'var(--ink)' }}>{h.accession}</b>
-                  {h.bioproject && <span>· {h.bioproject}</span>}
-                  <span>· {h.samples.toLocaleString()} samples</span>
-                  {h.biomes.length > 0 && <span>· {h.biomes.join('; ')}</span>}
-                  {h.centre && <span>· {trunc(h.centre, 40)}</span>}
-                  {h.updated && <span>· updated {h.updated}</span>}
-                </div>
-                {h.abstract && <div className="small" style={{ marginBottom: 6 }}>{trunc(h.abstract, 260)}</div>}
-                <div className="row small" style={{ alignItems: 'center' }}>
-                  <button className="btn small primary" onClick={() => tables(h.accession)} disabled={st === 'loading'}>{st === 'loading' ? 'Looking up tables…' : 'Show tables'}</button>
-                  <a href={mgnifyStudyLink(h.accession)} target="_blank" rel="noreferrer">MGnify ↗</a>
-                  {h.bioproject && <a href={ncbiLink(h.bioproject)} target="_blank" rel="noreferrer">NCBI BioProject ↗</a>}
-                </div>
-                {st && typeof st === 'object' && 'error' in st && <div className="note">{st.error}</div>}
-                {st && typeof st === 'object' && 'downloads' in st && (
-                  st.downloads.length === 0
-                    ? <div className="note">MGnify has not published a taxonomic abundance table for this study (for example, assembly-only analyses).</div>
-                    : <div className="row" style={{ marginTop: 8 }}>
-                        {st.downloads.slice(0, 8).map((d) => (
-                          <button key={d.url} className="btn small" disabled={imp === 'loading'} title={d.file} onClick={() => load(st, d.url, `${d.label}, pipeline ${d.pipeline}`)}>
-                            Load {trunc(d.label, 32)} (pipeline {d.pipeline})
-                          </button>
-                        ))}
-                      </div>
-                )}
-                {imp === 'loading' && <div className="small muted">Downloading the table and sample metadata…</div>}
-                {imp && imp !== 'loading' && <div className="small" style={{ color: 'var(--coral)' }}>{imp}</div>}
-              </div>
-            );
-          })}
+          {page.results.length === 0 && <Empty text="No study matches. Try fewer keywords or another biome." />}
+          {page.results.map((h) => <Study key={h.accession} h={h} tables={studies[h.accession]} importing={importing[h.accession]} show={() => tables(h.accession)} load={load} />)}
         </div>
       )}
+      <About title="Which studies have tables, and what about raw reads?">
+        <p>Amplicon studies have SSU/LSU or ITS tables; some assembly studies have none. The study you load opens on the data check, like your own files.</p>
+        <p>To find raw-read projects that MGnify has not analysed, <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">search SRAscout</a>, process the reads yourself and load the table under “Your files”.</p>
+      </About>
     </>
+  );
+}
+
+/** One study that was found: what it is, and its tables once they are asked for. */
+function Study({ h, tables: st, importing, show, load }: { h: MgnifyHit; tables: StudyState | undefined; importing?: string; show: () => void; load: (st: MgnifyStudy, url: string, label: string) => void }) {
+  const facts = [h.bioproject, `${h.samples.toLocaleString('en')} ${h.samples === 1 ? 'sample' : 'samples'}`, h.biomes.join('; '), h.centre && trunc(h.centre, 40), h.updated && `updated ${h.updated}`].filter(Boolean).join(', ');
+  return (
+    <div className="result">
+      <h4>{h.name}</h4>
+      <p className="small muted"><b>{h.accession}</b>, {facts}</p>
+      {h.abstract && <p className="small">{trunc(h.abstract, 260)}</p>}
+      <div className="row small">
+        <button className="btn small" onClick={() => { if (st !== 'loading') show(); }} aria-busy={st === 'loading'}>{st === 'loading' ? 'Looking up tables…' : 'Show tables'}</button>
+        <a href={mgnifyStudyLink(h.accession)} target="_blank" rel="noreferrer">Study on MGnify</a>
+        {h.bioproject && <a href={ncbiLink(h.bioproject)} target="_blank" rel="noreferrer">NCBI BioProject</a>}
+      </div>
+      {st && typeof st === 'object' && 'error' in st && <div className="note" role="alert">{st.error}</div>}
+      {st && typeof st === 'object' && 'downloads' in st && (st.downloads.length === 0
+        ? <div className="note info">MGnify has not published a taxonomic abundance table for this study (for example, assembly-only analyses).</div>
+        : <div className="row study-tables">{st.downloads.slice(0, 8).map((d) => (
+            <button key={d.url} className="btn small tinted" disabled={importing === 'loading'} title={d.file} onClick={() => load(st, d.url, `${d.label}, pipeline ${d.pipeline}`)}>
+              Load {trunc(d.label, 60)} (pipeline {d.pipeline})
+            </button>))}</div>)}
+      {importing === 'loading' && <p className="small muted" role="status">Downloading the table and sample metadata…</p>}
+      {importing && importing !== 'loading' && <div className="note" role="alert">{importing}</div>}
+    </div>
   );
 }

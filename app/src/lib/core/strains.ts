@@ -6,6 +6,8 @@
 //   any table: species, sample1, sample2 and a distance or an ANI column
 // Two samples share a strain when their distance is below the species' threshold (by default the 3rd percentile of
 // distances between unrelated people, as in Valles-Colomer et al., or a fixed value) or their ANI is above a cut-off.
+import { notRecorded } from './missing';
+import { numberReader } from './numbers';
 import { parseGrid } from './parse';
 import { parseNewick } from './newick';
 import type { Dataset } from './types';
@@ -56,45 +58,53 @@ export const speciesFromFile = (name: string) => (name.match(/(s__[A-Za-z0-9_.-]
 
 export function addStrainFile(d: StrainData | undefined, text: string, name: string, samples: string[]): { data: StrainData; kind: string; n: number } {
   const kind = sniffStrain(text);
-  const data: StrainData = d ? { ...d, species: { ...d.species }, sources: [...d.sources, name] } : { measure: kind === 'instrain' ? 'ani' : 'distance', species: {}, sources: [name] };
+  // no prototype: species names come from the file, and "constructor" is one of the keys of a plain object
+  const species: StrainData['species'] = Object.assign(Object.create(null), d?.species);
+  // copies, so that a file refused halfway leaves the loaded data as they were
+  for (const k of Object.keys(species)) species[k] = [...species[k]];
+  const data: StrainData = d ? { ...d, species, sources: [...d.sources, name] } : { measure: kind === 'instrain' ? 'ani' : 'distance', species, sources: [name] };
   let n = 0;
   if (kind === 'tree') {
     if (data.measure !== 'distance') throw new Error(`${name}: trees give distances, but ANI tables are loaded; load one kind.`);
     data.species[speciesFromFile(name)] = treeDistances(text, samples); n = 1;
   } else if (kind === 'instrain') {
     if (data.measure !== 'ani') throw new Error(`${name}: inStrain gives ANI, but distance data are loaded; load one kind.`);
-    const g = parseGrid(text);
+    const g = parseGrid(text), num = numberReader(g);
     const c = (re: RegExp) => g.header.findIndex((x) => re.test(x.trim().toLowerCase()));
     const iG = c(/^(genome|scaffold)$/), i1 = c(/^name1$/), i2 = c(/^name2$/), iA = c(/^popani$/), iP = c(/^percent_(genome_)?compared$/);
     for (const r of g.rows) {
       const a = matchSample(r[i1].replace(/\.(sorted\.)?bam$|\.is$/i, ''), samples), b = matchSample(r[i2].replace(/\.(sorted\.)?bam$|\.is$/i, ''), samples);
-      const ani = Number(r[iA]), comp = iP >= 0 ? Number(r[iP]) : 1;
-      if (!a || !b || !Number.isFinite(ani) || comp < 0.5) continue; // at least half the genome compared
+      if (!a || !b) continue;
+      const ani = num(r, iA), comp = iP >= 0 ? num(r, iP) : 1;
+      if (ani === undefined || comp === undefined || comp < 0.5) continue; // at least half the genome compared
       (data.species[r[iG] || 'genome'] ??= []).push({ a, b, d: ani > 1 ? ani / 100 : ani }); n++;
     }
   } else if (kind === 'pairs') {
-    const g = parseGrid(text);
+    const g = parseGrid(text), num = numberReader(g);
     const c = (re: RegExp) => g.header.findIndex((x) => re.test(x.trim().toLowerCase()));
     const iS = c(/^(species|sgb|genome|taxon)$/), i1 = c(/^(sample_?1|sample_?a|name1|s1)$/), i2 = c(/^(sample_?2|sample_?b|name2|s2)$/), iD = c(/dist|ngd|ani/);
     const isAni = /ani/i.test(g.header[iD]);
     if (d && (isAni ? 'ani' : 'distance') !== data.measure) throw new Error(`${name}: mixes ANI and distances with the data already loaded.`);
     if (!d) data.measure = isAni ? 'ani' : 'distance';
     for (const r of g.rows) {
-      const a = matchSample(r[i1], samples), b = matchSample(r[i2], samples), v = Number(r[iD]);
-      if (!a || !b || !Number.isFinite(v)) continue;
+      const a = matchSample(r[i1], samples), b = matchSample(r[i2], samples), v = a && b ? num(r, iD) : undefined;
+      if (!a || !b || v === undefined) continue;
       (data.species[iS >= 0 ? r[iS] : 'all'] ??= []).push({ a, b, d: isAni && v > 1 ? v / 100 : v }); n++;
     }
   } else throw new Error(`${name}: not a StrainPhlAn tree (Newick), an inStrain genomeWide_compare.tsv, or a species/sample1/sample2/distance table.`);
   return { data, kind: kind!, n };
 }
 
+/** ID of the person or family of a sample; '' when none is recorded, so "unknown" is never one person or family. */
+function idOf(ds: Dataset, sample: string, field?: string): string {
+  const v = field && ds.metadata[sample]?.[field];
+  return !v || notRecorded(v) ? '' : v;
+}
+
 /** Relationship of two samples from the subject and family (household, donor–recipient pair…) fields. */
 export function relation(ds: Dataset, a: string, b: string, subjectField?: string, familyField?: string): Relation {
-  const sa = subjectField ? ds.metadata[a]?.[subjectField] : undefined, sb = subjectField ? ds.metadata[b]?.[subjectField] : undefined;
-  if (sa && sa === sb) return 'same person';
-  const fa = familyField ? ds.metadata[a]?.[familyField] : undefined, fb = familyField ? ds.metadata[b]?.[familyField] : undefined;
-  if (fa && fa === fb) return 'related';
-  return 'unrelated';
+  const same = (field?: string) => !!idOf(ds, a, field) && idOf(ds, a, field) === idOf(ds, b, field);
+  return same(subjectField) ? 'same person' : same(familyField) ? 'related' : 'unrelated';
 }
 
 const quantile = (xs: number[], p: number) => { const s = [...xs].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))] : NaN; };
@@ -129,6 +139,25 @@ export function strainSharing(ds: Dataset, data: StrainData, opts: { subjectFiel
   }
   const pairRates = [...pairMap.values()].map((e) => ({ ...e, rate: e.shared / Math.max(1, e.profiled) }));
   return { perSpecies: perSpecies.sort((x, y) => y.shared - x.shared), pairRates };
+}
+
+export interface SharingEdge { a: string; b: string; species: Set<string>; rel: Relation }
+/** People and the strains they share. A sample without a subject ID stands for a person of its own. */
+export function sharingNetwork(ds: Dataset, pairRates: SharingResult['pairRates'], opts: { subjectField?: string; familyField?: string; unrelated?: boolean }): { people: { id: string; family: string }[]; edges: SharingEdge[] } {
+  const who = (s: string) => idOf(ds, s, opts.subjectField) || s;
+  const edges = new Map<string, SharingEdge>();
+  for (const p of pairRates) {
+    if (!p.shared || p.rel === 'same person' || (p.rel === 'unrelated' && !opts.unrelated && opts.familyField)) continue;
+    const [a, b] = [who(p.a), who(p.b)].sort();
+    if (a === b) continue;
+    const key = `${a}\t${b}`, e = edges.get(key) ?? { a, b, species: new Set<string>(), rel: p.rel };
+    p.species.forEach((s) => e.species.add(s));
+    edges.set(key, e);
+  }
+  const list = [...edges.values()].sort((x, y) => y.species.size - x.species.size).slice(0, 500);
+  const familyOf = new Map<string, string>();
+  for (const s of ds.samples) { const id = who(s); if (!familyOf.get(id)) familyOf.set(id, idOf(ds, s, opts.familyField)); }
+  return { people: [...new Set(list.flatMap((e) => [e.a, e.b]))].map((id) => ({ id, family: familyOf.get(id) ?? '' })), edges: list };
 }
 
 // ---------- simulated tutorial: mother–infant cohort ----------

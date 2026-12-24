@@ -5,7 +5,11 @@
 import { checkSettings } from '../core/settings';
 import type { Dataset, DatasetRef, Settings } from '../core/types';
 
-export interface SharedList { id: string; name: string; taxa: string[]; source: string }
+export interface SharedList {
+  id: string; name: string; taxa: string[]; source: string;
+  /** the group in which these taxa are higher: the list has the colour of that group */
+  group?: string;
+}
 
 export interface ShareState {
   v: 1;
@@ -117,6 +121,13 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return j as T;
 }
 
+/** What this server does with snapshots: users must know it before they agree to upload anything. */
+export interface SnapshotRules { enabled: boolean; days: number; maxMB: number }
+export const snapshotRules = async (): Promise<SnapshotRules> => {
+  const { snapshots } = await api<{ snapshots?: SnapshotRules }>('/health');
+  if (!snapshots) throw new Error('This server does not say how long it keeps snapshots, so nothing can be uploaded. Use a settings link instead.');
+  return snapshots;
+};
 export const createSnapshot = (dataset: Dataset, state: ShareState) =>
   api<SnapshotCreated>('/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataset, state }) });
 export const getSnapshot = (id: string) => api<Snapshot>(`/share/${encodeURIComponent(id)}`);

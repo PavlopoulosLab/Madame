@@ -16,6 +16,8 @@ const col = d.colNames.indexOf(spec.coef);
 if (col < 0) throw new Error(`coefficient ${spec.coef} not in ${d.colNames.join(', ')}`);
 const t0 = performance.now();
 const rows = runDesignDA(p, d, col);
-const head = ['feature', ...DESIGN_METHODS.flatMap((m) => [`${m.id}_effect`, `${m.id}_p`, `${m.id}_q`]), 'call'];
-writeFileSync(out, [head.join('\t'), ...rows.map((r) => [r.taxon, ...DESIGN_METHODS.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.call].join('\t'))].join('\n'));
+// the prevalence model does not run with a blocking factor
+const methods = DESIGN_METHODS.filter((m) => rows[0].methods[m.id]);
+const head = ['feature', ...methods.flatMap((m) => [`${m.id}_effect`, `${m.id}_p`, `${m.id}_q`]), 'call'];
+writeFileSync(out, [head.join('\t'), ...rows.map((r) => [r.taxon, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.call].join('\t'))].join('\n'));
 console.log(`${sp}: ${d.formula}, coef ${spec.coef}, n=${d.samples.length} (dropped ${d.dropped}), p=${d.colNames.length}, ${rows.filter((r) => r.call !== 'ns').length} consensus calls, ${(performance.now() - t0).toFixed(0)} ms`);

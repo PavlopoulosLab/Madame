@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './analysis';
+import { parseJson, storeInTurn } from './limits';
 
 const ENABLED = (process.env.MADAME_R ?? 'on') !== 'off';
 const RSCRIPT = process.env.MADAME_RSCRIPT || 'Rscript';
@@ -20,6 +21,19 @@ const MAX_CELLS = 2_000_000;
 // bounded queue: at most MAX_QUEUE waiting jobs in total, and PER_IP queued or running jobs per address
 const MAX_QUEUE = Number(process.env.MADAME_R_MAX_QUEUE) || 10;
 const PER_IP = Number(process.env.MADAME_R_PER_IP) || 2;
+
+// one folder per port, so that two servers on one machine do not clear each other's jobs
+const JOB_DIR = join(tmpdir(), `madame-r-${Number(process.env.PORT) || 8787}`);
+let jobFolderReady = false;
+
+/** Start-up: remove job files left by an earlier run (no job survives a restart) and make a folder only this user can
+ * read. Recreating it also corrects the permissions, and fails if the name belongs to another user. */
+export async function prepareJobFolder() {
+  if (!ENABLED) return;
+  await rm(JOB_DIR, { recursive: true, force: true });
+  await mkdir(JOB_DIR, { mode: 0o700 });
+  jobFolderReady = true;
+}
 
 export const R_METHODS = [
   { id: 'ancombc2', name: 'ANCOM-BC2', pkg: 'ANCOMBC', note: 'bias-corrected log fold changes; sensitivity analysis for pseudo-counts (passed_ss); random intercept for the block' },
@@ -91,14 +105,26 @@ export interface RJobInput {
   covariates?: string[]; block?: string; alpha?: number; methods: string[];
 }
 
+// jobs still being checked and written, per address: they already hold their place in the limits
+const submitting: string[] = [];
+
 export async function createRJob(body: Buffer, ip = 'unknown'): Promise<{ id: string; status: string; position: number }> {
   if (!ENABLED) throw new ApiError(503, 'The R backend is disabled on this server.');
-  if (queue.length >= MAX_QUEUE) throw new ApiError(429, `The R queue is full (${queue.length} jobs waiting); try again later.`);
-  if ([...queue, ...(running ? [running] : [])].filter((j) => j.ip === ip).length >= PER_IP) throw new ApiError(429, `At most ${PER_IP} R jobs per user can be queued or running at once.`);
-  const st = await rStatus() as { available: boolean; reason?: string; methods: { id: string; available: boolean }[] };
-  if (!st.available) throw new ApiError(503, `R backend unavailable: ${st.reason ?? 'R or jsonlite missing'}`);
-  let inp: RJobInput;
-  try { inp = JSON.parse(body.toString('utf8')); } catch { throw new ApiError(400, 'Body must be JSON.'); }
+  if (!jobFolderReady) throw new ApiError(503, 'The R backend is not ready on this server.');
+  if (queue.length + submitting.length >= MAX_QUEUE) throw new ApiError(429, `The R queue is full (${queue.length + submitting.length} jobs waiting); try again later.`);
+  if ([...queue.map((j) => j.ip), running?.ip, ...submitting].filter((x) => x === ip).length >= PER_IP) throw new ApiError(429, `At most ${PER_IP} R jobs per user can be queued or running at once.`);
+  submitting.push(ip);
+  try {
+    const st = await rStatus() as RStatus;
+    if (!st.available) throw new ApiError(503, `R backend unavailable: ${st.reason ?? 'R or jsonlite missing'}`);
+    return await storeInTurn(() => submitRJob(body, ip, st));
+  } finally { submitting.splice(submitting.indexOf(ip), 1); }
+}
+
+interface RStatus { available: boolean; reason?: string; methods: { id: string; available: boolean }[] }
+
+async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: string; status: string; position: number }> {
+  const inp: RJobInput = parseJson(body, 'Body must be JSON.');
   const { taxa, samples, counts, metadata } = inp;
   if (!Array.isArray(taxa) || !Array.isArray(samples) || !Array.isArray(counts) || counts.length !== taxa.length) throw new ApiError(400, 'taxa, samples and counts (taxa × samples) are required.');
   if (taxa.length * samples.length > MAX_CELLS) throw new ApiError(413, `Table too large for the R backend (${taxa.length} × ${samples.length}).`);
@@ -124,18 +150,18 @@ export async function createRJob(body: Buffer, ip = 'unknown'): Promise<{ id: st
     if (!inp.reference || !inp.contrast || !lt.has(inp.reference) || !lt.has(inp.contrast) || inp.reference === inp.contrast) throw new ApiError(400, 'reference and contrast must be two different levels of main present in the samples.');
   }
   const id = randomBytes(12).toString('base64url');
-  const dir = join(tmpdir(), 'madame-r', id);
-  await mkdir(dir, { recursive: true });
+  const dir = join(JOB_DIR, id);
+  await mkdir(dir, { mode: 0o700 });
   const sTok = samples.map((_, j) => `S${j + 1}`), fTok = taxa.map((_, i) => `F${i + 1}`);
-  await writeFile(join(dir, 'counts.tsv'), [['feature', ...sTok].join('\t'), ...counts.map((r, i) => [fTok[i], ...r.map((v) => Math.round(v))].join('\t'))].join('\n'));
-  await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(metadata[s][v]) : String(Number(metadata[s][v]))))].join('\t'))].join('\n'));
+  await writeFile(join(dir, 'counts.tsv'), [['feature', ...sTok].join('\t'), ...counts.map((r, i) => [fTok[i], ...r.map((v) => Math.round(v))].join('\t'))].join('\n'), { mode: 0o600 });
+  await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(metadata[s][v]) : String(Number(metadata[s][v]))))].join('\t'))].join('\n'), { mode: 0o600 });
   const lt = levelTok.get(inp.main);
   const spec = {
     methods: methods.includes('maaslin3_prev') && !methods.includes('maaslin3') ? [...methods.filter((m) => m !== 'maaslin3_prev'), 'maaslin3'] : methods.filter((m) => m !== 'maaslin3_prev'),
     main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(inp.reference ?? '') ?? null, contrast: lt?.get(inp.contrast ?? '') ?? null,
     covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
   };
-  await writeFile(join(dir, 'spec.json'), JSON.stringify(spec));
+  await writeFile(join(dir, 'spec.json'), JSON.stringify(spec), { mode: 0o600 });
   const job: Job = { id, status: 'queued', created: Date.now(), methods, log: [], dir, features: taxa, ip };
   jobs.set(id, job);
   queue.push(job);
@@ -148,31 +174,49 @@ function pump() {
   const job = queue.shift()!;
   running = job;
   job.status = 'running'; job.started = Date.now();
-  const child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS } });
-  const timer = setTimeout(() => { job.log.push(`Timed out after ${TIMEOUT_MS / 1000}s`); child.kill('SIGKILL'); }, TIMEOUT_MS);
-  const onData = (d: Buffer) => { for (const l of d.toString().split('\n')) if (l.trim()) job.log.push(l.trim().slice(0, 300)); if (job.log.length > 200) job.log.splice(0, job.log.length - 200); };
-  child.stdout.on('data', onData);
-  child.stderr.on('data', onData);
-  child.on('close', async (code) => {
+  let ended = false;
+  const finish = async (failure: string | null, code: number | null = null) => {
+    if (ended) return; // 'error' and 'close' can both arrive
+    ended = true;
     clearTimeout(timer);
     try {
-      job.results = {}; job.failed = {};
-      for (const m of job.methods) {
-        const f = join(job.dir, 'results', `${m}.tsv`);
-        if (!existsSync(f)) { job.failed[m] = job.log.filter((l) => l.startsWith(`ERROR ${m === 'maaslin3_prev' ? 'maaslin3' : m}`)).join(' ').replace(/^ERROR \S+ /, '') || 'no result'; continue; }
-        const rows = (await readFile(f, 'utf8')).trim().split('\n').slice(1).map((l) => l.split('\t'));
-        const byF = new Map(rows.map((r) => [r[0], r]));
-        const num = (v?: string) => (v === undefined || v === 'NA' || v === '' ? null : Number(v));
-        job.results[m] = job.features.map((_, i) => { const r = byF.get(`F${i + 1}`); return { effect: num(r?.[1]), se: num(r?.[2]), p: num(r?.[3]), q: num(r?.[4]), extra: r?.[5] ?? '' }; });
-      }
-      job.status = Object.keys(job.results).length ? 'done' : 'error';
-      if (job.status === 'error') job.error = code === 0 ? 'No method produced results.' : `R exited with code ${code}.`;
+      if (failure) throw Error(failure);
+      await readResults(job, code);
     } catch (e) { job.status = 'error'; job.error = (e as Error).message; }
     job.finished = Date.now();
     await rm(job.dir, { recursive: true, force: true }).catch(() => undefined);
     running = null;
     pump();
-  });
+  };
+  const notStarted = (e: Error) => {
+    console.error(e);
+    statusCache = null; // R may have been removed or updated: check again before the next job
+    void finish('R could not be started on this server.');
+  };
+  let child: ReturnType<typeof spawn> | undefined;
+  const timer = setTimeout(() => { job.log.push(`Timed out after ${TIMEOUT_MS / 1000}s`); child?.kill('SIGKILL'); }, TIMEOUT_MS);
+  try { child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS } }); }
+  catch (e) { return notStarted(e as Error); }
+  const onData = (d: Buffer) => { for (const l of d.toString().split('\n')) if (l.trim()) job.log.push(l.trim().slice(0, 300)); if (job.log.length > 200) job.log.splice(0, job.log.length - 200); };
+  child.on('error', notStarted);
+  child.on('close', (code) => void finish(null, code));
+  // the streams are missing when the process could not be created
+  child.stdout?.on('data', onData);
+  child.stderr?.on('data', onData);
+}
+
+async function readResults(job: Job, code: number | null) {
+  job.results = {}; job.failed = {};
+  for (const m of job.methods) {
+    const f = join(job.dir, 'results', `${m}.tsv`);
+    if (!existsSync(f)) { job.failed[m] = job.log.filter((l) => l.startsWith(`ERROR ${m === 'maaslin3_prev' ? 'maaslin3' : m}`)).join(' ').replace(/^ERROR \S+ /, '') || 'no result'; continue; }
+    const rows = (await readFile(f, 'utf8')).trim().split('\n').slice(1).map((l) => l.split('\t'));
+    const byF = new Map(rows.map((r) => [r[0], r]));
+    const num = (v?: string) => (v === undefined || v === 'NA' || v === '' ? null : Number(v));
+    job.results[m] = job.features.map((_, i) => { const r = byF.get(`F${i + 1}`); return { effect: num(r?.[1]), se: num(r?.[2]), p: num(r?.[3]), q: num(r?.[4]), extra: r?.[5] ?? '' }; });
+  }
+  job.status = Object.keys(job.results).length ? 'done' : 'error';
+  if (job.status === 'error') job.error = code === 0 ? 'No method produced results.' : `R exited with code ${code}.`;
 }
 
 export function getRJob(id: string) {

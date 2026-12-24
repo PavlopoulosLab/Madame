@@ -10,9 +10,10 @@ export interface Study { id: string; name: string; ds: Dataset; field: string; a
 export type EffectKind = 'clr' | 'linda';
 export interface StudyEffects { study: string; taxa: string[]; effect: number[]; se: number[]; prevalence: number[]; nA: number; nB: number; proc: Processed; idxA: number[]; idxB: number[] }
 
-/** Per-taxon log2 effect (B vs A) and standard error in one study: difference of mean CLR (Welch SE), optionally LinDA-bias-corrected. */
+/** Per-taxon log2 effect (B vs A) and standard error in one study: difference of mean CLR (Welch SE), optionally LinDA-bias-corrected.
+ * The workspace scale does not matter here, and "absolute" would drop every sample without a load, so it is not passed on. */
 export function studyEffects(st: Study, settings: Settings, kind: EffectKind): StudyEffects {
-  const p = processDataset(st.ds, settings);
+  const p = processDataset(st.ds, { ...settings, normalisation: 'relative' });
   const g = groupsOf(st.ds, p.samples, st.field);
   const A = g.get(st.a) ?? [], B = g.get(st.b) ?? [];
   const L2 = Math.LN2;
@@ -30,29 +31,55 @@ export function studyEffects(st: Study, settings: Settings, kind: EffectKind): S
   return { study: st.name, taxa: p.taxa, effect: eff, se, prevalence: p.rel.map(r=>[...A,...B].filter(j=>r[j]>0).length/Math.max(1,A.length+B.length)), nA: A.length, nB: B.length, proc: p, idxA: A, idxB: B };
 }
 
+/** One taxon across studies: its row in each study (null = absent or not decidable) and every matched label per study. */
+export interface MetaTaxon { name: string; members: (number | null)[]; labels: string[]; matched: number[][] }
+
+const DOMINANT = 0.9;
+/** The row standing for a taxon in one study. Among look-alike names, the one holding nearly all of the reads, else none. */
+function pickMember(rows: number[], s: StudyEffects): number | null {
+  if (rows.length < 2) return rows[0] ?? null;
+  const share = rows.map((i) => mean(s.proc.rel[i]));
+  const top = share.indexOf(Math.max(...share));
+  return share[top] >= DOMINANT * share.reduce((a, b) => a + b, 0) ? rows[top] : null;
+}
+
+/** Name keys of a label. Greengenes brackets mark a genus of contested placement: [Ruminococcus] is not Ruminococcus. */
+function nameKeys(label: string, rank: string): string[] {
+  const bracketed = rank === 'Genus' ? label.match(/^\[\w+\](?=$|\s*\()/)?.[0] : undefined;
+  if (bracketed) return [bracketed.toLowerCase()];
+  const keys = candidateKeys(label, rank);
+  return keys.length ? keys : [`__raw:${label}`];
+}
+
 /** Merge taxa across studies: labels that share any harmonised name key (synonyms, split genera, SILVA suffixes) become one meta-taxon. */
-export function harmonise(studies: StudyEffects[], rank: string): { name: string; members: (number | null)[]; labels: string[] }[] {
+export function harmonise(studies: StudyEffects[], rank: string): MetaTaxon[] {
   const parent = new Map<string, string>();
   const find = (x: string): string => { const p = parent.get(x) ?? x; if (p === x) return x; const r = find(p); parent.set(x, r); return r; };
   const union = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
-  const keysOf = studies.map((s) => s.taxa.map((t) => { const k = candidateKeys(t, rank); return k.length ? k : [`__raw:${t}`]; }));
+  const keysOf = studies.map((s) => s.taxa.map((t) => nameKeys(t, rank)));
   keysOf.forEach((ks) => ks.forEach((k) => { k.forEach((x) => parent.has(x) || parent.set(x, x)); for (let i = 1; i < k.length; i++) union(k[0], k[i]); }));
-  const ambiguous=new Set<string>();
-  const groups = new Map<string, { members: (number | null)[]; labels: string[] }>();
+  const groups = new Map<string, { matched: number[][]; labels: string[] }>();
   keysOf.forEach((ks, s) => ks.forEach((k, i) => {
     const root = find(k[0]);
-    if (!groups.has(root)) groups.set(root, { members: studies.map(() => null), labels: [] });
+    if (!groups.has(root)) groups.set(root, { matched: studies.map(() => []), labels: [] });
     const g = groups.get(root)!;
-    const slot=JSON.stringify([root,s]);
-    if(g.members[s]!==null) ambiguous.add(slot);
-    g.members[s]=ambiguous.has(slot)?null:i;
+    g.matched[s].push(i);
     g.labels.push(studies[s].taxa[i]);
   }));
   return [...groups.values()].map((g) => {
     const cnt = new Map<string, number>(); g.labels.forEach((l) => cnt.set(l, (cnt.get(l) || 0) + 1));
     const name = [...cnt.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
-    return { name, members: g.members, labels: [...new Set(g.labels)] };
+    return { name, members: g.matched.map((rows, s) => pickMember(rows, studies[s])), labels: [...new Set(g.labels)], matched: g.matched };
   });
+}
+
+export interface LeftOutNames { study: string; labels: string[]; /** the look-alike used instead, or null when none dominates */ used: string | null }
+/** Labels that matched a meta-taxon but were not used, because the same study has several rows under that name. */
+export function leftOutNames(groups: MetaTaxon[], studies: StudyEffects[]): LeftOutNames[] {
+  return groups.flatMap((g) => g.matched.flatMap((rows, s) => {
+    const used = g.members[s], labels = rows.filter((i) => i !== used).map((i) => studies[s].taxa[i]);
+    return labels.length ? [{ study: studies[s].study, labels, used: used === null ? null : studies[s].taxa[used] }] : [];
+  }));
 }
 
 export interface RMA { est: number; se: number; ci: [number, number]; z: number; p: number; tau2: number; I2: number; Q: number; Qp: number; k: number }
@@ -105,7 +132,7 @@ export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML'): R
 }
 
 export interface MetaRow {
-  taxon: string; labels: string[]; k: number; perStudy: ({ effect: number; se: number; n: number } | null)[];
+  taxon: string; labels: string[]; members: (number | null)[]; k: number; perStudy: ({ effect: number; se: number; n: number } | null)[];
   fit: RMA; q: number; loo: { study: string; est: number; p: number }[]; robust: boolean | null; consistent: number;
 }
 
@@ -120,7 +147,7 @@ export function metaAnalyse(eff: StudyEffects[], rank: string, method: 'REML' | 
     const y = present.map(([x]) => x.effect), v = present.map(([x]) => x.se ** 2);
     const fit = rma(y, v, method);
     const loo = present.length > 2 ? present.map(([, s], j) => { const f = rma(y.filter((_, i) => i !== j), v.filter((_, i) => i !== j), method); return { study: eff[s].study, est: f.est, p: f.p }; }) : [];
-    rows.push({ taxon: g.name, labels: g.labels, k: present.length, perStudy: per, fit, q: 1, loo, robust: null, consistent: y.filter((e) => Math.sign(e) === Math.sign(fit.est)).length });
+    rows.push({ taxon: g.name, labels: g.labels, members: g.members, k: present.length, perStudy: per, fit, q: 1, loo, robust: null, consistent: y.filter((e) => Math.sign(e) === Math.sign(fit.est)).length });
   }
   const q = bh(rows.map((r) => r.fit.p));
   rows.forEach((r, i) => {
@@ -138,15 +165,11 @@ export function pooledMatrix(eff: StudyEffects[], rows: MetaRow[]): { rel: numbe
   eff.forEach((e, s) => {
     const idx = [...e.idxA.map((j) => [j, 'reference'] as const), ...e.idxB.map((j) => [j, 'compared'] as const)];
     idx.forEach(([j, c]) => {
-      const vals = rows.map((r) => { const i = harmoniseIndex(r, s, e); return i === null ? 0 : e.proc.rel[i][j]; });
+      const vals = rows.map((r) => { const i = r.members[s]; return i === null ? 0 : e.proc.rel[i][j]; });
       const tot = vals.reduce((a, b) => a + b, 0) || 1;
       vals.forEach((v, t) => rel[t].push(v / tot));
       study.push(e.study); condition.push(c);
     });
   });
   return { rel, study, condition };
-}
-function harmoniseIndex(r: MetaRow, s: number, e: StudyEffects): number | null {
-  const lab = r.labels.find((l) => e.taxa.includes(l));
-  return lab === undefined ? null : e.taxa.indexOf(lab);
 }

@@ -82,6 +82,43 @@ export function exportPixels(svg: SVGSVGElement, o: Pick<ExportOptions, 'dpi' | 
   return { width: Math.round(w * scale), height: Math.round(h * scale), scale };
 }
 
+/** the characters of the fonts every PDF reader has (Windows-1252) */
+const IN_PDF_FONT = /^[\n\r\t\u0020-\u007e\u00a0-\u00ff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]*$/;
+
+/** Texts as the PDF writer can draw them. A text with other characters (Greek, arrows, ≥) would come out garbled, so it
+ * becomes a sharp picture. An outline would be painted over the letters, so it becomes a text of its own below them. */
+async function textForPdf(svg: SVGSVGElement) {
+  for (const t of svg.querySelectorAll<SVGTextElement>('text')) {
+    if (t.style.display === 'none') continue;
+    for (const n of [t, ...t.querySelectorAll('tspan')].flatMap((e) => [...e.childNodes])) if (n.nodeType === Node.TEXT_NODE) n.nodeValue = n.nodeValue!.replace(/\u2212/g, '–').replace(/[\u2000-\u200a\u202f]/g, ' ');
+    if (!IN_PDF_FONT.test(t.textContent ?? '')) t.replaceWith(await pictureOf(t));
+    else if (t.style.paintOrder.startsWith('stroke') && t.style.stroke !== 'none') {
+      t.before(t.cloneNode(true));
+      for (const part of [t, ...t.querySelectorAll<SVGElement>('tspan')]) part.style.stroke = 'none';
+    }
+  }
+}
+
+async function pictureOf(t: SVGTextElement): Promise<SVGImageElement> {
+  const ns = 'http://www.w3.org/2000/svg', scale = 600 / 96;
+  for (const part of [t, ...t.querySelectorAll<SVGElement>('tspan')]) part.style.fontFamily = 'Helvetica, Arial, sans-serif'; // as the other texts
+  const box = t.getBBox(), pad = 3, x = box.x - pad, y = box.y - pad, w = box.width + 2 * pad, h = box.height + 2 * pad;
+  const copy = t.cloneNode(true) as SVGTextElement, transform = t.getAttribute('transform');
+  copy.removeAttribute('transform');
+  const own = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: `${x} ${y} ${w} ${h}`, width: w * scale, height: h * scale })) own.setAttribute(k, String(v));
+  own.append(copy);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(own));
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * scale); c.height = Math.ceil(h * scale);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const out = document.createElementNS(ns, 'image');
+  for (const [k, v] of Object.entries({ x, y, width: w, height: h, href: c.toDataURL('image/png'), ...(transform ? { transform } : {}) })) out.setAttribute(k, String(v));
+  return out;
+}
+
 export async function renderBlob(svg: SVGSVGElement, o: ExportOptions): Promise<Blob> {
   const text = serializeSvg(svg, o);
   if (o.format === 'svg') return new Blob([text], { type: 'image/svg+xml' });
@@ -97,7 +134,10 @@ export async function renderBlob(svg: SVGSVGElement, o: ExportOptions): Promise<
     holder.style.cssText = 'position:fixed;left:-99999px;top:0';
     holder.appendChild(el);
     document.body.appendChild(holder);
-    try { await svg2pdf(el, doc, { x: 0, y: 0, width: pw, height: ph }); } finally { holder.remove(); }
+    try {
+      await textForPdf(el);
+      await svg2pdf(el, doc, { x: 0, y: 0, width: pw, height: ph });
+    } finally { holder.remove(); }
     return doc.output('blob');
   }
   const { width, height } = exportPixels(svg, o);
@@ -153,11 +193,20 @@ function crc32(b: Uint8Array) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-// Protect spreadsheet cells without converting numeric measurements to text.
-function sheetText(s: string) {
+// What a cell starts with when a spreadsheet would run it as a formula, also behind quotes and apostrophes.
+const FORMULA = `['\\s"]*[=+@-]`;
+/** The apostrophe that sheetText puts in front. The exported scripts take it off with the same pattern (scripts.ts). */
+export const SHEET_MARK = new RegExp(`^'(?=${FORMULA})`);
+const STARTS_FORMULA = new RegExp(`^${FORMULA}`);
+
+/** Text for one cell of a table that may be opened in a spreadsheet: a name that starts like a formula gets an
+ *  apostrophe, also behind a quote (spreadsheets remove it). Numbers such as -1.5 stay numbers. */
+export function sheetText(s: string): string {
   const clean = s.replace(/[\t\r\n]/g, ' ');
-  return /^[\s\uFEFF]*[=+@-]/.test(clean) && !Number.isFinite(Number(clean)) ? "'" + clean : clean;
+  return STARTS_FORMULA.test(clean) && !Number.isFinite(Number(clean)) ? "'" + clean : clean;
 }
+/** The name as it was before sheetText, for reading MADAME's own tables again. */
+export const fromSheetText = (s: string): string => s.replace(SHEET_MARK, '');
 export function toTsv(header: string[], rows: (string | number)[][]): string {
   const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : sheetText(v);
   return [header.map(sheetText).join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');

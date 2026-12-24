@@ -1,23 +1,26 @@
 // The analysis context shared by every view: data, settings, derived results and actions.
-import type { TaxonList } from '../features/lists/Lists';
 import type { Dataset, Processed, Settings } from '../lib/core/types';
 import type { DARow, MethodDef, MethodResult } from '../lib/methods/da';
 import type { Study } from '../lib/methods/meta';
+import type { SharedList } from '../lib/io/share';
+import type { SavedBranch } from '../lib/io/session';
 import type { Design } from '../lib/stats/lm';
 import type { TabId } from './navigation';
 import type { Diversity } from './usePhylo';
 
 export type { TabId } from './navigation';
 
+/** the sections of the Settings panel that a page can open */
+export type SettingsSection = 'data' | 'compare' | 'features' | 'results' | 'selected' | 'colours';
+
 export interface RResults { key: string; defs: MethodDef[]; res: Record<string, MethodResult[]>; include: boolean; ran: string }
 
-import type {Snapshot} from '../features/review/Review';
 export interface Ctx {
   methods: MethodDef[];
-  snapshots:Snapshot[];
-  saveSnapshot:(x:Snapshot)=>void;
+  snapshots:SavedBranch[];
+  saveSnapshot:(x:SavedBranch)=>void;
   restore:(s:Settings)=>void;
-  focused:{samples:string;taxa:string};
+  focused: { samples: string; taxa: string; revision: number };
   focus:(k:'samples'|'taxa',x:string)=>void;
   /** the analysed samples (after subsetting) */
   ds: Dataset;
@@ -49,14 +52,16 @@ export interface Ctx {
   loadDataset: (ds: Dataset) => void;
   setSt: (patch: Partial<Settings>) => void;
   goto: (tab: TabId, topic?: string) => void;
-  lists: TaxonList[];
-  setLists: (l: TaxonList[]) => void;
+  /** opens Settings at one section, e.g. from the button beside a warning */
+  openSettings: (section: SettingsSection) => void;
+  lists: SharedList[];
+  setLists: (l: SharedList[]) => void;
   palette: string;
   /** distances (incl. UniFrac when a tree is available) and Faith's PD, cached per analysis */
   div: Diversity;
-  /** differential abundance runs in a worker: whether it is computing, and how far */
   history: () => { at: string; settings: Settings }[];
-  daStatus: { cancel: () => void; run: () => void; busy: boolean; progress: number; error: string | null };
+  /** differential abundance runs in a worker; its progress is in workers/progressStore (daProgress), not here */
+  daStatus: { cancel: () => void; run: () => void; busy: boolean; error: string | null };
   /** replace the dataset but keep the current settings (e.g. after adding a tree or a second omics table) */
   patchDataset: (ds: Dataset) => void;
 }

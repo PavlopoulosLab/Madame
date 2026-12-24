@@ -1,97 +1,82 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+// The application shell: holds the loaded data and settings, derives the analysis every view shares (Ctx), runs the
+// differential tests, opens sessions and shared links, and lays out header, path of steps, page and settings.
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exampleDataset } from '../data/example';
-const Contamination = lazy(() => import('../features/qc/Contamination'));
 import { groupsOf, processDataset } from '../lib/core/process';
+import { dataChecks } from '../lib/core/checks';
+import { isMissing } from '../lib/core/missing';
 import { checkFields, checkSettings } from '../lib/core/settings';
 import { defaultSettings } from '../lib/core/defaults';
-import { consensusRows, twoGroupMethods, type MethodResult } from '../lib/methods/da';
+import { consensusRows, hitDirection, twoGroupMethods, type MethodResult } from '../lib/methods/da';
 import { designMethods } from '../lib/methods/designDA';
 import { resolveDesign } from '../lib/core/design';
 import { subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
-import { ErrorBoundary, GROUP_COLORS, Logo, PALETTES, ToolMark, colorStore } from '../ui';
-import type { TaxonList } from '../features/lists/Lists';
-import type { Ctx, RResults, TabId } from './context';
-import { needsDifferential, parentOf, workspaceOf, sectionOf, tabFromHash, TABS } from './navigation';
-import WorkspaceNav from './WorkspaceNav';
-
-import PageNav from './PageNav';
-import { SECTION_ACCENT, SECTION_ICON, VIEW_TOOLS } from './sectionStyle';
-import { RANKS } from '../lib/core/types';
-import { PublicationContext } from '../ui/PublicationContext';
-import ContextBar, { NORM_LABEL } from './ContextBar';
-import { reportStore } from '../lib/io/report';
-import { idOf, useTask } from '../workers/useTask';
-const Functions = lazy(() => import('../features/explore/Functions'));
-const Virome = lazy(() => import('../features/virome/Virome'));
-const Crispr = lazy(() => import('../features/crispr/Crispr'));
-const Resistome = lazy(() => import('../features/resistome/Resistome'));
-const Absolute = lazy(() => import('../features/qc/Absolute'));
-const Strains = lazy(() => import('../features/strains/Strains'));
-const Power = lazy(() => import('../features/compare/Power'));
-const Storms = lazy(() => import('../features/reproduce/Storms'));
-const Groups = lazy(() => import('../features/compare/Groups'));
-const MAGs = lazy(() => import('../features/mags/MAGs'));
-const MappingQC = lazy(() => import('../features/qc/MappingQC'));
-const MarkerGenes = lazy(() => import('../features/qc/MarkerGenes'));
-const BatchCorrection = lazy(() => import('../features/qc/BatchCorrection'));
-const CommunityTypes = lazy(() => import('../features/types/CommunityTypes'));
-const SourceTracking = lazy(() => import('../features/types/SourceTracking'));
-const Integration = lazy(() => import('../features/integrate/Integration'));
-import { useDiversity } from './usePhylo';
-const Enrichment = lazy(() => import('../features/compare/Enrichment'));
-const Longitudinal = lazy(() => import('../features/studies/Longitudinal'));
-const Meta = lazy(() => import('../features/studies/Meta'));
-const ML = lazy(() => import('../features/compare/ML'));
+import { announce } from '../lib/announce';
 import type { Study } from '../lib/methods/meta';
-const Network = lazy(() => import('../features/network/Network'));
-const Lists = lazy(() => import('../features/lists/Lists'));
-const DataTab = lazy(() => import('../features/data/DataTab'));
-import Home from '../features/home/Home';
-const Composition = lazy(() => import('../features/explore/Composition'));
-const Krona = lazy(() => import('../features/explore/Krona'));
-const Core = lazy(() => import('../features/explore/Core'));
-const NeutralModel = lazy(() => import('../features/explore/NeutralModel'));
-const Patterns = lazy(() => import('../features/network/Patterns'));
-const Diversity = lazy(() => import('../features/explore/Diversity'));
-const Robustness = lazy(() => import('../features/review/Explorers').then(m=>({default:m.Robustness})));
-import {Metadata,Workflow,Quick,type Snapshot} from '../features/review/Review';
-const SampleReport = lazy(() => import('../features/review/SampleReport'));
-const Taxon = lazy(() => import('../features/review/Profiles').then(m=>({default:m.Taxon})));
-const Differential = lazy(() => import('../features/compare/Differential'));
-const HeatTree = lazy(() => import('../features/explore/HeatTree'));
-const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
-const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
-const Help = lazy(() => import('../features/help/Help'));
-import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
-import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState } from '../lib/io/share';
-import { buildSession, parseSession, restoreFigurePrefs, sessionFileName } from '../lib/io/session';
+import { reportStore } from '../lib/io/report';
+import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState, type SharedList } from '../lib/io/share';
+import { buildSession, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
 import { download } from '../lib/io/export';
+import { Announcer, CommunityStrip, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore } from '../ui';
+import { PublicationContext, type Publication } from '../ui/PublicationContext';
+import { daProgress, useProgress } from '../workers/progressStore';
+import { stopBackground, useTask } from '../workers/useTask';
+import { useWaitingFiles } from '../features/data/uploads';
+import Home from '../features/home/Home';
+import { manuscript } from '../features/reproduce/manuscript';
+import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
+import SettingsDrawer from './Settings';
+import { SettingsLine, type DesignSummary } from './SettingsLine';
+import { ICON } from './icons';
+import { Quick } from './Quick';
+import type { Ctx, RResults, SettingsSection, TabId } from './context';
+import { useHeader } from './hooks/useHeader';
+import { useTheme } from './hooks/useTheme';
+import { TABS, needsDifferential, parentOf, tabFromHash, viewOf, workflowGroup, worksEmpty, STEPS } from './navigation';
+import { SectionSelect, ViewTabs } from './PageNav';
+import { VIEW_TOOLS } from './viewTools';
+import { stepState } from './steps';
+import { useDiversity } from './usePhylo';
+import { VIEW } from './views';
+import { PageRail, StepFooter, StepPath, hasRail } from './StepPath';
+import { useSections } from './useSections';
 
 export type { Ctx, RResults, TabId } from './context';
 
+const LISTS_KEY = 'madame-lists';
+const storeLists = (l: SharedList[]) => { try { localStorage.setItem(LISTS_KEY, JSON.stringify(l)); } catch { /* private mode */ } };
+/** Adds lists from a session or a shared link next to the user's own ones; never replaces any. */
+const mergeLists = (own: SharedList[], incoming: SharedList[]) => {
+  const merged = [...own, ...incoming.filter((l) => !own.some((o) => o.id === l.id))];
+  storeLists(merged);
+  return merged;
+};
+const SOURCE = { example: 'example data', public: 'published study', mgnify: 'from MGnify', upload: 'your files' } as const;
+
+/** Thin strip at the edge of the header while the differential tests run; reads its progress outside React state. */
+function TestsStrip() {
+  const f = Math.round(useProgress(daProgress) * 100);
+  return <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={f} title={`Computing differential abundance… ${f}%`}><i style={{ width: `${f}%` }} /></div>;
+}
+
 let procCounter = 0;
+
+/** Saved settings over the defaults of their data. A load that was taken off stays off, although an example may start with one. */
+const settingsOver = ({ absolute: _, ...defaults }: Settings, saved: Partial<Settings>): Settings => ({ ...defaults, ...saved });
 
 export default function App() {
   const [dsAll, setDs] = useState<Dataset>(() => exampleDataset());
   const [st, setStRaw] = useState<Settings>(() => defaultSettings(dsAll));
   const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [lists, setListsRaw] = useState<TaxonList[]>(() => { try { return JSON.parse(localStorage.getItem('madame-lists') || '[]'); } catch { return []; } });
-  const setLists = (l: TaxonList[]) => { setListsRaw(l); try { localStorage.setItem('madame-lists', JSON.stringify(l)); } catch { /* private mode */ } };
+  const [lists, setListsRaw] = useState<SharedList[]>(() => { try { return JSON.parse(localStorage.getItem(LISTS_KEY) || '[]'); } catch { return []; } });
+  const setLists = (l: SharedList[]) => { setListsRaw(l); storeLists(l); };
   // palette and heatmap scales live in a store shared with every figure's colour panel; the app re-renders on change
   const { palette, version: colorVersion } = useSyncExternalStore(colorStore.subscribe, colorStore.get);
   const choosePalette = (raw: string) => colorStore.set({ palette: Object.prototype.hasOwnProperty.call(PALETTES, raw) ? raw : 'madame' });
-  const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => {
-    // light by default; 'auto' (follow the OS) and 'dark' are opt-in via the theme button
-    try { return (localStorage.getItem('madame-theme-choice') as 'auto' | 'light' | 'dark') || 'light'; } catch { return 'light'; }
-  });
+  const { theme, next: nextTheme } = useTheme();
 
-  useEffect(() => {
-    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', theme);
-    try { localStorage.setItem('madame-theme-choice', theme); } catch { /* private mode */ }
-  }, [theme]);
   useEffect(() => {
     // A share token is a pending import. Keep the active view until validation succeeds.
     const on = () => { if (!parseShareHash(location.hash)) setTab(tabFromHash(location.hash)); };
@@ -101,66 +86,71 @@ export default function App() {
   const goto = (t: TabId, topic?: string) => { location.hash = topic ? `${t}/${topic}` : t; setTab(t); window.scrollTo({ top: 0 }); };
   const activeTab = useRef(tab);
   activeTab.current = tab;
-  const section = sectionOf(tab);
-  const workflowSection = workspaceOf(tab);
   const source = datasetRef(dsAll).kind;
-  const sourceLabel = source === 'example' ? 'Simulated' : source === 'public' ? 'Published' : source === 'mgnify' ? 'MGnify' : 'Local';
   const sessionInput = useRef<HTMLInputElement>(null);
+  const shownTab = useRef(tab);
   useEffect(() => {
-    document.title = (TABS.find(t => t.id === tab)?.label ?? 'Home') + ' · MADAME';
+    document.title = viewOf(tab).label + ', MADAME';
+    // after a change of view the keyboard continues in the new page; on first load it starts at the top
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
     if (!document.activeElement?.closest('[role=tablist]')) document.getElementById('main')?.focus({ preventScroll: true });
   }, [tab]);
-
-  const [navigation, setNavigation] = useState(() => matchMedia('(min-width: 1000px)').matches);
-  const [settings, setSettings] = useState(() => matchMedia('(min-width: 1330px)').matches);
-  useEffect(() => {
-    const wide = matchMedia('(min-width: 1330px)');
-    const desktop = matchMedia('(min-width: 1000px)');
-    const resize = () => { setNavigation(desktop.matches); setSettings(wide.matches); };
-    wide.addEventListener('change', resize);
-    desktop.addEventListener('change', resize);
-    return () => { wide.removeEventListener('change', resize); desktop.removeEventListener('change', resize); };
-  }, []);
-  useEffect(() => {
-    if (window.innerWidth < 1000) { setNavigation(false); setSettings(false); }
-  }, [tab]);
-  const togglePanel = (side: 'left' | 'right') => {
-    const left = side === 'left';
-    const opening = left ? !navigation : !settings;
-    (left ? setNavigation : setSettings)(opening);
-    if (opening && window.innerWidth < 1330) (left ? setSettings : setNavigation)(false);
-    if (opening && window.innerWidth < 1000) window.scrollTo({ top: 0 });
+  // the open part of the settings, and what opened it, so that the keyboard goes back there
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSettings = (section: SettingsSection) => {
+    const from = document.activeElement as HTMLElement | null, drawer = document.getElementById('settings');
+    if (!drawer?.contains(from)) opener.current = from;
+    setSettings(section);
+    drawer?.focus({ preventScroll: true }); // when it opens it takes the focus by itself
   };
-
+  const closeSettings = useCallback(() => { setSettings(null); (opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('.settings-line .link-btn'))?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (tab === 'home' || !matchMedia('(min-width: 1240px)').matches) setSettings(null); }, [tab]);
+  // raised when a session or link is opened, so that no page keeps choices made for the previous data
+  const [opened, setOpened] = useState(0);
   const pageRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const h = headerRef.current;
-    if (!h) return;
-    const root = document.documentElement;
-    let hidden = false, lastY = window.scrollY;
-    const apply = () => root.style.setProperty('--hdr-vis', hidden ? '0px' : `${h.offsetHeight}px`);
-    const ro = new ResizeObserver(() => { root.style.setProperty('--hdr', `${h.offsetHeight}px`); apply(); });
-    ro.observe(h);
-    // phones: the header slides away while scrolling down and comes back on the way up, so figures get the screen
-    const small = window.matchMedia('(max-width: 760px)');
-    const onScroll = () => {
-      const y = window.scrollY, dy = y - lastY;
-      lastY = y;
-      const next = small.matches && y > 140 && dy > 0 ? true : dy < -4 || y <= 140 || !small.matches ? false : hidden;
-      if (next !== hidden) { hidden = next; h.classList.toggle('hdr-hidden', hidden); apply(); }
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { ro.disconnect(); window.removeEventListener('scroll', onScroll); };
-  }, []);
+  const sections = useSections(pageRef, tab);
+  const headerRef = useHeader();
+
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
-  const loadDataset = (d: Dataset) => { setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
+  const loadDataset = (d: Dataset) => { stopBackground(); setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
   const patchDataset = (d: Dataset) => setDs({ ...d, edited: true });
-  const [branches, setBranches] = useState<{dataset: Dataset; items: Snapshot[]} | null>(null);
+  // other data can replace the button that loaded them; the keyboard then goes on at the top of the page
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const id = requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true }); });
+    return () => cancelAnimationFrame(id);
+  }, [dsAll]);
+  const [branches, setBranches] = useState<{dataset: Dataset; items: SavedBranch[]} | null>(null);
   const snapshots = branches?.dataset === dsAll ? branches.items : [];
 
+  /** Puts a checked, restored analysis in place. Callers validate first, so a bad file never disturbs the current work. */
+  const restore = (r: { dataset?: Dataset | null; settings: Settings; selected?: string[]; lists?: SharedList[]; palette?: string; tab: TabId }) => {
+    stopBackground();
+    setOpened((n) => n + 1);
+    if (r.dataset) setDs(r.dataset);
+    setStRaw(r.settings);
+    setSelected(new Set(r.selected ?? []));
+    if (r.lists?.length) setListsRaw((own) => mergeLists(own, r.lists!));
+    if (r.palette) choosePalette(r.palette);
+    history.replaceState(null, '', `#${r.tab}`);
+    setTab(r.tab);
+  };
+  const knownTab = (id: string | undefined, fallback: TabId): TabId => TABS.find((x) => x.id === id)?.id ?? fallback;
+
   // ---------- session files ----------
+  // the browser asks before a reload or a closed tab throws away data that are not in a file yet
+  const saved = useRef<{ ds: Dataset; st: Settings } | null>(null);
+  useEffect(() => {
+    if (source !== 'upload' && !dsAll.edited) return;
+    const ask = (e: BeforeUnloadEvent) => { if (saved.current?.ds !== dsAll || saved.current.st !== st) e.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [source, dsAll, st]);
   const saveSession = () => {
+    saved.current = { ds: dsAll, st };
     const s = buildSession({ ds: dsAll, st, tab, selected, lists, palette, snapshots });
     download(sessionFileName(dsAll), JSON.stringify(s), 'application/json');
   };
@@ -169,25 +159,18 @@ export default function App() {
       if (f.size > 200 * 1024 * 1024) throw Error('Session exceeds 200 MiB.');
       const j = parseSession(await f.text());
       const defaults = defaultSettings(j.dataset);
-      const st0 = { ...defaults, ...j.settings }; // before setDs, so a failure leaves the current analysis
+      const st0 = settingsOver(defaults, j.settings); // before setDs, so a failure leaves the current analysis
       checkSettings(st0, j.dataset.isRelative);
       const items = (j.snapshots ?? []).map(branch => {
-        const settings = { ...defaults, ...branch.settings };
+        const settings = settingsOver(defaults, branch.settings);
         checkSettings(settings, j.dataset.isRelative);
         return { ...branch, settings };
       });
       setBranches({ dataset: j.dataset, items });
-      setDs(j.dataset);
-      setStRaw(st0);
-      setSelected(new Set(j.selected ?? []));
-      if (Array.isArray(j.lists) && j.lists.length) {
-        setListsRaw((own) => { const merged = [...own, ...(j.lists as TaxonList[]).filter((l) => !own.some((o) => o.id === l.id))]; try { localStorage.setItem('madame-lists', JSON.stringify(merged)); } catch { /* private mode */ } return merged; });
-      }
-      if (j.palette) choosePalette(j.palette);
+      restore({ dataset: j.dataset, settings: st0, selected: j.selected, lists: Array.isArray(j.lists) ? (j.lists as SharedList[]) : [], palette: j.palette, tab: knownTab(j.tab, 'data') });
       restoreFigurePrefs(j);
-      const t = TABS.find((x) => x.id === j.tab)?.id ?? 'data';
-      history.replaceState(null, '', `#${t}`); setTab(t as TabId);
-      setNotice({ kind: 'opened', text: `Opened the session saved on ${new Date(j.created).toLocaleString()}: ${j.dataset.name}, with its settings and figure styles.` });
+      saved.current = { ds: j.dataset, st: st0 };
+      setNotice({ kind: 'opened', text: `Opened the session saved on ${new Date(j.created).toLocaleString('en-GB')}: ${j.dataset.name}, with its settings and figure styles.` });
     } catch (e) { setNotice({ kind: 'error', text: `Could not open the session: ${(e as Error).message}` }); }
   };
 
@@ -197,26 +180,12 @@ export default function App() {
   const [pendingShare, setPendingShare] = useState<ShareState | null>(null);
   const applyShared = (state: ShareState, data: Dataset | null) => {
     const base = data ?? dsAll;
-    const merged = { ...defaultSettings(base), ...state.settings };
+    const merged = settingsOver(defaultSettings(base), state.settings);
     checkSettings(merged, base.isRelative);
     checkFields(base, merged);
     if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
       throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
-    if (data) setDs(data);
-    setStRaw(merged);
-    setSelected(new Set(state.selected || []));
-    if (state.lists?.length) {
-      // add shared lists next to the recipient's own ones, never replace them
-      setListsRaw((own) => {
-        const merged = [...own, ...state.lists.filter((l) => !own.some((o) => o.id === l.id))];
-        try { localStorage.setItem('madame-lists', JSON.stringify(merged)); } catch { /* private mode */ }
-        return merged;
-      });
-    }
-    if (state.palette) choosePalette(state.palette);
-    const t = TABS.find((x) => x.id === state.tab)?.id ?? 'differential';
-    history.replaceState(null, '', `#${t}`);
-    setTab(t as TabId);
+    restore({ dataset: data, settings: merged, selected: state.selected, lists: state.lists, palette: state.palette, tab: knownTab(state.tab, 'differential') });
   };
   useEffect(() => {
     let revision = 0;
@@ -225,7 +194,7 @@ export default function App() {
       const link = parseShareHash(location.hash);
       if (!link) { setNotice(old => old?.kind === 'loading' ? null : old); return; }
       setPendingShare(null);
-      const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
       setNotice({ kind: 'loading', text: 'Opening shared analysis…' });
       try {
         if (link.kind === 'settings') {
@@ -233,7 +202,7 @@ export default function App() {
           if (current !== revision) return;
           const d = state.dataset;
           if (d.kind === 'example') {
-            const { tutorialDataset } = await import('../features/data/DataTab');
+            const { tutorialDataset } = await import('../features/data/tutorials');
             if (current !== revision) return;
             const example = tutorialDataset(d.example ?? 'ibd');
             if (d.name !== example.name) throw Error('This link refers to a different tutorial version. Open the saved session instead.');
@@ -285,7 +254,7 @@ export default function App() {
   const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute]);
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
-  const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : a.localeCompare(b))), [groups, st.groupA, st.groupB]);
+  const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : Number(isMissing(a)) - Number(isMissing(b)) || a.localeCompare(b))), [groups, st.groupA, st.groupB]);
   const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [];
   const idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
   const designInfo = useMemo(() => resolveDesign(ds, proc, st), [st.design, st.groupField, st.groupA, st.groupB, proc, ds]);
@@ -309,7 +278,7 @@ export default function App() {
     if (designInfo?.ok) return { proc, alpha: st.alpha, design: { d: designInfo.d, col: designInfo.col } };
     if (designInfo) return null;
     return st.groupField && st.groupA !== st.groupB && idxA.length >= 2 && idxB.length >= 2 && proc.taxa.length > 1 ? { proc, alpha: st.alpha, idxA, idxB } : null;
-  }, daKey, { auto: needsDifferential(tab), retain: true });
+  }, daKey, { auto: needsDifferential(tab), retain: true, progress: daProgress });
   const daBase = daTask.data;
   // merge R-package results (same taxa, same contrast) into the consensus as extra methods
   const baseDefs = useMemo(() => designInfo?.ok ? designMethods(proc.isRelative,designInfo.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative), [designInfo, proc.isRelative]);
@@ -333,7 +302,7 @@ export default function App() {
 
   const colorMap = useMemo(() => {
     const m = new Map<string, string>();
-    levels.forEach((l, i) => m.set(l, GROUP_COLORS[i % GROUP_COLORS.length]));
+    levels.filter((l) => !isMissing(l)).forEach((l, i) => m.set(l, GROUP_COLORS[i % GROUP_COLORS.length])); // samples without a value stay grey
     return m;
   }, [levels, palette, colorVersion]);
   const sampleGroupArr = useMemo(() => {
@@ -343,47 +312,80 @@ export default function App() {
   }, [groups, proc]);
 
   const div = useDiversity(ds, proc, st);
-  const [focus,setFocus]=useState({samples:'',taxa:'',revision:0});
-  useEffect(()=>{setBranches(old => old?.dataset === dsAll ? old : null);setFocus({samples:'',taxa:'',revision:0})},[dsAll]);
+  const [focus, setFocus] = useState({ samples: '', taxa: '', revision: 0 });
+  useEffect(() => { setBranches((old) => (old?.dataset === dsAll ? old : null)); setFocus({ samples: '', taxa: '', revision: 0 }); }, [dsAll]);
+
+  // ---------- the guided path ----------
+  // steps opened for these data; loading other data starts the path again
+  const [seen, setSeen] = useState<{ name: string; steps: ReadonlySet<string> }>({ name: '', steps: new Set() });
+  const dataName = `${dsAll.name}|${dsAll.samples.length}`; // edits of the same data keep the progress
+  useEffect(() => {
+    const id = workflowGroup(tab);
+    setSeen((old) => { const steps = old.name === dataName ? old.steps : new Set<string>(); return old.name === dataName && steps.has(id) ? old : { name: dataName, steps: new Set([...steps, id]) }; });
+  }, [tab, dataName]);
+  const checks = useMemo(() => dataChecks({ dsAll, ds, proc, st, idxA, idxB }), [dsAll, ds, proc, st, idxA, idxB]);
+  const comparable = designInfo ? designInfo.ok : !!st.groupField && st.groupA !== st.groupB && idxA.length >= 2 && idxB.length >= 2;
+  const waiting = useWaitingFiles(dsAll).length;
+  const facts = { waiting, example: source === 'example', name: dsAll.name, samples: proc.samples.length, visited: seen.steps, checks,
+    contrast: comparable ? contrast.title : '', hits: da ? da.filter((r) => hitDirection(r, methods, st.alpha) !== 'ns').length : null };
+  // what a change of the settings did, for screen readers: only the sentences that are new
+  const said = useRef<string[]>([]);
+  useEffect(() => {
+    if (daTask.busy) return;
+    const now = [`${proc.samples.length} of ${dsAll.samples.length} samples and ${proc.taxa.length} taxa are analysed.`, comparable ? `Comparing ${contrast.title}.` : '',
+      facts.hits === null ? '' : `${facts.hits} taxa differ.`, selected.size ? `${selected.size} selected.` : 'Nothing selected.'];
+    const id = window.setTimeout(() => {
+      const fresh = said.current.length ? now.filter((s) => s && !said.current.includes(s)) : [];
+      said.current = now;
+      if (fresh.length) announce(fresh.join(' '));
+    }, 500);
+    return () => clearTimeout(id);
+  }, [proc, contrast.title, comparable, selected, facts.hits, daTask.busy]);
+  const states = Object.fromEntries(STEPS.map((g) => [g.id, stepState(g.id, facts)]));
+
   const ctx: Ctx = {
-    methods, snapshots,saveSnapshot:x=>setBranches({dataset:dsAll,items:[x,...snapshots].slice(0,20)}),restore:setStRaw,
-    focused:focus,focus:(k,x)=>setFocus(f=>({...f,[k]:x,revision:f.revision+1})),
-    div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, progress: daTask.progress, error: daTask.error },
+    methods, snapshots, saveSnapshot: (x) => setBranches({ dataset: dsAll, items: [x, ...snapshots].slice(0, 20) }), restore: setStRaw,
+    focused: focus, focus: (k, x) => setFocus((f) => ({ ...f, [k]: x, revision: f.revision + 1 })),
+    div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
-    toggle: (t) => { const s = new Set(selected); s.has(t) ? s.delete(t) : s.add(t); setSelected(s); },
-    groupColor: (l) => colorMap.get(l) ?? '#64748B',
+    toggle: (t) => setSelected((old) => { const s = new Set(old); if (!s.delete(t)) s.add(t); return s; }),
+    groupColor: (l) => colorMap.get(l) ?? OTHER_COLOR,
     sampleGroup: (j) => sampleGroupArr[j],
     loadDataset, setSt, goto, lists, setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
+    openSettings,
     design: designInfo?.ok ? { d: designInfo.d, col: designInfo.col, label: designInfo.label } : null,
   };
 
+  // figures ask for the methods text when they are exported; a stable function keeps them from re-rendering with ctx
+  const latest = useRef({ ctx, tab });
+  latest.current = { ctx, tab };
+  const publication = useRef<Publication>({ methods: (figure) => manuscript(latest.current.ctx, latest.current.tab === 'differential', [figure]).text, settings: () => latest.current.ctx.st }).current;
+  const design: DesignSummary | null = !designInfo ? null : designInfo.ok
+    ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label }
+    : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error };
 
   return (
     <>
-      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
-      <header className="topbar" ref={headerRef}>
-        <div className={tab === 'home' ? 'topbar-inner' : 'topbar-inner work-head'}>
-          <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }} style={{ color: 'var(--ink)' }}>
-            <Logo />
-          </a>
-          {tab === 'home' ? <nav className="tabs" aria-label="Sections">
-            <button className="tab" onClick={() => goto('data')}>Workspace</button>
-            <button className="tab" onClick={() => goto('help')}>Documentation</button>
-          </nav> : <>
-            <button className="work-toggle" aria-expanded={navigation} onClick={() => togglePanel('left')}>☰ Analyses</button>
-            <Quick ctx={ctx}/><div className="work-status" title={dsAll.name}><b>{sourceLabel}</b> <span>{dsAll.name}</span> <small>{proc.samples.length} of {dsAll.samples.length} samples · {proc.taxa.length} features</small></div>
-            <button className="work-toggle" aria-expanded={settings} onClick={() => togglePanel('right')}>Settings</button>
-          </>}
-          <button className="icon-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>⤓<span className="share-label"> Save</span></button>
-          <button className="icon-btn" title="Open a saved MADAME session file" aria-label="Open session" onClick={() => sessionInput.current?.click()}>⤒<span className="share-label"> Open</span></button>
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }}>Skip to content</a>
+      <Announcer />
+      <header className={tab === 'home' ? 'topbar plain' : 'topbar'} ref={headerRef}>
+        <div className="bar">
+          <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }}><Logo /></a>
+          {tab !== 'home' && <button className="data-badge" title={`${dsAll.name}. Open the Load data page`} onClick={() => goto('data')}>
+            <CommunityStrip proc={proc} groups={groups} levels={levels} />
+            <span><b>{dsAll.name}</b><small>{proc.samples.length} samples, {SOURCE[source]}</small></span>
+          </button>}
+          <Quick ctx={ctx} />
+          <button className="bar-btn" title="Open a saved MADAME session file" aria-label="Open session" onClick={() => sessionInput.current?.click()}>{ICON.open}<span className="label">Open</span></button>
+          <button className="bar-btn" title="Save the whole analysis (data, settings, figure styles) as a file on your computer" aria-label="Save session" onClick={saveSession}>{ICON.save}<span className="label">Save</span></button>
           <input ref={sessionInput} type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
-          <button className="icon-btn share-btn" title="Share this analysis as a link" onClick={() => setShareOpen(true)} aria-label="Share this analysis">⤴<span className="share-label"> Share</span></button>
-          <button className="icon-btn" aria-label={`Theme: ${theme}`} title="Theme: light → dark → auto (follow the system)" onClick={() => setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')}>
-            {theme === 'auto' ? '◐' : theme === 'light' ? '☀' : '☾'}<span className="share-label"> {theme}</span>
-          </button>
+          <button className="bar-btn" title="Share this analysis as a link" aria-label="Share this analysis" onClick={() => setShareOpen(true)}>{ICON.share}<span className="label">Share</span></button>
+          <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>
+          <button className="bar-btn" aria-label={`Theme: ${theme}`} title={`Theme: ${theme}. Click for light, dark or automatic (as your system)`} onClick={nextTheme}>{ICON[theme]}</button>
         </div>
+        {tab !== 'home' && <StepPath tab={tab} goto={goto} states={states} />}
+        {daTask.busy && <TestsStrip />}
       </header>
-      {daTask.busy && <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuenow={Math.round(daTask.progress * 100)} title={`Computing differential abundance… ${Math.round(daTask.progress * 100)}%`}><i style={{ width: `${daTask.progress * 100}%` }} /></div>}
       {notice && (
         <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
           onApply={pendingShare ? () => {
@@ -400,87 +402,38 @@ export default function App() {
       )}
       {shareOpen && <ShareDialog saveSession={saveSession} input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
 
-      {tab === 'home' ? <main id="main" tabIndex={-1} style={{ outline: 'none' }}><Home ctx={ctx} /></main> : (
-      <div className={'layout workspace' + (navigation ? ' with-nav' : '') + (settings ? ' with-settings' : '')} style={{ ['--accent' as string]: SECTION_ACCENT[section.id] ?? 'var(--teal)' }}>
-        {navigation && <WorkspaceNav tab={tab} ctx={ctx} close={() => setNavigation(false)} />}
-        {settings && <ContextBar tab={tab} ctx={ctx} choosePalette={choosePalette} design={designInfo ? (designInfo.ok ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label } : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error }) : null} />}
+      {tab === 'home' ? <main id="main" tabIndex={-1}><Home ctx={ctx} /></main> : (
+      <div className={hasRail(tab) ? 'workspace with-rail' : 'workspace'}>
+        {hasRail(tab) && <PageRail tab={tab} goto={goto} data={dsAll} sections={sections} />}
         <main className="main" id="main" tabIndex={-1}>
-          {tab !== 'help' && (
-            <div className="masthead">
-              <span className="masthead-icon" aria-hidden><svg viewBox="0 0 24 24" width="20" height="20">{SECTION_ICON[workflowSection?.icon ?? section.id]}</svg></span>
-              <div className="masthead-text">
-                <div className="masthead-crumb">{workflowSection?.label} <span> · {workflowSection?.question}</span></div>
-                <h1 className="masthead-title">{TABS.find((t) => t.id === parentOf(tab))?.label}<span className="masthead-blurb">{TABS.find((t) => t.id === tab)?.blurb}</span></h1>
-              </div>
-              {VIEW_TOOLS[tab] && <span className="masthead-tools"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={18} link />)}</span>}
-              <a className="masthead-help" href={`#help/${parentOf(tab)}`} title="Help on this view">? Help</a>
+          {tab !== 'help' && <>
+            <div className="page-head">
+              <div><h1>{viewOf(parentOf(tab)).label}</h1><p>{viewOf(tab).blurb}</p></div>
+              {VIEW_TOOLS[tab] && <span className="page-aside"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={20} link />)}</span>}
             </div>
-          )}
-          {tab !== 'help' && !proc.samples.length && <div className="note" role="alert">No samples remain. Review the filters in Settings or <button className="link-btn" onClick={() => setStRaw(defaultSettings(dsAll))}>restore dataset defaults</button>.</div>}
-          {!['help','api','public'].includes(tab) && <section className="study-strip" aria-label="Current analysis">
-            <span><b>{ds.rankNames?.[RANKS.indexOf(st.rank)] ?? st.rank}</b> · ≥{Number((100*st.minPrevalence).toFixed(4))}% prevalence</span>
-            <span>Plot scale <b>{NORM_LABEL[st.normalisation]}</b></span>
-            <span>{designInfo ? designInfo.ok ? <><b>{designInfo.d.formula}</b> · n = {designInfo.d.samples.length}</> : <strong role="alert">{designInfo.error}</strong>
-              : st.groupA && st.groupB ? <><b>{contrast.title}</b> · {idxB.length} vs {idxA.length}</> : 'No comparison selected'}</span>
-            {tab !== 'code' && <button className="link-btn" onClick={()=>goto('code')}>Methods &amp; exports</button>}
-          </section>}
-          <PageNav tab={tab} goto={goto} body={pageRef} />
-          <div className="page" ref={pageRef}>
-          <PublicationContext.Provider value={ctx}>
-          <Suspense fallback={<p role="status">Loading analysis…</p>}>
-          <ErrorBoundary resetKey={`${tab}|${dsAll.name}`}>
-          {!proc.samples.length && !['data','public','metadata','workflow','help','api','lists','mapping','marker','mags','integration','meta'].includes(tab)
-            ? <div className="card"><h2>Analysis paused</h2><p>Adjust the sample or feature filters to see results.</p>
-              <button className="btn" onClick={() => goto('data')}>Review data</button></div>
-            : <>
-          {(tab === 'data' || tab === 'public') && <DataTab ctx={ctx} publicView={tab === 'public'} />}
-          {tab === 'composition' && <Composition ctx={ctx} />}
-          {tab === 'krona' && <Krona ctx={ctx} />}
-          {tab === 'core' && <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>}
-          {tab === 'patterns' && <Patterns ctx={ctx} />}
-          {tab === 'diversity' && <Diversity ctx={ctx} />}
-          {tab === 'metadata' && <Metadata key={idOf(dsAll)} ctx={ctx}/>}
-          {tab === 'workflow' && <Workflow ctx={ctx}/>}
-          {tab === 'samples' && <SampleReport key={focus.revision} ctx={ctx} />}
-          {tab === 'taxon' && <Taxon key={focus.revision} ctx={ctx} />}
-          {tab === 'robustness' && <Robustness ctx={ctx} />}
-          {tab === 'differential' && <Differential ctx={ctx} />}
-          {tab === 'network' && <Network ctx={ctx} />}
-          {tab === 'enrichment' && <Enrichment ctx={ctx} />}
-          {tab === 'qc' && <Contamination ctx={ctx} />}
-          {tab === 'longitudinal' && <Longitudinal ctx={ctx} />}
-          {tab === 'meta' && <Meta ctx={ctx} />}
-          {tab === 'ml' && <ML key={analysisKey} ctx={ctx} />}
-          {tab === 'functions' && <Functions ctx={ctx} />}
-          {tab === 'virome' && <Virome ctx={ctx} />}
-          {tab === 'crispr' && <Crispr ctx={ctx} />}
-          {tab === 'resistome' && <Resistome ctx={ctx} />}
-          {tab === 'absolute' && <Absolute ctx={ctx} />}
-          {tab === 'strains' && <Strains ctx={ctx} />}
-          {tab === 'power' && <Power ctx={ctx} />}
-          {tab === 'storms' && <Storms ctx={ctx} />}
-          {tab === 'groups' && <Groups ctx={ctx} />}
-          {tab === 'mags' && <MAGs ctx={ctx} />}
-          {tab === 'mapping' && <MappingQC ctx={ctx} />}
-          {tab === 'marker' && <MarkerGenes ctx={ctx} />}
-          {tab === 'batch' && <BatchCorrection ctx={ctx} />}
-          {tab === 'types' && <CommunityTypes ctx={ctx} />}
-          {tab === 'sources' && <SourceTracking ctx={ctx} />}
-          {tab === 'integration' && <Integration ctx={ctx} />}
-          {tab === 'lists' && <Lists ctx={ctx} />}
-          {tab === 'heattree' && <HeatTree ctx={ctx} />}
-          {tab === 'code' && <CodeTab ctx={ctx} />}
-          {tab === 'api' && <ApiTab ctx={ctx} />}
-          {tab === 'help' && <Help ctx={ctx} />}
+            <SettingsLine tab={tab} ctx={ctx} design={design} open={settings} />
+            {!proc.samples.length && <div className="note" role="alert">No samples remain. <button className="link-btn" onClick={() => openSettings('data')}>Change the filters</button> or <button className="link-btn" onClick={() => { setStRaw(defaultSettings(dsAll)); document.getElementById('main')?.focus(); }}>restore the settings these data started with</button>.</div>}
           </>}
-          </ErrorBoundary>
-          </Suspense>
-          </PublicationContext.Provider>
+          <ViewTabs tab={tab} goto={goto} />
+          <SectionSelect sections={sections} />
+          <div className="page" ref={pageRef}>
+            <PublicationContext.Provider value={publication}>
+              <ErrorBoundary key={opened} resetKey={`${tab}|${dsAll.name}`} onSave={saveSession}>
+                <Suspense fallback={<p role="status">Loading analysis…</p>}>
+                  {!proc.samples.length && !worksEmpty(tab)
+                    ? <div className="card"><h2>Nothing to analyse yet</h2><p>The filters leave no sample. Change them to see results.</p>
+                      <button className="btn" onClick={() => goto('check')}>Open the data check</button></div>
+                    : VIEW[tab](ctx)}
+                </Suspense>
+              </ErrorBoundary>
+            </PublicationContext.Provider>
           </div>
+          <StepFooter tab={tab} goto={goto} />
         </main>
       </div>
       )}
-      <div className="footer">MADAME prototype · Pavlopoulos lab · Local analysis by default · Sharing and optional server tools can send data off this device.</div>
+      {settings && <SettingsDrawer ctx={ctx} design={design} section={settings} show={setSettings} close={closeSettings} choosePalette={choosePalette} />}
+      <footer className="footer">MADAME, Pavlopoulos lab. Your data are analysed in this browser. They leave it only when you share them or use an online service.</footer>
     </>
   );
 }

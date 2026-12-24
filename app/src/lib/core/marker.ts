@@ -8,6 +8,8 @@
 //     matching rank, rescaled to each sample's original depth
 //   · ASV identifiers: DADA2 tables name ASVs by their sequence, QIIME 2 by the MD5 of that sequence; sequences are
 //     converted to MD5 IDs on import so tables from either pipeline (same primers) match ASV by ASV.
+import { isNumberColumn, numberReader } from './numbers';
+import type { Grid } from './parse';
 import type { Dataset } from './types';
 
 export type Marker = '16S' | '18S' | 'ITS' | 'unknown';
@@ -157,11 +159,12 @@ export function describeMarker(ms: MarkerSettings | undefined): string[] {
 
 // ---------- classification confidence ----------
 /** QIIME 2 taxonomy.tsv "Confidence" (or "Consensus" for VSEARCH/BLAST consensus) per feature; null when absent. */
-export function parseConfidence(header: string[], rows: string[][]): Record<string, number> | null {
-  const c = header.findIndex((h) => /^(confidence|consensus|bootstrap)$/i.test(h.trim()));
-  if (c < 0) return null;
+export function parseConfidence(g: Grid): Record<string, number> | null {
+  const c = g.header.findIndex((h) => /^(confidence|consensus|bootstrap)$/i.test(h.trim()));
+  if (c < 0 || !isNumberColumn(g, c)) return null;
+  const num = numberReader(g);
   const out: Record<string, number> = {};
-  for (const r of rows) { const v = Number(r[c]); if (r[0] && Number.isFinite(v)) out[r[0]] = v > 1 ? v / 100 : v; }
+  for (const r of g.rows) { const v = num(r, c); if (r[0] && v !== undefined) out[r[0]] = v > 1 ? v / 100 : v; }
   return Object.keys(out).length ? out : null;
 }
 

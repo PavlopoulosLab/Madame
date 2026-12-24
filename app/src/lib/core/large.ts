@@ -8,6 +8,15 @@ import type { Dataset } from './types';
 export const LARGE_CELLS = 20_000 * 1_000;
 export const HEAVY_CELLS = 5_000_000;
 export const MAX_FEATURES = 20_000;
+/** Largest table that is read at all (features × samples), checked before memory is reserved for it: a sparse BIOM file
+ *  of a few hundred KB can describe a table of a billion cells. */
+export const MAX_CELLS = 100_000_000;
+
+export class TableTooLargeError extends Error {}
+export function assertCells(features: number, samples: number, max = MAX_CELLS): void {
+  if (features * samples <= max) return;
+  throw new TableTooLargeError(`This table has ${features.toLocaleString('en-US')} features × ${samples.toLocaleString('en-US')} samples; the limit is ${(max / 1e6).toLocaleString('en-US')} million cells. Remove rare features or split the table, then load it again.`);
+}
 
 export const cellsOf = (ds: Dataset) => ds.features.length * ds.samples.length;
 
@@ -32,7 +41,7 @@ export function reduceLarge(ds: Dataset, maxFeatures = MAX_FEATURES, minSamples 
   const sequences = ds.sequences ? Object.fromEntries(features.filter((f) => ds.sequences![f]).map((f) => [f, ds.sequences![f]])) : undefined;
   const pct = medShare * 100;
   return {
-    ds: { ...ds, features, counts, taxonomy, sequences, notes: [...ds.notes, `Large table reduced in the browser: ${dropped.toLocaleString()} of ${ds.features.length.toLocaleString()} features (seen in fewer than ${minSamples} samples, or beyond the ${maxFeatures.toLocaleString()} most abundant) were removed; they held a median of ${pct < 0.1 && pct > 0 ? '< 0.1' : pct.toFixed(1)}% of the reads per sample.`] },
+    ds: { ...ds, features, counts, taxonomy, sequences, notes: [...ds.notes, `Large table reduced in the browser: ${dropped.toLocaleString('en')} of ${ds.features.length.toLocaleString('en')} features (seen in fewer than ${minSamples} samples, or beyond the ${maxFeatures.toLocaleString('en')} most abundant) were removed; they held a median of ${pct < 0.1 && pct > 0 ? '< 0.1' : pct.toFixed(1)}% of the reads per sample.`] },
     dropped,
   };
 }

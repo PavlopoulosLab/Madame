@@ -24,6 +24,16 @@ export function twoGroupMethods(relative: boolean) {
 export const requiredVotes = (n: number) => Math.max(2, Math.ceil(n / 2));
 export type MethodId = string;
 
+/** Direction of a hit: the consensus call when methods can agree, or the model's own significant direction when a design
+ * leaves a single method (a consensus of one does not exist, so `call` stays 'ns' there). */
+export function hitDirection(row: DARow, methods: MethodDef[], alpha: number): 'up' | 'down' | 'ns' {
+  if (methods.length !== 1) return row.call;
+  const r = row.methods[methods[0].id];
+  return r && r.q < alpha && r.effect !== 0 ? (r.effect > 0 ? 'up' : 'down') : 'ns';
+}
+/** What to call those hits on screen. */
+export const hitName = (methods: MethodDef[]) => (methods.length === 1 ? methods[0].short : 'Consensus');
+
 export interface MethodResult { effect: number; p: number; q: number }
 export interface DARow {
   taxon: string;
@@ -156,42 +166,42 @@ export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNod
 export function aldexLike(counts: number[][], idxA: number[], idxB: number[], MC = 128, seed = 11) {
   const nT = counts.length;
   const rng = mulberry32(seed);
-  const all = [...idxA, ...idxB];
-  // clr[j][m][i]: sample j, instance m, feature i (log2 CLR over all features)
-  const clr = new Map<number, Float64Array[]>();
-  for (const [jj, j] of all.entries()) {
-    reportProgress((0.5 * jj) / all.length);
-    const inst: Float64Array[] = [];
+  const all = [...idxA, ...idxB], n = all.length, nA = idxA.length, nB = idxB.length;
+  // clr[k][m*nT + i]: k-th sample of `all` (group A first), instance m, feature i (log2 CLR over all features)
+  const clr = all.map((j, k) => {
+    reportProgress((0.5 * k) / n);
+    const inst = new Float64Array(MC * nT);
     for (let m = 0; m < MC; m++) {
-      const g = new Float64Array(nT);
+      const g = inst.subarray(m * nT, (m + 1) * nT);
       let tot = 0;
       for (let i = 0; i < nT; i++) { g[i] = randGamma(counts[i][j] + 0.5, rng); tot += g[i]; }
       let s = 0;
       for (let i = 0; i < nT; i++) { g[i] = Math.log2(g[i] / tot); s += g[i]; }
       const mu = s / nT;
       for (let i = 0; i < nT; i++) g[i] -= mu;
-      inst.push(g);
     }
-    clr.set(j, inst);
-  }
+    return inst;
+  });
   const sumG = new Float64Array(nT), sumL = new Float64Array(nT), sumBG = new Float64Array(nT), sumBL = new Float64Array(nT);
-  const nA = idxA.length, nB = idxB.length;
+  const meanA = new Float64Array(nT), meanB = new Float64Array(nT), ssA = new Float64Array(nT), ssB = new Float64Array(nT);
   for (let m = 0; m < MC; m++) {
     reportProgress(0.5 + (0.5 * m) / MC);
+    // samples outside, features inside: one pass over each sample's instance for the means and one for the variances
+    const o = m * nT;
+    for (const a of [meanA, meanB, ssA, ssB]) a.fill(0);
+    clr.forEach((g, k) => { const s = k < nA ? meanA : meanB; for (let i = 0; i < nT; i++) s[i] += g[o + i]; });
+    for (let i = 0; i < nT; i++) { meanA[i] /= nA; meanB[i] /= nB; }
+    clr.forEach((g, k) => {
+      const s = k < nA ? ssA : ssB, mu = k < nA ? meanA : meanB;
+      for (let i = 0; i < nT; i++) { const d = g[o + i] - mu[i]; s[i] += d * d; }
+    });
     const pg = new Array(nT), pl = new Array(nT);
     for (let i = 0; i < nT; i++) {
-      let sa = 0, sb = 0;
-      for (const j of idxA) sa += clr.get(j)![m][i];
-      for (const j of idxB) sb += clr.get(j)![m][i];
-      const ma = sa / nA, mb = sb / nB;
-      let va = 0, vb = 0;
-      for (const j of idxA) va += (clr.get(j)![m][i] - ma) ** 2;
-      for (const j of idxB) vb += (clr.get(j)![m][i] - mb) ** 2;
-      va /= nA - 1; vb /= nB - 1;
+      const va = ssA[i] / (nA - 1), vb = ssB[i] / (nB - 1);
       const se2 = va / nA + vb / nB;
       let lower = 0.5; // one-sided P(T <= t)
       if (se2 > 0) {
-        const t = (mb - ma) / Math.sqrt(se2);
+        const t = (meanB[i] - meanA[i]) / Math.sqrt(se2);
         const df = se2 ** 2 / ((va / nA) ** 2 / (nA - 1) + (vb / nB) ** 2 / (nB - 1));
         const two = tTwoSided(t, df);
         lower = t < 0 ? two / 2 : 1 - two / 2;
@@ -204,14 +214,23 @@ export function aldexLike(counts: number[][], idxA: number[], idxB: number[], MC
   }
   // diff.btw: random draws (without replacement) from each group's pooled instance values
   const size = Math.min(nA * MC, nB * MC, 10000);
-  const draw = (pool: number[]) => { for (let k = 0; k < size; k++) { const r = k + Math.floor(rng() * (pool.length - k)); [pool[k], pool[r]] = [pool[r], pool[k]]; } return pool.slice(0, size); };
-  return Array.from({ length: nT }, (_, i) => {
-    const poolA: number[] = [], poolB: number[] = [];
-    for (const j of idxA) for (const v of clr.get(j)!) poolA.push(v[i]);
-    for (const j of idxB) for (const v of clr.get(j)!) poolB.push(v[i]);
-    const a = draw(poolA), b = draw(poolB);
-    const diffBtw = median(b.map((x, k) => x - a[k]));
-    return { ep: Math.min(sumG[i], sumL[i]) / MC, eBH: Math.min(sumBG[i], sumBL[i]) / MC, diffBtw };
+  const draw = (pool: Float64Array) => { for (let k = 0; k < size; k++) { const r = k + Math.floor(rng() * (pool.length - k)); const t = pool[k]; pool[k] = pool[r]; pool[r] = t; } };
+  // pools are filled for a block of features at a time, so each pass over the instances serves all of them
+  const BLOCK = 32;
+  const poolA = Array.from({ length: BLOCK }, () => new Float64Array(nA * MC)), poolB = Array.from({ length: BLOCK }, () => new Float64Array(nB * MC));
+  const diff = new Float64Array(size);
+  return counts.map((_, i) => {
+    const b = i % BLOCK;
+    if (!b) clr.forEach((g, k) => {
+      const pools = k < nA ? poolA : poolB, at = (k < nA ? k : k - nA) * MC, w = Math.min(BLOCK, nT - i);
+      for (let m = 0; m < MC; m++) for (let x = 0; x < w; x++) pools[x][at + m] = g[m * nT + i + x];
+    });
+    const a = poolA[b], c = poolB[b];
+    draw(a); draw(c);
+    for (let k = 0; k < size; k++) diff[k] = c[k] - a[k];
+    diff.sort();
+    const pos = (size - 1) / 2, lo = diff[Math.floor(pos)], hi = diff[Math.ceil(pos)];
+    return { ep: Math.min(sumG[i], sumL[i]) / MC, eBH: Math.min(sumBG[i], sumBL[i]) / MC, diffBtw: lo + (hi - lo) * (pos - Math.floor(pos)) };
   });
 }
 

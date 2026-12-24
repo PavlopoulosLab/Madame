@@ -1,4 +1,5 @@
 // Co-occurrence networks from compositional data, module detection and network export formats.
+import { toTsv } from '../io/export';
 import type { Processed } from '../core/types';
 import { bh, mulberry32, normCdf, tTwoSided } from '../stats/stats';
 import { sparcc } from './sparcc';
@@ -40,17 +41,26 @@ function standardise(v: number[]) {
   const s = Math.sqrt(c.reduce((a, b) => a + b * b, 0)) || 1;
   return c.map((x) => x / s);
 }
+/** Taxa a network is built on: present in ≥ minPrev of the samples (rare taxa give spurious correlations). SparCC
+ * matrices are indexed by these rows, so every caller must take them from here. */
+export function networkTaxa(p: Processed, samples: number[], minPrev: number): number[] {
+  const input = p.isRelative ? p.rel : p.counts, n = Math.max(1, samples.length);
+  return p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => input[i][j] > 0).length / n >= minPrev);
+}
 const variance = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1); };
+
+/** SparCC correlations as the network view uses them, or null when there is too little data to estimate them. */
+export const sparccMatrix = (counts: number[][]) => (counts.length > 2 && counts[0].length > 2 ? sparcc(counts, { iter: 20 }) : null);
 
 /**
  * Association network between taxa over the given samples.
- * Only taxa present in ≥ minPrev of those samples are tested (rare taxa give spurious correlations).
+ * `sc` is a SparCC matrix already estimated for the same samples and networkTaxa(): the thresholds do not change it.
  */
-export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null; sparccFn?: (counts: number[][]) => number[][] }): Net {
+export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null; sc?: number[][] | null }): Net {
   const n = samples.length;
   if (p.isRelative && o.method==='sparcc') throw Error('SparCC requires original counts in MADAME.');
   const input = p.isRelative ? p.rel : p.counts;
-  const keep = p.taxa.map((_, i) => i).filter((i) => samples.filter((j) => input[i][j] > 0).length / Math.max(1, n) >= o.minPrev);
+  const keep = networkTaxa(p, samples, o.minPrev);
   // recompute CLR within the kept taxa so the network is not driven by the filtered tail
   let smallest=Infinity;
   if (p.isRelative) for(const i of keep) for(const j of samples) {
@@ -65,8 +75,7 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
     keep.forEach((_, t) => (clr[t][k] = logs[t] - g));
   });
   const vecs = o.method === 'spearman' ? clr.map((r) => standardise(ranks(r))) : clr.map(standardise);
-  const scCounts = o.method!=='sparcc' ? [] : keep.map((i) => samples.map((j) => p.counts[i][j]));
-  const sc = o.method === 'sparcc' && keep.length > 2 && n > 2 ? (o.sparccFn ? o.sparccFn(scCounts) : sparcc(scCounts, { iter: 20 })) : null;
+  const sc = o.method === 'sparcc' ? o.sc ?? sparccMatrix(keep.map((i) => samples.map((j) => p.counts[i][j]))) : null;
   const pairs: { a: number; b: number; w: number; p: number }[] = [];
   for (let a = 0; a < keep.length; a++)
     for (let b = a + 1; b < keep.length; b++) {
@@ -103,6 +112,26 @@ export function cooccurrence(p: Processed, samples: number[], o: { method: Assoc
   return { nodes, edges, nSamples: n, tested: pairs.length, pairs, keep };
 }
 
+const pairKey = (e: { source: string; target: string }) => `${e.source}\u241f${e.target}`; // both ends in table order
+/**
+ * The edges to draw of networks too dense to show: the `limit` strongest pairs, ranked by the larger |association| over
+ * the networks given, plus the strongest edge of every connected taxon, so that none looks unconnected. The same pairs
+ * are chosen for all networks: an edge missing from one picture is then really absent from that network. Null: draw all.
+ */
+export function strongestEdges(nets: Pick<Net, 'edges'>[], limit: number): NetEdge[][] | null {
+  if (nets.reduce((s, n) => s + n.edges.length, 0) <= limit) return null;
+  const weight = new Map<string, number>();
+  for (const { edges } of nets) for (const e of edges) { const k = pairKey(e); weight.set(k, Math.max(weight.get(k) ?? 0, Math.abs(e.weight))); }
+  if (weight.size <= limit) return null;
+  const drawn = new Set([...weight].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([k]) => k));
+  for (const { edges } of nets) {
+    const best = new Map<string, NetEdge>();
+    for (const e of edges) for (const id of [e.source, e.target]) if (Math.abs(e.weight) > Math.abs(best.get(id)?.weight ?? 0)) best.set(id, e);
+    best.forEach((e) => drawn.add(pairKey(e)));
+  }
+  return nets.map((n) => n.edges.filter((e) => drawn.has(pairKey(e))));
+}
+
 /**
  * Differential associations between two networks built on the same taxa (e.g. one per group).
  * Fisher z test of r1 = r2 (z = (atanh r1 − atanh r2) / sqrt(1/(n1−3) + 1/(n2−3))), BH-adjusted over all pairs.
@@ -122,7 +151,7 @@ export function differentialAssociations(A: Net, B: Net, minAbs: number): { pair
     const z = (atanh(x.w) - atanh(w2)) / se;
     const p = 2 * (1 - normCdf(Math.abs(z)));
     const inA = Math.abs(x.w) >= minAbs, inB = Math.abs(w2) >= minAbs;
-    const kind: DiffPair['kind'] = inA && inB && Math.sign(x.w) !== Math.sign(w2) ? 'sign flip' : inB && !inA ? 'gained' : inA && !inB ? 'lost' : Math.abs(w2) > Math.abs(x.w) ? 'stronger' : 'weaker';
+    const kind: DiffPair['kind'] = inA !== inB ? (inB ? 'gained' : 'lost') : x.w * w2 < 0 ? 'sign flip' : Math.abs(w2) > Math.abs(x.w) ? 'stronger' : 'weaker';
     out.push({ a, b, wA: x.w, wB: w2, delta: w2 - x.w, z, p, q: 1, kind });
   }
   const q = bh(out.map((d) => d.p));
@@ -180,17 +209,7 @@ export function modules(ids: string[], edges: { source: string; target: string; 
 
 // ---------- export formats ----------
 export function edgeListTsv(net: { edges: NetEdge[] }) {
-  return ['source\ttarget\tweight\tq', ...net.edges.map((e) => `${e.source}\t${e.target}\t${e.weight.toFixed(4)}\t${Number.isFinite(e.q) ? e.q.toPrecision(4) : 'NA'}`)].join('\n');
-}
-/** NORMA: unweighted network file (two tab-separated columns). */
-export function normaNetwork(net: { edges: NetEdge[] }) {
-  return net.edges.map((e) => `${e.source}\t${e.target}`).join('\n');
-}
-/** NORMA annotation file: one line per group, tab-separated: group name then members. */
-export function normaAnnotation(net: { nodes: NetNode[] }, by: 'module' | 'phylum') {
-  const g = new Map<string, string[]>();
-  net.nodes.forEach((n) => { if (by === 'module' && n.module < 0) return; const k = by === 'module' ? `Module ${n.module + 1}` : n.phylum || 'Unassigned'; if (!g.has(k)) g.set(k, []); g.get(k)!.push(n.id); });
-  return [...g.entries()].map(([k, v]) => [k, ...v].join('\t')).join('\n');
+  return toTsv(['source', 'target', 'weight', 'q'], net.edges.map((e) => [e.source, e.target, e.weight.toFixed(4), Number.isFinite(e.q) ? e.q.toPrecision(4) : 'NA']));
 }
 export function cytoscapeJson(net: { nodes: NetNode[]; edges: NetEdge[] }, pos?: Map<string, { x: number; y: number }>) {
   return JSON.stringify({

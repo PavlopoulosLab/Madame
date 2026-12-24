@@ -1,92 +1,210 @@
-import {useState,useEffect,useRef} from 'react';
-import {TABS, matchesTool} from '../../app/navigation';
-import type {Ctx} from '../../app/context';
-import {RANKS,type Settings} from '../../lib/core/types';
-import {download,toTsv} from '../../lib/io/export';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Ctx } from '../../app/context';
+import { isMissing } from '../../lib/core/missing';
+import { categoricalFields, rankLabel } from '../../lib/core/process';
+import { RANKS, type Dataset, type Settings } from '../../lib/core/types';
+import { announce } from '../../lib/announce';
+import { download, toTsv } from '../../lib/io/export';
+import { About, Empty, Field, NumberField, RowButton } from '../../ui';
+import { manuscript } from '../reproduce/manuscript';
 
-export function Metadata({ctx:c}:{ctx:Ctx}){
- const d=c.dsAll;
- const [key,pick]=useState(''),[name,setName]=useState(''),[lower,fold]=useState(false),[missing,mark]=useState(''),[changes,set]=useState<Record<string,string>>({});
- const [page,showPage]=useState(0);
- const size=100;
- const field=d.metaFields.includes(key)?key:d.metaFields[0];
- const dest=name.trim()||field+'_clean';
- const valid=/^[a-zA-Z][\w.-]{0,62}$/.test(dest)&&!(dest in {})&&!d.metaFields.includes(dest);
- const rows=d.samples.map(s=>{
-   const raw=d.metadata[s]?.[field]??'';
-   const v=raw.trim()===missing.trim()?'':raw.trim();
-   return [s,raw,Object.prototype.hasOwnProperty.call(changes,s)?changes[s]:lower?v.toLowerCase():v];
- });
- if(!field)return <p className="card">Load sample metadata first.</p>;
- return <section className="card review"><h2>Metadata quality</h2>
- <p>All {rows.length} samples before filtering. Blanks count as missing. Select a field to preview trimmed values.</p>
- <table className="data"><thead><tr><th>Field</th><th>Missing</th><th>Distinct nonblank</th></tr></thead><tbody>{d.metaFields.map(f=>{
- const values=d.samples.map(s=>d.metadata[s]?.[f]?.trim()).filter(Boolean);
- return <tr key={f}><td><button aria-pressed={field===f} onClick={()=>{pick(f);set({});setName('');showPage(0)}}>{f}</button></td><td>{rows.length-values.length}</td><td>{new Set(values).size}</td></tr>
- })}</tbody></table>
- <h3>Harmonize {field}</h3>
- <label>New field <input placeholder={dest} value={name} onChange={e=>setName(e.target.value)}/></label>
- <label>Missing marker <input value={missing} onChange={e=>mark(e.target.value)}/></label>
- <label><input type="checkbox" checked={lower} onChange={e=>fold(e.target.checked)}/> Lowercase</label>
- <p>{rows.filter(([,a,b])=>a!==b).length} changed. Manual edits override rules. Adding a field preserves originals and clears review history and figures.</p>
- <button disabled={!valid} onClick={()=>{
- const metadata={...d.metadata};
- for(const [s,,v] of rows)Object.defineProperty(metadata,s,{value:{...d.metadata[s],[dest]:v},enumerable:true,configurable:true,writable:true});
- c.patchDataset({...d,metadata,metaFields:[...d.metaFields,dest]});
- }}>Add {dest}</button> <button onClick={()=>download('metadata.tsv',toTsv(['Sample',field,dest],rows))}>Download preview</button>
- {!valid&&<p>Choose an unused field starting with a letter.</p>}
- {rows.length>size && <div role="group" aria-label="Metadata pages">
-   <button disabled={!page} onClick={()=>showPage(page-1)}>Previous</button>
-   <span role="status">{page*size+1} to {Math.min(rows.length,(page+1)*size)} of {rows.length}</span>
-   <button disabled={(page+1)*size>=rows.length} onClick={()=>showPage(page+1)}>Next</button>
- </div>}
- <div style={{maxHeight:400,overflow:'auto'}}><table className="data"><thead><tr><th>Sample</th><th>Original</th><th>Preview</th></tr></thead><tbody>{rows.slice(page*size,(page+1)*size).map(([s,a,b])=><tr key={s}><td>{s}</td><td>{a}</td><td><input aria-label={'Value for '+s} value={b} onChange={e=>set({...changes,[s]:e.target.value})}/></td></tr>)}</tbody></table></div></section>
+// ---------- clean up metadata ----------
+const PAGE = 100;
+// adding a field makes a new dataset, and the page starts afresh with it: this keeps the field, the message and the focus
+let justAdded: { metadata: Dataset['metadata']; field: string; name: string; groups: boolean } | undefined;
+
+export function Metadata({ ctx }: { ctx: Ctx }) {
+  const d = ctx.dsAll;
+  const [last] = useState(() => (justAdded?.metadata === d.metadata ? justAdded : undefined));
+  const addButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { justAdded = undefined; if (last) addButton.current?.focus(); }, [last]);
+  const [key, setKey] = useState(last?.field ?? '');
+  const [name, setName] = useState('');
+  const [lower, setLower] = useState(false);
+  const [marker, setMarker] = useState('');
+  const [changes, setChanges] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(0);
+  const field = d.metaFields.includes(key) ? key : d.metaFields[0];
+  if (!field) return (
+    <section className="card">
+      <h2>No sample metadata yet</h2>
+      <Empty text="These data came without a table that describes the samples. Add one to clean its fields."><button className="btn primary" onClick={() => ctx.goto('data')}>Add metadata</button></Empty>
+    </section>
+  );
+  // the first free name, so that the next field can be added at once
+  let free = field + '_clean';
+  for (let i = 2; d.metaFields.includes(free); i++) free = `${field}_clean_${i}`;
+  const dest = name.trim() || free;
+  const taken = d.metaFields.includes(dest);
+  // any script and spaces are fine; tabs and line breaks would break exported tables, names of object internals the metadata
+  const valid = !taken && dest.length <= 63 && !/[\t\r\n]/.test(dest) && !(dest in {});
+  const rows = d.samples.map((s) => {
+    const raw = d.metadata[s]?.[field] ?? '';
+    const v = raw.trim() === marker.trim() ? '' : raw.trim();
+    return [s, raw, Object.prototype.hasOwnProperty.call(changes, s) ? changes[s] : lower ? v.toLowerCase() : v];
+  });
+  const changed = rows.filter(([, a, b]) => a !== b).length;
+  const add = () => {
+    const metadata = { ...d.metadata };
+    for (const [s, , v] of rows) Object.defineProperty(metadata, s, { value: { ...d.metadata[s], [dest]: v }, enumerable: true, configurable: true, writable: true });
+    const next = { ...d, metadata, metaFields: [...d.metaFields, dest] };
+    justAdded = { metadata, field, name: dest, groups: categoricalFields(next).includes(dest) };
+    ctx.patchDataset(next);
+    announce(dest + ' was added.');
+  };
+  return (
+    <>
+      <section className="card grid2">
+        <div>
+          <h2>Choose a field to clean</h2>
+          <p className="lede">Missing and different values in all {rows.length} samples, also those left out of the analysis.</p>
+          <div className="scroll"><table className="data"><thead><tr><th>Field</th><th>Missing</th><th>Different values</th></tr></thead><tbody>{d.metaFields.map((f) => {
+            const values = d.samples.map((s) => d.metadata[s]?.[f]?.trim()).filter((v) => !isMissing(v));
+            return <tr key={f} className={f === field ? 'sel' : ''}>
+              <td><RowButton pressed={field === f} onClick={() => { setKey(f); setChanges({}); setName(''); setPage(0); }}>{f}</RowButton></td>
+              <td>{rows.length - values.length}</td><td>{new Set(values).size}</td>
+            </tr>;
+          })}</tbody></table></div>
+          <About title="What counts as missing"><p>An empty cell, NA, N/A, NaN, null, unknown, missing, not applicable, not collected, not provided, not available, not recorded and restricted access.</p></About>
+        </div>
+        <div>
+          <h2>Clean {field}</h2>
+          <p className="lede">The cleaned values go into a new field, and {field} stays as it is. Spaces around a value are always removed.</p>
+          <div className="fields">
+            <Field label="Name of the new field"><input type="text" placeholder={dest} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <Field label="Treat this value as missing"><input type="text" value={marker} onChange={(e) => setMarker(e.target.value)} /></Field>
+          </div>
+          <label className="check-row"><input type="checkbox" checked={lower} onChange={(e) => setLower(e.target.checked)} /><span>Write every value in lower case</span></label>
+          <p className="small muted">{changed ? `${changed} of ${rows.length} values will change.` : 'No value changes yet.'} Values you edit in the table below are used as typed. Adding a field clears the settings history and the figures saved for the ZIP.</p>
+          <div className="row">
+            <button className="btn primary" ref={addButton} disabled={!valid} onClick={add}>Add {dest}</button>
+            <button className="btn" onClick={() => download('metadata.tsv', toTsv(['Sample', field, dest], rows))}>Download preview</button>
+          </div>
+          {!valid && <p className="note" role="alert">{taken ? 'This name is already used. Choose another one.' : 'Enter a name of up to 63 characters.'}</p>}
+          {last && <p className="note info">{last.name} was added. {last.groups && <button className="link-btn" onClick={() => ctx.openSettings('compare')}>Compare its groups</button>}</p>}
+        </div>
+      </section>
+      <section className="card">
+        <h2>Values of {field}, sample by sample</h2>
+        <div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Original</th><th>New value</th></tr></thead><tbody>{rows.slice(page * PAGE, (page + 1) * PAGE).map(([s, a, b]) =>
+          <tr key={s}><td>{s}</td><td>{a}</td><td><input className="input" style={{ maxWidth: 320 }} aria-label={'Value for ' + s} value={b} onChange={(e) => setChanges({ ...changes, [s]: e.target.value })} /></td></tr>)}</tbody></table></div>
+        {rows.length > PAGE && <div className="row" role="group" aria-label="Metadata pages" style={{ marginTop: 12 }}>
+          <button className="btn small" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+          <span role="status">{page * PAGE + 1} to {Math.min(rows.length, (page + 1) * PAGE)} of {rows.length}</span>
+          <button className="btn small" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage(page + 1)}>Next</button>
+        </div>}
+      </section>
+    </>
+  );
 }
 
-export function Quick({ctx:c}:{ctx:Ctx}){
- const ref=useRef<HTMLDialogElement>(null);
- const [q,set]=useState('');
- const [pins,pin]=useState<string[]>(()=>{try{const a=JSON.parse(localStorage.getItem('madame.tools')||'[]');return Array.isArray(a)?a:[]}catch{return []}});
- useEffect(()=>{function key(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();ref.current?.showModal()}}window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[]);
- const match=(s:string)=>s.toLowerCase().includes(q.trim().toLowerCase());
- return <><button className="work-toggle quick-find" onClick={()=>ref.current?.showModal()} title="⌘ K or Ctrl K">Find</button>
- <dialog className="review" ref={ref} aria-label="Find in workspace"><button onClick={()=>ref.current?.close()}>Close</button>
- <input autoFocus aria-label="Find" placeholder="Tools, samples or taxa" value={q} onChange={e=>set(e.target.value)}/>
- {q.trim()&&(['samples','taxa'] as const).map(k=><div key={k}>{c.proc[k].filter(match).slice(0,6).map(x=><button key={x} onClick={()=>{ref.current?.close();c.focus(k,x);c.goto(k==='samples'?'samples':'taxon')}}>{k} · {x}</button>)}</div>)}
- {TABS.filter(t=>matchesTool(t.id,q)).sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id))).map(t=><div key={t.id}><button aria-label={'Favourite '+t.label} aria-pressed={pins.includes(t.id)} onClick={()=>{const a=pins.includes(t.id)?pins.filter(x=>x!==t.id):[...pins,t.id];pin(a);try{localStorage.setItem('madame.tools',JSON.stringify(a))}catch{ /* session only */ }}}>{pins.includes(t.id)?'★':'☆'}</button><button onClick={()=>{ref.current?.close();c.goto(t.id)}}>{t.label}</button></div>)}</dialog></>
-}
-
+// ---------- compare settings ----------
 export type { SavedBranch as Snapshot } from '../../lib/io/session';
-export function Workflow({ctx:c}:{ctx:Ctx}){
- const [name,set]=useState(''),[error,warn]=useState('');
- const s=c.st, {rank,minDepth,minPrevalence,minRelAbundance,alpha}=s;
- const recipe={rank,minDepth,minPrevalence,minRelAbundance,alpha};
- const summary=c.proc.samples.length+' retained samples, '+c.proc.taxa.length+' features at '+rank+' rank. '+(s.design?.enabled ? (c.design ? c.design.label+' (model n = '+c.design.d.samples.length+')' : 'Design unavailable') : (s.groupField && s.groupA!==s.groupB ? c.contrast.title+' (group sizes '+c.idxB.length+' and '+c.idxA.length+')' : 'No group contrast'))+'.';
- const draft='## Methods\n\nWe used MADAME with '+(c.proc.isRelative?'relative input (depth filter unavailable)':'minimum depth '+minDepth)+', prevalence '+minPrevalence+' and relative abundance threshold '+minRelAbundance+'.\n\n## Analysis scope\n\n'+summary;
- const version=JSON.stringify([c.analysisKey,s,c.dsAll.name]);
- const [source,stamp]=useState(version);
- const [text,write]=useState(draft);
- const outdated=version!==source;
- return <section className="card review"><h2>Workflow review</h2>
- <h3>1 · Aggregate and filter</h3>
- <label>Rank <select value={rank} onChange={e=>c.setSt({rank:e.target.value as Settings['rank']})}>{RANKS.map(r=><option key={r}>{r}</option>)}</select></label>
- {(['minDepth','minPrevalence','minRelAbundance','alpha'] as const).map((k,i)=><label key={k}>{['Depth','Prevalence','Detection','FDR'][i]} <input type="number" disabled={i===0 && c.proc.isRelative} step={i?0.001:1} min={i===3?0.000001:0} max={i===3?0.999999:i?1:1e9} value={s[k]} onChange={e=>{if(e.target.value&&e.target.validity.rangeOverflow===false&&!e.target.validity.rangeUnderflow&&(i||Number.isInteger(+e.target.value)))c.setSt({[k]:+e.target.value})}}/></label>)}
- <p>Recipes transfer only these five controls. {c.proc.isRelative && 'Depth is ignored for relative inputs.'}</p><button onClick={()=>download('recipe.json',JSON.stringify(recipe))}>Save recipe</button>
- <label> Load recipe <input type="file" accept=".json" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{
- if(f.size>4096)throw Error();
- const {rank,minDepth,minPrevalence,minRelAbundance,alpha}=JSON.parse(await f.text());
- if(!RANKS.includes(rank)||!Number.isInteger(minDepth)||minDepth<0||minDepth>1e9||![alpha,minPrevalence,minRelAbundance].every(x=>Number.isFinite(x)&&x>=0&&x<=1)||alpha<0.000001||alpha>=1)throw Error();
- c.setSt({rank,minDepth,minPrevalence,minRelAbundance,alpha});warn('');
- }catch{warn('Invalid recipe. No changes applied.')}}}/></label>{error}
- <h3>2 · Review and compare</h3><p>{summary}</p>
- <button onClick={()=>c.goto('robustness')}>Check robustness</button>
- <input aria-label="Branch name" placeholder="Branch name" value={name} onChange={e=>set(e.target.value)}/>
- <button disabled={!name.trim()||c.snapshots.some(x=>x.name===name.trim())} onClick={()=>{c.saveSnapshot({name:name.trim(),settings:s,summary});set('')}}>Save branch</button>
- <p>The latest 20 branches for this dataset are included in saved sessions. Restoring settings reruns the analysis.</p>
- {c.snapshots.map(x=><p key={x.name}><button onClick={()=>c.restore(x.settings)}>Restore {x.name}</button> {x.summary} Changed settings · {Object.keys({...s,...x.settings}).filter(k=>JSON.stringify(s[k as keyof Settings])!==JSON.stringify(x.settings[k as keyof Settings])).join(', ')||'none'}</p>)}
- <details><summary>Settings history</summary>{c.history().slice().reverse().map(({at,settings},i)=><div key={i}><button onClick={()=>c.restore(settings)}>Restore {at}</button> {settings.rank} · prevalence {settings.minPrevalence}</div>)}</details>
- <h3>3 · Manuscript draft</h3><p>Refresh replaces your edits. Verify methods, covariates and citations before publication. Edits expire on leaving this view.</p>
-  {outdated&&<p role="alert">This draft belongs to earlier analysis settings. Copy any edits you want to keep, then refresh before exporting.</p>}
- <textarea aria-label="Manuscript draft"  style={{width:'100%'}} rows={9} value={text} onChange={e=>write(e.target.value)}/>
- <button onClick={()=>{write(draft);stamp(version)}}>Refresh from results</button> <button disabled={outdated} onClick={()=>download('draft.md',text)}>Download Markdown</button></section>
+// the draft with the user's edits, kept while the page is left and dropped with its dataset
+const drafts = new WeakMap<Dataset, { text: string; source: string }>();
+type Recipe = Pick<Settings, 'rank' | 'minDepth' | 'minPrevalence' | 'minRelAbundance' | 'alpha'>;
+const recipeOf = ({ rank, minDepth, minPrevalence, minRelAbundance, alpha }: Recipe): Recipe => ({ rank, minDepth, minPrevalence, minRelAbundance, alpha });
+const percent = (share: number) => Number((share * 100).toFixed(6));
+/** settings outside the five columns of the table, in words */
+const WORDS: Partial<Record<keyof Settings, string>> = {
+  groupField: 'grouping field', groupA: 'reference group', groupB: 'compared group', normalisation: 'scale', topN: 'number of taxa shown', filters: 'sample filters',
+  excluded: 'unticked samples', removedFeatures: 'removed taxa', design: 'design formula', marker: 'marker-gene options', absolute: 'microbial load',
+  minBreadth: 'breadth filter', lengthNorm: 'length normalisation', minCount: 'low-count filter', minCountPrev: 'low-count filter', varFilter: 'low-variance filter', varDrop: 'low-variance filter',
+};
+
+export function Workflow({ ctx }: { ctx: Ctx }) {
+  const [name, setName] = useState(''), [error, setError] = useState('');
+  const s = ctx.st, recipe = recipeOf(s), depthless = ctx.proc.isRelative;
+  const levelName = (rank: Settings['rank']) => ctx.ds.rankNames?.[RANKS.indexOf(rank)] ?? rank;
+  const summary = ctx.proc.samples.length + ' retained samples, ' + ctx.proc.taxa.length + ' features (' + rankLabel(ctx.ds, ctx.proc).toLowerCase() + ' level). ' + (s.design?.enabled ? (ctx.design ? ctx.design.label + ' (model n = ' + ctx.design.d.samples.length + ')' : 'Design unavailable') : (s.groupField && s.groupA !== s.groupB ? ctx.contrast.title + ' (group sizes ' + ctx.idxB.length + ' and ' + ctx.idxA.length + ')' : 'No group contrast')) + '.';
+  const draft = manuscript(ctx).markdown + '\n## Analysis scope\n\n' + summary;
+  const setup = JSON.stringify([ctx.analysisKey, s, ctx.dsAll.name]), version = setup + !!ctx.da;
+  const kept = drafts.get(ctx.dsAll);
+  const [source, stamp] = useState(kept?.source ?? version);
+  const [saved, setText] = useState(kept?.text ?? draft);
+  // without edits, the draft takes up test results as they arrive; other changes wait for Refresh
+  const follows = !kept && source.startsWith(setup);
+  const text = follows ? draft : saved, outdated = !follows && version !== source;
+  const edit = (next: string) => { const from = follows ? version : source; setText(next); stamp(from); drafts.set(ctx.dsAll, { text: next, source: from }); };
+  const refresh = () => { drafts.delete(ctx.dsAll); setText(draft); stamp(version); };
+  const loadRecipe = async (f: File) => {
+    try {
+      if (f.size > 4096) throw Error();
+      const r = recipeOf(JSON.parse(await f.text()));
+      if (!RANKS.includes(r.rank) || !Number.isInteger(r.minDepth) || r.minDepth < 0 || r.minDepth > 1e9 || ![r.alpha, r.minPrevalence, r.minRelAbundance].every((x) => Number.isFinite(x) && x >= 0 && x <= 1) || r.alpha < 0.000001 || r.alpha >= 1) throw Error();
+      ctx.setSt(r);
+      setError('');
+    } catch { setError('This file is not a valid recipe. Nothing was changed.'); }
+  };
+  // the button is off again after saving, so the focus goes to the emptied name
+  const nameField = useRef<HTMLInputElement>(null);
+  const save = () => { ctx.saveSnapshot({ name: name.trim(), settings: s, summary }); setName(''); nameField.current?.focus(); };
+  const used = ctx.snapshots.some((x) => x.name === name.trim());
+  const history = ctx.history().slice().reverse();
+  // one row per set of settings; what differs from the current ones is bold
+  const row = (x: Settings, key: string | number, first: string, result: string, restore?: string) => {
+    const differs = (k: keyof Settings) => JSON.stringify(s[k]) !== JSON.stringify(x[k]);
+    const cell = (k: keyof Settings, value: string) => <td>{differs(k) ? <b>{value}</b> : value}</td>;
+    const others = [...new Set((Object.keys({ ...s, ...x }) as (keyof Settings)[]).filter((k) => !(k in recipe) && differs(k)).map((k) => WORDS[k] ?? k))];
+    return <tr key={key}>
+      <td><b>{first}</b></td>
+      {cell('rank', levelName(x.rank))}{cell('minDepth', depthless ? 'not used' : x.minDepth.toLocaleString('en-US'))}{cell('minPrevalence', percent(x.minPrevalence) + '%')}{cell('minRelAbundance', percent(x.minRelAbundance) + '%')}{cell('alpha', String(x.alpha))}
+      <td>{result}{others.length > 0 && <> Also differs in: <b>{others.join(', ')}</b>.</>}</td>
+      <td>{restore && <button className="btn small" aria-label={'Restore ' + restore} onClick={() => ctx.restore(x)}>Restore</button>}</td>
+    </tr>;
+  };
+  const table = (rows: ReactNode, last: string) => (
+    <div className="scroll"><table className="data storms" data-nosort>
+      <thead><tr><th>Settings</th><th>Level</th><th>Min. reads</th><th>Present in</th><th>Detection</th><th>FDR</th><th style={{ minWidth: 240 }}>{last}</th><th><span className="sr-only">Restore</span></th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table></div>
+  );
+  return (
+    <>
+      <section className="card">
+        <h2>Current and saved settings</h2>
+        <p className="lede">Save the current settings under a name, change them, and compare. {ctx.snapshots.length > 0 && 'Bold values differ from the current settings.'}</p>
+        <div className="fields">
+          <Field label="Name for these settings"><input ref={nameField} type="text" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim() && !used) save(); }} /></Field>
+          <button className="btn primary" disabled={!name.trim() || used} onClick={save}>Save settings</button>
+          <button className="btn" onClick={() => ctx.goto('robustness')}>Check robustness</button>
+        </div>
+        {used && <p className="small">This name is already used. Choose another one.</p>}
+        {table(<>{row(s, 'now', 'Current', summary)}{ctx.snapshots.map((x) => row(x.settings, 'saved ' + x.name, x.name, x.summary, x.name))}</>, 'Result')}
+        <p className="small muted">Restoring settings runs the analysis again. The latest 20 saved settings of this dataset are part of a saved session.</p>
+        {history.length > 0 && <details><summary>Settings history</summary>
+          {table(history.map(({ at, settings }, i) => { const when = new Date(at).toLocaleString('en-GB'); return row(settings, i, when, '', when); }), 'Other settings')}
+        </details>}
+      </section>
+      <section className="card">
+        <h2>Change the main settings</h2>
+        <p className="lede">A recipe file holds these five settings, so that you can use them for another dataset.</p>
+        <div className="fields">
+          <Field label="Taxonomic level"><select value={s.rank} onChange={(e) => ctx.setSt({ rank: e.target.value as Settings['rank'] })}>{RANKS.map((r) => <option key={r} value={r}>{levelName(r)}</option>)}</select></Field>
+          <Field label="Minimum reads per sample"><NumberField label="Minimum reads per sample" disabled={depthless} step={1} min={0} max={1e9} value={s.minDepth} onCommit={(v) => { if (Number.isInteger(v)) ctx.setSt({ minDepth: v }); }} /></Field>
+          <Field label="Present in (% of samples)"><NumberField label="Present in (% of samples)" step={1} min={0} max={100} value={percent(s.minPrevalence)} onCommit={(v) => ctx.setSt({ minPrevalence: v / 100 })} /></Field>
+          <Field label="Detected above (% of a sample)"><NumberField label="Detected above (% of a sample)" step={0.01} min={0} max={100} value={percent(s.minRelAbundance)} onCommit={(v) => ctx.setSt({ minRelAbundance: v / 100 })} /></Field>
+          <Field label="FDR below"><NumberField label="FDR below" step={0.01} min={0.000001} max={0.999999} value={s.alpha} onCommit={(v) => ctx.setSt({ alpha: v })} /></Field>
+        </div>
+        {depthless && <p className="small muted">These data hold proportions, so the minimum number of reads is not used.</p>}
+        <div className="row">
+          <button className="btn" onClick={() => download('recipe.json', JSON.stringify(recipe))}>Save recipe</button>
+          <label className="btn">Load recipe<input type="file" className="sr-only" accept=".json" onChange={(e) => { const f = e.target.files?.[0]; if (f) loadRecipe(f); e.target.value = ''; }} /></label>
+          <button className="link-btn" onClick={() => ctx.openSettings('features')}>Change other filters</button>
+        </div>
+        {error && <p className="note" role="alert">{error}</p>}
+      </section>
+      <section className="card">
+        <h2>Manuscript draft</h2>
+        <p className="lede">Written from the current settings and results. Check the methods, covariates and citations before you publish it.</p>
+        {outdated && <p className="note" role="alert">This draft belongs to earlier analysis settings. Copy any edits you want to keep, then refresh before exporting.</p>}
+        <textarea className="input" aria-label="Manuscript draft" rows={14} value={text} onChange={(e) => edit(e.target.value)} />
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn" disabled={outdated} onClick={() => download('draft.md', text)}>Download Markdown</button>
+          <button className="btn" onClick={refresh}>Refresh from results</button>
+        </div>
+        <p className="small muted">Refreshing replaces your edits. They are kept until you load other data or close MADAME.</p>
+      </section>
+    </>
+  );
 }

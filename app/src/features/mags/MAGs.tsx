@@ -4,10 +4,12 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { magsExample } from '../../data/mags';
 import { applyMags, communityPotential, parseMagFile, potentialAsFunctions, type MagFile } from '../../lib/core/mags';
+import { leftOutNote } from '../../lib/core/numbers';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
 import { Bgcs, Complementarity } from './Bgcs';
-import { Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, lin, sequential, showTip, trunc } from '../../ui';
+import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import { About, Empty, Figure, Seg, esc, fmtP, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 const QCOL = { high: '#0F766E', medium: '#F59E0B', low: '#FB7185' } as const;
 
@@ -15,11 +17,16 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const [err, setErr] = useState('');
   const [log, setLog] = useState<string[]>([]);
-  const upload = async (files: FileList) => {
-    setErr('');
-    const parsed: MagFile[] = [];
-    for (const f of [...files]) {
-      try { parsed.push(parseMagFile(await f.text(), f.name)); } catch (e) { setErr(`${f.name}: ${(e as Error).message}`); }
+  const [notes, setNotes] = useState<string[]>([]); // columns that were not used
+  const upload = async (files: File[]) => {
+    setErr(''); setLog([]); setNotes([]);
+    const parsed: MagFile[] = [], left: string[] = [];
+    for (const f of files) {
+      try {
+        const m = parseMagFile(await f.text(), f.name, dsAll.samples);
+        parsed.push(m);
+        if ('leftOut' in m && m.leftOut.length) left.push(`${f.name}: ${leftOutNote(m.leftOut)}`);
+      } catch (e) { setErr(`${f.name}: ${(e as Error).message}`); }
     }
     if (!parsed.length) return;
     const { ds, matched } = applyMags(dsAll, parsed);
@@ -27,45 +34,60 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
     ctx.patchDataset(ds);
     ctx.setSt({ rank: 'Species' });
     setLog(parsed.map((p) => `${p.tool} (${p.kind})`));
+    setNotes(left);
   };
   const has = !!dsAll.mags && Object.keys(dsAll.mags).length > 0;
+  const ready = has || !!dsAll.magFunctions || !!dsAll.growth;
+  useFocusResults(ready);
   return (
     <>
-      <div className="card">
-        <h2>Metagenome-assembled genomes</h2>
-        <p className="lede">Load the genome abundance table on the Data › Load page (CoverM genome mode with <code>-m count covered_fraction length</code>, or any genomes × samples table), then add the genome annotations here: <b>CheckM2</b> (or CheckM) quality, <b>GTDB-Tk</b> taxonomy, <b>dRep</b> clusters, <b>DRAM</b> <code>product.tsv</code> (or any genome × function table) and growth rates from <b>CoPTR</b> or <b>iRep</b>. Genomes then get MIMAG quality classes and a quality filter, and abundances can be normalised by genome size (Data › Read mapping).</p>
-        <div className="row" style={{ alignItems: 'center' }}>
-          <label className="btn small"><input type="file" multiple accept=".tsv,.csv,.txt" style={{ display: 'none' }} onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ''; }} />Add MAG annotation files…</label>
-          <button className="btn small" onClick={() => ctx.loadDataset(magsExample())}>Load the MAG example</button>
-          {log.length > 0 && <span className="small muted">Added: {log.join(', ')}</span>}
-        </div>
-        {err && <div className="note">{err}</div>}
-      </div>
+      <FileReport read={log} problems={err ? [...notes, err] : notes} />
       {has && <Quality ctx={ctx} />}
-      {has && Object.values(dsAll.mags!).some((m) => m.novelty) && <Novelty ctx={ctx} />}
       {dsAll.magFunctions && <Potential ctx={ctx} />}
+      {dsAll.growth && <Growth ctx={ctx} />}
       {dsAll.magFunctions && <Complementarity ctx={ctx} />}
       {has && <Bgcs ctx={ctx} />}
-      {dsAll.growth && <Growth ctx={ctx} />}
+      <div className="card">
+        <h2>{ready ? 'Add more genome files' : 'Add your genome files'}</h2>
+        {!ready && <p className="lede">Load the abundance table of your genomes on the <button className="link-btn" onClick={() => ctx.goto('data')}>Load data page</button> first. Then add their quality, taxonomy, functions or growth rates here.</p>}
+        <AddFiles title="Choose or drop genome files" accept=".tsv,.csv,.txt" onFiles={upload}
+          formats="CheckM2 or CheckM, GTDB-Tk, dRep, DRAM product.tsv, CoPTR or iRep. Several at once.">
+          <button className="btn" onClick={() => ctx.loadDataset(magsExample())}>Load the MAG example</button>
+        </AddFiles>
+        <About title="Formats and methods">
+          <p>The abundance table can come from CoverM genome mode with <code>-m count covered_fraction length</code>, or be any genomes × samples table. The annotations are:</p>
+          <ul>
+            <li><b>CheckM2</b> (or CheckM): quality</li>
+            <li><b>GTDB-Tk</b>: taxonomy</li>
+            <li><b>dRep</b>: clusters</li>
+            <li><b>DRAM</b> <code>product.tsv</code>, or any genome × function table: metabolic potential</li>
+            <li><b>CoPTR</b> or <b>iRep</b>: growth rates</li>
+          </ul>
+          <p>Genomes then get MIMAG quality classes and a quality filter, and abundances can be normalised by genome size (on the Read mapping page).</p>
+        </About>
+      </div>
     </>
   );
 }
 
 function Quality({ ctx }: { ctx: Ctx }) {
+  const narrow = useNarrow();
   const { dsAll, ds, st } = ctx;
   const M = dsAll.mags!;
   const rows = dsAll.features.map((f) => ({ f, ...M[f], kept: ds.features.includes(f) })).filter((r) => r.completeness !== undefined);
+  const novelty = Object.values(M).some((m) => m.novelty) && <Novelty ctx={ctx} />;
+  if (!rows.length) return <div className="card"><h2>Genome quality (MIMAG)</h2><Empty text="No quality for these genomes yet. Add the CheckM2 or CheckM report with the box below." />{novelty}</div>;
   const count = (q: string) => rows.filter((r) => r.quality === q).length;
-  const W = 520, H = 320, m = { l: 50, r: 14, t: 12, b: 40 };
+  const W = narrow ? PHONE_W : 520, H = narrow ? 300 : 320, m = { l: 50, r: 14, t: 12, b: 40 };
   const maxX = Math.max(10, ...rows.map((r) => r.contamination ?? 0)) * 1.05;
   const x = lin(0, maxX, m.l, W - m.r), y = lin(Math.min(40, ...rows.map((r) => r.completeness ?? 100)), 100, H - m.b, m.t);
   return (
-    <div className="card">
+    <div className="card split">
       <Figure title="Genome quality (MIMAG)" name="mag_quality"
-        subtitle={<>{rows.length} genomes with CheckM quality: <b style={{ color: QCOL.high }}>{count('high')} high</b> (&gt; 90% complete, &lt; 5% contamination), <b style={{ color: QCOL.medium }}>{count('medium')} medium</b> (≥ 50%, &lt; 10%), <b style={{ color: QCOL.low }}>{count('low')} low</b>. MIMAG high quality also requires rRNA and tRNA genes, which are not checked here.</>}
-        tools={<Seg value={st.magQuality ?? 'all'} options={[{ value: 'all', label: 'Keep all' }, { value: 'medium', label: '≥ medium' }, { value: 'high', label: 'High only' }]} onChange={(v) => ctx.setSt({ magQuality: v === 'all' ? undefined : (v as 'medium' | 'high') })} />}
+        subtitle="Each dot is a genome; the best are at the top left. The filter applies to every view."
+        tools={<Seg value={st.magQuality ?? 'all'} options={[{ value: 'all', label: 'Keep all' }, { value: 'medium', label: 'Medium or better' }, { value: 'high', label: 'High only' }]} onChange={(v) => ctx.setSt({ magQuality: v === 'all' ? undefined : (v as 'medium' | 'high') })} />}
         onCsv={() => download('mag_quality.tsv', toTsv(['genome', 'completeness', 'contamination', 'mimag', 'size', 'gc', 'n50', 'cluster', 'novelty', 'lineage'], rows.map((r) => [r.f, r.completeness ?? '', r.contamination ?? '', r.quality ?? '', r.size ?? '', r.gc ?? '', r.n50 ?? '', r.cluster ?? '', r.novelty ?? '', (r.lineage ?? []).filter(Boolean).join(';')])))}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Completeness vs contamination" style={{ maxWidth: W }}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Completeness vs contamination" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           <rect x={x(0)} y={y(100)} width={x(5) - x(0)} height={y(90) - y(100)} fill={QCOL.high} fillOpacity={0.08} />
           <rect x={x(0)} y={y(90)} width={x(10) - x(0)} height={y(50) - y(90)} fill={QCOL.medium} fillOpacity={0.06} />
           {[0, 5, 10, 15, 20].filter((t) => t <= maxX).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{t}%</text></g>)}
@@ -73,9 +95,18 @@ function Quality({ ctx }: { ctx: Ctx }) {
           <text x={(m.l + W) / 2} y={H - 4} textAnchor="middle" fontSize={11}>contamination</text>
           <text transform={`translate(12,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}>completeness</text>
           {rows.map((r) => <circle key={r.f} cx={x(r.contamination ?? 0)} cy={y(r.completeness ?? 0)} r={4} fill={QCOL[r.quality ?? 'low']} fillOpacity={r.kept ? 0.85 : 0.25} stroke="var(--panel)"
-            onMouseMove={(e) => showTip(e, `<b>${esc(r.f)}</b> ${esc([...(r.lineage ?? [])].reverse().find(Boolean) ?? '')}<br>${r.completeness}% complete · ${r.contamination}% contamination<br>${r.size ? `${(r.size / 1e6).toFixed(2)} Mb · ` : ''}${r.quality ?? ''} quality${r.kept ? '' : ' · filtered out'}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(r.f)} style={{ cursor: 'pointer' }} />)}
+            onMouseMove={(e) => showTip(e, `<b>${esc(r.f)}</b> ${esc([...(r.lineage ?? [])].reverse().find(Boolean) ?? '')}<br>${r.completeness}% complete, ${r.contamination}% contamination<br>${r.size ? `${(r.size / 1e6).toFixed(2)} Mb, ` : ''}${r.quality ?? ''} quality${r.kept ? '' : ', filtered out'}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(r.f)} style={{ cursor: 'pointer' }} />)}
         </svg>
       </Figure>
+        <div>
+          <div className="legend" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+            <span><i style={{ background: QCOL.high }} />{count('high')} high quality (&gt; 90% complete, &lt; 5% contamination)</span>
+            <span><i style={{ background: QCOL.medium }} />{count('medium')} medium (≥ 50%, &lt; 10%)</span>
+            <span><i style={{ background: QCOL.low }} />{count('low')} low</span>
+          </div>
+          <p className="small muted">MIMAG high quality also requires rRNA and tRNA genes, which are not checked here.</p>
+          {novelty}
+        </div>
     </div>
   );
 }
@@ -97,14 +128,15 @@ function Novelty({ ctx }: { ctx: Ctx }) {
   const nNovel = ds.features.filter((f) => M[f]?.novelty === 'novel species' || M[f]?.novelty === 'novel genus').length;
   const med = (idx: number[]) => quantile(idx.map((j) => share[j]).filter(Number.isFinite), 0.5);
   return (
-    <div className="card">
-      <h2>Novelty</h2>
-      <p className="lede">{nNovel} of {ds.features.length} genomes have no GTDB species (putative new species or genera). They make up a median {fmtPct(med(ctx.idxA))} of the reads in {st.groupA} and {fmtPct(med(ctx.idxB))} in {st.groupB} (Wilcoxon p = {fmtP(groupTest(ctx, share))}): the part of the community a reference-based profiler would miss.</p>
-    </div>
+    <>
+      <h3>{nNovel} of {ds.features.length} genomes may be new</h3>
+      <p>They have no GTDB species (putative new species or genera). They make up a median {fmtPct(med(ctx.idxA))} of the reads in {st.groupA} and {fmtPct(med(ctx.idxB))} in {st.groupB} (Wilcoxon p = {fmtP(groupTest(ctx, share))}): the part of the community a reference-based profiler would miss.</p>
+    </>
   );
 }
 
 function Potential({ ctx }: { ctx: Ctx }) {
+  const narrow = useNarrow();
   const { ds, proc, dsAll, st } = ctx;
   const F = dsAll.magFunctions!;
   const [view, setView] = useState<'community' | 'genomes'>('community');
@@ -116,33 +148,34 @@ function Potential({ ctx }: { ctx: Ctx }) {
     const mean = (v: number[], idx: number[]) => idx.reduce((s, j) => s + v[j], 0) / Math.max(1, idx.length);
     return pot.names.map((n, t) => ({ n, a: mean(pot.values[t], ctx.idxA), b: mean(pot.values[t], ctx.idxB), p: p[t], q: q[t] })).sort((x, y) => x.p - y.p);
   }, [pot, ctx.idxA, ctx.idxB]);
+  const { shown, note: more } = useRowCap(tests, { first: 200 });
   const abund = useMemo(() => new Map(ds.features.map((f, i) => [f, sIdx.reduce((s, j) => s + ds.counts[i][j], 0)])), [ds, sIdx]);
   const genomes = ds.features.filter((f) => F.values[f]).sort((a, b) => (abund.get(b) ?? 0) - (abund.get(a) ?? 0)).slice(0, 40);
-  const cell = 14, ml = 260, mt = 150;
-  const W = ml + genomes.length * cell + 20, H = mt + F.names.length * cell + 10;
+  const cell = 17, ml = narrow ? 118 : 290, mt = 160;
+  const W = ml + genomes.length * cell + 90, H = mt + F.names.length * cell + 10;
   return (
     <div className="card">
-      <Figure title="Metabolic potential" name={view === 'community' ? 'community_potential' : 'mag_modules'}
+      <Figure title="What the community can do" name={view === 'community' ? 'community_potential' : 'mag_modules'}
         subtitle={view === 'community'
-          ? <>Community potential per sample = Σ (genome relative abundance × module completeness), compared between {st.groupA} and {st.groupB} (Wilcoxon, BH). Source: {F.source}.</>
-          : <>Module completeness in the {genomes.length} most abundant genomes (columns) for each module (rows).</>}
+          ? <>Metabolic modules ranked by the difference between {st.groupA} and {st.groupB} (Wilcoxon, BH). Source: {F.source}.</>
+          : <>Module completeness in the {genomes.length} most abundant genomes (columns) for each module (rows); darker is more complete.</>}
         tools={<>
           <Seg value={view} options={[{ value: 'community', label: 'Community' }, { value: 'genomes', label: 'Genomes' }]} onChange={setView} />
           <button className="btn small" onClick={() => { const fd = potentialAsFunctions(ctx.dsAll); if (fd) { ctx.loadDataset(fd); ctx.goto('functions'); } }} title="Open the potential as a functional profile: differential abundance, ML and per-genome contributions">Analyse as a functional profile</button>
         </>}
         onCsv={() => download('community_potential.tsv', toTsv(['module', ...proc.samples], pot.names.map((n, t) => [n, ...pot.values[t]])))}>
         {view === 'community' ? (
-          <div className="scroll" style={{ maxHeight: 420 }}><table className="data">
-            <thead><tr><th>Module</th><th>mean {trunc(st.groupA, 12)}</th><th>mean {trunc(st.groupB, 12)}</th><th>log2 ratio</th><th>q</th></tr></thead>
-            <tbody>{tests.map((r) => { const l2 = Math.log2((r.b + 1e-9) / (r.a + 1e-9)); return (
-              <tr key={r.n}><td>{trunc(r.n, 52)}</td><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td><td style={{ color: l2 > 0 ? 'var(--coral)' : 'var(--teal)' }}>{l2.toFixed(2)}</td><td style={{ fontWeight: r.q < st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td></tr>); })}</tbody>
-          </table></div>
+          <><div className="scroll"><table className="data">
+            <thead><tr><th>Module</th><th>Mean {trunc(st.groupA, 12)}</th><th>Mean {trunc(st.groupB, 12)}</th><th>log2 ratio</th><th>q</th></tr></thead>
+            <tbody>{shown.map((r) => { const l2 = Math.log2((r.b + 1e-9) / (r.a + 1e-9)); return (
+              <tr key={r.n}><td>{trunc(r.n, 52)}</td><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td><td style={{ color: l2 > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{l2.toFixed(2)}</td><td style={{ fontWeight: r.q < st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td></tr>); })}</tbody>
+          </table></div>{more}</>
         ) : (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Module completeness per genome" style={{ maxWidth: W }}>
-            {genomes.map((g, c) => <text key={g} transform={`translate(${ml + c * cell + cell / 2 + 3},${mt - 6}) rotate(-60)`} fontSize={9.5}>{trunc(`${[...(dsAll.mags?.[g]?.lineage ?? [])].reverse().find(Boolean) ?? ''} ${g}`, 30)}</text>)}
+            {genomes.map((g, c) => <text key={g} transform={`translate(${ml + c * cell + cell / 2 + 3},${mt - 6}) rotate(-60)`} fontSize={11}>{trunc(`${[...(dsAll.mags?.[g]?.lineage ?? [])].reverse().find(Boolean) ?? ''} ${g}`, 30)}</text>)}
             {F.names.map((n, r) => (
               <g key={n}>
-                <text x={ml - 6} y={mt + r * cell + cell * 0.75} textAnchor="end" fontSize={10}>{trunc(n, 44)}</text>
+                <text x={ml - 6} y={mt + r * cell + cell * 0.75} textAnchor="end" fontSize={11}>{narrow ? phoneName(n) : trunc(n, 44)}</text>
                 {genomes.map((g, c) => { const v = F.values[g][r]; return <rect key={g} x={ml + c * cell} y={mt + r * cell} width={cell - 1} height={cell - 1} fill={v ? sequential(v) : 'var(--panel-2)'}
                   onMouseMove={(e) => showTip(e, `<b>${esc(n)}</b><br>${esc(g)}: ${Math.round(v * 100)}% complete`)} onMouseLeave={hideTip} />; })}
               </g>
@@ -150,11 +183,13 @@ function Potential({ ctx }: { ctx: Ctx }) {
           </svg>
         )}
       </Figure>
+      <About><p>Community potential per sample = Σ (genome relative abundance × module completeness).</p></About>
     </div>
   );
 }
 
 function Growth({ ctx }: { ctx: Ctx }) {
+  const narrow = useNarrow();
   const { ds, proc, dsAll, st } = ctx;
   const G = dsAll.growth!;
   const rows = useMemo(() => {
@@ -171,29 +206,32 @@ function Growth({ ctx }: { ctx: Ctx }) {
   const top = rows.slice(0, 20);
   const all = top.flatMap((r) => [r.a, r.b]).filter(Number.isFinite);
   const lo = Math.min(...all, 0), hi = Math.max(...all, 1);
-  const W = 560, rh = 20, ml = 230, H = 30 + top.length * rh;
-  const x = lin(lo, hi * 1.05, ml, W - 60);
+  const W = narrow ? PHONE_W : 760, rh = 21, ml = narrow ? 118 : 260, mr = narrow ? 62 : 80, H = 54 + top.length * rh;
+  const x = lin(lo, hi * 1.05, ml, W - mr);
   return (
     <div className="card">
-      <Figure title="Growth rates" name="mag_growth"
-        subtitle={<>Median replication rate ({G.source}) per genome in {st.groupA} (○) and {st.groupB} (●), genomes with estimates in ≥ 4 samples; Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</>}
+      <Figure title="Which genomes replicate fastest" name="mag_growth"
+        subtitle={<>Median replication rate ({G.source}) per genome, for genomes with estimates in ≥ 4 samples; Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</>}
         onCsv={() => download('mag_growth.tsv', toTsv(['genome', `median_${st.groupA}`, `median_${st.groupB}`, 'p', 'q'], rows.map((r) => [r.f, r.a, r.b, r.p, r.q])))}>
-        {top.length === 0 ? <p className="muted">Too few growth estimates in these samples.</p> : (
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Growth rates per genome" style={{ maxWidth: W }}>
+        {top.length === 0 ? <Empty text="Too few growth estimates in these samples." /> : (
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Growth rates per genome" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
+            {niceTicks(lo, hi * 1.05, 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={6} y2={H - 40} /><text x={x(t)} y={H - 24} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
+            <text x={(ml + W - mr) / 2} y={H - 6} textAnchor="middle" fontSize={11}>median replication rate</text>
             {top.map((r, k) => {
               const yy = 16 + k * rh;
               const name = `${[...(dsAll.mags?.[r.f]?.lineage ?? [])].reverse().find(Boolean) ?? ''} ${r.f}`;
               return <g key={r.f} onClick={() => ctx.toggle(r.f)} style={{ cursor: 'pointer' }}>
-                <text x={ml - 8} y={yy + 4} textAnchor="end" fontSize={10.5} fontWeight={r.q < st.alpha ? 700 : 400}>{trunc(name, 34)}</text>
+                <text x={ml - 8} y={yy + 4} textAnchor="end" fontSize={11.5} fontWeight={r.q < st.alpha ? 700 : 400}
+                  {...(narrow && { onMouseMove: (e: React.MouseEvent) => showTip(e, `<b>${esc(name)}</b>`), onMouseLeave: hideTip })}>{narrow ? phoneName(name) : trunc(name, 34)}</text>
                 {Number.isFinite(r.a) && Number.isFinite(r.b) && <line x1={x(r.a)} x2={x(r.b)} y1={yy} y2={yy} stroke="var(--line-strong)" />}
                 {Number.isFinite(r.a) && <circle cx={x(r.a)} cy={yy} r={4.5} fill="var(--panel)" stroke={ctx.groupColor(st.groupA)} strokeWidth={2} />}
                 {Number.isFinite(r.b) && <circle cx={x(r.b)} cy={yy} r={4.5} fill={ctx.groupColor(st.groupB)} />}
-                <text x={W - 56} y={yy + 4} fontSize={10} fill="var(--muted)">q {fmtP(r.q)}</text>
+                <text x={W - mr + 10} y={yy + 4} fontSize={11} fill="var(--muted)">q {fmtP(r.q)}</text>
               </g>;
             })}
           </svg>
         )}
-        <div className="legend"><span><i style={{ background: diverging(0) }} />○ {st.groupA}</span><span><i style={{ background: ctx.groupColor(st.groupB) }} />● {st.groupB}</span></div>
+        <div className="legend"><span><i style={{ background: 'var(--panel)', border: `2px solid ${ctx.groupColor(st.groupA)}`, borderRadius: '50%' }} />{st.groupA}</span><span><i style={{ background: ctx.groupColor(st.groupB), borderRadius: '50%' }} />{st.groupB}</span></div>
       </Figure>
     </div>
   );

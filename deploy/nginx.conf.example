@@ -10,12 +10,12 @@ server {
     ssl_certificate     /etc/letsencrypt/live/madame.example.org/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/madame.example.org/privkey.pem;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    client_max_body_size 210m;          # uploads are parsed in the browser; this covers snapshots and R jobs
-    gzip on; gzip_types text/css application/javascript application/json image/svg+xml;
+    client_max_body_size 30m;           # a little above the server's own limits; raise it together with MADAME_SHARE_MAX_MB
+    gzip on; gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
     location / {
         proxy_pass http://127.0.0.1:8787;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;   # with MADAME_TRUST_PROXY=1
+        proxy_set_header X-Forwarded-For $remote_addr;   # with MADAME_TRUST_PROXY=1; behind another proxy see README.md
         proxy_set_header X-Forwarded-Proto https;
         proxy_read_timeout 900s;                          # long R jobs poll, but keep a margin
     }

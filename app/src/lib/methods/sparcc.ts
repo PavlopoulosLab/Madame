@@ -27,54 +27,79 @@ function solve(A: number[][], b: number[]): number[] | null {
 /** Variation matrix T_ij = var(log x_i − log x_j), from fractions (samples × taxa, all > 0). */
 export function variationMatrix(frac: number[][]): number[][] {
   const n = frac.length, p = frac[0].length;
-  const clr = frac.map((row) => { const l = row.map(Math.log); const m = l.reduce((a, b) => a + b, 0) / p; return l.map((x) => x - m); });
-  const mean = Array.from({ length: p }, (_, i) => clr.reduce((s, r) => s + r[i], 0) / n);
-  const cov = Array.from({ length: p }, () => new Array(p).fill(0));
+  // centred log-ratios stored taxon by taxon, so each pair reads two contiguous runs
+  const clr = Array.from({ length: p }, () => new Float64Array(n));
+  frac.forEach((row, k) => {
+    let m = 0;
+    for (let i = 0; i < p; i++) m += clr[i][k] = Math.log(row[i]);
+    m /= p;
+    for (let i = 0; i < p; i++) clr[i][k] -= m;
+  });
+  for (const x of clr) { const m = x.reduce((a, b) => a + b, 0) / n; for (let k = 0; k < n; k++) x[k] -= m; }
+  const cov = Array.from({ length: p }, () => new Array<number>(p).fill(0));
   for (let i = 0; i < p; i++)
     for (let j = i; j < p; j++) {
+      const x = clr[i], y = clr[j];
       let s = 0;
-      for (let k = 0; k < n; k++) s += (clr[k][i] - mean[i]) * (clr[k][j] - mean[j]);
+      for (let k = 0; k < n; k++) s += x[k] * y[k];
       cov[i][j] = cov[j][i] = s / (n - 1);
     }
   return cov.map((r, i) => r.map((c, j) => cov[i][i] + cov[j][j] - 2 * c));
 }
 
+/**
+ * Basis variances: solves M x = t, where M = (p−2)·I + 1·1ᵀ minus 1 at every pair of taxa within each excluded group.
+ * Outside those groups x_i = (t_i − s)/(p−2) with s = Σ x, so only the excluded taxa and s need a (small) linear system.
+ */
+function basisVariances(t: Float64Array, groups: number[][]): Float64Array {
+  const p = t.length, V = new Float64Array(p).fill(1e-4);
+  if (p < 3) return V; // M is singular
+  const taxa = [...new Set(groups.flat())], r = taxa.length, at = new Map(taxa.map((i, a) => [i, a]));
+  const A = Array.from({ length: r + 1 }, (_, a) => Array.from({ length: r + 1 }, (_, b) => (a === b ? p - 2 : 0) + (b === r ? (a === r ? p : 1) : 0)));
+  for (const g of groups) for (const i of g) for (const j of g) { A[at.get(i)!][at.get(j)!] -= 1; A[r][at.get(j)!] -= 1; }
+  const x = solve(A, [...taxa.map((i) => t[i]), t.reduce((a, b) => a + b, 0)]);
+  if (!x) return V;
+  for (let i = 0; i < p; i++) V[i] = (t[i] - x[r]) / (p - 2);
+  taxa.forEach((i, a) => (V[i] = x[a]));
+  return V.map((v) => (v < 1e-4 ? 1e-4 : v));
+}
+
 /** One SparCC estimate from a variation matrix (SpiecEasi::sparccinner). Returns the correlation matrix. */
 export function sparccInner(T: number[][], iter = 10, th = 0.1): number[][] {
   const p = T.length;
-  const M = Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => (i === j ? p - 1 : 1)));
-  const excluded = new Set<number>(); // linear column-major indices, as in R
-  const basisVar = () => {
-    const Ti = T.map((r, i) => r.reduce((s, x, j) => s + (excluded.has(i + j * p) ? 0 : x), 0));
-    let V = solve(M, Ti);
-    if (!V) V = new Array(p).fill(1e-4);
-    return V.map((v) => (v < 1e-4 ? 1e-4 : v));
+  const excluded = new Uint8Array(p * p); // linear column-major indices, as in R
+  const groups: number[][] = []; // taxa of each exclusion step
+  const rowSum = (i: number) => { let s = 0; for (let j = 0; j < p; j++) if (!excluded[i + j * p]) s += T[i][j]; return s; };
+  const Ti = Float64Array.from(T, (_, i) => rowSum(i));
+  const Cor = Array.from({ length: p }, () => new Array<number>(p).fill(0)); // symmetric
+  const update = () => {
+    const V = basisVariances(Ti, groups);
+    const sd = V.map((v, i) => 0.5 * (v + v - T[i][i]));
+    for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) {
+      const v = 0.5 * (V[i] + V[j] - T[i][j]) / Math.sqrt(sd[i] * sd[j]);
+      Cor[i][j] = v > 1 ? 1 : v < -1 ? -1 : v;
+    }
   };
-  const corFromV = (V: number[]) => {
-    const C = Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => 0.5 * (V[i] + V[j] - T[i][j])));
-    return C.map((r, i) => r.map((c, j) => { const v = c / Math.sqrt(C[i][i] * C[j][j]); return Math.abs(v) > 1 ? Math.sign(v) : v; }));
-  };
-  let Cor = corFromV(basisVar());
+  update();
   for (let it = 0; it < iter; it++) {
     // largest off-diagonal |r| among pairs not yet excluded; take the first two cells in column-major order that reach it
     let mx = 0;
-    for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) if (i !== j && !excluded.has(i + j * p)) mx = Math.max(mx, Math.abs(Cor[i][j]));
+    for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) if (i !== j && !excluded[i + j * p]) { const v = Math.abs(Cor[j][i]); if (v > mx) mx = v; }
     if (!(mx > th)) break;
     const hits: number[] = [];
     for (let j = 0; j < p && hits.length < 2; j++)
       for (let i = 0; i < p && hits.length < 2; i++) {
-        const v = i === j || excluded.has(i + j * p) ? 0 : Math.abs(Cor[i][j]);
+        const v = i === j || excluded[i + j * p] ? 0 : Math.abs(Cor[j][i]);
         if (Math.abs(v - mx) < 2.220446e-14) hits.push(i + j * p);
       }
     const rows = [...new Set(hits.map((h) => h % p))];
-    for (const a of rows) for (const b of rows) M[a][b] -= 1;
-    hits.forEach((h) => excluded.add(h));
-    Cor = corFromV(basisVar());
+    groups.push(rows);
+    hits.forEach((h) => (excluded[h] = 1));
+    for (const i of rows) Ti[i] = rowSum(i);
+    update();
   }
   return Cor;
 }
-
-function median(v: number[]) { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
 /** SparCC correlations between taxa. counts: taxa × samples. */
 export function sparcc(counts: number[][], o: { iter?: number; innerIter?: number; th?: number; seed?: number } = {}): number[][] {
@@ -92,7 +117,9 @@ export function sparcc(counts: number[][], o: { iter?: number; innerIter?: numbe
     });
     draws.push(sparccInner(variationMatrix(frac), inner, th));
   }
-  return Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => (i === j ? 1 : median(draws.map((d) => d[i][j])))));
+  const v = new Float64Array(iter), h = iter >> 1;
+  const median = (i: number, j: number) => { for (let r = 0; r < iter; r++) v[r] = draws[r][i][j]; v.sort(); return iter % 2 ? v[h] : (v[h - 1] + v[h]) / 2; };
+  return Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => (i === j ? 1 : median(i, j))));
 }
 
 /**

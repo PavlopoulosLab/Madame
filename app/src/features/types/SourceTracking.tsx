@@ -5,18 +5,22 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { categoricalFields } from '../../lib/core/process';
 import { lowBiomassDataset } from '../../data/lowbiomass';
+import { isMissing } from '../../lib/core/missing';
+import { median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone } from '../../ui';
+import { widest } from '../explore/chart';
+import { About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function SourceTracking({ ctx }: { ctx: Ctx }) {
+  const narrow = useNarrow();
   const { ds, proc } = ctx;
   const cats = categoricalFields(ds);
   const guess = cats.find((f) => /sample_type|source|sink|type|env|body|site/i.test(f)) ?? cats[0] ?? '';
   const [field, setField] = useState(guess);
   // a new dataset brings new fields: fall back to the best guess
   useEffect(() => { if (!cats.includes(field)) setField(guess); }, [cats.join('|'), guess]);
-  const levels = useMemo(() => [...new Set(proc.samples.map((s) => ds.metadata[s]?.[field] ?? ''))].filter(Boolean).sort(), [proc, ds, field]);
+  const levels = useMemo(() => [...new Set(proc.samples.map((s) => ds.metadata[s]?.[field] ?? ''))].filter((l) => !isMissing(l)).sort(), [proc, ds, field]);
   const [srcLv, setSrcLv] = useState<string[]>(() => levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3));
   const [sinkLv, setSinkLv] = useState<string>(() => levels.find((l) => /^sample$|sink|infant|stool|gut/i.test(l)) ?? levels.find((l) => !srcLv.includes(l)) ?? '');
   // when the levels change (new field or new data), choose sources and sinks again
@@ -33,7 +37,7 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
     const idx = proc.samples.map((s) => ds.samples.indexOf(s));
     const counts = ds.counts.map((r) => idx.map((j) => Math.round(r[j])));
     return { counts, sources, sinks, seed: 1 };
-  }, JSON.stringify([idOf(ds), idOf(proc), field, srcLv, sinkLv]), { auto: false });
+  }, JSON.stringify([idOf(ds), idOf(proc), field, srcLv, sinkLv]), { auto: false, cache: true });
   const res = task.data;
   // aggregate per source level (field value)
   const agg = useMemo(() => {
@@ -44,37 +48,59 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
       return { by, unknown: row[sources.length] };
     });
   }, [res, srcLv, sources, ds, proc, field]);
-  const rowH = 14, ml = 150, W = 640, H = 30 + (agg?.length ?? 0) * rowH;
+  const names = agg ? sinks.map((j) => trunc(proc.samples[j], narrow ? 16 : 22)) : [];
+  const rowH = 17, ml = 12 + widest(names), W = narrow ? PHONE_W : 660, H = 4 + names.length * rowH + 24;
+  const sx = (v: number) => ml + v * (W - ml - 16);
+  const parts = agg ? [...srcLv.map((l, t) => ({ name: l, color: TAXON_COLORS[t % TAXON_COLORS.length], v: agg.map((a) => a.by[t]) })), { name: 'Unknown', color: OTHER_COLOR, v: agg.map((a) => a.unknown) }] : [];
+  const example = <button className="btn" onClick={() => ctx.loadDataset(lowBiomassDataset())}>Load the low-biomass example</button>;
+  if (ds.isRelative) return <div className="card"><h2>Choose sources and sinks</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button>{example}</Empty></div>;
   return (
     <>
       <div className="card">
-        <h2>Source tracking</h2>
-        <p className="lede">Estimate how much of each <b>sink</b> community comes from each <b>source</b>, plus an unknown source, with FEAST (Shenhav et al. 2019; port of the R package, which it tracks closely on known mixtures). Typical uses: reagent and extraction blanks → samples (how much of each sample is contamination?), mothers' body sites → infant gut, environment → host. Uses raw counts; sources and sinks are chosen from a metadata field.</p>
-        <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-          <label className="field"><span className="small muted">Metadata field</span><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></label>
-          <div className="field"><span className="small muted">Sources <AllNone onAll={() => setSrcLv(levels.filter((l) => l !== sinkLv))} onNone={() => setSrcLv([])} /></span><div className="row small">{levels.map((l) => <label key={l}><input type="checkbox" checked={srcLv.includes(l)} disabled={l === sinkLv} onChange={(e) => setSrcLv(e.target.checked ? [...srcLv, l] : srcLv.filter((x) => x !== l))} /> {l}</label>)}</div></div>
-          <label className="field"><span className="small muted">Sinks</span><select value={sinkLv} onChange={(e) => setSinkLv(e.target.value)}><option value="">choose…</option>{levels.filter((l) => !srcLv.includes(l)).map((l) => <option key={l}>{l}</option>)}</select></label>
+        <h2>Choose sources and sinks</h2>
+        <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</p>
+        <div className="fields">
+          <Field label="Metadata field"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
+          <div className="field wide">
+            <span className="lbl" id="feast-sources">Sources <AllNone onAll={() => setSrcLv(levels.filter((l) => l !== sinkLv))} onNone={() => setSrcLv([])} /></span>
+            <div className="taglist" style={{ minHeight: 36, alignItems: 'center' }} role="group" aria-labelledby="feast-sources">{levels.map((l) => <button key={l} type="button" className={'chip' + (srcLv.includes(l) ? ' on' : '')} aria-pressed={srcLv.includes(l)} disabled={l === sinkLv} title={l === sinkLv ? 'These samples are the sinks' : undefined} onClick={() => setSrcLv(srcLv.includes(l) ? srcLv.filter((x) => x !== l) : [...srcLv, l])}>{l}</button>)}</div>
+          </div>
+          <Field label="Sinks"><select value={sinkLv} onChange={(e) => setSinkLv(e.target.value)}><option value="">choose…</option>{levels.filter((l) => !srcLv.includes(l)).map((l) => <option key={l}>{l}</option>)}</select></Field>
         </div>
-        <div className="row" style={{ alignItems: 'center', marginTop: 6 }}>
-          {task.busy ? <TaskProgress label={`FEAST for ${sinks.length} sinks`} progress={task.progress} onCancel={task.cancel} /> : <button className="btn primary" disabled={!sources.length || !sinks.length} onClick={task.run}>Estimate source contributions ({sources.length} source samples, {sinks.length} sinks)</button>}
-          <button className="btn small" onClick={() => ctx.loadDataset(lowBiomassDataset())}>Load the low-biomass example (blanks → samples)</button>
+        <div className="row">
+          <RunButton className="btn primary" task={task} disabled={!sources.length || !sinks.length}>Estimate source contributions ({sources.length} source samples, {sinks.length} sinks)</RunButton>
+          {example}
         </div>
+        {task.busy && <TaskProgress label={`FEAST for ${sinks.length} sinks`} progress={task.progress} />}
         {task.error && <div className="note">{task.error}</div>}
+        <About>
+          <p>FEAST (Shenhav et al. 2019; port of the R package, which it tracks closely on known mixtures) uses raw counts. Sources and sinks are chosen from a metadata field.</p>
+          <p>Typical uses: reagent and extraction blanks as sources of the samples (how much of each sample is contamination?), mothers' body sites as sources of the infant gut, and the environment as a source of the host.</p>
+        </About>
       </div>
       {agg && (
         <div className="card">
           <Figure title="Source contributions per sink" name="feast_contributions"
-            subtitle={<>Share of each sink sample attributed to each source group (sum over its source samples) and to an unknown source. Median unknown: {fmtPct([...agg.map((a) => a.unknown)].sort((a, b) => a - b)[agg.length >> 1] ?? 0)}.</>}
+            subtitle={<>Share of each sink sample that comes from each source group (sum over its source samples) and from an unknown source.</>}
             onCsv={() => download('feast_proportions.tsv', toTsv(['sink', ...srcLv, 'Unknown'], sinks.map((j, k) => [proc.samples[j], ...agg[k].by, agg[k].unknown])))}>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Source contributions" style={{ maxWidth: W }}>
-              {agg.map((a, k) => {
-                let acc = 0;
-                const yy = 10 + k * rowH;
-                const seg = (v: number, color: string, label: string) => { const x0 = ml + acc * (W - ml - 10); acc += v; const w = v * (W - ml - 10); return v > 0 ? <rect key={label} x={x0} y={yy} width={w} height={rowH - 2} fill={color} onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[sinks[k]])}</b><br>${esc(label)}: ${fmtPct(v)}`)} onMouseLeave={hideTip} /> : null; };
-                return <g key={k}><text x={ml - 6} y={yy + rowH - 4} textAnchor="end" fontSize={10}>{trunc(proc.samples[sinks[k]], 22)}</text>{a.by.map((v, t) => seg(v, TAXON_COLORS[t % TAXON_COLORS.length], srcLv[t]))}{seg(a.unknown, OTHER_COLOR, 'Unknown')}</g>;
-              })}
-            </svg>
-            <div className="legend">{srcLv.map((l, t) => <span key={l}><i style={{ background: TAXON_COLORS[t % TAXON_COLORS.length] }} />{l}</span>)}<span><i style={{ background: OTHER_COLOR }} />Unknown</span></div>
+            <div className="split">
+              <div>
+                <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label="Source contributions">
+                  {agg.map((_, k) => {
+                    let acc = 0;
+                    const yy = 4 + k * rowH;
+                    return <g key={k}><text x={ml - 6} y={yy + 12} textAnchor="end" fontSize={11}>{names[k]}</text>
+                      {parts.map((p) => { const x0 = sx(acc); acc += p.v[k]; return p.v[k] > 0 && <rect key={p.name} x={x0} y={yy} width={sx(acc) - x0} height={rowH - 2} fill={p.color} onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[sinks[k]])}</b><br>${esc(p.name)}: ${fmtPct(p.v[k])}`)} onMouseLeave={hideTip} />; })}</g>;
+                  })}
+                  {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><text x={sx(t)} y={H - 5} textAnchor="middle">{t * 100}%</text></g>)}
+                </svg>
+                <div className="legend">{parts.map((p) => <span key={p.name}><i style={{ background: p.color }} />{p.name}</span>)}</div>
+              </div>
+              <table className="data">
+                <thead><tr><th>Source</th><th>Median share</th><th>Largest share</th></tr></thead>
+                <tbody>{parts.map((p) => <tr key={p.name}><td>{p.name}</td><td>{fmtPct(median(p.v))}</td><td>{fmtPct(Math.max(...p.v))}</td></tr>)}</tbody>
+              </table>
+            </div>
           </Figure>
         </div>
       )}

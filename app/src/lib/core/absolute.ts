@@ -102,7 +102,7 @@ export function absoluteExample(base: Dataset): Dataset {
   });
   const spike = 'Salinibacter_ruber_spike';
   return {
-    ...base, name: 'Example: IBD vs control with microbial loads (simulated)', metadata, metaFields: [...base.metaFields, 'cells_per_g', 'sample_mass_g', 'spike_cells'],
+    ...base, ref: { kind: 'example', example: 'absolute' }, name: 'Example: IBD vs control with microbial loads (simulated)', metadata, metaFields: [...base.metaFields, 'cells_per_g', 'sample_mass_g', 'spike_cells'],
     features: [...base.features, spike], counts: [...base.counts, spikeRow],
     taxonomy: { ...base.taxonomy, [spike]: ['Bacteria', 'Rhodothermota', 'Rhodothermia', 'Rhodothermales', 'Salinibacteraceae', 'Salinibacter', 'Salinibacter ruber (spike-in)'] },
     notes: [...base.notes, 'Microbial loads simulated: flow-cytometry cells per gram (lower in IBD) and a Salinibacter ruber spike-in of 10⁹ cells per sample, so both absolute-abundance methods can be compared. Not measurements.'],

@@ -44,9 +44,12 @@ const st: Settings = { rank: 'Genus', minPrevalence: 0.1, minRelAbundance: 0, mi
   }
   deepStrictEqual(rarefy([[1e9], [0]], 3), [[3], [0]]);
 }
-console.log('welch', welchT([1,2,3,4,5],[3,4,5,6,9]));  // R: t=-1.94, df≈6.5, p≈0.096
+{ // R: t.test and kruskal.test
+  const w = welchT([1, 2, 3, 4, 5], [3, 4, 5, 6, 9]);
+  ok(Math.abs(w.p - 0.0956) < 5e-5, `Welch p ${w.p}`);
+  ok(Math.abs(kruskalWallis([[1, 2, 3], [4, 5, 6], [7, 8, 9]]).p - 0.0273237) < 5e-8);
+}
 console.log('mw', mannWhitney([1,2,3,4,5],[3,4,5,6,9]).p);
-console.log('kw', kruskalWallis([[1,2,3],[4,5,6],[7,8,9]]).p); // R: 0.02732
 const adjusted = bh([0.01, 0.04, 0.03, 0.2]);
 const expected = [0.04, 0.16 / 3, 0.16 / 3, 0.2];
 ok(adjusted.length === expected.length);
@@ -89,7 +92,7 @@ const d1 = parseAnyAbundance(dada, 'seqtab.tsv'); console.log('DADA2', d1.sample
 {
   const { parseNewick, taxonomyTree } = await import('../lib/core/newick');
   const t = parseNewick("((A:1,'B c':2)90:0.5,(C:1,D:1):0.25)root;");
-  console.log('Newick', t.tips.map((k) => t.label[k]), t.hasLengths, t.tips.length === 4 ? 'ok' : 'FAIL');
+  ok(t.tips.length === 4 && t.hasLengths, 'Newick');
   const { matchTree, faithPD, unifrac } = await import('../lib/stats/phylo');
   const dsT = { ...parseAbundanceTable('#OTU ID\tS1\tS2\tS3\nA\t5\t0\t1\nB c\t0\t3\t1\nC\t2\t2\t0\nD\t0\t1\t4\n'), };
   const m = matchTree(t, dsT);
@@ -100,7 +103,8 @@ const d1 = parseAnyAbundance(dada, 'seqtab.tsv'); console.log('DADA2', d1.sample
 {
   const humann = '# Pathway\tS1_Abundance\tS2_Abundance\nUNMAPPED\t100\t120\nPWY-101: test pathway\t10\t20\nPWY-101: test pathway|g__Bacteroides.s__Bacteroides_vulgatus\t6\t15\nPWY-101: test pathway|unclassified\t4\t5\nEC:1.1.1.1: alcohol dehydrogenase\t3\t4\n';
   const f = parseAbundanceTable(humann, 'humann');
-  console.log('HUMAnN', f.kind, f.samples, f.features, f.taxonomy['EC:1.1.1.1']?.slice(0, 3), f.contrib?.taxa, f.contrib?.rows['PWY-101']?.length === 2 ? 'ok' : 'FAIL');
+  console.log('HUMAnN', f.kind, f.samples, f.features, f.taxonomy['EC:1.1.1.1']?.slice(0, 3), f.contrib?.taxa);
+  ok(f.contrib?.rows['PWY-101']?.length === 2, 'HUMAnN contributions');
   const pic = 'sample\tfunction\ttaxon\ttaxon_abun\ttaxon_rel_abun\tgenome_function_count\ttaxon_function_abun\ttaxon_rel_function_abun\nS1\tK00001\tASV1\t10\t0.5\t2\t20\t0.4\nS1\tK00001\tASV2\t10\t0.5\t1\t10\t0.2\nS2\tK00001\tASV1\t5\t1\t2\t10\t1\n';
   const pc = parseAbundanceTable(pic, 'contrib');
   console.log('PICRUSt2 contrib', pc.samples, pc.counts, pc.contrib?.taxa);

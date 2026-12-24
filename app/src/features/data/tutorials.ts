@@ -1,0 +1,35 @@
+// The simulated datasets, each built to demonstrate one part of MADAME. No React here: shared links open them too.
+import type { TabId } from '../../app/navigation';
+import { exampleDataset } from '../../data/example';
+import { functionsDataset } from '../../data/functions';
+import { lowBiomassDataset } from '../../data/lowbiomass';
+import { magsExample } from '../../data/mags';
+import { multiOmicsExample } from '../../data/multiomics';
+import { timecourseDataset } from '../../data/timecourse';
+import { viromeExample } from '../../data/virome';
+import { absoluteExample } from '../../lib/core/absolute';
+import { crisprExample } from '../../lib/core/crispr';
+import { resistomeExample } from '../../lib/core/resistome';
+import { strainExample } from '../../lib/core/strains';
+import type { Dataset, DatasetRef } from '../../lib/core/types';
+
+export type TutorialId = NonNullable<Extract<DatasetRef, { kind: 'example' }>['example']>;
+export const TUTORIALS: { id: TutorialId; title: string; what: string; open: TabId; make: () => Dataset }[] = [
+  { id: 'ibd', title: 'IBD vs healthy (16S genera)', what: 'The general tour: composition, diversity, differential abundance, enrichment, prediction, networks.', open: 'differential', make: exampleDataset },
+  { id: 'timecourse', title: 'Antibiotic time course', what: '16 subjects × 6 time points: trajectories, volatility, recovery; design formulas with subject as block.', open: 'longitudinal', make: timecourseDataset },
+  { id: 'lowbiomass', title: 'Low-biomass study with blanks', what: 'Extraction blanks, mock communities and DNA concentrations for contaminant detection.', open: 'qc', make: lowBiomassDataset },
+  { id: 'functions', title: 'Pathway profiles (HUMAnN-like)', what: 'MetaCyc pathways with the genera that contribute to each one.', open: 'functions', make: functionsDataset },
+  { id: 'multiomics', title: 'Taxa + stool metabolome', what: 'A second table on the same samples: correlations, Mantel/Procrustes, sparse PLS.', open: 'integration', make: multiOmicsExample },
+  { id: 'virome', title: 'IBD virome (vOTUs)', what: 'geNomad/CheckV/iPHoP/BACPHLIP-style annotations, host range and virus–host coupling.', open: 'virome', make: viromeExample },
+  { id: 'strains', title: 'Mother–infant strain sharing', what: 'StrainPhlAn-like distances for 18 families: persistence within infants, transmission from mothers, species that are passed on.', open: 'strains', make: strainExample },
+  { id: 'absolute', title: 'IBD with microbial loads', what: 'Flow-cytometry loads and a spike-in: absolute abundances, load by group, and taxa that change in proportion but not in amount.', open: 'absolute', make: () => absoluteExample(exampleDataset()) },
+  { id: 'resistome', title: 'IBD with a resistome', what: 'Resistance genes by drug class, IBD vs control, genes on plasmids; the resistome as a dataset for every view.', open: 'resistome', make: () => resistomeExample(exampleDataset()) },
+  { id: 'crispr', title: 'Virome + host CRISPR arrays', what: 'Cas subtypes, spacer–virus matches as an immunity network, spacer sharing between samples, proviruses.', open: 'crispr', make: () => { const v = viromeExample(); const c = crisprExample(v); return { ...v, name: 'Example: IBD virome with host CRISPR arrays (simulated)', sequences: c.sequences, crispr: c.crispr }; } },
+  { id: 'mags', title: 'Genome-resolved (MAGs)', what: 'CheckM2 quality, GTDB lineages, DRAM modules, growth rates, breadth of coverage and assembly QC.', open: 'mags', make: magsExample },
+];
+
+export function tutorialDataset(id: TutorialId): Dataset {
+  const tutorial = TUTORIALS.find((t) => t.id === id);
+  if (!tutorial) throw Error('Unknown tutorial dataset.');
+  return { ...tutorial.make(), ref: { kind: 'example', example: id } };
+}

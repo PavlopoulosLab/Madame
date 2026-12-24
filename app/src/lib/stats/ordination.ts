@@ -4,10 +4,12 @@
 //  - Robust Aitchison PCA (Martino et al. 2019; DEICODE / gemelli rpca): robust CLR on non-zero values only, rank-k
 //    matrix completion of the missing (zero) entries, then SVD: sample scores, feature loadings, explained variance.
 import { reportProgress } from '../progress';
-import { mulberry32 } from './stats';
+import { symEigen } from './eigen';
+import { mulberry32, reaches } from './stats';
 
-/** Symmetric eigen-decomposition (cyclic Jacobi), eigenvalues sorted decreasing. */
-export function eigenSym(A: number[][]): { values: number[]; vectors: number[][] } {
+/** Symmetric eigen-decomposition (cyclic Jacobi), eigenvalues sorted decreasing. Only for matrices of a few rows; symEigen
+ * is far faster on large ones. */
+function eigenSym(A: number[][]): { values: number[]; vectors: number[][] } {
   const n = A.length;
   const a = A.map((r) => [...r]);
   const V: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
@@ -29,8 +31,6 @@ export function eigenSym(A: number[][]): { values: number[]; vectors: number[][]
   return { values: order.map((i) => a[i][i]), vectors: V.map((r) => order.map((i) => r[i])) };
 }
 
-const matmul = (A: number[][], B: number[][]) => A.map((r) => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
-
 /** Orthonormal basis (Gram–Schmidt with re-orthogonalisation) of the column space of the centred constraints. */
 function basis(X: number[][]): number[][] {
   const n = X.length, p = X[0]?.length ?? 0;
@@ -49,7 +49,7 @@ function basis(X: number[][]): number[][] {
 
 export interface DbRda {
   total: number; constrained: number; unconstrained: number;
-  eigCon: number[]; eigUnc: number[];
+  eigCon: number[];
   /** site scores on constrained axes (n × k), linear-combination scores */
   sites: number[][];
   /** biplot arrows: correlation of each constraint column with each constrained axis */
@@ -57,14 +57,35 @@ export interface DbRda {
   rank: number; F: number; p: number; perms: number;
 }
 
-/** vegan::dbrda(D ~ X) with anova(…, permutations): X columns are the (dummy-coded) constraints, without intercept. */
-export function dbrda(D: number[][], X: number[][], perms = 999, seed = 1): DbRda {
+/** Gower centring: −½ J D² J. */
+function gower(D: number[][]): number[][] {
   const n = D.length;
-  // Gower centring
   const A = D.map((r) => r.map((d) => -0.5 * d * d));
   const rm = A.map((r) => r.reduce((a, b) => a + b, 0) / n);
   const gm = rm.reduce((a, b) => a + b, 0) / n;
-  const G = A.map((r, i) => r.map((x, j) => x - rm[i] - rm[j] + gm));
+  return A.map((r, i) => r.map((x, j) => x - rm[i] - rm[j] + gm));
+}
+
+/** Eigenvalues of the residual (unconstrained) axes, decreasing and without the near-zero ones: (I−H) G (I−H) with
+ * H = Σ q qᵀ. O(n³) and shown nowhere in the app, so it is separate from dbrda; validation/ordination compares it with vegan. */
+export function dbrdaResidualEigen(D: number[][], X: number[][]): number[] {
+  const n = D.length, G = gower(D);
+  const R = Float64Array.from(G.flat());
+  for (const q of basis(X)) {
+    // R ← (I − q qᵀ) R (I − q qᵀ)
+    const u = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) u[i] += R[i * n + j] * q[j];
+    const c = q.reduce((s, x, i) => s + x * u[i], 0);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) R[i * n + j] += c * q[i] * q[j] - q[i] * u[j] - u[i] * q[j];
+  }
+  const total = G.reduce((s, r, i) => s + r[i], 0);
+  return Array.from(symEigen(R, n).d).filter((v) => Math.abs(v) > 1e-10 * Math.abs(total)).sort((a, b) => b - a);
+}
+
+/** vegan::dbrda(D ~ X) with anova(…, permutations): X columns are the (dummy-coded) constraints, without intercept. */
+export function dbrda(D: number[][], X: number[][], perms = 999, seed = 1): DbRda {
+  const n = D.length;
+  const G = gower(D);
   const total = G.reduce((s, r, i) => s + r[i], 0);
   const Q = basis(X);
   const q = Q.length;
@@ -76,20 +97,20 @@ export function dbrda(D: number[][], X: number[][], perms = 999, seed = 1): DbRd
   };
   const trH = (B: number[][]) => { const { BtMB } = proj(G, B); return BtMB.reduce((s, r, i) => s + r[i], 0); };
   const constrained = q ? trH(Q) : 0;
-  const unconstrained = total - constrained;
+  // a residual that is only rounding error is zero, so perfect separation gives F = Infinity and not a large negative F
+  const residual = (con: number) => (Math.abs(total - con) < 1e-12 * Math.abs(total) ? 0 : total - con);
+  const unconstrained = residual(constrained);
   // constrained eigen-analysis in the q-dimensional basis: HGH = Q (Q'GQ) Q'
   const { BtMB } = proj(G, Q);
   const e = q ? eigenSym(BtMB) : { values: [], vectors: [] };
   const eigCon = e.values;
   const sites = Array.from({ length: n }, (_, i) => eigCon.map((lam, k) => (lam > 0 ? Q.reduce((s, b, t) => s + b[i] * e.vectors[t][k], 0) * Math.sqrt(lam) : 0)));
-  // residual eigenvalues: (I−H) G (I−H)
-  const H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => Q.reduce((s, b) => s + b[i] * b[j], 0)));
-  const IH = H.map((r, i) => r.map((v, j) => (i === j ? 1 : 0) - v));
-  const R = matmul(matmul(IH, G), IH);
-  const eigUnc = eigenSym(R).values.filter((v) => Math.abs(v) > 1e-10 * Math.abs(total));
   // biplot arrows: correlation between constraint columns and constrained site scores
   const cor = (a: number[], b: number[]) => { const ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let sab = 0, saa = 0, sbb = 0; a.forEach((v, i) => { sab += (v - ma) * (b[i] - mb); saa += (v - ma) ** 2; sbb += (b[i] - mb) ** 2; }); return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0; };
   const arrows = (X[0] ?? []).map((_, c) => eigCon.map((__, k) => cor(X.map((r) => r[c]), sites.map((s) => s[k]))));
+  const base = { total, constrained, unconstrained, eigCon, sites, arrows, rank: q, perms };
+  // nothing to test: constant constraints, no residual degrees of freedom or identical profiles
+  if (!q || n - q - 1 <= 0 || !D.some((r) => r.some((d) => d >= 1e-12))) return { ...base, F: NaN, p: NaN };
   // permutation F test (rows of the constraints permuted)
   const F = (constrained / q) / (unconstrained / (n - q - 1));
   const rng = mulberry32(seed);
@@ -100,10 +121,10 @@ export function dbrda(D: number[][], X: number[][], perms = 999, seed = 1): DbRd
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
     const Qp = Q.map((b) => idx.map((i) => b[i]));
     const c = trH(Qp);
-    const Fp = (c / q) / ((total - c) / (n - q - 1));
-    if (Fp >= F - 1e-12) ge++;
+    const Fp = (c / q) / (residual(c) / (n - q - 1));
+    if (reaches(Fp, F)) ge++;
   }
-  return { total, constrained, unconstrained, eigCon, eigUnc, sites, arrows, rank: q, F, p: (ge + 1) / (perms + 1), perms };
+  return { ...base, F, p: (ge + 1) / (perms + 1) };
 }
 
 // ---------- robust Aitchison PCA (gemelli rpca, OptSpace) ----------
@@ -117,19 +138,13 @@ const fro2 = (A: Mat) => A.reduce((s, r) => s + r.reduce((t, v) => t + v * v, 0)
 /** top-k singular triplets of an n × m matrix via the eigen-decomposition of the smaller Gram matrix */
 function svdTop(A: Mat, k: number): { U: Mat; s: number[]; V: Mat } {
   const n = A.length, m = A[0].length;
-  if (n <= m) {
-    const e = eigenSym(mm(A, T(A)));
-    const s = e.values.slice(0, k).map((v) => Math.sqrt(Math.max(0, v)));
-    const U = e.vectors.map((r) => r.slice(0, k));
-    const AtU = mm(T(A), U); // m × k
-    const V = AtU.map((r) => r.map((v, c) => (s[c] > 0 ? v / s[c] : 0)));
-    return { U, s, V };
-  }
-  const e = eigenSym(mm(T(A), A));
-  const s = e.values.slice(0, k).map((v) => Math.sqrt(Math.max(0, v)));
-  const V = e.vectors.map((r) => r.slice(0, k));
-  const AV = mm(A, V);
-  return { U: AV.map((r) => r.map((v, c) => (s[c] > 0 ? v / s[c] : 0))), s, V };
+  if (n > m) { const t = svdTop(T(A), k); return { U: t.V, s: t.s, V: t.U }; }
+  const { d, V: E } = symEigen(Float64Array.from(mm(A, T(A)).flat()), n);
+  const top = Array.from(d.keys()).sort((a, b) => d[b] - d[a]).slice(0, k);
+  const s = top.map((c) => Math.sqrt(Math.max(0, d[c])));
+  const U = A.map((_, i) => top.map((c) => E[c * n + i]));
+  const V = mm(T(A), U).map((r) => r.map((v, c) => (s[c] > 0 ? v / s[c] : 0)));
+  return { U, s, V };
 }
 function lstsq(A: Mat, b: number[]): number[] {
   // normal equations with a tiny ridge (A is k² × k², well conditioned in practice)
@@ -224,14 +239,14 @@ export function rpca(counts: number[][], k = 3, o: { iterations?: number } = {})
     for (let i = 0; i < nF; i++) if (counts[i][j] > 0) Y[j][i] = Math.log(counts[i][j] / tot) - mu;
   }
   const opt = optspace(Y, k, o.iterations ?? 5);
-  // completed matrix, centred over samples then features, refactored
-  let X = mm(mm(opt.U, opt.S), T(opt.V));
-  const cm = X[0].map((_, i) => X.reduce((s, r) => s + r[i], 0) / nS);
-  X = X.map((r) => r.map((v, i) => v - cm[i]));
-  X = X.map((r) => { const m = r.reduce((a, b) => a + b, 0) / nF; return r.map((v) => v - m); });
-  const all = svdTop(X, Math.min(nS, nF));
-  const totalVar = all.s.reduce((a, b) => a + b * b, 0);
-  const s = all.s.slice(0, k);
+  // SVD of the completed matrix U S Vᵀ centred over samples and features. It has rank ≤ k, so it is solved in the bases
+  // P and Q of the centred columns of U and V: X = P (Pᵀ U S Vᵀ Q) Qᵀ, a k × k problem.
+  const P = basis(opt.U), Q = basis(opt.V);
+  const small = P.length && Q.length ? svdTop(mm(mm(mm(P, opt.U), opt.S), T(mm(Q, opt.V))), k) : null;
+  const axes = Array.from({ length: Math.min(k, nS, nF) }, (_, c) => c);
+  const s = axes.map((c) => small?.s[c] ?? 0);
+  const totalVar = s.reduce((a, b) => a + b * b, 0);
+  const expand = (B: Mat, W: Mat | undefined, n: number): Mat => Array.from({ length: n }, (_, i) => axes.map((c) => B.reduce((t, b, r) => t + b[i] * (W?.[r][c] ?? 0), 0)));
   const distance = opt.U.map((a) => opt.U.map((b) => Math.sqrt(a.reduce((t, v, c) => t + (v - b[c]) ** 2, 0))));
-  return { samples: all.U.map((r) => r.slice(0, k)), features: all.V.map((r) => r.slice(0, k)), eig: s, explained: s.map((v) => (totalVar ? (v * v) / totalVar : 0)), distance, iterations: opt.iterations };
+  return { samples: expand(P, small?.U, nS), features: expand(Q, small?.V, nF), eig: s, explained: s.map((v) => (totalVar ? (v * v) / totalVar : 0)), distance, iterations: opt.iterations };
 }

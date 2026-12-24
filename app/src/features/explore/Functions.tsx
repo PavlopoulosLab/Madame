@@ -3,12 +3,16 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { functionsDataset } from '../../data/functions';
+import { rankLabel } from '../../lib/core/process';
 import { labelAt } from '../../lib/core/taxonomy';
 import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { hitDirection, hitName, requiredVotes, voteThreshold } from '../../lib/methods/da';
+import { PAGE_W, tooWide } from './chart';
+import { About, Empty, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
 import LabExports from '../network/LabExports';
 import Activity from './Activity';
+import { hitSide } from '../compare/wording';
 
 export default function Functions({ ctx }: { ctx: Ctx }) {
   const { ds } = ctx;
@@ -16,12 +20,17 @@ export default function Functions({ ctx }: { ctx: Ctx }) {
     return (
       <>
       <div className="card">
-        <h2>Functional profiles</h2>
-        <p className="lede">Load a pathway or gene-family table to analyse function instead of taxonomy: HUMAnN <code>pathabundance</code> / <code>genefamilies</code> (joined; stratified rows are kept as taxon contributions), PICRUSt2 <code>path_abun_unstrat.tsv</code>, <code>pred_metagenome_unstrat.tsv</code> (KO, EC), their stratified versions or <code>pred_metagenome_contrib.tsv</code>. Functions then go through every view: composition, diversity, differential abundance, machine learning and networks. EC numbers also collapse to their enzyme classes.</p>
-        <div className="row">
-          <button className="btn primary" onClick={() => ctx.loadDataset(functionsDataset())}>Load the functional example</button>
-          <button className="btn" onClick={() => ctx.goto('data')}>Upload a HUMAnN / PICRUSt2 table</button>
-        </div>
+        <h2>Load a table of functions</h2>
+        <p className="lede">Analyse what the community can do instead of who is there. Functions then go through every page: composition, diversity, differential abundance, machine learning and networks.</p>
+        <Empty text="The loaded table does not hold functions. Load a pathway or gene-family table from HUMAnN or PICRUSt2.">
+          <button className="btn primary" onClick={() => ctx.goto('data')}>Upload a HUMAnN / PICRUSt2 table</button>
+          <button className="btn" onClick={() => ctx.loadDataset(functionsDataset())}>Load the functional example</button>
+        </Empty>
+        <About title="Which files can be loaded">
+          <p>HUMAnN <code>pathabundance</code> / <code>genefamilies</code> (joined; stratified rows are kept as taxon contributions).</p>
+          <p>PICRUSt2 <code>path_abun_unstrat.tsv</code>, <code>pred_metagenome_unstrat.tsv</code> (KO, EC), their stratified versions or <code>pred_metagenome_contrib.tsv</code>.</p>
+          <p>EC numbers also collapse to their enzyme classes.</p>
+        </About>
       </div>
       <Activity ctx={ctx} />
       </>
@@ -41,26 +50,30 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
   }, [ds, rankIdx]);
   const ranked = useMemo(() => {
     const call = new Map(da?.map((r) => [r.taxon, r]) ?? []);
-    return proc.taxa.map((t, i) => ({ t, i, mean: proc.rel[i].reduce((a, b) => a + b, 0) / Math.max(1, proc.samples.length), r: call.get(t) }))
-      .sort((a, b) => (a.r && b.r ? (a.r.call !== 'ns' ? 0 : 1) - (b.r.call !== 'ns' ? 0 : 1) || a.r.rra - b.r.rra : b.mean - a.mean));
-  }, [proc, da]);
+    return proc.taxa.map((t, i) => { const r = call.get(t); return { t, i, mean: proc.rel[i].reduce((a, b) => a + b, 0) / Math.max(1, proc.samples.length), r, hit: r ? hitDirection(r, ctx.methods, st.alpha) : 'ns' }; })
+      .sort((a, b) => (a.r && b.r ? (a.hit !== 'ns' ? 0 : 1) - (b.hit !== 'ns' ? 0 : 1) || a.r.rra - b.r.rra : b.mean - a.mean));
+  }, [proc, da, ctx.methods, st.alpha]);
+  const { shown, note: more } = useRowCap(ranked, { first: 80, rest: 'The Methods & exports page has the full table.' });
   const [picked, setPicked] = useState<string | null>(null);
   const cur = picked && proc.taxa.includes(picked) ? picked : ranked[0]?.t ?? null;
+  const hits = ranked.filter((x) => x.hit !== 'ns').length;
   const types = [...new Set(ds.features.map((f) => ds.taxonomy[f]?.[0]))].join(', ');
 
   return (
     <>
       <div className="card">
-        <h2>Functional profile</h2>
-        <p className="lede">{ds.features.length.toLocaleString()} features ({types}) shown at the <b>{ds.rankNames?.[rankIdx] ?? st.rank}</b> level: {proc.taxa.length.toLocaleString()} after filtering. {ds.contrib ? `Per-taxon contributions available (${ds.contrib.taxa.length} contributors).` : 'No per-taxon contributions in this table (load HUMAnN stratified rows or PICRUSt2 stratified/contrib output to see who carries each function).'} Differential calls come from the consensus on the Differential abundance view ({st.groupB} vs {st.groupA}).</p>
+        <h2>{da ? `${hits} of ${proc.taxa.length.toLocaleString('en')} functions differ` : `${proc.taxa.length.toLocaleString('en')} functions, most abundant first`}</h2>
+        <p className="lede">{da ? <>{ctx.contrast.numeric && 'Change '}{ctx.contrast.title}, by {ctx.methods.length === 1 ? hitName(ctx.methods) : 'the consensus of methods'} (<button type="button" className="link-btn" onClick={() => ctx.goto('differential')}>see the full results</button>). </> : null}{ds.contrib ? 'Choose a function to see which taxa carry it.' : 'This table does not say which taxa carry each function: for that, load HUMAnN stratified rows or PICRUSt2 stratified/contrib output.'}</p>
         <div className="scroll" style={{ maxHeight: 340 }}><table className="data">
-          <thead><tr><th>Function</th><th>mean</th><th>consensus log2</th><th>call</th></tr></thead>
-          <tbody>{ranked.slice(0, 80).map(({ t, mean, r }) => (
+          <thead><tr><th>Function</th><th>Mean share</th><th>{hitName(ctx.methods)} log2</th><th>Result</th></tr></thead>
+          <tbody>{shown.map(({ t, mean, r, hit }) => (
             <tr key={t} className={t === cur ? 'sel' : ''} style={{ cursor: 'pointer' }} onClick={() => setPicked(t)}>
-              <td title={t}><b>{trunc(t, 70)}</b></td><td>{fmtPct(mean)}</td><td>{r ? r.consensusEffect.toFixed(2) : '–'}</td>
-              <td>{r && r.call !== 'ns' ? <span className={'pill ' + r.call}>higher in {r.call === 'up' ? st.groupB : st.groupA}</span> : ''}</td>
+              <td><RowButton pressed={t === cur} title={t} onClick={() => setPicked(t)}><b>{trunc(t, 70)}</b></RowButton></td><td>{fmtPct(mean)}</td><td>{r ? r.consensusEffect.toFixed(2) : '–'}</td>
+              <td>{hit !== 'ns' ? <span className={'pill ' + hit}>{hitSide(hit, ctx)}</span> : ''}</td>
             </tr>))}</tbody>
         </table></div>
+        {more}
+        <p className="small muted">{ds.features.length.toLocaleString('en')} features ({types}), shown at the {rankLabel(ds, proc)} level: {proc.taxa.length.toLocaleString('en')} after filtering.{ds.contrib ? ` ${ds.contrib.taxa.length} taxa contribute to them.` : ''}</p>
       </div>
       {ds.contrib && cur && <Contributions ctx={ctx} label={cur} features={members.get(cur.replace(/ \([^)]*\)$/, '')) ?? members.get(cur) ?? []} />}
       {ds.contrib && <FunctionTaxonExport ctx={ctx} ranked={ranked} members={members} />}
@@ -97,7 +110,7 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
   const tot = proc.samples.map((_, j) => series.reduce((s, x) => s + x.v[j], 0));
   const val = (x: number[], j: number) => (mode === 'share' ? (tot[j] > 0 ? x[j] / tot[j] : 0) : x[j]);
   const maxV = mode === 'share' ? 1 : Math.max(1e-12, ...tot);
-  const W = Math.max(640, 70 + order.length * 12), H = 300, m = { l: 58, r: 10, t: 12, b: 34 };
+  const W = Math.max(PAGE_W, 70 + order.length * 12), H = 320, m = { l: 58, r: 10, t: 12, b: 34 };
   const bw = (W - m.l - m.r) / Math.max(1, order.length);
   const y = lin(0, maxV, H - m.b, m.t);
   // who drives the difference between the groups
@@ -106,44 +119,51 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
   const shift = rows.map((r) => ({ taxon: r.taxon, a: mean(r.v, A), b: mean(r.v, B) })).map((r) => ({ ...r, d: r.b - r.a }));
   const sumAbs = shift.reduce((s, r) => s + Math.abs(r.d), 0) || 1;
   shift.sort((p, q) => Math.abs(q.d) - Math.abs(p.d));
+  const { shown, note: more } = useRowCap(shift, { first: 15 });
+  // the test of the function itself: the FDR at which enough methods agree, or the FDR of the only method
+  const tested = ctx.da?.find((r) => r.taxon === label), n = ctx.methods.length, votes = requiredVotes(n);
+  const fdr = !tested ? NaN : n === 1 ? tested.methods[ctx.methods[0].id].q : voteThreshold(tested, ctx.methods);
+  const verdict = !tested ? '' : ` Test of the function itself (${ctx.contrast.title}): ${n === 1 ? `FDR ${fmtP(fdr)} (${ctx.methods[0].name}).`
+    : Number.isFinite(fdr) ? `${votes === n ? '' : 'at least '}${votes} of ${n} methods find the same direction at FDR ${fmtP(fdr)}.` : `fewer than ${votes} of ${n} methods agree on a direction.`}`;
 
   return (
     <div className="card">
       <Figure title={`Who carries it: ${trunc(label, 60)}`} name="function_contributions"
-        subtitle={`Per-sample contribution of each taxon${features.length > 1 ? ` (summed over ${features.length} functions at this level)` : ''}, samples grouped by ${st.groupField}. ${mode === 'share' ? 'Bars show each taxon\'s share of the function.' : 'Bars show absolute contributions.'}`}
+        subtitle={`Contribution of each taxon in each sample${features.length > 1 ? `, summed over ${features.length} functions at this level` : ''}. ${mode === 'share' ? 'Bars show each taxon\'s share of the function.' : 'Bars show absolute contributions.'}`}
         tools={<Seg value={mode} options={[{ value: 'abs', label: 'Absolute' }, { value: 'share', label: 'Share' }]} onChange={setMode} />}
         onCsv={() => download('function_contributions.tsv', toTsv(['taxon', ...proc.samples], rows.map((r) => [r.taxon, ...r.v])))}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Function contributions" className={W > 1000 ? 'fixed' : ''} width={W > 1000 ? W : undefined}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Function contributions" className={tooWide(W)} width={W}>
           {niceTicks(0, maxV).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{mode === 'share' ? `${Math.round(t * 100)}%` : +t.toPrecision(3)}</text></g>)}
           {order.map((j, k) => {
             let acc = 0;
             return <g key={j}>{series.map((sr) => {
               const v = val(sr.v, j); const y0 = y(acc), y1 = y(acc + v); acc += v;
               return v > 0 ? <rect key={sr.name} x={m.l + k * bw + 0.5} width={Math.max(1, bw - 1)} y={y1} height={Math.max(0, y0 - y1)} fill={sr.color}
-                onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b> · ${esc(ctx.sampleGroup(j))}<br>${esc(sr.name)}: ${mode === 'share' ? fmtPct(v) : v.toPrecision(3)}`)} onMouseLeave={hideTip} /> : null;
+                onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b> (${esc(ctx.sampleGroup(j))})<br>${esc(sr.name)}: ${mode === 'share' ? fmtPct(v) : v.toPrecision(3)}`)} onMouseLeave={hideTip} /> : null;
             })}</g>;
           })}
           {levels.map((l) => {
             const idx = order.map((j, k) => ({ j, k })).filter(({ j }) => ctx.sampleGroup(j) === l);
             if (!idx.length) return null;
             const x0 = m.l + idx[0].k * bw, x1 = m.l + (idx[idx.length - 1].k + 1) * bw;
-            return <g key={l}><line x1={x0 + 2} x2={x1 - 2} y1={H - m.b + 6} y2={H - m.b + 6} stroke={ctx.groupColor(l)} strokeWidth={4} /><text x={(x0 + x1) / 2} y={H - m.b + 22} textAnchor="middle" fontSize={11}>{trunc(l, 18)}</text></g>;
+            return <g key={l}><line x1={x0 + 2} x2={x1 - 2} y1={H - m.b + 6} y2={H - m.b + 6} stroke={ctx.groupColor(l)} strokeWidth={4} /><text x={(x0 + x1) / 2} y={H - m.b + 22} textAnchor="middle" fontSize={12}>{trunc(l, 18)}</text></g>;
           })}
         </svg>
         <div className="legend">{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{trunc(s.name, 28)}</span>)}</div>
       </Figure>
       {A.length > 0 && B.length > 0 && (
         <>
-          <h3>Which taxa drive the change ({st.groupB} vs {st.groupA})</h3>
+          <h3>Which taxa drive the change from {st.groupA} to {st.groupB}</h3>
           <div className="scroll" style={{ maxHeight: 300 }}><table className="data">
-            <thead><tr><th>Taxon</th><th>mean {trunc(st.groupA, 12)}</th><th>mean {trunc(st.groupB, 12)}</th><th>Δ</th><th>share of |Δ|</th></tr></thead>
-            <tbody>{shift.slice(0, 15).map((r) => (
+            <thead><tr><th>Taxon</th><th>Mean in {trunc(st.groupA, 12)}</th><th>Mean in {trunc(st.groupB, 12)}</th><th>Difference (Δ)</th><th>Share of the change</th></tr></thead>
+            <tbody>{shown.map((r) => (
               <tr key={r.taxon} className={ctx.selected.has(r.taxon) ? 'sel' : ''} style={{ cursor: 'pointer' }} onClick={() => ctx.toggle(r.taxon)}>
-                <td><b>{trunc(r.taxon, 36)}</b></td><td>{r.a.toPrecision(3)}</td><td>{r.b.toPrecision(3)}</td>
-                <td style={{ color: r.d > 0 ? 'var(--coral)' : 'var(--teal)' }}>{r.d > 0 ? '+' : ''}{r.d.toPrecision(3)}</td><td>{fmtPct(Math.abs(r.d) / sumAbs)}</td>
+                <td><RowButton pressed={ctx.selected.has(r.taxon)} title={r.taxon} onClick={() => ctx.toggle(r.taxon)}><b>{trunc(r.taxon, 36)}</b></RowButton></td><td>{r.a.toPrecision(3)}</td><td>{r.b.toPrecision(3)}</td>
+                <td style={{ color: r.d > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.d > 0 ? '+' : ''}{r.d.toPrecision(3)}</td><td>{fmtPct(Math.abs(r.d) / sumAbs)}</td>
               </tr>))}</tbody>
           </table></div>
-          <p className="small muted">Δ = difference of the group means of each taxon's contribution; the shares say how much of the total change each taxon accounts for (a function can rise because one taxon expands while others shrink). Differential test on the function itself: q = {fmtP(ctx.da?.find((r) => r.taxon === label)?.rraQ ?? NaN)} (RRA).</p>
+          {more}
+          <p className="small muted">Δ = difference of the group means of each taxon's contribution; the shares say how much of the total change each taxon accounts for (a function can rise because one taxon expands while others shrink).{verdict}</p>
         </>
       )}
     </div>
@@ -151,10 +171,10 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
 }
 
 /** Function–taxon network for the differential (or most abundant) functions, for Arena3D / NORMA. */
-function FunctionTaxonExport({ ctx, ranked, members }: { ctx: Ctx; ranked: { t: string; r?: { call: string } }[]; members: Map<string, string[]> }) {
+function FunctionTaxonExport({ ctx, ranked, members }: { ctx: Ctx; ranked: { t: string; hit: string }[]; members: Map<string, string[]> }) {
   const c = ctx.ds.contrib!;
   const net = useMemo(() => {
-    const sig = ranked.filter((x) => x.r && x.r.call !== 'ns');
+    const sig = ranked.filter((x) => x.hit !== 'ns');
     const pick = (sig.length ? sig : ranked).slice(0, 40);
     const sPos = new Map(c.samples.map((s, j) => [s, j]));
     const idx = ctx.proc.samples.map((s) => sPos.get(s)).filter((j): j is number => j !== undefined);
@@ -173,7 +193,7 @@ function FunctionTaxonExport({ ctx, ranked, members }: { ctx: Ctx; ranked: { t: 
   return (
     <div className="card">
       <h2>Function–taxon network</h2>
-      <p className="lede">{net.n} {net.sig ? 'differential' : 'most abundant'} functions linked to the taxa contributing ≥ 2% of each (weight = share of the function).</p>
+      <p className="lede">{net.n} {net.sig ? 'differential' : 'most abundant'} functions, each linked to the taxa that contribute at least 2% of it. The weight of a link is that share.</p>
       <LabExports name="madame_function_taxon" edges={net.edges} layered groupings={{ functions: net.groups }} note="Arena3D: functions and taxa in two layers. NORMA: one annotation group per function (its contributors)." />
     </div>
   );

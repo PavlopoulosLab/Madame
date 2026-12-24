@@ -6,6 +6,7 @@ for (cs in names(lab)) {
   m <- read.delim(sprintf("design/%s_madame.tsv", cs), check.names = FALSE); r <- read.delim(sprintf("design/%s_reference.tsv", cs), check.names = FALSE)
   d <- merge(m, r, by = "feature", suffixes = c(".m", ".r"))
   for (id in names(meth)) {
+    if (is.null(d[[paste0(id, "_effect.m")]])) next  # the prevalence model does not run with a blocking factor
     em <- d[[paste0(id, "_effect.m")]]; er <- d[[paste0(id, "_effect.r")]]; pm <- d[[paste0(id, "_p.m")]]; pr <- d[[paste0(id, "_p.r")]]
     sm <- d[[paste0(id, "_q.m")]] < 0.05; sr <- d[[paste0(id, "_q.r")]] < 0.05; sm[is.na(sm)] <- FALSE; sr[is.na(sr)] <- FALSE
     rows[[length(rows) + 1]] <- data.frame(case = cs, design = lab[cs], method = meth[id], features = nrow(d),

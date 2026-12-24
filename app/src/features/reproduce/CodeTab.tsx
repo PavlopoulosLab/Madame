@@ -1,180 +1,101 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Ctx } from '../../app/context';
-import { download, toTsv } from '../../lib/io/export';
-import { RANKS } from '../../lib/core/types';
+import { download } from '../../lib/io/export';
+import { rankLabel } from '../../lib/core/process';
 import { manuscript } from './manuscript';
 import { reportStore } from '../../lib/io/report';
+import { analysisScripts, scriptTables } from '../../lib/io/scripts';
+import { announce } from '../../lib/announce';
+import { downloadDifferential } from '../compare/ResultsTable';
 import { Seg } from '../../ui';
 
 export default function CodeTab({ ctx }: { ctx: Ctx }) {
   const { proc, st, ds } = ctx;
-  const [lang, setLang] = useState<'R' | 'Python' | 'Methods'>('R');
-  const rankIdx = RANKS.indexOf(st.rank);
-  const tableTsv = () => toTsv(['taxon', ...proc.samples], proc.taxa.map((t, i) => [t, ...proc.counts[i]]));
-  const taxTsv = () => toTsv(['taxon', ...RANKS.slice(0, rankIdx + 1)], proc.taxa.map((t, i) => [t, ...proc.lineage[i]]));
-  const metaTsv = () => toTsv(['sample_id', ...ds.metaFields], proc.samples.map((s) => [s, ...ds.metaFields.map((f) => ds.metadata[s]?.[f] ?? '')]));
-  const g = st.groupField || 'group';
-  // design formula (fixed effects) and optional block, mirrored in every reference call
-  const dz = st.design?.enabled ? st.design : null;
-  const mainV = dz ? dz.main || g : g;
-  const fx = dz ? [mainV, ...dz.covariates.filter((c) => c !== mainV && c !== dz.block)] : [g];
-  const blk = dz?.block || '';
-  const fxs = fx.join(' + ');
-  const subsetNote = '\n# Tables already reflect the selected samples. See parameters.json in the archive.';
-  const permArg = blk ? 'how(nperm = 999, blocks = sample_data(ps)$' + blk + ')' : '999';
-  const ancomRand = blk ? ' rand_formula = "(1 | ' + blk + ')",' : '';
-  const maasFixed = 'c(' + fx.map((v) => '"' + v + '"').join(', ') + ')' + (blk ? ', random_effects = "' + blk + '"' : '');
-  const lindaF = '~ ' + fxs + (blk ? ' + (1 | ' + blk + ')' : '');
-  const subsetLine = dz ? 'ps  # design formula: all samples with complete metadata' : 'subset_samples(ps, ' + g + ' %in% c("' + st.groupA + '", "' + st.groupB + '"))';
-
-  const exampleR = `# MADAME — examples for selected methods in R
-# Settings: rank = ${st.rank}; prevalence >= ${st.minPrevalence}; detection > ${st.minRelAbundance}; min depth = ${st.minDepth};
-#           comparison ${g}: ${st.groupB} vs ${st.groupA} (reference); FDR < ${st.alpha}
-# Files: madame_counts.tsv, madame_taxonomy.tsv, madame_metadata.tsv, madame_clr.tsv (extract the analysis ZIP)
-set.seed(11)
-library(phyloseq); library(vegan); library(ALDEx2); library(ANCOMBC); library(Maaslin2); library(MicrobiomeStat)
-
-counts <- as.matrix(read.delim("madame_counts.tsv", row.names = 1, check.names = FALSE))
-tax    <- as.matrix(read.delim("madame_taxonomy.tsv", row.names = 1, check.names = FALSE))
-meta   <- read.delim("madame_metadata.tsv", row.names = 1, check.names = FALSE)
-ps <- phyloseq(otu_table(counts, taxa_are_rows = TRUE), tax_table(tax), sample_data(meta))${subsetNote}
-sample_data(ps)$${g} <- relevel(factor(sample_data(ps)$${g}), ref = "${st.groupA}")
-ps2 <- ${subsetLine}
-
-# Alpha diversity
-alpha <- estimate_richness(ps, measures = c("Observed", "Shannon", "Simpson", "Chao1"))
-kruskal.test(alpha$Shannon ~ sample_data(ps)$${g})
-
-# Beta diversity: Bray–Curtis and Aitchison, PCoA, PERMANOVA
-rel <- transform_sample_counts(ps, function(x) x / sum(x))
-bc  <- phyloseq::distance(rel, "bray")
-ait <- dist(t(as.matrix(read.delim("madame_clr.tsv", row.names = 1, check.names = FALSE))))
-adonis2(bc ~ ${fxs}, data = data.frame(sample_data(ps)), permutations = ${permArg}, by = "terms")
-anova(betadisper(bc, sample_data(ps)$${g}))
-plot_ordination(rel, ordinate(rel, "PCoA", distance = bc), color = "${g}")
-
-# Differential abundance with several methods, then compare
-x <- otu_table(ps2); grp <- sample_data(ps2)$${g}
-aldex_res <- aldex(as.data.frame(x), as.character(grp), mc.samples = 128, test = "t", effect = TRUE)
-ancom_res <- ancombc2(ps2, fix_formula = "${fxs}",${ancomRand} p_adj_method = "BH", prv_cut = 0)$res
-maaslin   <- Maaslin2(t(as.data.frame(x)), data.frame(sample_data(ps2)), "maaslin_out", fixed_effects = ${maasFixed},
-                      reference = "${g},${st.groupA}", normalization = "TSS", transform = "LOG")
-linda_res <- linda(as.data.frame(x), data.frame(sample_data(ps2)), formula = "${lindaF}", alpha = ${st.alpha})$output
-wilcox_p  <- apply(as.data.frame(rel@otu_table)[, colnames(x)], 1, function(v) wilcox.test(v ~ grp)$p.value)
-# Consensus: Robust Rank Aggregation over the per-method rankings
-# install.packages("RobustRankAggreg"); RobustRankAggreg::aggregateRanks(list(...))
-`;
-
-  const examplePy = `# MADAME — examples for selected methods in Python (pandas, scipy, scikit-bio, statsmodels)
-import numpy as np, pandas as pd
-np.random.seed(11)
-from scipy import stats
-from skbio.diversity import alpha_diversity, beta_diversity
-from skbio.stats.distance import permanova
-from skbio.stats.ordination import pcoa
-from statsmodels.stats.multitest import multipletests
-
-counts = pd.read_csv("madame_counts.tsv", sep="\\t", index_col=0)      # taxa x samples (${st.rank})
-meta = pd.read_csv("madame_metadata.tsv", dtype=str, keep_default_na=False, sep="\\t", index_col=0).loc[counts.columns]
-rel = pd.read_csv("madame_relative_abundance.tsv", sep="\\t", index_col=0)
-clr = pd.read_csv("madame_clr.tsv", sep="\\t", index_col=0)
-
-shannon = alpha_diversity("shannon", counts.T.values.astype(int), ids=counts.columns)
-print(stats.kruskal(*[shannon[meta["${g}"] == lv] for lv in meta["${g}"].unique()]))
-
-bc = beta_diversity("braycurtis", rel.T.values, ids=counts.columns)
-print(permanova(bc, meta, column="${g}", permutations=999))
-ord_ = pcoa(bc)
-
-a, b = meta["${g}"] == "${st.groupA}", meta["${g}"] == "${st.groupB}"
-t = stats.ttest_ind(clr.loc[:, b], clr.loc[:, a], axis=1, equal_var=False)
-w = [stats.mannwhitneyu(rel.loc[i, b], rel.loc[i, a], method="asymptotic").pvalue for i in rel.index]
-def bh(values):
-    values = np.asarray(values)
-    valid = np.isfinite(values)
-    return np.where(valid, multipletests(np.where(valid, values, 1.), method="fdr_bh")[1], np.nan)
-res = pd.DataFrame({"log2FC_clr": (clr.loc[:, b].mean(1) - clr.loc[:, a].mean(1)) / np.log(2),
-                    "q_clr_t": bh(t.pvalue),
-                    "q_wilcoxon": bh(w)})
-print(res.sort_values("q_clr_t").head(20))
-`;
-
-  // Avoid embedding arbitrary column names and labels in executable source.
-  const safeFields = [g,...fx,blk].filter(Boolean).every(v => /^[A-Za-z][A-Za-z0-9._]*$/.test(v));
-  const safeLabels = [st.groupA,st.groupB,st.rank].every(v => /^[a-zA-Z0-9 .,()_+:/-]+$/.test(v));
-  const safeNumbers = [st.alpha,st.minDepth,st.minPrevalence,st.minRelAbundance].every(Number.isFinite);
-  const scriptWarning = !safeFields || !safeLabels || !safeNumbers
-    ? 'Review field names and labels before generating scripts. Use simple identifiers and plain group labels.'
-    : !g || !st.groupField || !ctx.idxA.length || !ctx.idxB.length || st.groupA === st.groupB
-      ? 'Choose two populated groups to generate independent-group examples.' : '';
-  const fallbackR = '# Read the exact MADAME matrix. Set the study design before running tests.\nclr <- read.delim("madame_clr.tsv", row.names=1, check.names=FALSE)\n';
-  const fallbackPy = '# Read the exact MADAME matrix. Set the study design before running tests.\nimport pandas as pd\nclr = pd.read_table("madame_clr.tsv", index_col=0)\n';
-  const R = scriptWarning || proc.isRelative || ctx.contrast.numeric ? fallbackR : exampleR;
-  const Py = scriptWarning || dz || proc.isRelative ? fallbackPy : examplePy;
+  const [lang, setLang] = useState<'R' | 'Python'>('R');
+  const tables = scriptTables(ds, proc);
+  const save = (name: keyof typeof tables) => download(name, tables[name]());
+  const scripts = analysisScripts(ctx), text = scripts[lang];
 
   const [packing, setPacking] = useState(false);
   const [error, setError] = useState('');
-  const [includeFigures, setIncludeFigures] = useState(false);
+  const [includeFigures, setIncludeFigures] = useState(true);
   const figures = useSyncExternalStore(reportStore.subscribe, reportStore.get);
-  const mt = manuscript(ctx);
+  const mt = manuscript(ctx, true, figures.map((f) => f.name));
   const methods = mt.text;
 
   const pack = async () => {
+    if (packing) return;
     setPacking(true);
     setError('');
     try {
       const {exportStudy} = await import('./archive');
       await exportStudy(ctx,{
-        ...(proc.isRelative ? {} : {'madame_counts.tsv':tableTsv()}), 'madame_taxonomy.tsv':taxTsv(), 'madame_metadata.tsv':metaTsv(),
-        'madame_analysis.R':R, 'madame_analysis.py':Py, 'methods.txt':methods, 'methods.md':mt.markdown,
+        ...Object.fromEntries(Object.entries(tables).filter(([name]) => !proc.isRelative || name !== 'madame_counts.tsv').map(([name, tsv]) => [name, tsv()])),
+        'madame_analysis.R':scripts.R, 'madame_analysis.py':scripts.Python, 'methods.txt':methods, 'methods.md':mt.markdown,
         'references.txt':mt.refs.join('\n'),
-        'madame_relative_abundance.tsv':toTsv(['taxon', ...proc.samples],proc.taxa.map((t,i) => [t,...proc.rel[i]])),
-        'madame_clr.tsv':toTsv(['taxon', ...proc.samples],proc.taxa.map((t,i) => [t,...proc.clr[i]]))
-      },includeFigures);
+      },includeFigures && figures.length > 0);
     } catch (e) { setError(String(e)); }
     finally { setPacking(false); }
   };
-  const text = lang === 'R' ? R : lang === 'Python' ? Py : methods;
+  const copy = (words: string) => { navigator.clipboard?.writeText(words); announce('Copied.'); };
+  const level = rankLabel(ds, proc);
   return (
     <>
-      <div className="card">
-        <h2>Reproduce and export</h2>
-        <p className="lede">Download a local archive with the session, processed data, settings history, diagnostics, checksums and scripts. It contains sample metadata and excluded samples. Review before sharing.</p>
-        <p>{ctx.da ? 'Current differential results included.' : 'No differential results available.'} Scripts are starting points for selected analyses. Check group names, model terms and dependencies before running them.</p>
-        {(scriptWarning || dz || proc.isRelative) && <p className="note">{scriptWarning} For unsupported designs or relative inputs the affected scripts only load the CLR matrix. Specify the model before testing.</p>}
-        {proc.isRelative && <p className="note">The archive omits reconstructed counts. Use the relative abundance table for original proportions after filtering.</p>}
-        {figures.length > 0 && <details open>
-          <summary>{figures.length} figure {figures.length === 1 ? 'snapshot' : 'snapshots'}</summary>
-          <label><input type="checkbox" checked={includeFigures} onChange={e => setIncludeFigures(e.target.checked)} /> Include snapshots in ZIP (may use earlier settings)</label>
-          {figures.map(f => <div key={f.id}>{f.title} · {f.added} <button className="btn small" onClick={() => reportStore.remove(f.id)}>Remove</button></div>)}
-        </details>}
-        {includeFigures && figures.length > 0 && <p className="small">Open figures/panels.html after extraction for a printable, two-column figure sheet.</p>}
-        <button className="btn primary" disabled={packing || ctx.daStatus.busy} onClick={pack}>{packing ? 'Preparing archive…' : 'Download analysis ZIP'}</button>
-        <button className="btn" disabled={ctx.daStatus.busy} onClick={()=>download('madame_methods.md',mt.markdown,'text/markdown')}>Download methods (.md)</button>
-        {error && <p role="alert">{error}</p>}
+      <section className="card">
+        <h2>Methods text</h2>
+        <p className="lede">Describes the current settings, with references. {ctx.da ? 'The differential abundance tests are included.' : 'The differential abundance tests are not finished, so they are not described yet.'} Diversity and the analyses of other pages are not described: the <button className="link-btn" onClick={() => ctx.goto('storms')}>reporting checklist</button> has a sentence for diversity.</p>
+        <div>{methods.split('\n').filter((line) => line.trim()).map((line, i) => <p key={i}>{line}</p>)}</div>
         <div className="row">
-          {!proc.isRelative && <button className="btn" onClick={() => download('madame_counts.tsv', tableTsv())}>Counts ({st.rank})</button>}
-          <button className="btn" onClick={() => download('madame_taxonomy.tsv', taxTsv())}>Taxonomy</button>
-          <button className="btn" onClick={() => download('madame_metadata.tsv', metaTsv())}>Metadata</button>
-          <button className="btn" onClick={() => download('madame_relative_abundance.tsv', toTsv(['taxon', ...proc.samples], proc.taxa.map((t, i) => [t, ...proc.rel[i]])))}>Relative abundance</button>
-          <button className="btn" onClick={() => download('madame_clr.tsv', toTsv(['taxon', ...proc.samples], proc.taxa.map((t, i) => [t, ...proc.clr[i]])))}>CLR</button>
+          <button className="btn" disabled={ctx.daStatus.busy} onClick={() => download('madame_methods.md', mt.markdown, 'text/markdown')}>Download methods (.md)</button>
+          <button className="btn" disabled={ctx.daStatus.busy} onClick={() => download('madame_methods.txt', methods)}>Download as plain text</button>
+          <button className="btn" onClick={() => copy(methods)}>Copy the text</button>
         </div>
-      </div>
-      <div className="card">
-        <div className="figure-head">
-          <h2>{lang === 'Methods' ? 'Methods paragraph' : `${lang} script`}</h2>
-          <div className="figure-tools">
-            <Seg value={lang} options={['R', 'Python', 'Methods'] as const} onChange={setLang} />
-            <button className="btn small" onClick={() => navigator.clipboard?.writeText(text)}>Copy</button>
-            <button className="btn small" onClick={() => download(lang === 'R' ? 'madame_analysis.R' : lang === 'Python' ? 'madame_analysis.py' : 'madame_methods.txt', text)}>Download</button>
-          </div>
+        <p className="small muted">Add the study design and laboratory work yourself. <button className="link-btn" onClick={() => ctx.goto('storms')}>See what reviewers look for</button></p>
+      </section>
+      <section className="card">
+        <h2>Everything in one ZIP</h2>
+        <p className="lede">The session file, tables, methods text, settings history, checks and scripts, {ctx.da ? 'with' : 'without'} the differential results. Review it before you share it: it holds the metadata of all samples, also of those left out.</p>
+        {proc.isRelative && <p className="note info">Your data have no read counts, so the ZIP has no count table. Use the relative abundance table.</p>}
+        {figures.length > 0 ? <>
+          <label className="check-row"><input type="checkbox" checked={includeFigures} onChange={(e) => setIncludeFigures(e.target.checked)} /><span>Include {figures.length === 1 ? 'the saved figure' : `the ${figures.length} saved figures`}<br /><span className="small muted">{figures.length === 1 ? 'It' : 'They'} may show earlier settings. After extraction, open figures/panels.html for a printable, two-column figure sheet.</span></span></label>
+          <div className="scroll"><table className="data" data-nosort><thead><tr><th>Saved figure</th><th>Added</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>
+            {figures.map((f) => <tr key={f.id}><td>{f.title}</td><td>{new Date(f.added).toLocaleString('en-GB')}</td><td><button className="btn small" aria-label={`Remove ${f.title}`} onClick={() => reportStore.remove(f.id)}>Remove</button></td></tr>)}
+          </tbody></table></div>
+        </> : <p className="small muted">To include a figure, choose "Add to ZIP" above it on its page.</p>}
+        <div className="fields">
+          <button className="btn primary" disabled={ctx.daStatus.busy} aria-disabled={packing} onClick={pack}>{packing ? 'Preparing the archive' : 'Download analysis ZIP'}</button>
+          {ctx.daStatus.busy && <span className="small muted">Available when the tests are finished.</span>}
         </div>
-        <pre style={{ background: 'var(--panel-2)', padding: 14, borderRadius: 10, overflow: 'auto', whiteSpace: lang === 'Methods' ? 'pre-wrap' : 'pre', maxHeight: 560, margin: 0 }}>{text}</pre>
-      </div>
-      <div className="card">
-        <h2>REST API and integrations</h2>
-        <button className="btn" onClick={() => ctx.goto('api')}>Open API explorer</button>
-      </div>
+        {error && <p className="note" role="alert">{error}</p>}
+      </section>
+      <section className="card">
+        <h2>Single tables</h2>
+        <p className="lede">The samples and {level.toLowerCase()} rows left after your filters. <button className="link-btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></p>
+        <div className="row">
+          {!proc.isRelative && <button className="btn" onClick={() => save('madame_counts.tsv')}>Counts ({level})</button>}
+          <button className="btn" onClick={() => save('madame_taxonomy.tsv')}>Taxonomy</button>
+          <button className="btn" onClick={() => save('madame_metadata.tsv')}>Metadata</button>
+          <button className="btn" onClick={() => save('madame_relative_abundance.tsv')}>Relative abundance</button>
+          <button className="btn" onClick={() => save('madame_clr.tsv')}>CLR</button>
+          {ctx.da && <button className="btn" onClick={() => downloadDifferential(ctx, ctx.da!)}>Differential results</button>}
+        </div>
+      </section>
+      <section className="card">
+        <h2>{lang} script</h2>
+        <p className="lede">A starting point that reads the tables of the ZIP. Check group names, model terms and packages before you run it.</p>
+        <div className="row">
+          <Seg value={lang} options={['R', 'Python'] as const} onChange={setLang} />
+          <button className="btn" onClick={() => download(lang === 'R' ? 'madame_analysis.R' : 'madame_analysis.py', text)}>Download the script</button>
+          <button className="btn" onClick={() => copy(text)}>Copy the script</button>
+        </div>
+        {(scripts.warning || st.design?.enabled || proc.isRelative) && <p className="note">{scripts.warning} For designs or data that the examples do not cover, the script only loads the CLR table. Specify the model before testing.</p>}
+        <pre className="api-pre">{text}</pre>
+      </section>
+      <section className="card">
+        <h2>Run it from your own pipeline</h2>
+        <p className="lede">Every analysis is also available over HTTP, with the same code and the same numbers.</p>
+        <button className="btn" onClick={() => ctx.goto('api')}>Open the API page</button>
+      </section>
     </>
   );
 }

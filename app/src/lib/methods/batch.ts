@@ -2,6 +2,7 @@
 // log2 relative abundances with empirical-Bayes shrinkage, zero-inflation aware (only non-zero values inform and receive
 // the adjustment; zeros stay zero), covariates of interest protected. Function names follow the R source.
 import { reportProgress } from '../progress';
+import { isMissing } from '../core/missing';
 
 export interface BatchResult {
   adjusted: number[][];
@@ -178,7 +179,7 @@ export function encodeCovariates(samples: string[], metadata: Record<string, Rec
   const cols: number[][] = [];
   for (const f of fields) {
     const v = samples.map((s) => metadata[s]?.[f] ?? '');
-    if (v.some((x) => x === '')) throw new Error(`Covariate "${f}" has missing values; subset the samples first.`);
+    if (v.some(isMissing)) throw new Error(`Covariate "${f}" has missing values; subset the samples first.`);
     if (v.every((x) => !isNaN(Number(x)))) cols.push(v.map(Number));
     else { const lv = [...new Set(v)].sort(); lv.slice(1).forEach((l) => cols.push(v.map((x) => (x === l ? 1 : 0)))); }
   }

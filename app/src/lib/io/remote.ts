@@ -1,21 +1,13 @@
-// Public-data clients. Only public, read-only API calls go out; user data never does.
-// SRAscout allows 1 request per 5 s per IP: every call goes through a queue that spaces them and caches results.
+// Public-data client for MGnify. Only public, read-only API calls go out; user data never does. SRAscout is only linked.
 
 import { parseAbundanceTable } from '../core/parse';
 import type { Dataset } from '../core/types';
 
 const SRASCOUT_WEB = 'https://www.srascout.com';
-const SRASCOUT_API = '/proxy/srascout/v1';
 const MGNIFY_API = '/proxy/mgnify';
 const MGNIFY_DIRECT = 'https://www.ebi.ac.uk/metagenomics/api/v1';
 
 const cache = new Map<string, unknown>();
-let lastSrascout = 0;
-let chain: Promise<unknown> = Promise.resolve();
-
-export function srascoutCooldown(): number {
-  return Math.max(0, 5000 - (Date.now() - lastSrascout));
-}
 
 function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (cache.has(key)) return Promise.resolve(cache.get(key) as T);
@@ -32,18 +24,11 @@ function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 async function getJson(url: string) {
   const r = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `${r.status} ${r.statusText}`); // the relay explains its limits
   const ct = r.headers.get('content-type') || '';
   if (!ct.includes('json')) throw new Error('The API proxy is not available (run MADAME with `npm run dev` or `npm run preview`).');
   return r.json();
 }
-
-export interface SrascoutProject {
-  bioproject: string; sra_study: string | null; n_experiments: number; title: string | null; name: string | null; description: string | null;
-  organism_name: string | null; release_date: string | null; organization: string | null; organization_country: string | null;
-  publication_count: number; pubmed_ids: string | null; tags: string[] | null; data_types: string | null;
-}
-export interface SrascoutPage { total: number; limit: number; offset: number; results: SrascoutProject[] }
 
 export type Filters = Record<string, string>;
 
@@ -53,24 +38,8 @@ export function srascoutSearchLink(f: Filters) {
   const { limit: _l, offset: _o, ...rest } = f;
   return `${SRASCOUT_WEB}/search?${qs(rest)}`;
 }
-export const srascoutProjectLink = (acc: string) => `${SRASCOUT_WEB}/search?accession=${encodeURIComponent(acc)}`;
 export const ncbiLink = (acc: string) => `https://www.ncbi.nlm.nih.gov/bioproject/${encodeURIComponent(acc)}`;
 export const mgnifyStudyLink = (mgys: string) => `https://www.ebi.ac.uk/metagenomics/studies/${encodeURIComponent(mgys)}`;
-
-/** Rate-limited, cached SRAscout project search. */
-export function searchSrascout(f: Filters): Promise<SrascoutPage> {
-  const url = `${SRASCOUT_API}/projects?${qs(f)}`;
-  return cached(url, () => {
-    const run = chain.then(async () => {
-      const wait = srascoutCooldown();
-      if (wait) await new Promise((r) => setTimeout(r, wait));
-      lastSrascout = Date.now();
-      return getJson(url) as Promise<SrascoutPage>;
-    });
-    chain = run.catch(() => undefined);
-    return run;
-  });
-}
 
 export interface MgnifyHit { accession: string; name: string; samples: number; biomes: string[]; bioproject: string; secondary: string; centre: string; updated: string; abstract: string }
 export interface MgnifyPage { count: number; page: number; pages: number; results: MgnifyHit[] }
@@ -176,14 +145,14 @@ export function assertMgnifyUrl(url: string): void {
 export async function importMgnify(accession: string, mgys: string, studyName: string, tableUrl: string, label: string): Promise<Dataset> {
   if (!/^MGYS\d+$/.test(mgys)) throw new Error('Invalid MGnify study accession.');
   assertMgnifyUrl(tableUrl);
-  const [text, meta] = await Promise.all([fetchText(tableUrl), mgnifySampleMetadata(mgys).catch(() => ({} as Record<string, Record<string, string>>))]);
+  const [text, meta] = await Promise.all([fetchText(tableUrl), mgnifySampleMetadata(mgys).catch(() => null)]);
   const ds = parseAbundanceTable(text, `${accession} · ${studyName}`);
   ds.source = 'MGnify';
-  ds.metadata = Object.fromEntries(ds.samples.map((s) => [s, meta[s] ?? {}]));
+  ds.metadata = Object.fromEntries(ds.samples.map((s) => [s, meta?.[s] ?? {}]));
   const fields = new Set<string>();
   Object.values(ds.metadata).forEach((md) => Object.keys(md).forEach((k) => fields.add(k)));
   ds.metaFields = [...fields];
-  ds.notes.unshift(`Imported from MGnify ${mgys} (${label}). Sample metadata from MGnify; check that the grouping field is what you expect.`);
+  ds.notes.unshift(`Imported from MGnify ${mgys} (${label}). ${meta ? 'Sample metadata from MGnify; check that the grouping field is what you expect.' : 'MGnify did not send the sample metadata. Load the study again in a minute, or add a metadata table.'}`);
   ds.ref = { kind: 'mgnify', accession, mgys, studyName, tableUrl, label };
   return ds;
 }

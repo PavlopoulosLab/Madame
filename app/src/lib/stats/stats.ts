@@ -11,6 +11,10 @@ export function mulberry32(seed: number) {
   };
 }
 
+/** Does a permuted F count as at least the observed one? Rounding decides ties unless the tolerance grows with F.
+ *  Two infinite F values (perfect separation) are a tie as well. */
+export const reaches = (F: number, observed: number) => F === observed || F >= observed - 1e-8 * Math.max(1, Math.abs(observed));
+
 export function randNormal(rng: () => number) {
   let u = 0;
   while (u === 0) u = rng();

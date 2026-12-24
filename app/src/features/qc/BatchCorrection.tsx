@@ -1,26 +1,33 @@
 // Batch correction (MMUPHin adjust_batch port): choose the batch variable and the covariates to protect, inspect the
 // effect (PCoA and PERMANOVA R² of batch before / after), then apply it to the whole analysis or undo it.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { isMissing } from '../../lib/core/missing';
 import { categoricalFields } from '../../lib/core/process';
 import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { TaskResult } from '../../workers/tasks';
-import { Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, hideTip, lin, showTip, AllNone } from '../../ui';
+import { idOf } from '../../workers/useTask';
+import { About, AllNone, Empty, Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 
-export default function BatchCorrection({ ctx }: { ctx: Ctx }) {
+// starts again when other samples are loaded: a result points at samples by position. Applying it keeps the samples.
+export default function BatchCorrection({ ctx }: { ctx: Ctx }) { return <BatchSetup key={idOf(ctx.dsAll.samples)} ctx={ctx} />; }
+
+function BatchSetup({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const cats = categoricalFields(dsAll);
-  const guess = cats.find((f) => /batch|study|run|plate|lane|site|center|centre|cohort|seq/i.test(f)) ?? cats[0] ?? '';
+  const guess = cats.find((f) => /batch|study|run|plate|lane|site|center|centre|cohort|seq/i.test(f)) ?? '';
   const [field, setField] = useState(guess);
   const [covs, setCovs] = useState<string[]>(ctx.st.groupField && ctx.st.groupField !== guess ? [ctx.st.groupField] : []);
   const [state, setState] = useState<{ busy: boolean; progress: number; error: string; res: (TaskResult<'batchCorrect'> & { samples: number[]; field: string; covs: string[] }) | null; cancel?: () => void }>({ busy: false, progress: 0, error: '', res: null });
   const applied = dsAll.batchCorrection;
 
+  // samples with a batch value and complete covariates
+  const idx = dsAll.samples.map((_, j) => j).filter((j) => !!field && [field, ...covs].every((f) => !isMissing(dsAll.metadata[dsAll.samples[j]]?.[f])));
+  const incomplete = field ? dsAll.samples.length - idx.length : 0;
+
   const run = async () => {
-    // samples with a batch value and complete covariates
-    const idx = dsAll.samples.map((s, j) => j).filter((j) => { const md = dsAll.metadata[dsAll.samples[j]] ?? {}; return md[field] && covs.every((c) => md[c] !== undefined && md[c] !== ''); });
     const samples = idx.map((j) => dsAll.samples[j]);
     try {
       const covCols = encodeCovariates(samples, dsAll.metadata, covs);
@@ -37,58 +44,84 @@ export default function BatchCorrection({ ctx }: { ctx: Ctx }) {
     const counts = original.map((row, i) => { const out = [...row]; r.samples.forEach((j, k) => (out[j] = r.adjusted[i][k])); return out; });
     ctx.patchDataset({ ...dsAll, counts, batchCorrection: { field: r.field, covariates: r.covs, nAdjusted: r.nAdjusted, original }, notes: [...dsAll.notes.filter((n) => !n.startsWith('Batch correction')), `Batch correction (MMUPHin-style) for ${r.field}${r.covs.length ? `, protecting ${r.covs.join(', ')}` : ''}: ${r.nAdjusted} features adjusted.`] });
   };
-  const undo = () => { if (!applied) return; const { batchCorrection: _, ...rest } = dsAll; ctx.patchDataset({ ...rest, counts: applied.original, notes: dsAll.notes.filter((n) => !n.startsWith('Batch correction')) }); };
+  const estimate = useRef<HTMLButtonElement>(null);
+  const undo = () => { if (!applied) return; estimate.current?.focus(); const { batchCorrection: _, ...rest } = dsAll; ctx.patchDataset({ ...rest, counts: applied.original, notes: dsAll.notes.filter((n) => !n.startsWith('Batch correction')) }); };
 
+  const offered = dsAll.metaFields.filter((f) => f !== field).slice(0, 12);
+  if (!cats.length) return (
+    <section className="card">
+      <h2>No batch column</h2>
+      <Empty text="The metadata have no column with groups that could name a run, kit or centre."><button className="btn" onClick={() => ctx.goto('data')}>Add metadata</button></Empty>
+    </section>
+  );
   return (
     <>
-      <div className="card">
-        <h2>Batch correction</h2>
-        <p className="lede">Remove technical differences between batches (sequencing runs, extraction kits, centres, or studies in a pooled analysis) while protecting the variables you want to study. MADAME ports MMUPHin's <code>adjust_batch</code> (Ma et al. 2022): a ComBat-style location and scale adjustment of log relative abundances with empirical-Bayes shrinkage that leaves zeros as zeros. It is validated against MMUPHin. Correct only for genuine technical batches; never use the variable you want to test as the batch.</p>
-        {applied && <div className="note">Batch correction for <b>{applied.field}</b> is applied to the current analysis ({applied.nAdjusted} features adjusted{applied.covariates.length ? `, protecting ${applied.covariates.join(', ')}` : ''}). <button className="btn small" onClick={undo}>Undo</button></div>}
-        <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-          <Field label="Batch variable"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
-          <Field label="Protect these variables" hint="Biological variables whose effect must be kept (e.g. disease status)">
-            <div className="row small"><AllNone onAll={() => setCovs(dsAll.metaFields.filter((f) => f !== field).slice(0, 12))} onNone={() => setCovs([])} />{dsAll.metaFields.filter((f) => f !== field).slice(0, 12).map((f) => <label key={f}><input type="checkbox" checked={covs.includes(f)} onChange={(e) => setCovs(e.target.checked ? [...covs, f] : covs.filter((c) => c !== f))} /> {f}</label>)}</div>
-          </Field>
+      <section className="card">
+        <h2>Choose the batch and what to protect</h2>
+        <p className="lede">Correct only for genuine technical batches, such as sequencing runs, extraction kits or centres. Never use the variable you want to test as the batch.</p>
+        {applied && <div className="note info">The analysis uses the table corrected for {applied.field} ({applied.nAdjusted} features adjusted{applied.covariates.length ? `, protecting ${applied.covariates.join(', ')}` : ''}). <button className="link-btn" onClick={undo}>Undo the correction</button></div>}
+        <div className="fields">
+          <Field label="Batch"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{!field && <option value="">Choose a column</option>}{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
         </div>
-        <div className="row">
-          {state.busy ? <TaskProgress label="Adjusting batches and comparing before / after" progress={state.progress} onCancel={state.cancel} /> : <button className="btn primary" disabled={!field} onClick={run}>Estimate the correction</button>}
-          {state.res && !state.busy && <button className="btn" onClick={apply}>Use the corrected table for the whole analysis</button>}
+        <div role="group" aria-label="Protect these variables">
+          <span className="lbl">Protect these variables <AllNone onAll={() => setCovs(offered)} onNone={() => setCovs([])} /></span>
+          <div className="row">{offered.map((f) => <label key={f}><input type="checkbox" checked={covs.includes(f)} onChange={(e) => setCovs(e.target.checked ? [...covs, f] : covs.filter((c) => c !== f))} /> {f}</label>)}</div>
         </div>
-        {state.error && <div className="note">{state.error}</div>}
-      </div>
-      {state.res && <BeforeAfter ctx={ctx} res={state.res} />}
+        {field === ctx.st.groupField && <p className="note">{field} is also the variable you compare. Correcting for it would remove the difference you want to test.</p>}
+        <div className="row" style={{ marginTop: 14 }}>
+          {/* one button that changes its label, so keyboard focus stays on it while the correction runs */}
+          <button ref={estimate} className={state.res ? 'btn' : 'btn primary'} disabled={!field} onClick={state.busy ? state.cancel : run}>{state.busy ? 'Cancel' : 'Estimate the correction'}</button>
+          {state.busy ? <TaskProgress label="Adjusting batches and comparing before and after" progress={state.progress} />
+            : !field ? <span className="small muted">Choose the column that names the batch. No column name looks like one.</span> : !state.res && <span className="small muted">You see the samples before and after. Your data change only when you accept the result.</span>}
+        </div>
+        {incomplete > 0 && <p className="small muted">{incomplete} of {dsAll.samples.length} samples have no value for {covs.length ? 'the batch or a protected variable' : 'the batch'}. They are left out here and keep their original counts.</p>}
+        {state.error && <div className="note" role="alert">{state.error}</div>}
+        <About>
+          <p>This is a port of MMUPHin's <code>adjust_batch</code> (Ma et al. 2022), validated against MMUPHin: a ComBat-style location and scale adjustment of log relative abundances with empirical-Bayes shrinkage that leaves zeros as zeros. It also corrects for studies in a pooled analysis.</p>
+          <p>Protect the biological variables whose effect must be kept, such as disease status. Features present in only one batch cannot be adjusted.</p>
+        </About>
+      </section>
+      {state.res && <BeforeAfter ctx={ctx} res={state.res} onUse={apply} inUse={!!applied && applied.field === state.res.field && applied.covariates.join('\n') === state.res.covs.join('\n')} />}
     </>
   );
 }
 
-function BeforeAfter({ ctx, res }: { ctx: Ctx; res: TaskResult<'batchCorrect'> & { samples: number[]; field: string; covs: string[] } }) {
+const PH = 360, GAP = 40, M = { l: 30, r: 8, t: 54, b: 28 };
+
+function BeforeAfter({ ctx, res, onUse, inUse }: { ctx: Ctx; res: TaskResult<'batchCorrect'> & { samples: number[]; field: string; covs: string[] }; onUse: () => void; inUse: boolean }) {
+  const narrow = useNarrow();
   const { dsAll } = ctx;
+  const PW = narrow ? PHONE_W : 460;
   const batches = [...new Set(res.samples.map((j) => dsAll.metadata[dsAll.samples[j]][res.field]))].sort();
   const col = (j: number) => GROUP_COLORS[batches.indexOf(dsAll.metadata[dsAll.samples[j]][res.field]) % GROUP_COLORS.length];
-  const panel = (title: string, s: typeof res.before) => {
-    const W = 340, H = 300, m = 24;
+  const r2 = (t: { R2: number; p: number }) => `${(t.R2 * 100).toFixed(1)}% (p = ${fmtP(t.p)})`;
+  const panel = (title: string, s: typeof res.before, x0: number, y0 = 0) => {
     const xs = s.pc.coords.map((c) => c[0]), ys = s.pc.coords.map((c) => c[1]);
-    const x = lin(Math.min(...xs), Math.max(...xs), m, W - 8), y = lin(Math.min(...ys), Math.max(...ys), H - m, 8);
+    const x = lin(Math.min(...xs), Math.max(...xs), M.l + 8, PW - M.r - 8), y = lin(Math.min(...ys), Math.max(...ys), PH - M.b - 8, M.t + 8);
     return (
-      <div>
-        <h3 style={{ marginTop: 0 }}>{title}</h3>
-        <p className="small">Batch R² = <b>{(s.batch.R2 * 100).toFixed(1)}%</b> (p = {fmtP(s.batch.p)}){s.cov && res.covs[0] ? <> · {res.covs[0]} R² = <b>{(s.cov.R2 * 100).toFixed(1)}%</b> (p = {fmtP(s.cov.p)})</> : null}</p>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`PCoA ${title}`} style={{ maxWidth: W }}>
-          {res.samples.map((j, k) => <circle key={j} cx={x(s.pc.coords[k][0])} cy={y(s.pc.coords[k][1])} r={3.4} fill={col(j)} fillOpacity={0.8}
-            onMouseMove={(e) => showTip(e, `<b>${esc(dsAll.samples[j])}</b><br>${esc(res.field)}: ${esc(dsAll.metadata[dsAll.samples[j]][res.field])}`)} onMouseLeave={hideTip} />)}
-        </svg>
-      </div>
+      <g transform={`translate(${x0} ${y0})`}>
+        <text x={M.l} y={16} fontSize={15} fontWeight="bold">{title}</text>
+        <text x={M.l} y={38} fontSize={narrow ? 11 : 13}>{narrow ? trunc(res.field, 14) : res.field} {narrow ? '' : 'explains '}{r2(s.batch)}{s.cov && res.covs[0] ? `, ${narrow ? trunc(res.covs[0], 14) : res.covs[0]} ${r2(s.cov)}` : ''}</text>
+        <rect x={M.l} y={M.t} width={PW - M.l - M.r} height={PH - M.t - M.b} fill="none" stroke="var(--line)" />
+        {res.samples.map((j, k) => <circle key={j} cx={x(s.pc.coords[k][0])} cy={y(s.pc.coords[k][1])} r={4} fill={col(j)} fillOpacity={0.8}
+          onMouseMove={(e) => showTip(e, `<b>${esc(dsAll.samples[j])}</b><br>${esc(res.field)}: ${esc(dsAll.metadata[dsAll.samples[j]][res.field])}`)} onMouseLeave={hideTip} />)}
+        <text x={(M.l + PW - M.r) / 2} y={PH - 8} textAnchor="middle" fontSize={12}>PCoA 1 ({fmtPct(s.pc.explained[0])})</text>
+        <text transform={`translate(18 ${(M.t + PH - M.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCoA 2 ({fmtPct(s.pc.explained[1])})</text>
+      </g>
     );
   };
+  const W = narrow ? PW : 2 * PW + GAP, H = narrow ? 2 * PH + GAP : PH; // one below the other on a phone
   return (
-    <div className="card">
-      <Figure title="Before and after batch correction" name="batch_correction"
-        subtitle={<>Bray–Curtis PCoA of {res.samples.length} samples coloured by {res.field}; PERMANOVA R² (199 permutations). A good correction lowers the batch R² and keeps the protected variable's R². {res.nAdjusted} features were adjusted (features present in only one batch cannot be).</>}
+    <section className="card">
+      <Figure title={`${res.field} explains ${(res.before.batch.R2 * 100).toFixed(1)}% of the variation before and ${(res.after.batch.R2 * 100).toFixed(1)}% after`} name="batch_correction"
+        subtitle="A good correction lowers the share explained by the batch and keeps the share explained by the protected variable."
         onCsv={() => download('batch_corrected_counts.tsv', toTsv(['feature', ...res.samples.map((j) => dsAll.samples[j])], dsAll.features.map((f, i) => [f, ...res.adjusted[i]])))}>
-        <div className="grid2">{panel('Before', res.before)}{panel('After', res.after)}</div>
+        <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : 'fixed'} width={W} role="img" aria-label="PCoA before and after the batch correction">{panel('Before', res.before, 0)}{narrow ? panel('After', res.after, 0, PH + GAP) : panel('After', res.after, PW + GAP)}</svg>
         <div className="legend">{batches.map((b, k) => <span key={b}><i style={{ background: GROUP_COLORS[k % GROUP_COLORS.length] }} />{b}</span>)}</div>
       </Figure>
-    </div>
+      <p className="small muted">Bray–Curtis PCoA of {res.samples.length} samples, with PERMANOVA R² (199 permutations). {res.nAdjusted} features were adjusted.</p>
+      {/* the same button once the table is in use, so keyboard focus stays on it */}
+      <button className={inUse ? 'btn' : 'btn primary'} aria-disabled={inUse} onClick={inUse ? undefined : onUse}>{inUse ? 'The whole analysis uses the corrected table' : 'Use the corrected table for the whole analysis'}</button>
+    </section>
   );
 }

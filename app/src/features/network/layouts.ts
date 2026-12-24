@@ -1,4 +1,4 @@
-// Network layouts. d3 (force, circle, grouped) run synchronously; the others come from cytoscape.js and its layout
+// Network layouts. d3 gives force, circle and grouped; the others come from cytoscape.js and its layout
 // extensions, run headless (cytoscape is only a layout engine here: drawing stays SVG so figures export as vectors).
 // cytoscape is imported lazily, so it is downloaded only when one of its layouts is chosen.
 import * as d3 from 'd3';
@@ -23,8 +23,16 @@ export const LAYOUTS = [
   { value: 'grid', label: 'Grid', family: 'Other', hint: 'Regular grid, ordered by group' },
 ] as const;
 export type Layout = (typeof LAYOUTS)[number]['value'];
-const D3_LAYOUTS = new Set<Layout>(['force', 'circle', 'grouped']);
-export const isAsyncLayout = (l: Layout) => !D3_LAYOUTS.has(l);
+type D3Layout = 'force' | 'circle' | 'grouped';
+const isD3 = (l: Layout): l is D3Layout => l === 'force' || l === 'circle' || l === 'grouped';
+const USES_GROUP = new Set<Layout>(['circle', 'grouped', 'cise', 'grid']);
+
+/** What a layout depends on: nodes, edges and (for some layouts) groups. Colours and sizes are left out, so changing them
+ * repaints the network without moving it. */
+export function layoutKey(nodes: LNode[], edges: LEdge[], layout: Layout, H: number): string {
+  const group = USES_GROUP.has(layout);
+  return JSON.stringify([layout, H, nodes.map((n) => (group ? [n.id, n.group] : n.id)), edges.map((e) => [e.source, e.target])]);
+}
 
 /** Scale positions uniformly into a W × H canvas with margins (small graphs are not blown up). */
 export function fitPositions(pos: Pos, W: number, H: number, maxScale = 1.6): Pos {
@@ -38,8 +46,8 @@ export function fitPositions(pos: Pos, W: number, H: number, maxScale = 1.6): Po
   return out;
 }
 
-/** Synchronous d3 layouts (force, circle, grouped circle). */
-export function layoutD3(nodes: LNode[], edges: LEdge[], layout: 'force' | 'circle' | 'grouped', W: number, H: number): Pos {
+/** The d3 layouts (force, circle, grouped circle). */
+export function layoutD3(nodes: LNode[], edges: LEdge[], layout: D3Layout, W: number, H: number): Pos {
   const pos: Pos = new Map();
   const cx = W / 2, cy = H / 2;
   if (layout === 'circle' || layout === 'grouped') {
@@ -130,10 +138,10 @@ export async function layoutCytoscape(nodes: LNode[], edges: LEdge[], layout: La
   return fitPositions(pos, W, H, layout === 'grid' || layout === 'concentric' ? 1.2 : 1.6);
 }
 
-/** Any layout; resolves immediately for the d3 ones. */
+/** Any layout; runs in a worker (see useLayout). */
 export async function computeLayout(nodes: LNode[], edges: LEdge[], layout: Layout, W: number, H: number): Promise<Pos> {
   if (!nodes.length) return new Map();
-  if (!isAsyncLayout(layout)) return layoutD3(nodes, edges, layout as 'force' | 'circle' | 'grouped', W, H);
+  if (isD3(layout)) return layoutD3(nodes, edges, layout, W, H);
   try { return await layoutCytoscape(nodes, edges, layout, W, H); }
   catch (e) { console.warn(`Layout ${layout} failed, using force:`, e); return layoutD3(nodes, edges, 'force', W, H); }
 }

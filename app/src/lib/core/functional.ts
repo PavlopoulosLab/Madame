@@ -3,6 +3,7 @@
 // a hierarchy is derived from the identifier when it carries one (EC numbers), otherwise the type is the only level.
 import type { Dataset, FunctionContrib } from './types';
 import type { Grid } from './parse';
+import { assertCells } from './large';
 
 const EC_CLASS: Record<string, string> = { 1: 'Oxidoreductases', 2: 'Transferases', 3: 'Hydrolases', 4: 'Lyases', 5: 'Isomerases', 6: 'Ligases', 7: 'Translocases' };
 export const FUNCTION_RANKS = ['Type', 'Class', 'Subclass', 'Sub-subclass', 'Sub-subclass', 'Sub-subclass', 'Function'];
@@ -51,37 +52,40 @@ function num(s: string | undefined, sample: string, feature: string) {
   return v;
 }
 
-export function parseFunctional(g: Grid, name: string): Dataset {
+export function parseFunctional(g: Grid, name: string, maxCells?: number): Dataset {
   const lower = g.header.map((h) => h.toLowerCase());
   const ds: Dataset = { name, source: 'functions', kind: 'functions', rankNames: FUNCTION_RANKS, samples: [], features: [], counts: [], taxonomy: {}, metadata: {}, metaFields: [], isRelative: true, notes: [] };
   const contribTaxa = new Map<string, number>();
-  const rows: FunctionContrib['rows'] = {};
-  const addContrib = (feat: string, taxon: string, vals: number[]) => {
+  const rows: FunctionContrib['rows'] = Object.create(null); // keys come from the file
+  const contribRow = (feat: string, taxon: string): number[] => {
     const lab = contributorLabel(taxon);
     let t = contribTaxa.get(lab);
     if (t === undefined) { t = contribTaxa.size; contribTaxa.set(lab, t); }
     const list = (rows[feat] ??= []);
-    const ex = list.find((x) => x.t === t);
-    if (ex) vals.forEach((v, j) => (ex.v[j] += v)); else list.push({ t, v: [...vals] });
+    let ex = list.find((x) => x.t === t);
+    if (!ex) { ex = { t, v: new Array<number>(ds.samples.length).fill(0) }; list.push(ex); }
+    return ex.v;
   };
   const featIdx = new Map<string, number>();
-  const addFeature = (id: string, label: string, vals: number[]) => {
+  const featureRow = (id: string, label: string): number[] => {
     let k = featIdx.get(id);
     if (k === undefined) { k = ds.features.length; featIdx.set(id, k); ds.features.push(id); ds.counts.push(new Array(ds.samples.length).fill(0)); ds.taxonomy[id] = functionLineage(id, label); }
-    vals.forEach((v, j) => (ds.counts[k!][j] += v));
+    return ds.counts[k];
   };
+  const add = (row: number[], vals: number[]) => vals.forEach((v, j) => (row[j] += v));
   const split = (s: string) => { const m = s.match(/^(.+?):\s+(.+)$/); return m ? { id: m[1].trim(), label: `${m[1].trim()}: ${m[2].trim()}` } : { id: s.trim(), label: s.trim() }; };
 
   if (lower.includes('taxon_function_abun')) {
     // PICRUSt2 long contrib format: one row per sample × function × taxon
     const iS = lower.indexOf('sample'), iF = lower.indexOf('function'), iT = lower.indexOf('taxon'), iV = lower.indexOf('taxon_function_abun');
     ds.samples = [...new Set(g.rows.map((r) => r[iS]))];
+    // a long table can name many more function × taxon × sample cells than it has rows
+    assertCells(new Set(g.rows.map((r) => r[iF] + '\t' + r[iT])).size, ds.samples.length, maxCells);
     const sPos = new Map(ds.samples.map((s, j) => [s, j]));
     for (const r of g.rows) {
-      const vals = new Array(ds.samples.length).fill(0);
-      vals[sPos.get(r[iS])!] = num(r[iV],r[iS],r[iF]);
-      addFeature(r[iF], r[iF], vals);
-      addContrib(r[iF], r[iT], vals);
+      const j = sPos.get(r[iS])!, v = num(r[iV],r[iS],r[iF]);
+      featureRow(r[iF], r[iF])[j] += v;
+      contribRow(r[iF], r[iT])[j] += v;
     }
     ds.notes.push('PICRUSt2 contribution table: function totals are the sums of the taxon contributions.');
   } else if (lower[1] === 'sequence' || (lower[1] === 'description' && lower[2] === 'sequence')) {
@@ -91,8 +95,8 @@ export function parseFunctional(g: Grid, name: string): Dataset {
     for (const r of g.rows) {
       const vals = ds.samples.map((_, j) => num(r[j + off],ds.samples[j],r[0]));
       const label = off === 3 && r[1] ? `${r[0]}: ${r[1]}` : r[0];
-      addFeature(r[0], label, vals);
-      addContrib(r[0], r[off - 1], vals);
+      add(featureRow(r[0], label), vals);
+      add(contribRow(r[0], r[off - 1]), vals);
     }
     ds.notes.push('PICRUSt2 stratified table: function totals are the sums over contributing sequences.');
   } else {
@@ -107,14 +111,14 @@ export function parseFunctional(g: Grid, name: string): Dataset {
       const [fn, taxon] = raw.split('|');
       if (/^(UNMAPPED|UNINTEGRATED|UNGROUPED)$/i.test(fn.trim())) { if (!taxon) skipped++; continue; }
       const { id, label } = off === 2 && r[1] ? { id: fn.trim(), label: `${fn.trim()}: ${r[1]}` } : split(fn);
-      if (taxon) { strat++; addContrib(id, taxon, vals); continue; }
-      addFeature(id, label, vals);
+      if (taxon) { strat++; add(contribRow(id, taxon), vals); continue; }
+      add(featureRow(id, label), vals);
     }
     if (skipped) ds.notes.push('UNMAPPED / UNINTEGRATED rows were left out of the function table.');
-    if (strat) ds.notes.push(`HUMAnN stratified rows: ${strat.toLocaleString()} function × taxon contributions kept for the Functions view.`);
+    if (strat) ds.notes.push(`HUMAnN stratified rows: ${strat.toLocaleString('en')} function × taxon contributions kept for Pathways & genes.`);
   }
   if (contribTaxa.size) ds.contrib = { taxa: [...contribTaxa.keys()], samples: [...ds.samples], rows };
   const types = [...new Set(ds.features.map((f) => ds.taxonomy[f][0]))];
-  ds.notes.unshift(`Functional profile: ${ds.features.length.toLocaleString()} ${types.join(' / ')} features. Values are treated as relative abundances with unknown read depths.`);
+  ds.notes.unshift(`Functional profile: ${ds.features.length.toLocaleString('en')} ${types.join(' / ')} features. Values are treated as relative abundances with unknown read depths.`);
   return ds;
 }

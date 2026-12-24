@@ -12,6 +12,5 @@ C	~ subtype + age (CD vs control, 3 levels)	Prevalence logistic vs glm(binomial)
 C	~ subtype + age (CD vs control, 3 levels)	LinDA (covariates) vs linda(formula)	61	1	1.1120872001058e-08	1	2.39779884836366e-08	20	20	1
 C	~ subtype + age (CD vs control, 3 levels)	ALDEx2-glm-like vs aldex.glm	61	0.999634198307841	0.161227238763086	0.99825489159175	0.0620421926969305	16	16	1
 D	~ side + subject (paired, 72 subjects)	CLR linear model vs lm()	204	1	1.27675647831893e-15	1	7.17439996300584e-13	0	0	1
-D	~ side + subject (paired, 72 subjects)	Prevalence logistic vs glm(binomial)	204	1	1.24344978758018e-14	1	4.02455846426619e-14	0	0	1
 D	~ side + subject (paired, 72 subjects)	LinDA (covariates) vs linda(formula)	204	1	4.6775461282067e-10	1	4.83915585380856e-09	0	0	1
 D	~ side + subject (paired, 72 subjects)	ALDEx2-glm-like vs aldex.glm	204	0.971135213982979	0.16235332203403	0.886621763928448	0.110249571503316	0	0	1

@@ -1,4 +1,4 @@
-import { fieldType, buildDesign, type VarType, type Design } from '../stats/lm';
+import { fieldType, buildDesign, olsBasis, type VarType, type Design } from '../stats/lm';
 import type { Dataset, Processed, Settings } from './types';
 
 export function fieldTypes(ds: Dataset): Record<string, VarType> {
@@ -28,6 +28,7 @@ export function resolveDesign(ds: Dataset, proc: Processed, st: Settings): Desig
     if (!d.X.length || d.X.length - d.X[0].length < 2) return { ok: false, error: 'Too few samples for this many model terms.' };
     if (!numeric && !d.samples.some(j=>ds.metadata[proc.samples[j]][main]===st.groupA)) throw Error('Missing reference after excluding incomplete samples.');
     if (dz.block && new Set(d.samples.map(j=>ds.metadata[proc.samples[j]][dz.block])).size < 2) throw Error('At least two subject blocks are required.');
+    olsBasis(d.X); // throws when a covariate is constant or repeats another variable
     return { ok: true, d, col: mc.col, label: mc.label, numeric, main };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

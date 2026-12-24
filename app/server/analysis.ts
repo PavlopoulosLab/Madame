@@ -13,6 +13,9 @@ import { twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/met
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
 import { RANKS, type Dataset, type Processed, type Settings } from '../src/lib/core/types';
 import { subsetDataset } from '../src/lib/core/subset';
+import { isMissing } from '../src/lib/core/missing';
+import { TableTooLargeError } from '../src/lib/core/large';
+import { sheetText } from '../src/lib/io/export';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -41,23 +44,31 @@ export interface Context {
 
 const NUM_KEYS = ['minCount','minCountPrev','varDrop','minBreadth','minPrevalence', 'minRelAbundance', 'minDepth', 'alpha', 'topN', 'permutations'] as const;
 
+// lower than in the browser: the server shares its memory between visitors
+const MAX_CELLS = Number(process.env.MADAME_API_MAX_CELLS) || 5_000_000;
+
+const readable = <T>(what: string, read: () => T): T => {
+  try { return read(); } catch (e) { throw new ApiError(e instanceof TableTooLargeError ? 413 : 422, `Could not read the ${what}: ${(e as Error).message}`); }
+};
+
 export function loadDataset(input: AnalysisInput): Dataset {
   if (input.example || !input.table) {
     if (!input.example) throw new ApiError(400, 'Send an abundance table in "table" (TSV/CSV, BIOM-JSON, MetaPhlAn, …) or set "example": true.');
     return exampleDataset();
   }
-  let ds: Dataset;
-  try { ds = parseAnyAbundance(input.table, input.tableName || 'table'); } catch (e) { throw new ApiError(422, `Could not read the table: ${(e as Error).message}`); }
+  const { table, taxonomy, metadata } = input;
+  const ds: Dataset = readable('table', () => parseAnyAbundance(table, input.tableName || 'table', { maxCells: MAX_CELLS }));
   if (input.relativeInput === true) ds.isRelative = true;
   if (!ds.samples.length || !ds.features.length) throw new ApiError(422, 'The table has no samples or no features.');
-  if (input.taxonomy) {
-    const tax = parseTaxonomyFile(input.taxonomy);
+  if (taxonomy) {
+    const tax = readable('taxonomy file', () => parseTaxonomyFile(taxonomy));
     let hit = 0;
     ds.features.forEach((f) => { if (tax[f]) { ds.taxonomy[f] = tax[f]; hit++; } });
     ds.notes.push(`Taxonomy file matched ${hit} of ${ds.features.length} features.`);
   }
-  if (input.metadata) {
-    const md = parseMetadata(input.metadata);
+  if (metadata) {
+    const md = readable('metadata', () => parseMetadata(metadata));
+    ds.notes.push(...md.notes);
     ds.metadata = { ...ds.metadata, ...md.metadata };
     ds.metaFields = [...new Set([...ds.metaFields, ...md.fields])];
     const miss = ds.samples.filter((s) => !md.metadata[s]);
@@ -102,7 +113,7 @@ export function buildContext(input: AnalysisInput): Context {
   const ds = subsetDataset(full, st);
   if (!ds.samples.length) throw new ApiError(422, 'No samples left after applying filters / excluded.');
   if (raw.groupField && (raw.groupA === undefined || raw.groupB === undefined)) {
-    const levels = [...new Set(ds.samples.map(s => ds.metadata[s]?.[st.groupField] ?? ''))].filter(Boolean).sort();
+    const levels = [...new Set(ds.samples.map(s => ds.metadata[s]?.[st.groupField] ?? ''))].filter(x => !isMissing(x)).sort();
     if (raw.groupA === undefined) st.groupA = levels.find(x => x !== raw.groupB) ?? '';
     if (raw.groupB === undefined) st.groupB = levels.find(x => x !== st.groupA) ?? '';
   }
@@ -154,18 +165,32 @@ export function composition(c: Context, all = false) {
   };
 }
 
+/** Samples without a value for the grouping field are described like the others but take no part in the group tests. */
+function groupTest(c: Context) {
+  const levels = [...c.groups].filter(([level]) => !isMissing(level));
+  const labels: (string | undefined)[] = c.proc.samples.map(() => undefined);
+  for (const [level, idx] of levels) for (const j of idx) labels[j] = level;
+  const kept = labels.flatMap((l, j) => (l === undefined ? [] : [j]));
+  return {
+    levels, kept, keptLabels: kept.map((j) => labels[j]!),
+    possible: levels.length > 1 && levels.length < kept.length,
+    samplesWithoutGroup: c.proc.samples.filter((_, j) => labels[j] === undefined),
+  };
+}
+
 export function alpha(c: Context) {
   const { proc, groups, idxA, idxB, st } = c;
+  const test = groupTest(c);
   const a = alphaDiversity(proc);
   const metrics = ALPHA_METRICS.filter((m) => !(m === 'Chao1' && proc.isRelative));
   const levels = [...groups.keys()];
   return {
-    rank: proc.rank,
+    rank: proc.rank, samplesWithoutGroup: test.samplesWithoutGroup,
     samples: proc.samples.map((s, j) => ({ sample: s, group: levels.find((l) => groups.get(l)!.includes(j)), ...Object.fromEntries(metrics.map((m) => [m, r6(a[m][j])])) })),
     tests: Object.fromEntries(metrics.map((m) => {
-      const gs = levels.map((l) => groups.get(l)!.map((j) => a[m][j]));
+      const gs = test.levels.map(([, idx]) => idx.map((j) => a[m][j]));
       return [m, {
-        kruskalWallis: gs.length > 1 ? { H: r6(kruskalWallis(gs).stat), p: r6(kruskalWallis(gs).p) } : null,
+        kruskalWallis: test.possible ? { H: r6(kruskalWallis(gs).stat), p: r6(kruskalWallis(gs).p) } : null,
         wilcoxon: idxA.length && idxB.length ? { comparison: `${st.groupB} vs ${st.groupA}`, p: r6(mannWhitney(idxA.map((j) => a[m][j]), idxB.map((j) => a[m][j])).p) } : null,
       }];
     })),
@@ -178,12 +203,13 @@ export function beta(c: Context) {
   const D = distanceMatrix(proc, extra.distance as BasicDistance);
   const pc = pcoa(D, 3);
   const labels = proc.samples.map((_, j) => [...groups.entries()].find(([, v]) => v.includes(j))?.[0] ?? '');
-  const pm = groups.size > 1 ? permanova(D, labels, extra.permutations) : null;
+  const { possible, kept, keptLabels, samplesWithoutGroup } = groupTest(c);
+  const pm = possible ? permanova(kept.map((i) => kept.map((j) => D[i][j])), keptLabels, extra.permutations) : null;
   return {
-    distance: extra.distance, rank: proc.rank,
+    distance: extra.distance, rank: proc.rank, samplesWithoutGroup,
     pcoa: { explained: pc.explained.map(r6), coordinates: proc.samples.map((s, j) => ({ sample: s, group: labels[j], PCo1: r6(pc.coords[j][0]), PCo2: r6(pc.coords[j][1]), PCo3: r6(pc.coords[j][2]) })) },
     permanova: pm && { field: c.st.groupField, pseudoF: r6(pm.F), R2: r6(pm.R2), p: r6(pm.p), permutations: extra.permutations },
-    dispersion: Object.fromEntries(Object.entries(dispersion(pc.coords, labels)).map(([k, v]) => [k, r6(v)])),
+    dispersion: Object.fromEntries(Object.entries(dispersion(pc.coords, labels)).filter(([level]) => !isMissing(level)).map(([k, v]) => [k, r6(v)])),
   };
 }
 
@@ -242,10 +268,10 @@ export const exampleFiles = () => makeExample();
 
 /** Flat TSV for endpoints that have a natural table form. */
 export function toTsvTable(endpoint: string, data: any): string | null {
-  const row = (xs: unknown[]) => xs.map((x) => (x === null || x === undefined ? '' : Array.isArray(x) ? x.join(';') : String(x))).join('\t');
+  const row = (xs: unknown[]) => xs.map((x) => (x === null || x === undefined ? '' : Array.isArray(x) ? x.join(';') : String(x))).map((x) => sheetText(x)).join('\t');
   if (endpoint === 'differential') {
     const ids: string[] = data.methods.map((m: {id:string}) => m.id);
-    return [row(['taxon', 'lineage', 'mean_reference', 'mean_compared', 'prevalence', ...ids.flatMap((i) => [`${i}_log2FC`, `${i}_p`, `${i}_q`]), 'consensus_log2FC', 'n_methods_significant', 'RRA_rho', 'RRA_q', 'call']),
+    return [row(['taxon', 'lineage', 'mean_reference', 'mean_compared', 'prevalence', ...ids.flatMap((i) => [i === 'prev' ? 'prev_log2OR' : `${i}_log2FC`, `${i}_p`, `${i}_q`]), 'consensus_log2FC', 'n_methods_significant', 'RRA_rho', 'RRA_q', 'call']),
       ...data.results.map((r: any) => row([r.taxon, r.lineage, r.meanReference, r.meanCompared, r.prevalence, ...ids.flatMap((i) => [r.methods[i].log2FC, r.methods[i].p, r.methods[i].q]), r.consensusLog2FC, r.nMethodsSignificant, r.rraRho, r.rraQ, r.call]))].join('\n');
   }
   if (endpoint === 'alpha') { const keys = Object.keys(data.samples[0] || {}); return [row(keys), ...data.samples.map((s: any) => row(keys.map((k) => s[k])))].join('\n'); }

@@ -108,7 +108,7 @@ export function installSortableTables() {
     e.preventDefault();
     activate(th as HTMLTableCellElement);
   });
-  const focusable = () => document.querySelectorAll<HTMLTableCellElement>('table.data:not([data-nosort]) thead th:not([tabindex]):not([data-nosort])').forEach((th) => { th.tabIndex = 0; });
+  const focusable = () => document.querySelectorAll<HTMLTableCellElement>('table.data:not([data-nosort]) thead th:not([tabindex]):not([data-nosort])').forEach((th) => { th.tabIndex = 0; th.setAttribute('aria-sort', 'none'); th.title ||= 'Sort by this column'; });
   let raf2 = 0;
   new MutationObserver(() => { cancelAnimationFrame(raf2); raf2 = requestAnimationFrame(focusable); }).observe(document.body, { childList: true, subtree: true });
   // keep the order when React re-renders a sorted table (new rows, changed values)

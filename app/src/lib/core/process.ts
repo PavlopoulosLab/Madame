@@ -1,5 +1,6 @@
 import { RANKS, type Dataset, type Processed, type Settings } from './types';
 import { labelAt } from './taxonomy';
+import { isMissing } from './missing';
 import { rarefy } from './rarefy';
 export { rarefy };
 import { absoluteMatrix, validLoad } from './absolute';
@@ -15,6 +16,33 @@ export function columnTotals(rows: number[][], n: number): number[] {
   const sums = new Array<number>(n).fill(0);
   for (const row of rows) for (let j=0; j<n; j++) sums[j] += row[j];
   return sums;
+}
+
+/** Unique display labels, because results are looked up by name. A repeated label gets its parent in brackets. Labels that
+ * still collide get the nearest higher rank that tells them apart, then several ranks, then a number. */
+function uniqueLabels(entries: { label: string; path: string[] }[], rankIdx: number): string[] {
+  const count = new Map<string, number>();
+  for (const e of entries) count.set(e.label, (count.get(e.label) ?? 0) + 1);
+  const out = entries.map((e) => (count.get(e.label)! > 1 ? `${e.label} (${e.path[Math.max(0, rankIdx - 1)]})` : e.label));
+
+  const sets = new Map<string, number[]>();
+  out.forEach((l, i) => { const same = sets.get(l); if (same) same.push(i); else sets.set(l, [i]); });
+  const higher = Array.from({ length: Math.max(0, rankIdx - 1) }, (_, k) => rankIdx - 2 - k);
+  const options = [...higher.map((r) => [r]), ...higher.map((_, k) => higher.slice(0, k + 1))];
+  for (const same of sets.values()) {
+    if (same.length < 2) continue;
+    const suffix = (i: number, ranks: number[]) => ranks.map((r) => entries[i].path[r]).join(', ');
+    const ranks = options.find((o) => new Set(same.map((i) => suffix(i, o))).size === same.length);
+    if (ranks) for (const i of same) out[i] = `${entries[i].label} (${suffix(i, ranks)})`;
+  }
+
+  const taken = new Set(out), seen = new Set<string>();
+  return out.map((l) => {
+    let name = l;
+    for (let n = 2; seen.has(l) && taken.has(name); n++) name = l.endsWith(')') ? `${l.slice(0, -1)}, ${n})` : `${l} (${n})`;
+    seen.add(l); taken.add(name);
+    return name;
+  });
 }
 
 /** Collapse to rank, filter samples/taxa, normalise. */
@@ -76,10 +104,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     filtered.lowVariance = drop;
   }
 
-  // unique labels
-  const labelCount = new Map<string, number>();
-  entries.forEach((e) => labelCount.set(e.label, (labelCount.get(e.label) || 0) + 1));
-  const taxa = entries.map((e) => (labelCount.get(e.label)! > 1 ? `${e.label} (${e.path[Math.max(0, rankIdx - 1)]})` : e.label));
+  const taxa = uniqueLabels(entries, rankIdx);
 
   // Filtering can remove every read in a previously valid sample.
   const remaining = entries.length === before ? depth : columnTotals(entries.map(e=>e.row),samples.length);
@@ -119,24 +144,33 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
 
   return {
     rank: st.rank, samples, taxa, lineage: entries.map((e) => e.path), counts, rel, clr, norm,
+    unranked: !anyTax || undefined,
     depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative,
   };
 }
 
+/** What a row of the processed table is called: the rank, the level of a functional hierarchy, or "feature" when the
+ * table came without a taxonomy (nothing was collapsed). */
+export function rankLabel(ds: Dataset, proc: Pick<Processed, 'rank' | 'unranked'>): string {
+  if (ds.rankNames) return ds.rankNames[RANKS.indexOf(proc.rank)] ?? proc.rank;
+  return proc.unranked ? 'feature' : proc.rank;
+}
+
+/** Sample indices per level of a field. Samples without a value share the key 'NA': show it, but leave it out of tests. */
 export function groupsOf(ds: Dataset, samples: string[], field: string): Map<string, number[]> {
   const m = new Map<string, number[]>();
   samples.forEach((s, j) => {
-    const v = ds.metadata[s]?.[field] ?? 'NA';
+    const value = ds.metadata[s]?.[field], v = isMissing(value) ? 'NA' : value;
     if (!m.has(v)) m.set(v, []);
     m.get(v)!.push(j);
   });
   return m;
 }
 
-/** Fields with 2–12 distinct values, good for grouping. */
+/** Fields with 2–12 distinct values among the samples of the table, good for grouping. */
 export function categoricalFields(ds: Dataset): string[] {
   return ds.metaFields.filter((f) => {
-    const vals = new Set(Object.values(ds.metadata).map((m) => m[f]));
+    const vals = new Set(ds.samples.map((s) => ds.metadata[s]?.[f]).filter((v) => !isMissing(v)));
     return vals.size >= 2 && vals.size <= 12;
   });
 }

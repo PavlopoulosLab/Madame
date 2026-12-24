@@ -1,5 +1,7 @@
 import { createContext } from 'react';
-import type { Ctx } from '../app/context';
+import type { Settings } from '../lib/core/types';
 
-// Capture the current workspace at export time, even if subsequent filters change.
-export const PublicationContext = createContext<Ctx | null>(null);
+/** What a figure needs from the workspace when it is exported: read at that moment, so both always match the settings the
+ * figure was drawn with. Null outside the workspace (home page). */
+export interface Publication { methods: (figure: string) => string; settings: () => Settings }
+export const PublicationContext = createContext<Publication | null>(null);

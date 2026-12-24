@@ -1,6 +1,6 @@
 // MADAME db-RDA / RPCA / DMM / FEAST vs vegan, gemelli, DirichletMultinomial and FEAST.
 import { readFileSync } from 'node:fs';
-import { dbrda, rpca } from '../../app/src/lib/stats/ordination';
+import { dbrda, dbrdaResidualEigen, rpca } from '../../app/src/lib/stats/ordination';
 import { dmmFit } from '../../app/src/lib/methods/dmm';
 import { feast } from '../../app/src/lib/methods/feast';
 import { protest } from '../../app/src/lib/methods/integration';
@@ -13,7 +13,7 @@ const r = dbrda(D, X, 999);
 const R = ref.dbrda;
 const md = (a: number[], b: number[]) => Math.max(...b.map((v, i) => Math.abs(v - (a[i] ?? NaN))));
 console.log(`db-RDA (dune ~ A1 + Management): total ${r.total.toFixed(6)} vs ${R.total.toFixed(6)}; constrained ${r.constrained.toFixed(6)} vs ${R.constrained.toFixed(6)}; F ${r.F.toFixed(5)} vs ${R.F.toFixed(5)}; p ${r.p.toFixed(3)} vs ${R.p.toFixed(3)}`);
-console.log(`  constrained eigenvalues max |Δ| ${md(r.eigCon, R.eigCon).toExponential(2)}; unconstrained (incl. negative) max |Δ| ${md(r.eigUnc, R.eigUnc).toExponential(2)} over ${R.eigUnc.length}`);
+console.log(`  constrained eigenvalues max |Δ| ${md(r.eigCon, R.eigCon).toExponential(2)}; unconstrained (incl. negative) max |Δ| ${md(dbrdaResidualEigen(D, X), R.eigUnc).toExponential(2)} over ${R.eigUnc.length}`);
 // ---- DMM ----
 const T = readM('twins_counts.tsv');
 const Xs = T.cols.map((_, j) => T.rows.map((row) => Number(row[j + 1]))); // samples × taxa

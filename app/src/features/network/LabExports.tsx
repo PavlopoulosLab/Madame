@@ -19,7 +19,7 @@ export default function LabExports({ name, edges, groupings, layered, children, 
   const [state, setState] = useState<Partial<Record<Tool, { busy?: boolean; url?: string; error?: string; expires?: string }>>>({});
   const open = async (tool: Tool) => {
     const info = TOOL_INFO[tool];
-    if (!window.confirm(`Send this network (${edges.length.toLocaleString()} edges with node names${tool === 'norma' && first ? ' and groups' : ''}) to ${info.name} at ${info.host}? It leaves your browser and is stored by ${info.name} for a limited time.`)) return;
+    if (!window.confirm(`Send this network (${edges.length.toLocaleString('en')} edges with node names${tool === 'norma' && first ? ' and groups' : ''}) to ${info.name} at ${info.host}? It leaves your browser and is stored by ${info.name} for a limited time.`)) return;
     setState((s) => ({ ...s, [tool]: { busy: true } }));
     try {
       const payload = tool === 'arena3d'
@@ -33,30 +33,33 @@ export default function LabExports({ name, edges, groupings, layered, children, 
     const st = state[tool];
     if (!st) return null;
     if (st.busy) return <span className="small muted">Sending to {TOOL_INFO[tool].name}…</span>;
-    if (st.error) return <span className="small" style={{ color: 'var(--coral)' }}>{TOOL_INFO[tool].name}: {st.error}</span>;
-    return <a className="btn small primary" href={st.url} target="_blank" rel="noreferrer noopener">Open the network in {TOOL_INFO[tool].name} ↗</a>;
+    if (st.error) return <span className="small" role="alert" style={{ color: 'var(--coral-ink)' }}>{TOOL_INFO[tool].name}: {st.error}</span>;
+    return <a className="btn small primary" href={st.url} target="_blank" rel="noreferrer noopener">Open the network in {TOOL_INFO[tool].name}</a>;
   };
   return (
-    <div className="lab-exports">
-      <div className="row" style={{ alignItems: 'center' }}>
-        <button className="btn small" disabled={disabled} onClick={() => open('arena3d')} title="Send to Arena3D (its API returns a link, valid about 1 hour)"><ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="Arena3D" /> Open in Arena3D</button>
-        <button className="btn small" disabled={disabled} onClick={() => open('norma')} title="Send to NORMA (its API returns a session link, valid 24 hours)"><ToolLogo src={TOOL_INFO.norma.logo} alt="NORMA" /> Open in NORMA</button>
+    <div className="lab-exports" style={{ marginTop: 14 }}>
+      <div className="row">
+        <button className="btn small" disabled={disabled} onClick={() => open('arena3d')} title="Send to Arena3D (its API returns a link, valid about 1 hour)"><ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="" /> Open in Arena3D</button>
+        <button className="btn small" disabled={disabled} onClick={() => open('norma')} title="Send to NORMA (its API returns a session link, valid 24 hours)"><ToolLogo src={TOOL_INFO.norma.logo} alt="" /> Open in NORMA</button>
+        {children}
         {status('arena3d')}{status('norma')}
       </div>
-      <div className="row" style={{ marginTop: 6 }}>
-        <button className="btn small" disabled={disabled} title={layered ? 'Multilayer network: one layer per block, inter-layer edges between them' : 'Single-layer network'}
-          onClick={() => download(`${name}_arena3d.tsv`, arena3dTsv(edges))}><ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="" h={13} /> Arena3D file{layered ? ' (multilayer)' : ''}</button>
-        <button className="btn small" disabled={disabled} onClick={() => download(`${name}_norma_network.txt`, normaNetworkTsv(edges.filter((e) => e.source !== e.target)))}><ToolLogo src={TOOL_INFO.norma.logo} alt="" h={13} /> NORMA network</button>
-        {groupings && Object.entries(groupings).map(([k, g]) => (
-          <button key={k} className="btn small" disabled={!Object.keys(g).length} onClick={() => download(`${name}_norma_annotation_${k.replace(/\W+/g, '_')}.txt`, normaAnnotationTsv(g))}><ToolLogo src={TOOL_INFO.norma.logo} alt="" h={13} /> NORMA annotation ({k})</button>
-        ))}
-        <button className="btn small" disabled={disabled} title="JSON accepted by the NORMA API (edges + groups)"
-          onClick={() => download(`${name}_norma.json`, normaJson(name, edges.filter((e) => e.source !== e.target), first?.[1] ?? {}), 'application/json')}>NORMA JSON</button>
-        {children}
-      </div>
-      <p className="small muted" style={{ margin: '6px 0 0' }}>
-        <b>Open in</b> sends the network to <a href="https://arena3d.org" target="_blank" rel="noreferrer">Arena3D</a> (multilayer 3D networks) or <a href="https://normaviz.org" target="_blank" rel="noreferrer">NORMA</a> (networks with annotation groups) after you confirm; the files work offline. {note}
-      </p>
+      <details className="about">
+        <summary>Files for Arena3D and NORMA</summary>
+        <div>
+          <p><b>Open in</b> sends the network to <a href="https://arena3d.org" target="_blank" rel="noreferrer">Arena3D</a> (multilayer 3D networks) or <a href="https://normaviz.org" target="_blank" rel="noreferrer">NORMA</a> (networks with annotation groups) after you confirm; the files work offline. {note}</p>
+          <div className="row">
+            <button className="btn small" disabled={disabled} title={layered ? 'Multilayer network: one layer per block, inter-layer edges between them' : 'Single-layer network'}
+              onClick={() => download(`${name}_arena3d.tsv`, arena3dTsv(edges))}>Arena3D file{layered ? ' (multilayer)' : ''}</button>
+            <button className="btn small" disabled={disabled} onClick={() => download(`${name}_norma_network.txt`, normaNetworkTsv(edges.filter((e) => e.source !== e.target)))}>NORMA network</button>
+            {groupings && Object.entries(groupings).map(([k, g]) => (
+              <button key={k} className="btn small" disabled={!Object.keys(g).length} onClick={() => download(`${name}_norma_annotation_${k.replace(/\W+/g, '_')}.txt`, normaAnnotationTsv(g))}>NORMA annotation ({k})</button>
+            ))}
+            <button className="btn small" disabled={disabled} title="JSON accepted by the NORMA API (edges + groups)"
+              onClick={() => download(`${name}_norma.json`, normaJson(name, edges.filter((e) => e.source !== e.target), first?.[1] ?? {}), 'application/json')}>NORMA JSON</button>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

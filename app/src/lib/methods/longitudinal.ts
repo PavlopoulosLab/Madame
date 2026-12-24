@@ -3,6 +3,7 @@
 // and per-taxon individuality (intraclass correlation from a one-way ANOVA on subject).
 import type { Dataset, Processed } from '../core/types';
 import { fieldType } from '../stats/lm';
+import { isMissing } from '../core/missing';
 import { mean } from '../stats/stats';
 
 export interface LongSpec { subject: string; time: string; group: string; baseline: string }
@@ -11,7 +12,7 @@ export interface LongStructure { subjects: Subject[]; times: number[]; timeLabel
 
 /** Guess subject / time / group fields from the metadata (subject: repeated IDs; time: numeric or ordered few-level field). */
 export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
-  const vals = (f: string) => ds.samples.map((s) => ds.metadata[s]?.[f] ?? '');
+  const vals = (f: string) => ds.samples.map((s) => { const v = ds.metadata[s]?.[f]; return isMissing(v) ? '' : v; });
   const n = ds.samples.length;
   const cand = ds.metaFields.map((f) => { const v = vals(f); const u = new Set(v.filter(Boolean)); return { f, v, u: u.size, type: fieldType(v) }; });
   // Repeated categories such as country or batch are not evidence of repeated subjects.
@@ -25,6 +26,7 @@ export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
     const assignments = new Map<string, string>();
     return c.v.every((value, i) => {
       const id = subject.v[i];
+      if (!id) return true;
       if (assignments.has(id)) return assignments.get(id) === value;
       assignments.set(id, value);
       return true;
@@ -36,14 +38,18 @@ export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
 /** Order each subject's samples by time. Non-numeric times are ordered by their natural order of appearance / sort. */
 export function structure(ds: Dataset, samples: string[], spec: LongSpec): LongStructure {
   const raw = samples.map((s) => ds.metadata[s]?.[spec.time] ?? '');
-  const numericTime = fieldType(raw) === 'numeric' || raw.every((x) => x !== '' && !isNaN(Number(x)));
-  const labels = numericTime ? [...new Set(raw)].sort((a, b) => Number(a) - Number(b)) : [...new Set(raw)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const present = raw.filter((x) => !isMissing(x));
+  const numericTime = present.length > 0 && (fieldType(raw) === 'numeric' || present.every((x) => !isNaN(Number(x))));
+  const hasTime = (x: string) => !isMissing(x) && !(numericTime && isNaN(Number(x)));
+  const times = [...new Set(present.filter(hasTime))];
+  const labels = numericTime ? times.sort((a, b) => Number(a) - Number(b)) : times.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const tval = (x: string) => (numericTime ? Number(x) : labels.indexOf(x));
   const bySubject = new Map<string, Subject>();
   samples.forEach((s, j) => {
     const sid = ds.metadata[s]?.[spec.subject];
-    if (!sid || raw[j] === '') return;
-    if (!bySubject.has(sid)) bySubject.set(sid, { id: sid, group: spec.group ? ds.metadata[s]?.[spec.group] ?? 'NA' : 'all', samples: [], times: [] });
+    if (isMissing(sid) || !hasTime(raw[j])) return;
+    const group = ds.metadata[s]?.[spec.group];
+    if (!bySubject.has(sid)) bySubject.set(sid, { id: sid, group: !spec.group ? 'all' : isMissing(group) ? 'NA' : group, samples: [], times: [] });
     const sub = bySubject.get(sid)!;
     sub.samples.push(j); sub.times.push(tval(raw[j]));
   });

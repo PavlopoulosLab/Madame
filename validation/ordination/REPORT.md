@@ -6,10 +6,10 @@ Compared with `vegan::dbrda(vegdist(dune) ~ A1 + Management, data = dune.env)` a
 
 ```
 total 4.299022 vs 4.299022; constrained 1.909481 vs 1.909481; F 2.99662 vs 2.99662; p 0.001 vs 0.002
-constrained eigenvalues max |Δ| 2.66e-15; unconstrained (incl. negative) max |Δ| 5.55e-15 over 15
+constrained eigenvalues max |Δ| 2.66e-15; unconstrained (incl. negative) max |Δ| 8.05e-16 over 15
 ```
 
-Inertia, F and all constrained and unconstrained eigenvalues (including the negative ones that Bray–Curtis produces) are identical. The permutation p-values differ only by the random permutations.
+Inertia, F and all constrained and unconstrained eigenvalues (including the negative ones that Bray–Curtis produces) are identical. The permutation p-values differ only by the random permutations. The app does not show the unconstrained eigenvalues; `dbrdaResidualEigen` computes them for this comparison.
 
 ## Robust Aitchison PCA (`rpca`)
 
@@ -22,7 +22,7 @@ This is a port of gemelli's `rpca` (DEICODE): `matrix_rclr`, then OptSpace with 
 The distances are Euclidean between the OptSpace sample loadings, as in gemelli. Compared with gemelli (Python) on the Twins counts (278 samples × 130 genera, rank 3):
 
 ```
-max |Δ distance| 9.07e-14; Procrustes r of sample scores 1.000000; proportion explained 0.4900/0.3855/0.1246 vs 0.4900/0.3855/0.1246
+max |Δ distance| 3.11e-14; Procrustes r of sample scores 1.000000; proportion explained 0.4900/0.3855/0.1246 vs 0.4900/0.3855/0.1246
 ```
 
 The two are identical.

@@ -4,6 +4,7 @@ import type { Ctx } from '../../app/context';
 import { buildSession } from '../../lib/io/session';
 import { reportStore } from '../../lib/io/report';
 import { download } from '../../lib/io/export';
+import { differentialTsv } from '../compare/ResultsTable';
 
 export async function makeArchive(files: Record<string,string>, manifest: object) {
   const buffers: Record<string,Uint8Array> = {};
@@ -45,7 +46,10 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
       'The manifest hashes extracted file bytes, not original upload bytes.'
     ].join('\n')
   };
-  if (da) files['differential.json'] = JSON.stringify(da);
+  if (da) {
+    files['differential.json'] = JSON.stringify(da);
+    files['differential_results.tsv'] = differentialTsv(ctx, da);
+  }
   if (includeFigures) {
     const figures = reportStore.get();
     figures.forEach((f,i) => { files['figures/'+(i+1)+'.svg'] = f.svg;

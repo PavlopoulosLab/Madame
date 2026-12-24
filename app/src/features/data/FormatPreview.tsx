@@ -1,5 +1,5 @@
-// What each upload slot expects, shown when the pointer rests on the slot (or its ⓘ button has keyboard focus, or is
-// tapped on a touch screen): a short rule, a few rows of an example file, the accepted variants and a link to the full
+// What each upload slot expects, shown while the pointer rests on the i button of the slot, or until it is pressed again
+// (or Escape) once pressed: a short rule, a few rows of an example file, the accepted variants and a link to the full
 // format help. Examples come from the Help topics, so the two never disagree.
 import { useEffect, useId, useRef, useState } from 'react';
 import { HELP } from '../help/helpContent';
@@ -43,49 +43,35 @@ function ExampleView({ text }: { text: string }) {
   );
 }
 
-/** The ⓘ button plus the preview panel; rendered next to the slot's <label> inside .drop-wrap (so clicks on the panel
+/** The i button plus the preview panel; rendered next to the slot's <label> inside .drop-wrap (so clicks on the panel
  * never open the file picker). */
 export function FormatPreview({ slot }: { slot: Slot }) {
   const s = SLOTS[slot];
   const topic = HELP.find((t) => t.id === s.topic);
   const example = s.example ?? topic?.example?.content;
   const [pinned, setPinned] = useState(false);
-  const [right, setRight] = useState(false);
   const id = useId();
   const ref = useRef<HTMLSpanElement>(null);
-  // open towards the side with room, so the panel never runs off the screen
-  // the panel hangs from the ⓘ (top-right of the slot): open it rightwards when it fits, else leftwards
-  const place = () => {
-    const a = ref.current?.getBoundingClientRect();
-    if (!a) return;
-    const w = Math.min(440, window.innerWidth * 0.92);
-    setRight(a.left - 12 + w > window.innerWidth - 8);
-  };
-  // the whole slot is the hover target, not only the ⓘ
-  useEffect(() => {
-    const wrap = ref.current?.closest('.drop-wrap');
-    if (!wrap) return;
-    wrap.addEventListener('mouseenter', place);
-    return () => wrap.removeEventListener('mouseenter', place);
-  }, []);
   useEffect(() => {
     if (!pinned) return;
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.closest('.drop-wrap')?.contains(e.target as Node)) setPinned(false); };
+    ref.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }); // on a phone it opens below the screen
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key === 'Escape' && ref.current?.contains(document.activeElement)) ref.current.querySelector('button')?.focus();
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.closest('.drop-wrap')?.contains(e.target as Node)) setPinned(false);
+    };
     document.addEventListener('keydown', close); document.addEventListener('pointerdown', close);
     return () => { document.removeEventListener('keydown', close); document.removeEventListener('pointerdown', close); };
   }, [pinned]);
   return (
     <span ref={ref} className="fp-anchor">
-      <span className="drop-info" role="button" tabIndex={0} aria-label="Show the expected file format" aria-describedby={id} aria-expanded={pinned}
-        onFocus={place}
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); place(); setPinned((p) => !p); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); place(); setPinned((p) => !p); } }}>ⓘ</span>
-      <span id={id} role="tooltip" className={'drop-preview' + (pinned ? ' pinned' : '') + (right ? ' right' : '')} >
+      <button type="button" className="drop-info" aria-label="Show the expected file format" aria-describedby={id} aria-expanded={pinned}
+        onClick={() => setPinned((p) => !p)}>i</button>
+      <span id={id} role="tooltip" className={'drop-preview' + (pinned ? ' pinned' : '')}>
         <b className="fp-title">{topic?.title ?? 'Expected format'}</b>
         <span className="fp-rule">{s.rule}</span>
         {example && <><span className="fp-label">Looks like{topic?.example ? ` (${topic.example.name})` : ''}:</span><ExampleView text={example} /></>}
         <span className="fp-also">{s.also}</span>
-        <a href={`#help/${s.topic}`} className="fp-link">Full format help and downloadable example →</a>
+        <a href={`#help/${s.topic}`} className="fp-link">Full format help and an example to download</a>
       </span>
     </span>
   );

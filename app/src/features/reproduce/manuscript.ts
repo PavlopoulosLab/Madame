@@ -1,15 +1,16 @@
 import type { Ctx } from '../../app/context';
 import { methodsFor } from '../../lib/io/report';
-import { requiredVotes } from '../../lib/methods/da';
+import { hitName, requiredVotes } from '../../lib/methods/da';
 import { describeFilters } from '../../lib/core/subset';
 
 // Only describe analyses with results. A visible plot or a selected option alone
-// is not evidence that a differential model ran.
-export function manuscript(ctx: Ctx, includeDA = true) {
+// is not evidence that a differential model ran. Saved figures (their export names)
+// only add the references of the methods they show.
+export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = []) {
   const {ds, dsAll, proc, st, design, da} = ctx;
   const fitted = includeDA && !!da?.length;
   const methods = ctx.methods.filter(m => fitted && da?.[0].methods[m.id]);
-  const mt = methodsFor(fitted ? ['volcano'] : [], {ds,proc,st});
+  const mt = methodsFor(fitted ? ['volcano'] : [], {ds,proc,st}, figures);
   const filters = describeFilters(st);
   const paragraphs = [
     mt.text,
@@ -18,7 +19,7 @@ export function manuscript(ctx: Ctx, includeDA = true) {
       (filters ? 'Selection and processing rules included ' + filters + '. ' : '') +
       'The selected composition scale was ' + (st.normalisation === 'none' ? 'raw counts' : st.normalisation) + '.' +
       (st.normalisation === 'rarefy' && proc.depth.length ? ' Rarefaction used seed 42 and a depth of ' + Math.min(...proc.depth) + ' reads.' : '') +
-      (st.normalisation === 'absolute' ? ' Only positive loads were retained (' + (st.absolute?.unit || 'load units') + ').' : '') +
+      (st.normalisation === 'absolute' ? ' Only positive loads were retained (' + (st.absolute?.unit || 'load units') + ').' + (fitted ? ' The differential tests did not use the loads: they compare proportions, not amounts.' : '') : '') +
       (st.absolute?.qmp ? ' Quantitative profiling used seed 42.' : ''),
     proc.isRelative ? 'Read depths were unavailable. Count models were excluded.' : ''
   ];
@@ -32,7 +33,8 @@ export function manuscript(ctx: Ctx, includeDA = true) {
       (methods.some(m=>m.id==='aldex' || m.id==='aldex_glm') ? ' Dirichlet sampling used 128 draws and seed 11.' : '') +
       (methods.length>1 ? ' Exploratory agreement required at least ' + requiredVotes(methods.length) +
         ' of ' + methods.length + ' methods with the same effect direction and adjusted P < ' + st.alpha + '.' :
-        ' The significance threshold was adjusted P < ' + st.alpha + '. No consensus vote was performed.'));
+        ' The significance threshold was adjusted P < ' + st.alpha + '. Hits are the calls of this one method (' +
+        hitName(methods) + '). No consensus vote was performed.'));
   }
   const body = paragraphs.filter(Boolean).join('\n\n');
   const references = mt.refs.map((r,i)=>(i+1)+'. '+r).join('\n');

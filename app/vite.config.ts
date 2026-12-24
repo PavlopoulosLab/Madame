@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// SRAscout and MGnify do not send CORS headers, so the dev/preview server relays
-// those public, read-only API calls. User data never goes through this proxy.
+// MGnify does not send CORS headers, so the dev/preview server relays these public,
+// read-only API calls. User data never goes through this proxy.
 const proxy = {
-  '/proxy/srascout': { target: 'https://www.srascout.com', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/proxy\/srascout/, '/api') },
   '/proxy/mgnify': { target: 'https://www.ebi.ac.uk', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/proxy\/mgnify/, '/metagenomics/api/v1') },
 };
 

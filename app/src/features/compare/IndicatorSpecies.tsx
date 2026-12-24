@@ -4,34 +4,38 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
-import { groupsOf } from '../../lib/core/process';
+import { rankLabel } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, Seg, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc } from '../../ui';
+import { About, Field, Figure, Pending, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { groupText } from '../../ui/groupText';
+import { leftOutText, rowsName, rowsNoun, usableGroups } from './wording';
 
 // `field` is the "Groups from" field of the Several groups page, so the card follows that page's selector
 export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: string }) {
+  const narrow = useNarrow();
   const { ds, proc, st } = ctx;
   const [mode, setMode] = useState<'single' | 'comb'>('single');
   const [withAll, setWithAll] = useState(false);
   const [perms, setPerms] = useState(999);
   const [onlySig, setOnlySig] = useState(true);
-  // groups as on the page (same order): empty and NA labels and groups of fewer than 2 samples are left out
-  const groups = useMemo(() => groupsOf(ds, proc.samples, field), [ds, proc, field]);
-  // Object.fromEntries key order (integer-like labels first), as the page's own multiGroup uses
-  const lv = Object.keys(Object.fromEntries([...groups.entries()].filter(([l, v]) => l && !/^(na|nan)$/i.test(l) && v.length >= 2)));
-  const idx = lv.flatMap((l) => groups.get(l) ?? []);
-  const cluster = lv.flatMap((l) => (groups.get(l) ?? []).map(() => l));
+  // the same groups, in the same order, as the rest of the page
+  const { groups, missing, small } = useMemo(() => usableGroups(ds, proc.samples, field), [ds, proc, field]);
+  const lv = Object.keys(groups), leftOut = leftOutText(missing, field, small);
+  const idx = lv.flatMap((l) => groups[l]);
+  const cluster = lv.flatMap((l) => groups[l].map(() => l));
   const comb = mode === 'comb' && lv.length >= 3 && lv.length <= 8;
   // the key carries the group field and the samples of each group: another field can have the same level names
+  // small studies start by themselves; larger ones, and more permutations, start with a button
+  const quick = idx.length * proc.taxa.length * perms * (comb ? 2 ** lv.length : 1) <= 2e8;
   const task = useTask('indval', () => (lv.length >= 2 ? { X: proc.rel.map((r) => idx.map((j) => r[j])), cluster, levels: lv, combinations: comb, maxOrder: comb && !withAll ? lv.length - 1 : undefined, perms, seed: 1 } : null),
-    JSON.stringify([idOf(proc), field, lv, idx, comb, withAll, perms]), { auto: false });
+    JSON.stringify([idOf(proc), field, lv, idx, comb, withAll, perms]), { auto: quick, cache: true });
   const r = task.data;
 
   const rows = r ? proc.taxa.map((t, i) => ({ t, i, c: r.best[i] })).filter((x) => x.c >= 0)
     .map((x) => ({ ...x, A: r.A[x.i][x.c], B: r.B[x.i][x.c], s: r.stat[x.i][x.c], p: r.p[x.i], q: r.q[x.i] }))
     .sort((a, b) => a.c - b.c || (Number.isFinite(a.p) ? a.p : 2) - (Number.isFinite(b.p) ? b.p : 2) || b.s - a.s) : [];
   const sig = rows.filter((x) => x.q < st.alpha);
-  const tableRows = onlySig ? sig : rows;
+  const tableRows = onlySig && sig.length ? sig : rows; // with no indicator, the table lists every taxon
   // chart: significant indicators (or, when none, the 20 smallest p), at most 10 per combination and 40 in all
   const perCombo = new Map<number, typeof rows>();
   const pool = sig.length ? sig : rows.filter((x) => Number.isFinite(x.p)).sort((a, b) => a.p - b.p || b.s - a.s);
@@ -40,7 +44,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
   const blocks = [...perCombo.entries()].sort((a, b) => a[0] - b[0]);
   let budget = 40;
   const shown = blocks.map(([c, l]) => { const k = Math.max(0, Math.min(l.length, budget)); budget -= k; return [c, l.slice(0, k)] as const; }).filter(([, l]) => l.length);
-  const W = 640, ml = 230, mr = 84, rh = 17, hh = 20, mt = 6;
+  const W = narrow ? PHONE_W : 640, ml = narrow ? 118 : 220, mr = narrow ? 62 : 84, rh = 19, hh = 24, mt = 6;
   const H = mt + shown.reduce((s, [, l]) => s + hh + l.length * rh, 0) + 40;
   const x = lin(0, 1, ml, W - mr);
   const comboName = (c: number) => (r ? r.members[c].map((g) => r.levels[g]).join(' + ') : '');
@@ -48,74 +52,79 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
   let y = mt;
   const counts = r ? r.combos.map((_, c) => sig.filter((s) => s.c === c).length) : [];
 
+  const comboOff = mode === 'comb' && lv.length > 8;
   return (
     <div className="card">
-      <Figure title="Indicator taxa" name="indicator_species"
-        subtitle={<>Which {proc.rank.toLowerCase()}-level taxa characterise each group of <b>{field || 'samples'}</b>? A good indicator is <i>specific</i> to its group (A: the share of the taxon's mean abundance, averaged per group, that falls in that group) and <i>faithful</i> to it (B: the share of that group's samples where it is present). IndVal = √(A·B), from 0 to 1; p from {perms} permutations of the group labels, q = FDR across taxa (IndVal.g of indicspecies::multipatt; Dufrêne &amp; Legendre 1997, De Cáceres &amp; Legendre 2009).</>}
-        tools={<>
-          {lv.length >= 3 && <Seg value={mode} options={[{ value: 'single', label: 'Single groups' }, { value: 'comb', label: 'Group combinations' }]} onChange={setMode} />}
-          {mode === 'comb' && lv.length >= 3 && <label className="small" title="multipatt's default includes the set of all groups; a taxon assigned to it is a generalist and gets no p-value"><input type="checkbox" checked={withAll} onChange={(e) => setWithAll(e.target.checked)} /> include “all groups”</label>}
-          <label className="small">Permutations <select value={perms} onChange={(e) => setPerms(+e.target.value)}>{[199, 999, 4999, 9999].map((v) => <option key={v}>{v}</option>)}</select></label>
-          <button className="btn small primary" disabled={task.busy || lv.length < 2 || (mode === 'comb' && lv.length > 8)} onClick={task.run}>{r ? 'Run again' : 'Find indicators'}</button>
-        </>}
-        onCsv={r ? () => download('indicator_species.tsv', toTsv(['taxon', 'indicator_of', 'A_specificity', 'B_fidelity', 'IndVal', 'p', 'q', ...r.combos.map((c) => `IndVal_${c}`)],
-          rows.map((x) => [x.t, r.combos[x.c], x.A, x.B, x.s, Number.isFinite(x.p) ? x.p : 'NA', Number.isFinite(x.q) ? x.q : 'NA', ...r.stat[x.i]]))) : undefined}>
-        {task.busy && <TaskProgress label={`IndVal with ${perms} permutations`} progress={task.progress} onCancel={task.cancel} />}
-        {task.error && <div className="note">{task.error}</div>}
-        {lv.length < 2 && <p className="muted">Choose a field under “Groups from” with at least two groups of two or more samples.</p>}
-        {mode === 'comb' && lv.length > 8 && <div className="note">Group combinations are limited to 8 groups; use single groups.</div>}
-        {lv.length >= 2 && !r && !task.busy && <p className="muted small">{lv.length} groups ({lv.map((l) => `${l} ${groups.get(l)?.length ?? 0}`).join(' · ')}), {idx.length} samples, {proc.taxa.length} taxa. Press <b>Find indicators</b>.</p>}
-        {r && (
-          <>
-            <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', marginBottom: 10 }}>
-              {r.combos.map((c, k) => (counts[k] > 0 || r.members[k].length === 1) && <div className="stat" key={c}><b style={{ color: comboColor(k) }}>{counts[k]}</b><span>indicators of {trunc(comboName(k), 40)} (q &lt; {st.alpha})</span></div>)}
-            </div>
-            {!sig.length && <div className="note">No taxon is a significant indicator at FDR {st.alpha}; the chart shows the taxa with the smallest p-values (up to 20, at most 10 per group).</div>}
+      <h2>Which taxa mark each group?</h2>
+      <p className="lede">An indicator taxon is <i>specific</i> to one group and <i>faithful</i> to it, meaning present in most of its samples. {r && <>{sig.length || 'None'} of {rows.length} taxa are indicators (FDR below {st.alpha}).</>}</p>
+      {lv.length < 2 ? <p className="muted">Choose a field under “Groups from” with at least two groups of two or more samples.</p> : <>
+        <div className="fields">
+          {lv.length >= 3 && <Field label="Look for indicators of"><Seg value={mode} options={[{ value: 'single', label: 'Single groups' }, { value: 'comb', label: 'Group combinations' }]} onChange={setMode} /></Field>}
+          <Field label="Permutations"><select value={perms} onChange={(e) => setPerms(+e.target.value)}>{[199, 999, 4999, 9999].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          {mode === 'comb' && lv.length >= 3 && <label className="field-check" title="multipatt's default includes the set of all groups; a taxon assigned to it is a generalist and gets no p-value"><input type="checkbox" checked={withAll} onChange={(e) => setWithAll(e.target.checked)} /> Include “all groups”</label>}
+        </div>
+        {leftOut && <p className="small muted" role="status">{leftOut}</p>}
+        {comboOff ? <p className="note">Group combinations are limited to 8 groups; use single groups.</p>
+          : !r && <Pending task={task} label={`IndVal with ${perms} permutations, ${idx.length} samples and ${proc.taxa.length} ${rowsNoun(ds, proc, proc.taxa.length)}`} />}
+      </>}
+      {r && !comboOff && <>
+        <div className="beside sub">
+          <Figure title={sig.length ? 'Strongest indicators of each group' : 'Taxa closest to being indicators'} name="indicator_species"
+            subtitle={sig.length ? 'IndVal runs from 0 to 1; 1 means found in every sample of the group and nowhere else. Click a taxon to select it.' : `No taxon is a significant indicator at FDR ${st.alpha}. The chart shows the smallest p-values (up to 20 taxa, at most 10 per group).`}
+            onCsv={() => download('indicator_species.tsv', toTsv(['taxon', 'indicator_of', 'A_specificity', 'B_fidelity', 'IndVal', 'p', 'q', ...r.combos.map((c) => `IndVal_${c}`)],
+              rows.map((x) => [x.t, r.combos[x.c], x.A, x.B, x.s, Number.isFinite(x.p) ? x.p : 'NA', Number.isFinite(x.q) ? x.q : 'NA', ...r.stat[x.i]])))}>
             {shown.length > 0 && (
-              <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Indicator value of the top indicator taxa per group, with specificity and fidelity" style={{ maxWidth: W }}>
-                {niceTicks(0, 1, 5).map((v) => <g key={v}><line x1={x(v)} x2={x(v)} y1={mt} y2={H - 34} stroke="var(--line)" /><text x={x(v)} y={H - 22} textAnchor="middle" fontSize={10}>{v}</text></g>)}
+              <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Indicator value of the top indicator taxa per group, with specificity and fidelity" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
+                {niceTicks(0, 1, 5).map((v) => <g key={v}><line x1={x(v)} x2={x(v)} y1={mt} y2={H - 34} stroke="var(--line)" /><text x={x(v)} y={H - 22} textAnchor="middle" fontSize={11}>{v}</text></g>)}
                 {shown.map(([c, l]) => {
                   const y0 = y; y += hh + l.length * rh;
                   return (
                     <g key={c}>
-                      <text x={4} y={y0 + 14} fontSize={11.5} fontWeight={700} style={{ fill: comboColor(c) }}>{trunc(comboName(c), 60)}</text>
+                      <text x={4} y={y0 + 16} fontSize={12.5} fontWeight={700}>{trunc(comboName(c), narrow ? 44 : 60)}</text>
                       {l.map((d, k) => {
                         const yy = y0 + hh + k * rh + rh / 2;
                         return (
                           <g key={d.i} style={{ cursor: 'pointer' }} onClick={() => ctx.toggle(d.t)} onMouseLeave={hideTip}
-                            onMouseMove={(e) => showTip(e, `<b>${esc(d.t)}</b> · indicator of ${esc(comboName(c))}<br>IndVal ${d.s.toFixed(3)} · A (specificity) ${d.A.toFixed(3)} · B (fidelity) ${d.B.toFixed(3)}<br>p ${fmtP(d.p)} · q ${fmtP(d.q)}`)}>
-                            <text x={ml - 6} y={yy + 3.5} textAnchor="end" fontSize={10.5}>{trunc(d.t, 34)}</text>
+                            onMouseMove={(e) => showTip(e, `<b>${esc(d.t)}</b><br>indicator of ${esc(comboName(c))}<br>IndVal ${d.s.toFixed(3)}<br>A (specificity) ${d.A.toFixed(3)}, B (fidelity) ${d.B.toFixed(3)}<br>p ${fmtP(d.p)}, q ${fmtP(d.q)}`)}>
+                            <text x={ml - 6} y={yy + 3.5} textAnchor="end" fontSize={12}>{narrow ? phoneName(d.t) : trunc(d.t, 32)}</text>
                             <line x1={x(Math.min(d.A, d.B))} x2={x(Math.max(d.A, d.B))} y1={yy} y2={yy} stroke={comboColor(c)} strokeOpacity={0.45} strokeWidth={2} />
                             <rect x={x(d.A) - 3} y={yy - 3} width={6} height={6} fill="var(--bg, #fff)" stroke={comboColor(c)} />
                             <path d={`M${x(d.B)},${yy - 4} L${x(d.B) + 4},${yy + 3} L${x(d.B) - 4},${yy + 3} Z`} fill="var(--bg, #fff)" stroke={comboColor(c)} />
                             <circle cx={x(d.s)} cy={yy} r={4.5} fill={comboColor(c)} />
-                            <text x={W - mr + 12} y={yy + 3.5} fontSize={9.5} fill="var(--muted)">q {fmtP(d.q)}</text>
+                            <text x={W - mr + (narrow ? 8 : 12)} y={yy + 3.5} fontSize={11} style={{ fill: 'var(--muted)' }}>q {fmtP(d.q)}</text>
                           </g>
                         );
                       })}
                     </g>
                   );
                 })}
-                <text x={(ml + W - mr) / 2} y={H - 6} textAnchor="middle" fontSize={11}>{'● IndVal = √(A·B)\u2003□ A, specificity\u2003△ B, fidelity'}</text>
+                <text x={(ml + W - mr) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{'● IndVal\u2003□ A, specificity\u2003△ B, fidelity'}</text>
               </svg>
             )}
-            <div className="row" style={{ alignItems: 'center', margin: '8px 0 4px' }}>
-              <label className="small"><input type="checkbox" checked={onlySig} onChange={(e) => setOnlySig(e.target.checked)} /> only significant indicators (q &lt; {st.alpha})</label>
-              <span className="small muted">{tableRows.length} of {rows.length} taxa{tableRows.length > 300 ? '; the first 300 are listed, the TSV has all' : ''}</span>
-            </div>
-            <div className="scroll" style={{ maxHeight: 360 }}>
-              <table className="data">
-                <thead><tr><th>{proc.rank.toLowerCase()}</th><th>indicator of</th><th>A</th><th>B</th><th>IndVal</th><th>p</th><th>q</th></tr></thead>
-                <tbody>{tableRows.slice(0, 300).map((d) => (
-                  <tr key={d.i}><td>{trunc(d.t, 40)}</td><td><span style={{ color: comboColor(d.c) }}>●</span> {trunc(comboName(d.c), 30)}</td><td>{d.A.toFixed(3)}</td><td>{d.B.toFixed(3)}</td>
-                    <td style={{ fontWeight: d.q < st.alpha ? 700 : 400 }}>{d.s.toFixed(3)}</td><td>{fmtP(d.p)}</td><td>{fmtP(d.q)}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </Figure>
-      <p className="small muted" style={{ marginBottom: 0 }}>Every taxon is assigned to the group{comb ? ' or combination of groups' : ''} where its IndVal is highest; p tests that maximum against permuted labels. Indicators describe association, not a difference in abundance, and rare taxa can reach only modest values. Permutations assume independent samples: with repeated samples per subject the p-values are too small.{comb && withAll ? ' Taxa assigned to “all groups” are generalists and get no p-value.' : ''}</p>
+          </Figure>
+          <aside>
+            <h3>Indicators per group</h3>
+            <ul className="plain-list">
+              {r.combos.map((c, k) => (counts[k] > 0 || r.members[k].length === 1) && <li key={c}><span><i className="dot" style={{ background: comboColor(k) }} />{trunc(comboName(k), 40)}</span><b>{counts[k]}</b></li>)}
+            </ul>
+            <p className="small muted">Indicators describe association, not a difference in abundance. With repeated samples per subject the p-values can be wrong.</p>
+          </aside>
+        </div>
+        {sig.length > 0 && <label className="field-check"><input type="checkbox" checked={onlySig} onChange={(e) => setOnlySig(e.target.checked)} /> <span>Only significant indicators ({tableRows.length} of {rows.length} taxa{tableRows.length > 300 ? '; the first 300 are listed, the TSV has all' : ''})</span></label>}
+        {tableRows.length > 0 && <div className="scroll">
+          <table className="data">
+            <thead><tr><th>{rankLabel(ds, proc)}</th><th>Indicator of</th><th title="Specificity">A</th><th title="Fidelity">B</th><th>IndVal</th><th>p</th><th>q</th></tr></thead>
+            <tbody>{tableRows.slice(0, 300).map((d) => (
+              <tr key={d.i}><td>{trunc(d.t, 40)}</td><td><i className="dot" style={{ background: comboColor(d.c) }} />{trunc(comboName(d.c), 30)}</td><td>{d.A.toFixed(3)}</td><td>{d.B.toFixed(3)}</td>
+                <td style={{ fontWeight: d.q < st.alpha ? 700 : 400 }}>{d.s.toFixed(3)}</td><td>{fmtP(d.p)}</td><td>{fmtP(d.q)}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>}
+      </>}
+      <About>
+        <p>Which {rowsName(ds, proc)} characterise each group of <b>{field || 'samples'}</b>? A, specificity: the share of the taxon's mean abundance, averaged per group, that falls in that group. B, fidelity: the share of that group's samples where it is present. IndVal = √(A × B), from 0 to 1; p from {perms} permutations of the group labels, q = FDR across taxa (IndVal.g of indicspecies::multipatt; Dufrêne &amp; Legendre 1997, De Cáceres &amp; Legendre 2009).</p>
+        <p>Every taxon is assigned to the group{comb ? ' or combination of groups' : ''} where its IndVal is highest; p tests that maximum against permuted labels. Rare taxa can reach only modest values. Permutations assume independent samples.{comb && withAll ? ' Taxa assigned to “all groups” are generalists and get no p-value.' : ''}</p>
+      </About>
     </div>
   );
 }

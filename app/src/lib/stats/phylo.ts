@@ -81,21 +81,37 @@ export function faithPD(tree: PhyloTree, m: TreeMatch, ds: Dataset, sampleIdx: n
   return pd;
 }
 
-/** Pairwise UniFrac distances between the given samples (indices into ds.samples). */
+/** Non-zero rows of each column, in row order. */
+function sparseColumns(rows: ArrayLike<number>[], n: number): { idx: Int32Array[]; val: Float64Array[] } {
+  const len = new Int32Array(n);
+  for (const r of rows) for (let j = 0; j < n; j++) if (r[j] !== 0) len[j]++;
+  const idx = Array.from(len, (l) => new Int32Array(l)), val = Array.from(len, (l) => new Float64Array(l));
+  len.fill(0);
+  rows.forEach((r, i) => { for (let j = 0; j < n; j++) if (r[j] !== 0) { const k = len[j]++; idx[j][k] = i; val[j][k] = r[j]; } });
+  return { idx, val };
+}
+
+/**
+ * Pairwise UniFrac distances between the given samples (indices into ds.samples). Most branches hold no reads of a
+ * sample, so each pair merges the two samples' lists of non-zero branches, in branch order.
+ */
 export function unifrac(tree: PhyloTree, m: TreeMatch, ds: Dataset, sampleIdx: number[], kind: PhyloDistance): number[][] {
   const S = sampleIdx.length;
   const sums = nodeSums(tree, m, ds, sampleIdx);
   const branches = m.post.filter((k) => k !== m.root && tree.length[k] > 0);
-  const L = branches.map((k) => tree.length[k]);
+  const L = Float64Array.from(branches, (k) => tree.length[k]), end = L.length;
   const D = Array.from({ length: S }, () => new Array(S).fill(0));
+  const { idx, val } = sparseColumns(branches.map((k) => sums.get(k)!), S);
   if (kind === 'Unweighted UniFrac') {
-    const pres = branches.map((k) => { const v = sums.get(k)!; const p = new Uint8Array(S); for (let j = 0; j < S; j++) p[j] = v[j] > 0 ? 1 : 0; return p; });
     for (let a = 0; a < S; a++)
       for (let b = a + 1; b < S; b++) {
-        let uniq = 0, obs = 0;
-        for (let i = 0; i < branches.length; i++) {
-          const pa = pres[i][a], pb = pres[i][b];
-          if (pa | pb) { obs += L[i]; if (pa ^ pb) uniq += L[i]; }
+        const ia = idx[a], ib = idx[b], la = ia.length, lb = ib.length;
+        let i = 0, j = 0, uniq = 0, obs = 0;
+        while (i < la || j < lb) {
+          const x = i < la ? ia[i] : end, y = j < lb ? ib[j] : end;
+          if (x === y) { obs += L[x]; i++; j++; }
+          else if (x < y) { obs += L[x]; uniq += L[x]; i++; }
+          else { obs += L[y]; uniq += L[y]; j++; }
         }
         D[a][b] = D[b][a] = obs > 0 ? uniq / obs : 0;
       }
@@ -103,35 +119,41 @@ export function unifrac(tree: PhyloTree, m: TreeMatch, ds: Dataset, sampleIdx: n
   }
   // proportions per sample
   const rootSum = sums.get(m.root)!;
-  const prop = branches.map((k) => { const v = sums.get(k)!; const p = new Float64Array(S); for (let j = 0; j < S; j++) p[j] = rootSum[j] > 0 ? v[j] / rootSum[j] : 0; return p; });
+  val.forEach((v, a) => { for (let k = 0; k < v.length; k++) v[k] /= rootSum[a]; });
   if (kind === 'Weighted UniFrac') {
     // denominator: sum over tips of root-to-tip distance × (pA + pB)
     const depth = new Map<number, number>();
     for (let x = m.post.length - 1; x >= 0; x--) { const k = m.post[x]; depth.set(k, k === m.root ? 0 : depth.get(tree.parent[k])! + tree.length[k]); }
-    const tips = [...m.tipRow.keys()];
-    const tipProp = tips.map((k) => { const v = sums.get(k)!; const p = new Float64Array(S); for (let j = 0; j < S; j++) p[j] = rootSum[j] > 0 ? v[j] / rootSum[j] : 0; return p; });
-    const tipDepth = tips.map((k) => depth.get(k)!);
     const denomPart = new Float64Array(S);
-    tips.forEach((_, t) => { for (let j = 0; j < S; j++) denomPart[j] += tipDepth[t] * tipProp[t][j]; });
+    for (const k of m.tipRow.keys()) {
+      const v = sums.get(k)!, d = depth.get(k)!;
+      for (let j = 0; j < S; j++) if (rootSum[j] > 0) denomPart[j] += d * (v[j] / rootSum[j]);
+    }
     for (let a = 0; a < S; a++)
       for (let b = a + 1; b < S; b++) {
-        let u = 0;
-        for (let i = 0; i < branches.length; i++) u += L[i] * Math.abs(prop[i][a] - prop[i][b]);
+        const ia = idx[a], ib = idx[b], va = val[a], vb = val[b], la = ia.length, lb = ib.length;
+        let i = 0, j = 0, u = 0;
+        while (i < la || j < lb) {
+          const x = i < la ? ia[i] : end, y = j < lb ? ib[j] : end;
+          if (x === y) u += L[x] * Math.abs(va[i++] - vb[j++]);
+          else if (x < y) u += L[x] * va[i++];
+          else u += L[y] * vb[j++];
+        }
         const den = denomPart[a] + denomPart[b];
         D[a][b] = D[b][a] = den > 0 ? u / den : 0;
       }
     return D;
   }
-  // generalised UniFrac, alpha = 0.5
-  const alpha = 0.5;
+  // generalised UniFrac, alpha = 0.5: each branch weighs length × (pA + pB)^0.5
   for (let a = 0; a < S; a++)
     for (let b = a + 1; b < S; b++) {
-      let num = 0, den = 0;
-      for (let i = 0; i < branches.length; i++) {
-        const s = prop[i][a] + prop[i][b];
-        if (s <= 0) continue;
-        const w = L[i] * Math.pow(s, alpha);
-        num += w * Math.abs((prop[i][a] - prop[i][b]) / s);
+      const ia = idx[a], ib = idx[b], va = val[a], vb = val[b], la = ia.length, lb = ib.length;
+      let i = 0, j = 0, num = 0, den = 0;
+      while (i < la || j < lb) {
+        const x = i < la ? ia[i] : end, y = j < lb ? ib[j] : end;
+        const pa = x <= y ? va[i++] : 0, pb = y <= x ? vb[j++] : 0, s = pa + pb;
+        const w = L[x < y ? x : y] * Math.sqrt(s);
+        num += w * Math.abs((pa - pb) / s);
         den += w;
       }
       D[a][b] = D[b][a] = den > 0 ? num / den : 0;
