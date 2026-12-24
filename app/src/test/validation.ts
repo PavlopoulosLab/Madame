@@ -8,6 +8,8 @@ import { diagnostics, clrEvidence } from '../lib/core/diagnostics';
 import { mulberry32, randPoisson } from '../lib/stats/stats';
 import { makeArchive } from '../features/reproduce/archive';
 import { unzipSync, strFromU8 } from 'fflate';
+import { barsPlace, coloniesPlace, columnsPlace, mapPlace, marksOf, shareOut, wingsOf, wingsPlace } from '../features/home/places';
+import { PALETTES } from '../ui/palette';
 import type { Dataset, Settings } from '../lib/core/types';
 
 const read = (file:string) => readFileSync('../validation/'+file+'.tsv','utf8');
@@ -303,3 +305,23 @@ import './pages';
   assert.ok(Number.isFinite(both.omnibusP)&&Number.isNaN(mirkat([zero,flat],y,null,'D',99).omnibusP));
 }
 console.log('Association tests without variation passed');
+
+// the picture on the first page shows real shares: no mark is lost, and the wings are as long as the group means
+{
+  assert.deepEqual(shareOut([.5,.25],8),[4,2,2]); assert.deepEqual(shareOut([1/3,1/3],10).reduce((a,b)=>a+b),10); assert.deepEqual(shareOut([0,0],5),[0,0,5]);
+  const shares=[[.6,.1],[.4,.3],[.1,.8],[.1,.6]], side:(0|1|null)[]=[0,0,1,1], marks=marksOf(shares,20), box={w:800,h:300};
+  assert.equal(marks.length,80); for (let j=0;j<4;j++) assert.equal(marks.filter(m=>m.sample===j).length,20);
+  const wings=wingsOf(shares,side,2); assert.deepEqual(wings.map(w=>w.taxon),[1,0]); assert.ok(Math.abs(wings[0].b-.7)<1e-12&&Math.abs(wings[0].a-.2)<1e-12);
+  const at=mapPlace([[0,0],[1,0],[0,1],[1,1]],10,box); assert.ok(Math.abs(Math.hypot(at[0].x-at[1].x,at[0].y-at[1].y)-Math.hypot(at[0].x-at[2].x,at[0].y-at[2].y))<1e-9);
+  for (const p of [columnsPlace(marks,4,20,box),coloniesPlace(marks,at,10,20),wingsPlace(marks,side,wings,200,20,box)]) {
+    assert.equal(p.length,80); assert.ok(p.every(q=>[q.x,q.y,q.w,q.h].every(Number.isFinite))); assert.ok(p.every(q=>q.alpha===0||(q.x>=0&&q.x<=800&&q.y>=0&&q.y<=300)));
+  }
+  const w=wingsPlace(marks,side,wings,200,20,box), end=(t:number,s:number)=>Math.max(...w.filter((_,k)=>marks[k].taxon===t&&side[marks[k].sample]===s).map(p=>Math.abs(p.x-400)+p.w/2))-100;
+  for (const [t,side2,mean] of [[1,1,.7],[0,0,.5],[0,1,.1],[1,0,.2]]) assert.ok(Math.abs(end(t,side2)-286*mean/.7)<2.5);
+  for (const b of barsPlace(side,wings,200,20,box)) { const m=wings.find(v=>v.taxon===b.taxon)!; assert.ok(Math.abs(b.w-286*(b.side?m.b:m.a)/.7)<1e-9); }
+  const same=mapPlace([[0,0],[0,0],[0,0]],10,box); assert.ok(Math.hypot(same[0].x-same[1].x,same[0].y-same[1].y)>5&&Math.hypot(same[1].x-same[2].x,same[1].y-same[2].y)>5);
+}
+console.log('Home picture passed');
+
+// every colour of a palette is used once, so that two taxa never look the same
+for (const [id,p] of Object.entries(PALETTES)) assert.equal(new Set(p.colors.map(c=>c.toLowerCase())).size,p.colors.length,`palette ${id} repeats a colour`);

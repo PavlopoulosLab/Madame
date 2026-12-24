@@ -1,33 +1,29 @@
-// The first page: the question MADAME answers, asked with the data that are open; the five steps; every other topic.
+// The first page: three questions, answered with the data that are open; the five steps; every other topic.
 import type { Ctx } from '../../app/context';
 import { STEPS } from '../../app/navigation';
 import { Topics } from '../../app/StepPath';
-import { CommunityPicture, ToolMark } from '../../ui';
+import { ToolMark } from '../../ui';
+import { Crowd } from './Crowd';
 import './home.css';
 
 const READS = ['qiime2', 'dada2', 'biobakery', 'kraken2', 'bracken', 'mgnify', 'picrust2'];
 
 export default function Home({ ctx }: { ctx: Ctx }) {
-  const { proc, dsAll } = ctx;
+  const { proc } = ctx;
   return (
     <div className="home">
       <section className="home-top">
+        <h1>Ask your microbes.</h1>
         <div className="home-intro">
-          <h1>What lives in your samples, and what changes?</h1>
-          <div>
-            <p>Bring the abundance table your pipeline made. MADAME walks you from checking it to a finished figure, test and methods text, for 16S, shotgun, viral and genome data. The analysis runs in your browser; your data leave it only if you share them or call an online service.</p>
-            <div className="home-start">
-              <button className="btn big tape-btn" onClick={() => ctx.goto('data')}>Analyse your data</button>
-              <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Open a published study</button>
-              <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try a tutorial</button>
-            </div>
+          <p>MADAME turns your 16S, shotgun, viral or genome table into figures, statistics and a methods text. No code, no login. The analysis runs in your browser; your data leave it only if you share them or call an online service.</p>
+          <div className="home-start">
+            <button className="btn big tape-btn" onClick={() => ctx.goto('data')}>Analyse your data</button>
+            <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Open a published study</button>
+            <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try a tutorial</button>
           </div>
         </div>
-        {proc.samples.length > 0 && proc.taxa.length > 0 && <>
-          <CommunityPicture proc={proc} groups={ctx.groups} levels={ctx.levels} onOpen={() => ctx.goto('composition')} />
-          <p className="home-caption">{dsAll.name}. Each column is a sample, each colour a taxon, and the pale part all the others. <button className="link-btn" onClick={() => ctx.goto('composition')}>Open it in Composition</button></p>
-        </>}
       </section>
+      {proc.samples.length > 0 && proc.taxa.length > 0 && <Crowd ctx={ctx} />}
       <section className="home-part">
         <h2>From table to report in five steps</h2>
         <ol className="home-steps">

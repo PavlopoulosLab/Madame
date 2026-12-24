@@ -1,31 +1,56 @@
-/* The first page: the open data, drawn large on the green of the header, and the way through the app below it. */
-.home-top { background: var(--bottle); color: var(--on-bottle); padding: 40px clamp(20px, 5vw, 72px) 36px; }
-.home-intro { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px 64px; align-items: end; margin-bottom: 44px; }
-.home-top h1 { margin: 0; font-size: clamp(36px, 5.4vw, 76px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; }
-.home-intro p { margin: 0 0 22px; max-width: 60ch; font-size: 17.5px; line-height: 1.55; }
-.home-start { display: flex; flex-wrap: wrap; gap: 10px; }
+/* The first page: one line across the green of the header, then the open data as microbes on a light bench. The question
+   that is being answered takes the colour of the bench, as the open step does in the path of steps. */
+.home { --edge: max(clamp(20px, 4vw, 60px), calc((100% - 1560px) / 2)); }
+.home-top { background: var(--bottle); color: var(--on-bottle); padding: 6px var(--edge) 0; }
+.home-top h1 { margin: 0 0 clamp(12px, 2vh, 24px) -.04em; font-size: clamp(48px, min(10.1vw, 16vh), 176px); line-height: .98; font-weight: 1000; letter-spacing: -.045em; text-wrap: balance; }
+.home-intro { display: flex; align-items: center; justify-content: space-between; gap: 18px 56px; padding-bottom: clamp(16px, 2.6vh, 32px); }
+.home-intro p { margin: 0; max-width: 68ch; font-size: 17px; line-height: 1.5; }
+.home-start { flex: none; display: flex; flex-wrap: wrap; gap: 10px; }
 .home-start .btn.big { padding-inline: 18px; }
 .home-top .btn { border-color: rgb(255 255 255 / .45); background: none; color: inherit; }
 .home-top .btn:hover { border-color: currentColor; background: rgb(255 255 255 / .12); }
 .home-top .tape-btn { border-color: var(--tape); background: var(--tape); color: var(--on-tape); }
 .home-top .tape-btn:hover { border-color: var(--tape-strong); background: var(--tape-strong); }
-.home-top :focus-visible { outline-color: var(--tape); }
-.home-caption { margin: 10px 0 0; font-size: 14.5px; }
-.home-caption .link-btn { color: inherit; }
+.home-top :focus-visible, .crowd-ask :focus-visible { outline-color: var(--tape); }
 
-.community { margin: 0; }
-.community svg { display: block; width: 100%; height: clamp(180px, 34vh, 330px); cursor: pointer; }
-.community g { transition: transform 1.5s cubic-bezier(.6, 0, .2, 1); }
-.community-rest { fill: rgb(255 255 255 / .86); } /* light, so that every palette stands out on the green */
-.community rect { transition: opacity .15s; }
-.community-groups { display: flex; gap: 3px; margin-top: 6px; opacity: 0; transition: opacity .5s 1.5s; }
-.sorted .community-groups { opacity: 1; }
-.community-groups span { min-width: 0; padding: 3px 8px; background: rgb(255 255 255 / .16); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.community figcaption { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 14px; font-style: italic; }
-.community figcaption i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 2px; box-shadow: 0 0 0 1px rgb(255 255 255 / .55); }
+/* light in both themes: the taxon colours are chosen for a light ground */
+.crowd { --bench: #f3f8f7; --bench-ink: #152726; --bench-soft: #48605d; background: var(--bottle); }
+.crowd-ask { display: flex; gap: 4px; padding: 0 max(8px, calc(var(--edge) - 12px)); }
+.crowd-ask button { min-width: 0; padding: 10px clamp(12px, 1.6vw, 26px) 12px; border: 0; border-radius: 12px 12px 0 0; background: none; color: var(--on-bottle); font-size: clamp(17px, 2.1vw, 32px); font-weight: 900; letter-spacing: -.02em; line-height: 1.15; text-align: left; cursor: pointer; }
+.crowd-ask button:hover:not(:disabled) { background: rgb(255 255 255 / .14); }
+.crowd-ask button[aria-pressed=true], .crowd-ask button[aria-pressed=true]:hover { background: var(--bench); color: var(--bench-ink); }
+.crowd-ask small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.crowd-ask button:disabled { opacity: .55; cursor: not-allowed; }
+.crowd-stage { padding: 14px var(--edge) 20px; background: var(--bench); color: var(--bench-ink); color-scheme: light; }
+.crowd-stage :focus-visible { outline-color: #0f766e; }
+.crowd-say { display: grid; margin: 0 0 12px; font-size: 15.5px; }
+.crowd-say p { grid-area: 1 / 1; margin: 0; overflow-wrap: anywhere; }
+.crowd-say .spare { visibility: hidden; }
+.crowd-say .link-btn { display: inline-block; color: #0b5f58; font-weight: 700; }
+.crowd-plot { position: relative; padding-bottom: 32px; }
+.crowd-plot canvas { display: block; width: 100%; height: clamp(210px, calc(62vh - 225px), 460px); }
+.crowd-bands { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 3px; height: 26px; font-size: 14px; font-weight: 800; line-height: 26px; }
+.crowd-bands span { min-width: 0; padding: 0 8px; background: #d8e5e2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crowd-plot.alike { padding-bottom: 0; }
+.crowd-bands.rings { position: static; flex-wrap: wrap; gap: 0 20px; justify-content: center; height: auto; padding-top: 6px; }
+.crowd-bands.rings span { padding: 0; background: none; white-space: normal; overflow: visible; }
+.crowd-bands.rings i { display: inline-block; width: 15px; height: 15px; margin-right: 7px; border: 3px solid; border-radius: 50%; vertical-align: -2px; }
+.crowd-bands.two span { flex: 1; }
+.crowd-bands.two span:first-child { text-align: right; }
+.crowd-names { position: absolute; inset: 0 0 32px; display: grid; grid-auto-rows: minmax(0, 1fr); justify-content: center; margin: 0; padding: 0; list-style: none; text-align: center; line-height: 1.15; pointer-events: none; animation: crowd-in .5s .8s both; }
+@media (prefers-reduced-motion: reduce) { .crowd-names { animation: none; } }
+.crowd-names li { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; align-items: center; min-height: 0; padding: 0 8px; pointer-events: auto; }
+.crowd-names span:first-child { text-align: left; }
+.crowd-names span:last-child { text-align: right; }
+.crowd-names b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-style: italic; }
+.crowd-names span { font-size: 12.5px; color: var(--bench-soft); font-variant-numeric: tabular-nums; }
+@keyframes crowd-in { from { opacity: 0; } }
+.crowd-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 14px; font-style: italic; }
+.crowd-key .what { font-style: normal; font-weight: 800; }
+.crowd-key i { display: inline-block; width: 18px; height: 9px; margin-right: 6px; border-radius: 5px; }
 
 .home { background: var(--sheet); }
-.home-part { max-width: 1440px; margin: 0 auto; padding: 48px clamp(20px, 5vw, 72px) 0; }
+.home-part { padding: 48px var(--edge) 0; }
 .home-part:last-child { padding-bottom: 56px; }
 .home-part h2 { margin: 0 0 22px; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; }
 .home-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
@@ -41,10 +66,16 @@
 .home-reads p { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 0 0 14px; }
 .home-reads .tool-mark.text { font-size: 17px; }
 @media (max-width: 900px) {
-  .home-top { padding-top: 26px; }
-  .home-intro { grid-template-columns: minmax(0, 1fr); margin-bottom: 30px; }
+  .home-start { flex: initial; }
+  .home-intro { flex-direction: column; align-items: flex-start; }
   .home-steps { grid-template-columns: minmax(0, 1fr); }
   .home-steps li:not(:last-child)::after { top: 43px; bottom: 0; left: 20px; right: auto; width: 3px; height: auto; }
   .home-steps button { display: grid; grid-template-columns: 43px minmax(0, 1fr); column-gap: 14px; padding-bottom: 22px; }
   .home-steps .path-n { grid-row: 1 / 3; margin: 0; }
 }
+.crowd-plot.narrow .crowd-names li { grid-template-columns: 1fr 1fr; gap: 0 14px; align-content: center; padding: 0 4px; }
+.crowd-plot.narrow .crowd-names b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; grid-column: 1 / -1; order: -1; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.05; }
+.crowd-plot.narrow .crowd-names span { font-size: 12px; line-height: 1.1; }
+.crowd-plot.narrow .crowd-names span:first-child { text-align: right; }
+.crowd-plot.narrow .crowd-names span:last-child { text-align: left; }
+@media (max-width: 780px) { .crowd-plot canvas { height: 410px; } }

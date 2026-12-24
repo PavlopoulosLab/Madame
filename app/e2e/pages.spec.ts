@@ -1,7 +1,7 @@
 // Every page of the menu opens on the example, on a desktop and on a phone, without console errors and without the
 // page scrolling sideways. The specialist pages are also opened with the data they are made for.
 import { WORKSPACE, parentOf, viewOf, type TabId } from '../src/app/navigation';
-import { expect, expectNoSidewaysScroll, test, openStep, steps } from './helpers';
+import { expect, expectNoSidewaysScroll, openSession, session, test, openStep, steps } from './helpers';
 
 const PHONE = { width: 375, height: 812 }, DESKTOP = { width: 1440, height: 900 };
 
@@ -67,4 +67,31 @@ test('help has one title and opens at the topic in the address', async ({ page }
   await page.goto('/#help/check');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Help']);
   await expect(page.locator('#help-check')).toBeInViewport();
+});
+
+test('the first page answers three questions with the open data, and names what the session buttons do', async ({ page }) => {
+  await page.goto('/#home');
+  await expect(page.getByRole('banner').getByText('Open session')).toBeVisible();
+  await expect(page.getByRole('banner').getByText('Save session')).toBeVisible();
+  const picture = page.locator('.crowd'), said = picture.locator('.crowd-say p[aria-live]'), ask = (q: string) => picture.getByRole('button', { name: q });
+  await expect(ask('Who is there?')).toHaveAttribute('aria-pressed', 'true');
+  await expect(said).toContainText('Each column is one of 50 samples');
+  await ask('Which samples are alike?').click();
+  await expect(said).toContainText('Each colony is one of 50 samples, ringed');
+  await ask('What differs?').click();
+  await expect(picture.locator('.crowd-names li')).toHaveCount(10);
+  await expect(picture.locator('.crowd-names li').first()).toContainText('Escherichia-Shigella');
+  await picture.getByRole('button', { name: 'Test the differences' }).click();
+  await expect(page).toHaveURL(/#differential$/);
+  // a study with more samples than are drawn: the means are those of all samples, and the smallest group stays
+  const n = 300, small = (j: number) => j >= n - 2, a = (j: number) => (small(j) ? 50 : j % 2 ? 10 : 30);
+  const samples = Array.from({ length: n }, (_, j) => `S${j}`);
+  await openSession(page, session('home', { samples, group: samples.map((_, j) => (small(j) ? 'Case' : 'Control')), taxa: ['A', 'B'], counts: [samples.map((_, j) => a(j)), samples.map((_, j) => 100 - a(j))] }));
+  await expect(said).toContainText('one of 120 samples picked from all 300');
+  await ask('What differs?').click();
+  await expect(picture.locator('.crowd-names li').first()).toContainText(/20\.0%\s*A\s*50\.0%/);
+  // one sample without metadata: the questions that cannot be answered say what they need
+  await openSession(page, session('home', { samples: ['S1'], group: [], taxa: ['A', 'B'], counts: [[30], [70]] }));
+  await expect(ask('Which samples are alike?')).toBeDisabled();
+  await expect(ask('What differs?')).toBeDisabled();
 });
