@@ -6,7 +6,7 @@ import { mean } from '../../lib/stats/stats';
 import { ON_TINT, tint } from './chart';
 import { levelName } from './names';
 import { meanAbundance, taxTree, type TaxNode as Node } from './taxonomyTree';
-import { Figure, TAXON_COLORS, esc, fmtPct, hideTip, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Figure, TAXON_COLORS, em, esc, fitName, fmtPct, hideTip, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 
 type Source = { kind: 'group' | 'sample'; key: string };
 
@@ -74,13 +74,12 @@ export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] 
 
 /** Krona-style label fitting: curved along the arc when the segment is wide, radial when it is deep, the largest font
  * (12 to 10) at which the whole name fits, and a shortened name (6+ characters) only when nothing else fits. */
-const CHAR_W = 0.56;
 export function fitLabel(name: string, a0: number, a1: number, rMid: number, ring: number, least = 10): { mode: 'arc' | 'radial'; size: number; text: string } | null {
   const along = (a1 - a0) * rMid - 6; // usable length along the arc
   const across = ring - 8; // usable length along the radius
   for (const size of [12, 11, 10]) {
     if (size < least) break;
-    const w = name.length * size * CHAR_W;
+    const w = em(name) * size;
     const arcOk = w <= along && ring >= size + 4;
     const radOk = w <= across && (a1 - a0) * rMid >= size + 2;
     if (arcOk && (!radOk || along >= across)) return { mode: 'arc', size, text: name };
@@ -90,9 +89,9 @@ export function fitLabel(name: string, a0: number, a1: number, rMid: number, rin
   // shorten at the smallest size in the roomier direction, if at least 6 characters fit
   const size = least;
   const arcRoom = ring >= size + 4 ? along : 0, radRoom = (a1 - a0) * rMid >= size + 2 ? across : 0;
-  const room = Math.max(arcRoom, radRoom), n = Math.floor(room / (size * CHAR_W));
-  if (n < 7) return null; // at least 6 characters and the ellipsis, or no label (the tooltip names it)
-  return { mode: arcRoom >= radRoom ? 'arc' : 'radial', size, text: name.slice(0, n - 1) + '…' };
+  const text = fitName(name, Math.max(arcRoom, radRoom) / size);
+  if (text.length < 7) return null; // at least 6 characters and the ellipsis, or no label (the tooltip names it)
+  return { mode: arcRoom >= radRoom ? 'arc' : 'radial', size, text };
 }
 
 function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node; focus: string; setFocus: (s: string) => void; color: Map<string, string> }) {

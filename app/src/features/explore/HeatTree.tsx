@@ -9,7 +9,7 @@ import { depthNames } from './names';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { PAGE_W, textWidth, thinRim } from './chart';
-import { About, Figure, Seg, diverging, esc, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc } from '../../ui';
+import { About, Figure, Seg, diverging, esc, fitName, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc } from '../../ui';
 
 export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
@@ -58,10 +58,15 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   const wanted = labels === 'none' ? [] : nodes.filter((n) => (labels === 'all' ? n.depth > 1 : !n.children ? isSig(n.data) : n.depth === 2 || (isSig(n.data) && n.depth === laid.height - 1)));
   const leaves = wanted.filter((n) => !n.children).sort(byWeight);
   const rim = layout === 'radial' ? thinRim(leaves, (n) => n.x, 14 / R) : leaves.reduce<typeof leaves>((kept, n) => (kept.every((k) => Math.abs(k.x - n.x) >= 13) ? [...kept, n] : kept), []);
+  // a name at the rim ends before the picture does: above and below there is less room than at the sides
+  const rimName = (n: d3.HierarchyPointNode<TreeNodeStat>) => {
+    const room = layout === 'radial' ? H / 2 / Math.max(0.01, Math.abs(Math.cos(n.x))) - n.y : H / 2 - pos(n)[1];
+    return fitName(trunc(n.data.name, 24), (room - size(n.data.meanAll) - 10) / 12);
+  };
   const taken = [
     ...nodes.map((n) => { const [x, y] = pos(n); return { x, y, r: size(n.data.meanAll) }; }),
     ...rim.flatMap((n) => { const [x, y] = pos(n), a = layout === 'radial' ? n.x - Math.PI / 2 : Math.PI / 2, r0 = size(n.data.meanAll) + 4;
-      return Array.from({ length: Math.ceil(textWidth(trunc(n.data.name, 24), 12) / 6) + 1 }, (_, k) => ({ x: x + (r0 + k * 6) * Math.cos(a), y: y + (r0 + k * 6) * Math.sin(a), r: 6 })); }),
+      return Array.from({ length: Math.ceil(textWidth(rimName(n), 12) / 6) + 1 }, (_, k) => ({ x: x + (r0 + k * 6) * Math.cos(a), y: y + (r0 + k * 6) * Math.sin(a), r: 6 })); }),
   ];
   const inner = placeLabels(wanted.filter((n) => n.children).sort((a, b) => a.depth - b.depth || byWeight(a, b)).map((n) => { const [x, y] = pos(n), side = x < 0 ? 'left' as const : 'right' as const; return { key: n.data.id, x: x + (side === 'left' ? -1 : 1) * Math.max(0, size(n.data.meanAll) - 5), y, text: trunc(n.data.name, 24), fontSize: 12, side }; }),
     { x0: -W / 2, x1: W / 2, y0: -H / 2, y1: H / 2 }, taken);
@@ -97,7 +102,7 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
             const deg = layout === 'radial' ? (n.x * 180) / Math.PI - 90 : 90;
             const flip = layout === 'radial' && n.x > Math.PI;
             return <text key={'t' + s.id} transform={`translate(${x},${y}) rotate(${deg}) translate(${off},0) rotate(${flip ? 180 : 0})`} textAnchor={flip ? 'end' : 'start'} dy="0.32em" fontSize={12}
-              fontWeight={isSig(s) ? 700 : 400} style={{ ...halo, fill: isSig(s) ? (s.log2fc > 0 ? 'var(--coral-ink)' : s.log2fc < 0 ? 'var(--teal)' : undefined) : undefined }}>{trunc(s.name, 24)}</text>;
+              fontWeight={isSig(s) ? 700 : 400} style={{ ...halo, fill: isSig(s) ? (s.log2fc > 0 ? 'var(--coral-ink)' : s.log2fc < 0 ? 'var(--teal)' : undefined) : undefined }}>{rimName(n)}</text>;
           })}
           {inner.map((l) => <g key={'t' + l.key} style={{ pointerEvents: 'none' }}>
             {l.moved && <line x1={l.px} y1={l.py} x2={l.anchor === 'start' ? l.x - 2 : l.x + 2} y2={l.y - 4} stroke="var(--muted)" strokeWidth={0.8} />}

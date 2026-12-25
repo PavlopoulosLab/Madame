@@ -155,8 +155,8 @@ export function FigureStylePanel({ fs, onClose }: { fs: ReturnType<typeof useFig
       <Slider label="Axis labels" value={s.axis} min={0.6} max={2} step={0.05} fmt={pct} onChange={(v) => up({ axis: v })} />
       <Slider label="Legend" value={s.legend} min={0.7} max={2} step={0.05} fmt={pct} onChange={(v) => up({ legend: v })} />
       <div className="cp-row small">Font
-        <select value={s.font} onChange={(e) => up({ font: e.target.value as FigStyle['font'] })}>
-          <option value="default">App font</option><option value="arial">Arial</option><option value="helvetica">Helvetica</option><option value="times">Times New Roman</option><option value="mono">Monospace</option>
+        <select value={s.font === 'arial' ? 'default' : s.font} onChange={(e) => up({ font: e.target.value as FigStyle['font'] })}>
+          <option value="default">Arial</option><option value="helvetica">Helvetica</option><option value="times">Times New Roman</option><option value="mono">Monospace</option>
         </select>
       </div>
       <label className="cp-row small"><span>Bold text</span><input type="checkbox" checked={s.bold} onChange={(e) => up({ bold: e.target.checked })} /></label>

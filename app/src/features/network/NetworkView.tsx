@@ -1,6 +1,6 @@
 // Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { esc, hideTip, showTip, trunc } from '../../ui';
+import { em, esc, hideTip, showTip, trunc } from '../../ui';
 import { layoutD3, layoutKey, type Layout, type Pos } from './layouts';
 import { runTask } from '../../workers/pool';
 
@@ -62,7 +62,7 @@ function placeLabels(items: VNode[], nodes: VNode[], pos: Pos, fs: number, H: nu
   for (const n of items) {
     const p = pos.get(n.id);
     if (!p) continue;
-    const text = trunc(n.label, 24), w = text.length * fs * 0.54, r = n.size + 3, d = r * 0.7;
+    const text = trunc(n.label, 24), w = em(text) * fs, r = n.size + 3, d = r * 0.7;
     const spots = ([[0, -r, 'middle'], [0, r + fs * 0.8, 'middle'], [r, fs * 0.35, 'start'], [-r, fs * 0.35, 'end'],
       [d, -d, 'start'], [-d, -d, 'end'], [d, d + fs * 0.8, 'start'], [-d, d + fs * 0.8, 'end']] as const).map(([dx, dy, anchor]) => {
       const x = p.x + dx, y = p.y + dy, x0 = anchor === 'middle' ? x - w / 2 : anchor === 'start' ? x : x - w;

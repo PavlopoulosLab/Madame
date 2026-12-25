@@ -3,6 +3,7 @@
 import type { SVGProps } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
+import { em } from '../../ui';
 import { levelName } from './names';
 
 /** the width of the page's content on a 1440 px screen: a chart this wide is drawn at its own size, text included */
@@ -10,7 +11,7 @@ export const PAGE_W = 1140;
 /** a wider chart keeps its size and scrolls sideways; a slightly wider one still shrinks to fit */
 export const tooWide = (w: number) => (w > PAGE_W + 100 ? 'fixed' : undefined);
 
-export const textWidth = (s: string, size = 11) => s.length * size * 0.56;
+export const textWidth = (s: string, size = 11) => em(s) * size;
 export const widest = (texts: string[], size = 11) => texts.reduce((w, t) => Math.max(w, textWidth(t, size)), 0);
 
 /** The colour of a phylum, lighter for every rank below it, and light enough for dark text at every rank. */

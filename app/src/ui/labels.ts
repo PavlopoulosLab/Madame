@@ -1,6 +1,8 @@
 // Greedy label placement for scatter plots: each label is tried beside its point (preferred side first, then the
 // other side, then shifted up or down in steps) and kept at the first spot that overlaps neither an earlier label
 // nor the plot edge. Labels that had to move get a leader line back to their point.
+import { em } from './format';
+
 export interface LabelIn { x: number; y: number; text: string; side?: 'left' | 'right'; fontSize?: number; key: string }
 export interface LabelOut { key: string; text: string; x: number; y: number; anchor: 'start' | 'end'; px: number; py: number; moved: boolean }
 
@@ -13,7 +15,7 @@ export function placeLabels(items: LabelIn[], bounds: { x0: number; x1: number; 
     avoid.some((c) => c.x + c.r > b.x0 && c.x - c.r < b.x1 && c.y + c.r > b.y0 && c.y - c.r < b.y1);
   for (const it of items) {
     const fs = it.fontSize ?? 10;
-    const w = it.text.length * fs * 0.56 + 2, h = fs + 2;
+    const w = em(it.text) * fs + 2, h = fs + 2;
     const sides: ('left' | 'right')[] = it.side === 'left' ? ['left', 'right'] : ['right', 'left'];
     let placed: LabelOut | null = null;
     for (const dy of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5].map((k) => k * (h + 1))) {
