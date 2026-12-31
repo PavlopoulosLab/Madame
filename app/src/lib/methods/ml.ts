@@ -82,14 +82,13 @@ export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alp
   return { b0, beta };
 }
 
-/** glmnet's default lambda path for logistic regression: λmax = max|x'(y−ȳ)|/(n·α), down to 0.01·λmax (log-spaced; ratio 1e-4 when n > p). */
-export function lambdaPath(X: Float64Array[], y: number[], alpha: number, nLambda: number): number[] {
+/** glmnet's default lambda path for logistic regression: λmax = max|x'(y−ȳ)|/(n·α), down to ratio·λmax, log-spaced (0.01, or 1e-4 when n > p). */
+export function lambdaPath(X: Float64Array[], y: number[], alpha: number, nLambda: number, ratio = X.length > X[0].length ? 1e-4 : 1e-2): number[] {
   const n = X.length, p = X[0].length;
   const ybar = y.reduce((a, b) => a + b, 0) / n;
   let mx = 0;
   for (let j = 0; j < p; j++) { let s = 0; for (let i = 0; i < n; i++) s += X[i][j] * (y[i] - ybar); mx = Math.max(mx, Math.abs(s) / n); }
   const lmax = mx / Math.max(alpha, 1e-3);
-  const ratio = n > p ? 1e-4 : 1e-2;
   return Array.from({ length: nLambda }, (_, k) => lmax * Math.pow(ratio, k / (nLambda - 1)));
 }
 
@@ -238,8 +237,9 @@ export function trainModel(relTrain: Float64Array[], yTrain: number[], o: MLOpti
     const Ti = project(training,cols,o.norm), npi = fitNorm(Ti);
     const Xi = applyNorm(Ti,npi), Xt = applyNorm(project(te.map(i=>relTrain[i]),cols,o.norm),npi);
     const labels = tr.map(i=>yTrain[i]), truth = te.map(i=>yTrain[i]);
-    // Tune by path position. Each split computes its own penalty scale.
-    const path = lambdaPath(Xi, labels, o.alpha, o.nLambda);
+    // Tune by path position. Each split computes its own penalty scale, but spans the range of the final path:
+    // a split can have fewer samples than taxa when the whole training set has more.
+    const path = lambdaPath(Xi, labels, o.alpha, o.nLambda, lams[lams.length - 1] / lams[0]);
     let fit: ENFit | undefined;
     path.forEach((l,k) => {
       fit = enetLogistic(Xi, labels, l, o.alpha, fit);

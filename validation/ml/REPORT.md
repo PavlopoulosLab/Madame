@@ -2,7 +2,7 @@
 
 Generated 2026-11-30. R 4.5, glmnet 5.2, pROC 1.19.1, PRROC, SIAMCAT (local library in `validation/Rlib`).
 
-1. **Elastic-net logistic regression vs `glmnet`.** Simulated data (n = 80, p = 30, 5 true signals), 12 fits (alpha 1 / 0.5 / 0.1 × lambda 0.2 / 0.08 / 0.03 / 0.01), `standardize = FALSE`, `thresh = 1e-14`. Maximum absolute coefficient difference 2.5e-7 over all fits (per fit 1e-9 to 2.5e-7): the same solution up to the convergence tolerance.
+1. **Elastic-net logistic regression vs `glmnet`.** Simulated data (n = 80, p = 30, 5 true signals), 12 fits (alpha 1 / 0.5 / 0.1 × lambda 0.2 / 0.08 / 0.03 / 0.01), `standardize = FALSE`, `thresh = 1e-14`. Maximum absolute coefficient difference 2.6e-7 over all fits: the same solution up to the convergence tolerance.
 2. **AUROC and DeLong 95% CI vs `pROC`.** AUC 0.783208 vs 0.783208; DeLong CI [0.680476, 0.885940] in both: identical.
 3. **Area under the precision-recall curve vs `PRROC`.** MADAME reports average precision (the step-wise sum used by scikit-learn) 0.7368; PRROC gives 0.7372 (integral) and 0.7377 (Davis-Goadrich interpolation). The small gap is the expected difference between the step-wise and interpolated definitions.
 4. **Whole cross-validation pipeline vs `SIAMCAT`** (abundance filter 0.001, `log.std` normalisation with `log.n0 = 1e-5` and `sd.min.q = 0.1`, LASSO, 5-fold CV × 5 repeats, three seeds):

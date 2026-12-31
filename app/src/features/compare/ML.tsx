@@ -18,6 +18,10 @@ type Model = 'lasso' | 'enet' | 'ridge';
 const ALPHA: Record<Model, number> = { lasso: 1, enet: 0.5, ridge: 0 };
 const MODEL_NAME: Record<Model, string> = { lasso: 'LASSO (α = 1)', enet: 'Elastic net (α = 0.5)', ridge: 'Ridge (α = 0)' };
 
+/** DeLong gives an interval without width for complete separation and for a constant prediction: that is no estimate of the uncertainty. */
+const flat = (ci: [number, number]) => ci[0] === ci[1];
+const range = (auc: number, ci: [number, number], digits = 3) => (!flat(ci) ? `${ci[0].toFixed(digits)}–${ci[1].toFixed(digits)}` : auc === 0.5 ? 'none (same prediction for every sample)' : 'none (complete separation)');
+
 interface Setup { model: Model; norm: Norm; folds: number; repeats: number; seed: number; block: string }
 // The choices of the last visit: results are kept when the page is left, and are found again only with the same choices.
 let last: { analysis: string; setup: Setup } | null = null;
@@ -91,7 +95,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
         {ran && ran !== key && !current && !task.busy && <p className="small muted">The choices above changed since the last run. Run it again to update the result.</p>}
         {current && <>
           <div className="stats">
-            <div className="stat"><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{current.cv.auc.ci[0].toFixed(2)}–{current.cv.auc.ci[1].toFixed(2)}] approximate 95% interval, test cases only</span></div>
+            <div className="stat"><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{range(current.cv.auc.auc, current.cv.auc.ci, 2)}] approximate 95% interval, test cases only</span></div>
             <div className="stat"><b>{Math.min(...current.cv.aucRepeats).toFixed(2)}–{Math.max(...current.cv.aucRepeats).toFixed(2)}</b><span>AUROC range over {repeats} repeats</span></div>
             <div className="stat"><b>{current.cv.ap.toFixed(3)}</b><span>average precision (baseline {current.cv.prevalence.toFixed(2)})</span></div>
             <div className="stat"><b>{current.cv.weights.filter((w) => w.robustness >= 0.5).length}</b><span>taxa selected in ≥ 50% of models</span></div>
@@ -221,11 +225,8 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
   const task = useTask('crossStudy', () => ({ studies: ctx.studies, settings: ctx.st, rank: ctx.st.rank, opts }), JSON.stringify([idOf(ctx.studies), ctx.st, opts]), { auto: false, cache: true });
   const out = task.data;
   const c = 76, m = { l: 170, t: 92 };
-  // DeLong gives an interval without width when the groups are separated completely: that is no estimate of the uncertainty
-  const flat = (ci: [number, number]) => ci[0] === ci[1];
-  const range = (ci: [number, number]) => (flat(ci) ? 'none (complete separation)' : `${ci[0].toFixed(3)}–${ci[1].toFixed(3)}`);
   const tip = (train: string, b: number, auc: number, ci: [number, number], within = false) => out && {
-    onMouseMove: (e: MouseEvent) => showTip(e, `<b>AUROC ${auc.toFixed(3)}</b>, ${within ? 'approximate ' : ''}95% interval ${range(ci)}<br>${within ? 'cross-validation within' : `trained on ${esc(train)}<br>tested on`} ${esc(out.names[b])} (${out.n[b][1]} vs ${out.n[b][0]} samples)`),
+    onMouseMove: (e: MouseEvent) => showTip(e, `<b>AUROC ${auc.toFixed(3)}</b>, ${within ? 'approximate ' : ''}95% interval ${range(auc, ci)}<br>${within ? 'cross-validation within' : `trained on ${esc(train)}<br>tested on`} ${esc(out.names[b])} (${out.n[b][1]} vs ${out.n[b][0]} samples)`),
     onMouseLeave: hideTip,
   };
   const tsv = () => out && download('ml_cross_study.tsv', toTsv(['scheme', 'training_study', 'test_study', 'n_test_group_a', 'n_test_group_b', 'auroc', 'ci_low', 'ci_high', 'interval'], [
@@ -257,11 +258,11 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
       <h3>Each study predicted by all the others</h3>
       <div className="scroll"><table className="data">
         <thead><tr><th>Left-out study</th><th>Samples</th><th>AUROC</th><th>95% interval</th></tr></thead>
-        <tbody>{out.names.map((n, b) => <tr key={b}><td><b>{n}</b></td><td>{out.n[b][0] + out.n[b][1]}</td><td>{out.loso[b].toFixed(3)}</td><td>{range(out.losoCi[b])}</td></tr>)}</tbody>
+        <tbody>{out.names.map((n, b) => <tr key={b}><td><b>{n}</b></td><td>{out.n[b][0] + out.n[b][1]}</td><td>{out.loso[b].toFixed(3)}</td><td>{range(out.loso[b], out.losoCi[b])}</td></tr>)}</tbody>
       </table></div></div>}
       <About><p>Train on one study (rows), test on another (columns), using the intersection of measured taxa in every study of the Meta-analysis workspace. Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Performance depends on the shared feature panel. Poor transfer may reflect cohort differences (Pasolli 2016; Wirbel 2019).</p>
         <p>The shared taxa are those found in every study, including the test study. This uses its abundances but never its groups. Screening, scaling and tuning use the training studies only.</p>
-        <p>Intervals are 95% DeLong intervals. In a transfer and in leave-one-study-out the test samples are separate from training, so the interval describes how well that trained model does in the population of the test study. On the diagonal it is approximate: it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets. When the two groups are separated completely, the method gives no interval.</p></About>
+        <p>Intervals are 95% DeLong intervals. In a transfer and in leave-one-study-out the test samples are separate from training, so the interval describes how well that trained model does in the population of the test study. On the diagonal it is approximate: it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets. When the two groups are separated completely, or every sample gets the same prediction, the method gives no interval.</p></About>
     </>
   );
 }
@@ -269,7 +270,7 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
 function Reporting({ ctx, cur, model, conf }: { ctx: Ctx; cur: { cv: CVResult; feats: number[]; samples: number[]; y: number[]; opts: MLOptions }; model: Model; conf: ReturnType<typeof confounderScreen> }) {
   const o = cur.opts;
   const nB = cur.y.filter((v) => v === 1).length;
-  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} candidate ${rowsName(ctx.ds, ctx.proc)} before training-fold screening for maximum relative abundance ≥ 0.1%. Workspace prevalence, detection, count and variance filters were bypassed. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by up to 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (approximate 95% interval ${cur.cv.auc.ci[0].toFixed(3)}–${cur.cv.auc.ci[1].toFixed(3)}, DeLong method on the averaged predictions; it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No screened metadata variable reached unadjusted P < 0.05. Confounding remains possible.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021). Performance in other populations needs testing on other studies.`;
+  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} candidate ${rowsName(ctx.ds, ctx.proc)} before training-fold screening for maximum relative abundance ≥ 0.1%. Workspace prevalence, detection, count and variance filters were bypassed. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by up to 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (approximate 95% interval ${range(cur.cv.auc.auc, cur.cv.auc.ci)}, DeLong method on the averaged predictions; it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No screened metadata variable reached unadjusted P < 0.05. Confounding remains possible.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021). Performance in other populations needs testing on other studies.`;
   return (
     <div>
       <h2>Text for your paper</h2>

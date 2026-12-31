@@ -121,7 +121,7 @@ Three questions are answered separately, because the first does not answer the o
 
 1. **Does MADAME compute the same as the reference software?** Yes, for the modules in the table below; most statistics are identical to numerical precision.
 2. **Do the methods keep their error rates?** In simulated 16S tables with 50 samples per group, equal depth and independent samples, about 4% of the calls of two votes were false, and 2 to 3% of those of three votes, which found fewer true changes. Votes do not repair a flawed design: unequal read depth, an ignored batch or several samples per subject gave many false calls. The limit at which MADAME warns about an uneven field comes from [9,200 further simulations](validation/consensus_benchmark/REPORT.md). See the [reliability report](validation/RELIABILITY.md).
-3. **Does a finding hold in other studies?** MADAME can predict a cohort from others and combine studies in a meta-analysis, with prediction intervals and leave-one-out, so that you can test this with your own data.
+3. **Does a finding hold in other studies?** That depends on the finding, so MADAME lets you test it: predict a cohort from others, or combine studies with prediction intervals and leave-one-out. As an example, a classifier for colorectal cancer that was trained on four public cohorts reached an AUROC of 0.64 to 0.84 (mean 0.77) in the fifth, and 0.64 on average when it was trained on a single cohort. See the [cross-cohort report](validation/cross_cohort/REPORT.md).
 
 Four other browser tools were given the same two public tables. They agree with R as well for the functions they offer; differences between tools come mostly from their settings. See the [tool benchmark](validation/tool_benchmark/REPORT.md).
 
@@ -138,7 +138,7 @@ What leaves the browser was tested as well: see the [privacy report](validation/
 | Longitudinal | q2-longitudinal definitions, `lm`, `lmer` | identical; intraclass correlation within 1.2e-7 | [report](validation/longitudinal/REPORT.md) |
 | Contamination QC | decontam | scores and calls identical | [report](validation/decontam/REPORT.md) |
 | Meta-analysis | metafor `rma` | DerSimonian–Laird estimates and p-values identical; REML and Hartung–Knapp within 1e-9, prediction limits within 5e-9, 95% limits of the z-test within 4e-8 | [report](validation/meta/REPORT.md) |
-| Machine learning | glmnet, pROC, PRROC, SIAMCAT | coefficients within 2.5e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
+| Machine learning | glmnet, pROC, PRROC, SIAMCAT | coefficients within 3e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
 | Random forest | scikit-learn | the best split at all 260 nodes checked; cross-validated AUROC within 0.005 on six data sets | [report](validation/random_forest/REPORT.md) |
 | LEfSe | independent versions in R (`MASS::lda`) and Python | the same clades and directions; LDA scores within 3e-11 on the same random draws | [report](validation/lefse/REPORT.md) |
 | Rank aggregation of the consensus | definition of Kolde et al. 2012 written in R | within 1e-9 in 60 tables with ties and missing values | [report](validation/rank_aggregation/REPORT.md) |
