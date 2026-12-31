@@ -134,3 +134,14 @@ test('on small screens the session buttons are one named menu', async ({ page })
   await page.locator('.more-panel [aria-current=page]').click();
   await expect(page.locator('.more-panel')).toHaveCount(0);
 });
+
+test('About gives the date of the last update and the publication, and is reached from every page', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('contentinfo').getByRole('link', { name: 'About MADAME' }).click();
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('About MADAME');
+  await expect(page.locator('main time')).toHaveText(/^\d{1,2} [A-Z][a-z]+ 20\d\d$/);
+  await expect(page.locator('main')).toContainText('Submitted to the Web Server issue of Nucleic Acids Research');
+  await page.getByRole('button', { name: 'Help', exact: true }).click();
+  await expect(page).toHaveURL(/#help/);
+});

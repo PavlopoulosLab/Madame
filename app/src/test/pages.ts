@@ -188,5 +188,5 @@ assert.notEqual(key('grouped', 1, 'g'), key('grouped', 1, 'h'));
 
 // every page has a help topic, its own or that of its parent
 const topics = new Set(HELP.map((t) => t.id));
-assert.deepEqual(TABS.filter((t) => !['home', 'help'].includes(t.id) && !topics.has(t.id) && !topics.has(parentOf(t.id))).map((t) => t.id), []);
+assert.deepEqual(TABS.filter((t) => !['home', 'help', 'about'].includes(t.id) && !topics.has(t.id) && !topics.has(parentOf(t.id))).map((t) => t.id), []);
 console.log('Wording, references, sorting and helper checks passed');

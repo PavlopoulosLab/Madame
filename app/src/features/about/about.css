@@ -1,0 +1,15 @@
+/* About: a short text and the facts under it; labels beside the facts, or above them on phones */
+.about-page { max-width: 760px; }
+.about-page > p { margin: 0 0 14px; text-wrap: pretty; }
+.about-page .about-lead { font-size: 21px; line-height: 1.4; }
+.about-page .about-lead b { color: var(--teal); }
+.about-page dl { display: grid; grid-template-columns: 190px minmax(0, 1fr); margin: 26px 0 0; border-top: 1px solid var(--line); }
+.about-page :is(dt, dd) { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.about-page dt { color: var(--muted); font-weight: 700; }
+.about-page cite { display: block; font-style: normal; font-weight: 700; text-wrap: balance; }
+
+@media (max-width: 640px) {
+  .about-page dl { grid-template-columns: minmax(0, 1fr); }
+  .about-page dt { padding-bottom: 0; border: 0; }
+  .about-page dd { padding-top: 2px; }
+}

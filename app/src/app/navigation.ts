@@ -85,6 +85,7 @@ const GROUPS = [
   ] },
   { id: 'help', label: 'Help', blurb: 'File formats, tutorials and methods', views: [
     { id: 'help', label: 'Help', blurb: 'File formats with examples, every analysis explained, and answers to common questions', words: 'glossary FAQ getting started', empty: true, plain: true },
+    { id: 'about', label: 'About MADAME', blurb: 'What it is, who makes it, and its publication', words: 'publication paper cite citation last update version authors contact source code', empty: true, plain: true },
   ] },
 ] as const satisfies readonly Group[];
 
@@ -129,7 +130,7 @@ export function neighbours(tab: TabId): { back?: TabId; next?: TabId } {
   const page = parentOf(tab), i = PATH.indexOf(page);
   if (i >= 0) return { back: PATH[i - 1], next: PATH[i + 1] };
   const step = workspaceOf(page)?.step;
-  if (step === undefined) return page === 'help' || page === 'home' ? {} : { next: 'code' };
+  if (step === undefined) return page === 'home' || workspaceOf(page)?.id === 'help' ? {} : { next: 'code' };
   const own = PATH.filter((t) => workspaceOf(t)?.step === step), last = PATH.indexOf(own[own.length - 1]);
   return { back: own[own.length - 1], next: PATH[last + 1] };
 }

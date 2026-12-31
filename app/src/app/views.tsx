@@ -44,6 +44,7 @@ const Integration = lazy(() => import('../features/integrate/Integration'));
 const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
 const Storms = lazy(() => import('../features/reproduce/Storms'));
 const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
+const About = lazy(() => import('../features/about/About'));
 const Help = lazy(() => import('../features/help/Help'));
 
 // A key starts a view afresh when what it holds in its own state no longer applies.
@@ -89,4 +90,5 @@ export const VIEW: Record<Exclude<TabId, 'home'>, (ctx: Ctx) => ReactNode> = {
   crispr: (ctx) => <Crispr ctx={ctx} />,
   integration: (ctx) => <Integration ctx={ctx} />,
   help: (ctx) => <Help ctx={ctx} />,
+  about: () => <About />,
 };

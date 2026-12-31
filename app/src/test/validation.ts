@@ -193,7 +193,7 @@ assert.deepEqual(STEPS.map(g => g.step),[1,2,3,4,5]);
 assert.ok(STEPS.every(g => PATH.some(t => workspaceOf(t) === g)));
 for (const t of TABS) {
   let at: typeof t.id = t.id, hops = 0;
-  if (at === 'home' || at === 'help') continue;
+  if (at === 'home' || at === 'help' || at === 'about') continue;
   while (parentOf(at) !== 'code' && workspaceOf(at)?.id !== 'report') { const next: typeof t.id | undefined = neighbours(at).next; assert.ok(next && ++hops < 8, t.id); at = next; }
 }
 assert.ok(matchesTool('diversity','PCoA beta'));
