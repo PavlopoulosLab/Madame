@@ -36,7 +36,7 @@ export function needOf(tab: TabId, { dsAll, ds, st, twoGroups, studies }: NeedFa
     case 'types': return ds.isRelative ? file('read counts') : null;
     case 'sources': return ds.isRelative ? file('read counts') : !dsAll.metaFields.length ? noFields : choice('You choose which samples are the sources');
     case 'ml': case 'power': return !dsAll.metaFields.length ? noFields : twoGroups ? null : choice('Choose two groups first');
-    case 'robustness': return !dsAll.metaFields.length ? noFields : st.design?.enabled ? choice('Does not work with a design formula') : twoGroups ? null : choice('Choose two groups first');
+    case 'robustness': return !dsAll.metaFields.length ? noFields : st.design?.enabled || twoGroups ? null : choice('Choose two groups first');
     case 'differential': case 'enrichment': case 'heattree': case 'groups': return !dsAll.metaFields.length ? noFields : null;
     case 'longitudinal': {
       const { subject, time } = detectLongitudinal(ds);

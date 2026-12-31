@@ -59,7 +59,7 @@ const GROUPS = [
     { id: 'heattree', parent: 'differential', label: 'Heat tree', blurb: 'The differences between the groups on the taxonomic tree', words: 'metacoder cladogram LEfSe', tests: true },
     { id: 'groups', label: 'Multiple groups', blurb: 'Which taxa differ across three or more groups, and between which pairs?', words: 'several groups global test PERMANOVA time trend Kruskal multigroup pairwise indicator species' },
     { id: 'enrichment', label: 'Taxon-set enrichment', blurb: 'Are known sets of microbes shifted between your groups?', words: 'BugSigDB traits taxon sets TaxSEA', tests: true },
-    { id: 'robustness', label: 'Robustness analysis', blurb: 'Do the findings hold when you filter differently?', words: 'refit robustness explorer sensitivity' },
+    { id: 'robustness', label: 'Robustness analysis', blurb: 'Do the findings hold with other filters, metadata and studies?', words: 'refit robustness explorer sensitivity' },
     { id: 'lists', label: 'Taxon lists', blurb: 'What do several lists of taxa have in common?', words: 'UpSet Venn overlap', tests: true, empty: true },
   ] },
   { id: 'report', step: 5, label: 'Report & export', short: 'Report', blurb: 'Methods text, figures, tables and code', views: [

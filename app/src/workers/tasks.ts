@@ -53,6 +53,7 @@ function brayCurtis(counts: number[][]): number[][] {
 }
 
 import { robustness, stability } from '../lib/methods/explorers';
+import { evidence } from '../lib/methods/evidence';
 
 type MatrixInput = {src: DistSource; kind: Distance};
 async function matrix({src, kind}: MatrixInput) {
@@ -77,7 +78,7 @@ export const TASKS = {
     const p = (await import('../lib/core/process')).processDataset(a.ds, a.st);
     return {samples: p.samples.length, taxa: p.taxa.length};
   },
-  robustness, stability,
+  robustness, stability, evidence,
   /** log-ratio balance signature, coda4microbiome coda_glmnet (lib/methods/balances); x: samples × taxa */
   balances: async (a: { x: number[][]; y: number[]; opts: import('../lib/methods/balances').BalanceOptions }) => (await import('../lib/methods/balances')).codaGlmnet(a.x, a.y, a.opts),
   /** Sloan neutral community model, optionally on counts rarefied to the smallest sample (lib/methods/neutral) */

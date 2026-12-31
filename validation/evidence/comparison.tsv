@@ -1,0 +1,2313 @@
+case	taxon	column	what	madame	r	difference	same
+zeller		0 setting	filter settings tested	6	6	0	yes
+zeller		0 setting	taxa tested, your settings	105	105	0	yes
+zeller		0 setting	samples tested, your settings	141	141	0	yes
+zeller		0 setting	taxa tested, in at least 5% of samples	133	133	0	yes
+zeller		0 setting	samples tested, in at least 5% of samples	141	141	0	yes
+zeller		0 setting	taxa tested, in at least 20% of samples	80	80	0	yes
+zeller		0 setting	samples tested, in at least 20% of samples	141	141	0	yes
+zeller		0 setting	taxa tested, in at least 30% of samples	69	69	0	yes
+zeller		0 setting	samples tested, in at least 30% of samples	141	141	0	yes
+zeller		0 setting	taxa tested, counted from a share of 0.01%	65	65	0	yes
+zeller		0 setting	samples tested, counted from a share of 0.01%	141	141	0	yes
+zeller		0 setting	taxa tested, counted from a share of 0.1%	40	40	0	yes
+zeller		0 setting	samples tested, counted from a share of 0.1%	141	141	0	yes
+zeller		0 setting	fields offered	Age, BMI, FOBT, Gender	Age, BMI, FOBT, Gender		yes
+zeller		0 setting	fields that cannot be separated	AJCC_stage	AJCC_stage		yes
+zeller		0 setting	samples with Age	141	141	0	yes
+zeller		0 setting	samples with BMI	136	136	0	yes
+zeller		0 setting	samples with Gender	141	141	0	yes
+zeller		0 setting	samples with FOBT	140	140	0	yes
+zeller		0 setting	taxa found	Bacteria|Bacillota|Clostridia|Eubacteriales|Eubacteriaceae|Eubacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Pseudoflavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Ruminococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|unclassified Eubacteriales|unclassified Eubacteriales; Bacteria|Bacillota|Clostridia|Peptostreptococcales|Peptostreptococcaceae|Peptostreptococcus; Bacteria|Bacteroidota|Bacteroidia|Bacteroidales|Porphyromonadaceae|Porphyromonas; Bacteria|Fusobacteriota|Fusobacteriia|Fusobacteriales|Fusobacteriaceae|Fusobacterium	Bacteria|Bacillota|Clostridia|Eubacteriales|Eubacteriaceae|Eubacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Pseudoflavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Ruminococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|unclassified Eubacteriales|unclassified Eubacteriales; Bacteria|Bacillota|Clostridia|Peptostreptococcales|Peptostreptococcaceae|Peptostreptococcus; Bacteria|Bacteroidota|Bacteroidia|Bacteroidales|Porphyromonadaceae|Porphyromonas; Bacteria|Fusobacteriota|Fusobacteriia|Fusobacteriales|Fusobacteriaceae|Fusobacterium		yes
+zeller	Eubacterium	1 methods	clr_t effect	-1.544197782	-1.544197782	6.7e-16	yes
+zeller	Eubacterium	1 methods	clr_t p	0.0001855898958	0.0001855898958	1.4e-16	yes
+zeller	Eubacterium	1 methods	clr_t FDR	0.005983351688	0.005983351688	4.3e-15	yes
+zeller	Eubacterium	1 methods	wilcox effect	-0.8593206519	-0.8593206519	5.6e-16	yes
+zeller	Eubacterium	1 methods	wilcox p	1.543005813e-05	1.541868285e-05	1.1e-08	yes
+zeller	Eubacterium	1 methods	wilcox FDR	0.0008100780519	0.0008094808496	6e-07	normal tail
+zeller	Eubacterium	1 methods	direction	down	down		yes
+zeller	Eubacterium	1 methods	median effect	-1.201759217	-1.201759217	6.7e-16	yes
+zeller	Eubacterium	1 methods	votes for	2	2	0	yes
+zeller	Eubacterium	1 methods	votes against	0	0	0	yes
+zeller	Eubacterium	2 direction	methods the same way	2	2	0	yes
+zeller	Eubacterium	2 direction	methods with a direction	2	2	0	yes
+zeller	Eubacterium	2 direction	mean share A	0.1198799824	0.1198799824	0	yes
+zeller	Eubacterium	2 direction	mean share B	0.0660792684	0.0660792684	2.8e-17	yes
+zeller	Eubacterium	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Eubacterium	3 filters	your settings	kept	kept		yes
+zeller	Eubacterium	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	Eubacterium	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Eubacterium	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	Eubacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	Eubacterium	3 filters	counted from a share of 0.1%	kept	kept		yes
+zeller	Eubacterium	3 filters	found in	6	6	0	yes
+zeller	Eubacterium	3 filters	of	6	6	0	yes
+zeller	Eubacterium	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Eubacterium	4 covariates	Age: state	kept	kept		yes
+zeller	Eubacterium	4 covariates	Age: without	-1.544197782	-1.544197782	2.7e-15	yes
+zeller	Eubacterium	4 covariates	Age: effect	-1.273488277	-1.273488277	3.6e-15	yes
+zeller	Eubacterium	5 confounders	Age: change	-0.1753075339	-0.1753075339	8.9e-16	yes
+zeller	Eubacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	Eubacterium	4 covariates	BMI: state	kept	kept		yes
+zeller	Eubacterium	4 covariates	BMI: without	-1.516671175	-1.516671175	4.4e-16	yes
+zeller	Eubacterium	4 covariates	BMI: effect	-1.502412606	-1.502412606	1.1e-15	yes
+zeller	Eubacterium	5 confounders	BMI: change	-0.009401226359	-0.009401226359	1.1e-15	yes
+zeller	Eubacterium	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Eubacterium	4 covariates	Gender: state	kept	kept		yes
+zeller	Eubacterium	4 covariates	Gender: without	-1.544197782	-1.544197782	2.7e-15	yes
+zeller	Eubacterium	4 covariates	Gender: effect	-1.542378006	-1.542378006	4.9e-15	yes
+zeller	Eubacterium	5 confounders	Gender: change	-0.001178460506	-0.001178460506	1.4e-15	yes
+zeller	Eubacterium	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Eubacterium	4 covariates	FOBT: state	kept	kept		yes
+zeller	Eubacterium	4 covariates	FOBT: without	-1.519963103	-1.519963103	2.4e-15	yes
+zeller	Eubacterium	4 covariates	FOBT: effect	-1.528799019	-1.528799019	1.6e-15	yes
+zeller	Eubacterium	5 confounders	FOBT: change	0.005813243499	0.005813243499	6.7e-16	yes
+zeller	Eubacterium	4 covariates	kept with	4	4	0	yes
+zeller	Eubacterium	4 covariates	of	4	4	0	yes
+zeller	Eubacterium	4 covariates	lost with				yes
+zeller	Eubacterium	5 confounders	fields named				yes
+zeller	Fusobacterium	1 methods	clr_t effect	5.199024369	5.199024369	2.7e-15	yes
+zeller	Fusobacterium	1 methods	clr_t p	2.112621664e-06	2.112621664e-06	1.5e-18	yes
+zeller	Fusobacterium	1 methods	clr_t FDR	0.0002218252747	0.0002218252747	1.6e-16	yes
+zeller	Fusobacterium	1 methods	wilcox effect	5.036254687	5.036254687	0	yes
+zeller	Fusobacterium	1 methods	wilcox p	9.355011525e-07	9.341564151e-07	1.3e-09	yes
+zeller	Fusobacterium	1 methods	wilcox FDR	9.822762102e-05	9.808642358e-05	1.4e-07	normal tail
+zeller	Fusobacterium	1 methods	direction	up	up		yes
+zeller	Fusobacterium	1 methods	median effect	5.117639528	5.117639528	8.9e-16	yes
+zeller	Fusobacterium	1 methods	votes for	2	2	0	yes
+zeller	Fusobacterium	1 methods	votes against	0	0	0	yes
+zeller	Fusobacterium	2 direction	methods the same way	2	2	0	yes
+zeller	Fusobacterium	2 direction	methods with a direction	2	2	0	yes
+zeller	Fusobacterium	2 direction	mean share A	0.0004318293906	0.0004318293906	5.4e-20	yes
+zeller	Fusobacterium	2 direction	mean share B	0.0141718433	0.0141718433	1.7e-18	yes
+zeller	Fusobacterium	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Fusobacterium	3 filters	your settings	kept	kept		yes
+zeller	Fusobacterium	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	Fusobacterium	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Fusobacterium	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	Fusobacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	Fusobacterium	3 filters	counted from a share of 0.1%	kept	kept		yes
+zeller	Fusobacterium	3 filters	found in	6	6	0	yes
+zeller	Fusobacterium	3 filters	of	6	6	0	yes
+zeller	Fusobacterium	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Fusobacterium	4 covariates	Age: state	kept	kept		yes
+zeller	Fusobacterium	4 covariates	Age: without	5.199024369	5.199024369	1.5e-14	yes
+zeller	Fusobacterium	4 covariates	Age: effect	5.003648286	5.003648286	1.6e-14	yes
+zeller	Fusobacterium	5 confounders	Age: change	-0.03757937432	-0.03757937432	3.3e-16	yes
+zeller	Fusobacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	Fusobacterium	4 covariates	BMI: state	kept	kept		yes
+zeller	Fusobacterium	4 covariates	BMI: without	4.836955122	4.836955122	7.1e-15	yes
+zeller	Fusobacterium	4 covariates	BMI: effect	4.778658446	4.778658446	8e-15	yes
+zeller	Fusobacterium	5 confounders	BMI: change	-0.01205235	-0.01205235	2.2e-16	yes
+zeller	Fusobacterium	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Fusobacterium	4 covariates	Gender: state	kept	kept		yes
+zeller	Fusobacterium	4 covariates	Gender: without	5.199024369	5.199024369	1.5e-14	yes
+zeller	Fusobacterium	4 covariates	Gender: effect	5.190898226	5.190898226	1.9e-14	yes
+zeller	Fusobacterium	5 confounders	Gender: change	-0.001563013204	-0.001563013204	6.7e-16	yes
+zeller	Fusobacterium	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Fusobacterium	4 covariates	FOBT: state	kept	kept		yes
+zeller	Fusobacterium	4 covariates	FOBT: without	5.145981354	5.145981354	1.2e-14	yes
+zeller	Fusobacterium	4 covariates	FOBT: effect	3.554472725	3.554472725	6.2e-15	yes
+zeller	Fusobacterium	5 confounders	FOBT: change	-0.3092721328	-0.3092721328	4.4e-16	yes
+zeller	Fusobacterium	4 covariates	kept with	4	4	0	yes
+zeller	Fusobacterium	4 covariates	of	4	4	0	yes
+zeller	Fusobacterium	4 covariates	lost with				yes
+zeller	Fusobacterium	5 confounders	fields named	FOBT	FOBT		yes
+zeller	Peptostreptococcus	1 methods	clr_t effect	3.790787026	3.790787026	4.4e-16	yes
+zeller	Peptostreptococcus	1 methods	clr_t p	0.0002279372072	0.0002279372072	1.6e-16	yes
+zeller	Peptostreptococcus	1 methods	clr_t FDR	0.005983351688	0.005983351688	4.3e-15	yes
+zeller	Peptostreptococcus	1 methods	wilcox effect	7.192654291	7.192654291	8.9e-16	yes
+zeller	Peptostreptococcus	1 methods	wilcox p	5.34945933e-05	5.346805151e-05	2.7e-08	yes
+zeller	Peptostreptococcus	1 methods	wilcox FDR	0.001404233074	0.001403536352	7e-07	normal tail
+zeller	Peptostreptococcus	1 methods	direction	up	up		yes
+zeller	Peptostreptococcus	1 methods	median effect	5.491720658	5.491720658	0	yes
+zeller	Peptostreptococcus	1 methods	votes for	2	2	0	yes
+zeller	Peptostreptococcus	1 methods	votes against	0	0	0	yes
+zeller	Peptostreptococcus	2 direction	methods the same way	2	2	0	yes
+zeller	Peptostreptococcus	2 direction	methods with a direction	2	2	0	yes
+zeller	Peptostreptococcus	2 direction	mean share A	2.384918441e-05	2.384918441e-05	6.8e-21	yes
+zeller	Peptostreptococcus	2 direction	mean share B	0.003496330068	0.003496330068	8.7e-19	yes
+zeller	Peptostreptococcus	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Peptostreptococcus	3 filters	your settings	kept	kept		yes
+zeller	Peptostreptococcus	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	Peptostreptococcus	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Peptostreptococcus	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	Peptostreptococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	Peptostreptococcus	3 filters	counted from a share of 0.1%	gone	gone		yes
+zeller	Peptostreptococcus	3 filters	found in	5	5	0	yes
+zeller	Peptostreptococcus	3 filters	of	6	6	0	yes
+zeller	Peptostreptococcus	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Peptostreptococcus	4 covariates	Age: state	kept	kept		yes
+zeller	Peptostreptococcus	4 covariates	Age: without	3.790787026	3.790787026	1.4e-14	yes
+zeller	Peptostreptococcus	4 covariates	Age: effect	3.931852879	3.931852879	1.6e-14	yes
+zeller	Peptostreptococcus	5 confounders	Age: change	0.03721281434	0.03721281434	6.7e-16	yes
+zeller	Peptostreptococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	Peptostreptococcus	4 covariates	BMI: state	kept	kept		yes
+zeller	Peptostreptococcus	4 covariates	BMI: without	4.133224239	4.133224239	8e-15	yes
+zeller	Peptostreptococcus	4 covariates	BMI: effect	4.108961806	4.108961806	7.1e-15	yes
+zeller	Peptostreptococcus	5 confounders	BMI: change	-0.005870098483	-0.005870098483	2.2e-16	yes
+zeller	Peptostreptococcus	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Peptostreptococcus	4 covariates	Gender: state	kept	kept		yes
+zeller	Peptostreptococcus	4 covariates	Gender: without	3.790787026	3.790787026	1.4e-14	yes
+zeller	Peptostreptococcus	4 covariates	Gender: effect	3.788940806	3.788940806	1.2e-14	yes
+zeller	Peptostreptococcus	5 confounders	Gender: change	-0.000487028141	-0.000487028141	3.3e-16	yes
+zeller	Peptostreptococcus	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Peptostreptococcus	4 covariates	FOBT: state	kept	kept		yes
+zeller	Peptostreptococcus	4 covariates	FOBT: without	3.843716719	3.843716719	4.4e-15	yes
+zeller	Peptostreptococcus	4 covariates	FOBT: effect	3.46278154	3.46278154	1.2e-14	yes
+zeller	Peptostreptococcus	5 confounders	FOBT: change	-0.0991059453	-0.0991059453	2e-15	yes
+zeller	Peptostreptococcus	4 covariates	kept with	4	4	0	yes
+zeller	Peptostreptococcus	4 covariates	of	4	4	0	yes
+zeller	Peptostreptococcus	4 covariates	lost with				yes
+zeller	Peptostreptococcus	5 confounders	fields named				yes
+zeller	Porphyromonas	1 methods	clr_t effect	2.753049608	2.753049608	3.1e-15	yes
+zeller	Porphyromonas	1 methods	clr_t p	0.001858318238	0.001858318238	1.5e-15	yes
+zeller	Porphyromonas	1 methods	clr_t FDR	0.02256006325	0.02256006325	1.3e-14	yes
+zeller	Porphyromonas	1 methods	wilcox effect	6.741141718	6.741141718	1.8e-15	yes
+zeller	Porphyromonas	1 methods	wilcox p	0.00172263921	0.001722505228	1.3e-07	normal tail
+zeller	Porphyromonas	1 methods	wilcox FDR	0.02583958815	0.02583757842	2e-06	normal tail
+zeller	Porphyromonas	1 methods	direction	up	up		yes
+zeller	Porphyromonas	1 methods	median effect	4.747095663	4.747095663	2.7e-15	yes
+zeller	Porphyromonas	1 methods	votes for	2	2	0	yes
+zeller	Porphyromonas	1 methods	votes against	0	0	0	yes
+zeller	Porphyromonas	2 direction	methods the same way	2	2	0	yes
+zeller	Porphyromonas	2 direction	methods with a direction	2	2	0	yes
+zeller	Porphyromonas	2 direction	mean share A	5.90279262e-06	5.90279262e-06	2.5e-21	yes
+zeller	Porphyromonas	2 direction	mean share B	0.0006369364671	0.0006369364671	2.2e-19	yes
+zeller	Porphyromonas	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Porphyromonas	3 filters	your settings	kept	kept		yes
+zeller	Porphyromonas	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	Porphyromonas	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Porphyromonas	3 filters	in at least 30% of samples	gone	gone		yes
+zeller	Porphyromonas	3 filters	counted from a share of 0.01%	gone	gone		yes
+zeller	Porphyromonas	3 filters	counted from a share of 0.1%	gone	gone		yes
+zeller	Porphyromonas	3 filters	found in	3	3	0	yes
+zeller	Porphyromonas	3 filters	of	6	6	0	yes
+zeller	Porphyromonas	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Porphyromonas	4 covariates	Age: state	kept	kept		yes
+zeller	Porphyromonas	4 covariates	Age: without	2.753049608	2.753049608	8e-15	yes
+zeller	Porphyromonas	4 covariates	Age: effect	2.413636194	2.413636194	6.7e-15	yes
+zeller	Porphyromonas	5 confounders	Age: change	-0.1232863414	-0.1232863414	1.1e-16	yes
+zeller	Porphyromonas	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	Porphyromonas	4 covariates	BMI: state	kept	kept		yes
+zeller	Porphyromonas	4 covariates	BMI: without	2.859165754	2.859165754	5.8e-15	yes
+zeller	Porphyromonas	4 covariates	BMI: effect	2.780035267	2.780035267	4e-15	yes
+zeller	Porphyromonas	5 confounders	BMI: change	-0.02767607537	-0.02767607537	5.6e-16	yes
+zeller	Porphyromonas	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Porphyromonas	4 covariates	Gender: state	kept	kept		yes
+zeller	Porphyromonas	4 covariates	Gender: without	2.753049608	2.753049608	8e-15	yes
+zeller	Porphyromonas	4 covariates	Gender: effect	2.749889135	2.749889135	9.3e-15	yes
+zeller	Porphyromonas	5 confounders	Gender: change	-0.001147990051	-0.001147990051	4.4e-16	yes
+zeller	Porphyromonas	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Porphyromonas	4 covariates	FOBT: state	lost	lost		yes
+zeller	Porphyromonas	4 covariates	FOBT: without	2.742132226	2.742132226	3.6e-15	yes
+zeller	Porphyromonas	4 covariates	FOBT: effect	2.181550871	2.181550871	1.3e-15	yes
+zeller	Porphyromonas	5 confounders	FOBT: change	-0.2044326492	-0.2044326492	5.6e-16	yes
+zeller	Porphyromonas	4 covariates	kept with	3	3	0	yes
+zeller	Porphyromonas	4 covariates	of	4	4	0	yes
+zeller	Porphyromonas	4 covariates	lost with	FOBT	FOBT		yes
+zeller	Porphyromonas	5 confounders	fields named	FOBT	FOBT		yes
+zeller	Pseudoflavonifractor	1 methods	clr_t effect	1.19968177	1.19968177	8.9e-16	yes
+zeller	Pseudoflavonifractor	1 methods	clr_t p	0.001340744054	0.001340744054	6.7e-16	yes
+zeller	Pseudoflavonifractor	1 methods	clr_t FDR	0.02011116081	0.02011116081	1e-14	yes
+zeller	Pseudoflavonifractor	1 methods	wilcox effect	1.260698369	1.260698369	0	yes
+zeller	Pseudoflavonifractor	1 methods	wilcox p	4.343608139e-05	4.341291581e-05	2.3e-08	yes
+zeller	Pseudoflavonifractor	1 methods	wilcox FDR	0.001404233074	0.001403536352	7e-07	normal tail
+zeller	Pseudoflavonifractor	1 methods	direction	up	up		yes
+zeller	Pseudoflavonifractor	1 methods	median effect	1.23019007	1.23019007	4.4e-16	yes
+zeller	Pseudoflavonifractor	1 methods	votes for	2	2	0	yes
+zeller	Pseudoflavonifractor	1 methods	votes against	0	0	0	yes
+zeller	Pseudoflavonifractor	2 direction	methods the same way	2	2	0	yes
+zeller	Pseudoflavonifractor	2 direction	methods with a direction	2	2	0	yes
+zeller	Pseudoflavonifractor	2 direction	mean share A	0.0001794092222	0.0001794092222	0	yes
+zeller	Pseudoflavonifractor	2 direction	mean share B	0.0004299576849	0.0004299576849	0	yes
+zeller	Pseudoflavonifractor	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Pseudoflavonifractor	3 filters	your settings	kept	kept		yes
+zeller	Pseudoflavonifractor	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	Pseudoflavonifractor	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Pseudoflavonifractor	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	Pseudoflavonifractor	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	Pseudoflavonifractor	3 filters	counted from a share of 0.1%	gone	gone		yes
+zeller	Pseudoflavonifractor	3 filters	found in	5	5	0	yes
+zeller	Pseudoflavonifractor	3 filters	of	6	6	0	yes
+zeller	Pseudoflavonifractor	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Pseudoflavonifractor	4 covariates	Age: state	kept	kept		yes
+zeller	Pseudoflavonifractor	4 covariates	Age: without	1.19968177	1.19968177	5.8e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	Age: effect	1.190887283	1.190887283	2.7e-15	yes
+zeller	Pseudoflavonifractor	5 confounders	Age: change	-0.00733068366	-0.00733068366	2.6e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	BMI: before	FALSE	FALSE		yes
+zeller	Pseudoflavonifractor	4 covariates	BMI: state	lost	lost		yes
+zeller	Pseudoflavonifractor	4 covariates	BMI: without	1.067145506	1.067145506	3.3e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	BMI: effect	1.094874162	1.094874162	3.1e-15	yes
+zeller	Pseudoflavonifractor	5 confounders	BMI: change	0.0259839508	0.0259839508	2.2e-16	yes
+zeller	Pseudoflavonifractor	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Pseudoflavonifractor	4 covariates	Gender: state	kept	kept		yes
+zeller	Pseudoflavonifractor	4 covariates	Gender: without	1.19968177	1.19968177	5.8e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	Gender: effect	1.205589521	1.205589521	4.2e-15	yes
+zeller	Pseudoflavonifractor	5 confounders	Gender: change	0.004924431375	0.004924431375	1.3e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Pseudoflavonifractor	4 covariates	FOBT: state	kept	kept		yes
+zeller	Pseudoflavonifractor	4 covariates	FOBT: without	1.164258983	1.164258983	3.3e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	FOBT: effect	1.320979624	1.320979624	6e-15	yes
+zeller	Pseudoflavonifractor	5 confounders	FOBT: change	0.1346097769	0.1346097769	1.8e-15	yes
+zeller	Pseudoflavonifractor	4 covariates	kept with	3	3	0	yes
+zeller	Pseudoflavonifractor	4 covariates	of	3	3	0	yes
+zeller	Pseudoflavonifractor	4 covariates	lost with				yes
+zeller	Pseudoflavonifractor	5 confounders	fields named				yes
+zeller	Ruminococcus	1 methods	clr_t effect	-1.342228984	-1.342228984	8.4e-15	yes
+zeller	Ruminococcus	1 methods	clr_t p	0.0006767598243	0.0006767598243	4.2e-16	yes
+zeller	Ruminococcus	1 methods	clr_t FDR	0.01184329693	0.01184329693	7.4e-15	yes
+zeller	Ruminococcus	1 methods	wilcox effect	-0.5916466124	-0.5916466124	0	yes
+zeller	Ruminococcus	1 methods	wilcox p	0.004996677625	0.004996555543	1.2e-07	normal tail
+zeller	Ruminococcus	1 methods	wilcox FDR	0.04769555915	0.04769439382	1.2e-06	normal tail
+zeller	Ruminococcus	1 methods	direction	down	down		yes
+zeller	Ruminococcus	1 methods	median effect	-0.9669377982	-0.9669377982	4.2e-15	yes
+zeller	Ruminococcus	1 methods	votes for	2	2	0	yes
+zeller	Ruminococcus	1 methods	votes against	0	0	0	yes
+zeller	Ruminococcus	2 direction	methods the same way	2	2	0	yes
+zeller	Ruminococcus	2 direction	methods with a direction	2	2	0	yes
+zeller	Ruminococcus	2 direction	mean share A	0.1249141397	0.1249141397	1.4e-17	yes
+zeller	Ruminococcus	2 direction	mean share B	0.08289114388	0.08289114388	0	yes
+zeller	Ruminococcus	2 direction	averages agree	TRUE	TRUE		yes
+zeller	Ruminococcus	3 filters	your settings	kept	kept		yes
+zeller	Ruminococcus	3 filters	in at least 5% of samples	lost	lost		yes
+zeller	Ruminococcus	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	Ruminococcus	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	Ruminococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	Ruminococcus	3 filters	counted from a share of 0.1%	kept	kept		yes
+zeller	Ruminococcus	3 filters	found in	5	5	0	yes
+zeller	Ruminococcus	3 filters	of	6	6	0	yes
+zeller	Ruminococcus	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	Ruminococcus	4 covariates	Age: state	kept	kept		yes
+zeller	Ruminococcus	4 covariates	Age: without	-1.342228984	-1.342228984	2.4e-15	yes
+zeller	Ruminococcus	4 covariates	Age: effect	-1.306346937	-1.306346937	5.6e-15	yes
+zeller	Ruminococcus	5 confounders	Age: change	-0.02673317879	-0.02673317879	2.4e-15	yes
+zeller	Ruminococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	Ruminococcus	4 covariates	BMI: state	kept	kept		yes
+zeller	Ruminococcus	4 covariates	BMI: without	-1.358142354	-1.358142354	1.6e-15	yes
+zeller	Ruminococcus	4 covariates	BMI: effect	-1.343385824	-1.343385824	4.4e-16	yes
+zeller	Ruminococcus	5 confounders	BMI: change	-0.0108652311	-0.0108652311	1.6e-15	yes
+zeller	Ruminococcus	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	Ruminococcus	4 covariates	Gender: state	kept	kept		yes
+zeller	Ruminococcus	4 covariates	Gender: without	-1.342228984	-1.342228984	2.4e-15	yes
+zeller	Ruminococcus	4 covariates	Gender: effect	-1.338834715	-1.338834715	2.2e-15	yes
+zeller	Ruminococcus	5 confounders	Gender: change	-0.002528830319	-0.002528830319	2.2e-16	yes
+zeller	Ruminococcus	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	Ruminococcus	4 covariates	FOBT: state	kept	kept		yes
+zeller	Ruminococcus	4 covariates	FOBT: without	-1.345299479	-1.345299479	2e-15	yes
+zeller	Ruminococcus	4 covariates	FOBT: effect	-1.332824707	-1.332824707	6.7e-16	yes
+zeller	Ruminococcus	5 confounders	FOBT: change	-0.009272858612	-0.009272858612	2e-15	yes
+zeller	Ruminococcus	4 covariates	kept with	4	4	0	yes
+zeller	Ruminococcus	4 covariates	of	4	4	0	yes
+zeller	Ruminococcus	4 covariates	lost with				yes
+zeller	Ruminococcus	5 confounders	fields named				yes
+zeller	unclassified Eubacteriales	1 methods	clr_t effect	-1.383788855	-1.383788855	1.8e-15	yes
+zeller	unclassified Eubacteriales	1 methods	clr_t p	0.0005629566967	0.0005629566966	3.6e-16	yes
+zeller	unclassified Eubacteriales	1 methods	clr_t FDR	0.01182209063	0.01182209063	7.5e-15	yes
+zeller	unclassified Eubacteriales	1 methods	wilcox effect	-0.7678555481	-0.7678555481	7.8e-16	yes
+zeller	unclassified Eubacteriales	1 methods	wilcox p	0.001087160874	0.001087039928	1.2e-07	normal tail
+zeller	unclassified Eubacteriales	1 methods	wilcox FDR	0.02283037836	0.02282783848	2.5e-06	normal tail
+zeller	unclassified Eubacteriales	1 methods	direction	down	down		yes
+zeller	unclassified Eubacteriales	1 methods	median effect	-1.075822201	-1.075822201	1.3e-15	yes
+zeller	unclassified Eubacteriales	1 methods	votes for	2	2	0	yes
+zeller	unclassified Eubacteriales	1 methods	votes against	0	0	0	yes
+zeller	unclassified Eubacteriales	2 direction	methods the same way	2	2	0	yes
+zeller	unclassified Eubacteriales	2 direction	methods with a direction	2	2	0	yes
+zeller	unclassified Eubacteriales	2 direction	mean share A	0.033397674	0.033397674	6.9e-18	yes
+zeller	unclassified Eubacteriales	2 direction	mean share B	0.01961409147	0.01961409147	6.9e-18	yes
+zeller	unclassified Eubacteriales	2 direction	averages agree	TRUE	TRUE		yes
+zeller	unclassified Eubacteriales	3 filters	your settings	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	in at least 5% of samples	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	in at least 20% of samples	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	in at least 30% of samples	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	counted from a share of 0.01%	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	counted from a share of 0.1%	kept	kept		yes
+zeller	unclassified Eubacteriales	3 filters	found in	6	6	0	yes
+zeller	unclassified Eubacteriales	3 filters	of	6	6	0	yes
+zeller	unclassified Eubacteriales	4 covariates	Age: before	TRUE	TRUE		yes
+zeller	unclassified Eubacteriales	4 covariates	Age: state	kept	kept		yes
+zeller	unclassified Eubacteriales	4 covariates	Age: without	-1.383788855	-1.383788855	3.3e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	Age: effect	-1.228513683	-1.228513683	2.4e-15	yes
+zeller	unclassified Eubacteriales	5 confounders	Age: change	-0.1122101623	-0.1122101623	3.3e-16	yes
+zeller	unclassified Eubacteriales	4 covariates	BMI: before	TRUE	TRUE		yes
+zeller	unclassified Eubacteriales	4 covariates	BMI: state	kept	kept		yes
+zeller	unclassified Eubacteriales	4 covariates	BMI: without	-1.385563842	-1.385563842	0	yes
+zeller	unclassified Eubacteriales	4 covariates	BMI: effect	-1.338693261	-1.338693261	2e-15	yes
+zeller	unclassified Eubacteriales	5 confounders	BMI: change	-0.03382780273	-0.03382780273	1.4e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	Gender: before	TRUE	TRUE		yes
+zeller	unclassified Eubacteriales	4 covariates	Gender: state	kept	kept		yes
+zeller	unclassified Eubacteriales	4 covariates	Gender: without	-1.383788855	-1.383788855	3.3e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	Gender: effect	-1.369016888	-1.369016888	5.6e-15	yes
+zeller	unclassified Eubacteriales	5 confounders	Gender: change	-0.0106750152	-0.0106750152	1.7e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	FOBT: before	TRUE	TRUE		yes
+zeller	unclassified Eubacteriales	4 covariates	FOBT: state	lost	lost		yes
+zeller	unclassified Eubacteriales	4 covariates	FOBT: without	-1.386660185	-1.386660185	2.7e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	FOBT: effect	-1.251359847	-1.251359847	2.2e-16	yes
+zeller	unclassified Eubacteriales	5 confounders	FOBT: change	-0.09757281498	-0.09757281498	1.9e-15	yes
+zeller	unclassified Eubacteriales	4 covariates	kept with	3	3	0	yes
+zeller	unclassified Eubacteriales	4 covariates	of	4	4	0	yes
+zeller	unclassified Eubacteriales	4 covariates	lost with	FOBT	FOBT		yes
+zeller	unclassified Eubacteriales	5 confounders	fields named	FOBT	FOBT		yes
+five_cohorts		0 setting	filter settings tested	5	5	0	yes
+five_cohorts		0 setting	taxa tested, your settings	90	90	0	yes
+five_cohorts		0 setting	samples tested, your settings	551	551	0	yes
+five_cohorts		0 setting	taxa tested, in at least 20% of samples	76	76	0	yes
+five_cohorts		0 setting	samples tested, in at least 20% of samples	551	551	0	yes
+five_cohorts		0 setting	taxa tested, in at least 30% of samples	67	67	0	yes
+five_cohorts		0 setting	samples tested, in at least 30% of samples	551	551	0	yes
+five_cohorts		0 setting	taxa tested, counted from a share of 0.01%	74	74	0	yes
+five_cohorts		0 setting	samples tested, counted from a share of 0.01%	551	551	0	yes
+five_cohorts		0 setting	taxa tested, counted from a share of 0.1%	51	51	0	yes
+five_cohorts		0 setting	samples tested, counted from a share of 0.1%	551	551	0	yes
+five_cohorts		0 setting	fields offered	BMI, age, country, gender, study	BMI, age, country, gender, study		yes
+five_cohorts		0 setting	fields that cannot be separated				yes
+five_cohorts		0 setting	samples with study	551	551	0	yes
+five_cohorts		0 setting	samples with age	368	368	0	yes
+five_cohorts		0 setting	samples with gender	368	368	0	yes
+five_cohorts		0 setting	samples with BMI	361	361	0	yes
+five_cohorts		0 setting	samples with country	551	551	0	yes
+five_cohorts		0 setting	studies	FengQ_2015, HanniganGD_2017, VogtmannE_2016, YuJ_2015, ZellerG_2014	FengQ_2015, HanniganGD_2017, VogtmannE_2016, YuJ_2015, ZellerG_2014		yes
+five_cohorts		0 setting	samples of FengQ_2015	107	107	0	yes
+five_cohorts		0 setting	samples of HanniganGD_2017	55	55	0	yes
+five_cohorts		0 setting	samples of VogtmannE_2016	104	104	0	yes
+five_cohorts		0 setting	samples of YuJ_2015	128	128	0	yes
+five_cohorts		0 setting	samples of ZellerG_2014	157	157	0	yes
+five_cohorts		0 setting	taxa found	Bacteria|Actinomycetota|Actinomycetes|Bifidobacteriales|Bifidobacteriaceae|Bifidobacterium; Bacteria|Actinomycetota|Coriobacteriia|Eggerthellales|Eggerthellaceae|Adlercreutzia; Bacteria|Actinomycetota|Coriobacteriia|Eggerthellales|Eggerthellaceae|Gordonibacter; Bacteria|Bacillota|Bacilli|Caryophanales|Gemellaceae|Gemella; Bacteria|Bacillota|Bacilli|Lactobacillales|Streptococcaceae|Streptococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|Eubacteriaceae|Eubacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Anaerotruncus; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Faecalibacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Flavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Pseudoflavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Ruminococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|unclassified Oscillospiraceae; Bacteria|Bacillota|Clostridia|Eubacteriales|unclassified Eubacteriales|unclassified Eubacteriales; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Anaerostipes; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Blautia; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Coprococcus; Bacteria|Bacillota|Clostridia|Peptostreptococcales|Peptostreptococcaceae|Peptostreptococcus; Bacteria|Bacillota|Erysipelotrichia|Erysipelotrichales|Erysipelotrichaceae|Solobacterium; Bacteria|Bacillota|Tissierellia|Tissierellales|Peptoniphilaceae|Parvimonas; Bacteria|Bacteroidota|Bacteroidia|Bacteroidales|Porphyromonadaceae|Porphyromonas; Bacteria|Fusobacteriota|Fusobacteriia|Fusobacteriales|Fusobacteriaceae|Fusobacterium; Bacteria|Pseudomonadota|Gammaproteobacteria|Enterobacterales|Enterobacteriaceae|Escherichia; Bacteria|Pseudomonadota|Gammaproteobacteria|Pseudomonadales|Pseudomonadaceae|Pseudomonas; Bacteria|Thermodesulfobacteriota|Desulfovibrionia|Desulfovibrionales|Desulfovibrionaceae|Bilophila; Bacteria|Thermodesulfobacteriota|Desulfovibrionia|Desulfovibrionales|Desulfovibrionaceae|Desulfovibrio; Viruses|Pisuviricota|Stelpaviricetes|Patatavirales|Potyviridae|Potyvirus	Bacteria|Actinomycetota|Actinomycetes|Bifidobacteriales|Bifidobacteriaceae|Bifidobacterium; Bacteria|Actinomycetota|Coriobacteriia|Eggerthellales|Eggerthellaceae|Adlercreutzia; Bacteria|Actinomycetota|Coriobacteriia|Eggerthellales|Eggerthellaceae|Gordonibacter; Bacteria|Bacillota|Bacilli|Caryophanales|Gemellaceae|Gemella; Bacteria|Bacillota|Bacilli|Lactobacillales|Streptococcaceae|Streptococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|Eubacteriaceae|Eubacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Anaerotruncus; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Faecalibacterium; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Flavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Pseudoflavonifractor; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|Ruminococcus; Bacteria|Bacillota|Clostridia|Eubacteriales|Oscillospiraceae|unclassified Oscillospiraceae; Bacteria|Bacillota|Clostridia|Eubacteriales|unclassified Eubacteriales|unclassified Eubacteriales; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Anaerostipes; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Blautia; Bacteria|Bacillota|Clostridia|Lachnospirales|Lachnospiraceae|Coprococcus; Bacteria|Bacillota|Clostridia|Peptostreptococcales|Peptostreptococcaceae|Peptostreptococcus; Bacteria|Bacillota|Erysipelotrichia|Erysipelotrichales|Erysipelotrichaceae|Solobacterium; Bacteria|Bacillota|Tissierellia|Tissierellales|Peptoniphilaceae|Parvimonas; Bacteria|Bacteroidota|Bacteroidia|Bacteroidales|Porphyromonadaceae|Porphyromonas; Bacteria|Fusobacteriota|Fusobacteriia|Fusobacteriales|Fusobacteriaceae|Fusobacterium; Bacteria|Pseudomonadota|Gammaproteobacteria|Enterobacterales|Enterobacteriaceae|Escherichia; Bacteria|Pseudomonadota|Gammaproteobacteria|Pseudomonadales|Pseudomonadaceae|Pseudomonas; Bacteria|Thermodesulfobacteriota|Desulfovibrionia|Desulfovibrionales|Desulfovibrionaceae|Bilophila; Bacteria|Thermodesulfobacteriota|Desulfovibrionia|Desulfovibrionales|Desulfovibrionaceae|Desulfovibrio; Viruses|Pisuviricota|Stelpaviricetes|Patatavirales|Potyviridae|Potyvirus		yes
+five_cohorts	Adlercreutzia	1 methods	clr_t effect	-1.168582818	-1.168582818	8.9e-16	yes
+five_cohorts	Adlercreutzia	1 methods	clr_t p	0.01645986561	0.01645986561	5.3e-16	yes
+five_cohorts	Adlercreutzia	1 methods	clr_t FDR	0.04489054258	0.04489054258	1.5e-15	yes
+five_cohorts	Adlercreutzia	1 methods	wilcox effect	-0.6712443369	-0.6712443369	7.8e-16	yes
+five_cohorts	Adlercreutzia	1 methods	wilcox p	0.01171989487	0.01171985696	3.8e-08	yes
+five_cohorts	Adlercreutzia	1 methods	wilcox FDR	0.03192893384	0.03192884436	8.9e-08	yes
+five_cohorts	Adlercreutzia	1 methods	direction	down	down		yes
+five_cohorts	Adlercreutzia	1 methods	median effect	-0.9199135773	-0.9199135773	1.1e-16	yes
+five_cohorts	Adlercreutzia	1 methods	votes for	2	2	0	yes
+five_cohorts	Adlercreutzia	1 methods	votes against	0	0	0	yes
+five_cohorts	Adlercreutzia	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Adlercreutzia	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Adlercreutzia	2 direction	mean share A	0.001908595655	0.001908595655	4.3e-19	yes
+five_cohorts	Adlercreutzia	2 direction	mean share B	0.00119845585	0.00119845585	8.7e-19	yes
+five_cohorts	Adlercreutzia	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	3 filters	your settings	kept	kept		yes
+five_cohorts	Adlercreutzia	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Adlercreutzia	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Adlercreutzia	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Adlercreutzia	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Adlercreutzia	3 filters	found in	5	5	0	yes
+five_cohorts	Adlercreutzia	3 filters	of	5	5	0	yes
+five_cohorts	Adlercreutzia	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	4 covariates	study: state	lost	lost		yes
+five_cohorts	Adlercreutzia	4 covariates	study: without	-1.168582818	-1.168582818	8.7e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	study: effect	-0.7603834952	-0.7603834952	5.3e-15	yes
+five_cohorts	Adlercreutzia	5 confounders	study: change	-0.3493114192	-0.3493114192	2.2e-16	yes
+five_cohorts	Adlercreutzia	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	4 covariates	age: state	kept	kept		yes
+five_cohorts	Adlercreutzia	4 covariates	age: without	-1.37504011	-1.37504011	5.8e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	age: effect	-1.396378527	-1.396378527	4.2e-15	yes
+five_cohorts	Adlercreutzia	5 confounders	age: change	0.01551839583	0.01551839583	1.1e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Adlercreutzia	4 covariates	gender: without	-1.37504011	-1.37504011	5.8e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	gender: effect	-1.364747894	-1.364747894	6e-15	yes
+five_cohorts	Adlercreutzia	5 confounders	gender: change	-0.007485029783	-0.007485029783	1.1e-16	yes
+five_cohorts	Adlercreutzia	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Adlercreutzia	4 covariates	BMI: without	-1.412241184	-1.412241184	3.3e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	BMI: effect	-1.407932846	-1.407932846	2.9e-15	yes
+five_cohorts	Adlercreutzia	5 confounders	BMI: change	-0.003050709378	-0.003050709378	3.3e-16	yes
+five_cohorts	Adlercreutzia	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	4 covariates	country: state	lost	lost		yes
+five_cohorts	Adlercreutzia	4 covariates	country: without	-1.168582818	-1.168582818	8.7e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	country: effect	-1.012307593	-1.012307593	6.2e-15	yes
+five_cohorts	Adlercreutzia	5 confounders	country: change	-0.1337305515	-0.1337305515	1.1e-15	yes
+five_cohorts	Adlercreutzia	4 covariates	kept with	3	3	0	yes
+five_cohorts	Adlercreutzia	4 covariates	of	5	5	0	yes
+five_cohorts	Adlercreutzia	4 covariates	lost with	study, country	study, country		yes
+five_cohorts	Adlercreutzia	5 confounders	fields named	study, country	study, country		yes
+five_cohorts	Adlercreutzia	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Adlercreutzia	6 studies	effect in FengQ_2015	-0.5933916924	-0.5933917026	1e-08	yes
+five_cohorts	Adlercreutzia	6 studies	effect in HanniganGD_2017	0.3295209399	0.3295209403	4e-10	yes
+five_cohorts	Adlercreutzia	6 studies	effect in VogtmannE_2016	-1.599661349	-1.599661347	1.4e-09	yes
+five_cohorts	Adlercreutzia	6 studies	effect in YuJ_2015	-0.2768238702	-0.2768238755	5.2e-09	yes
+five_cohorts	Adlercreutzia	6 studies	effect in ZellerG_2014	0.03766030626	0.03766030558	6.8e-10	yes
+five_cohorts	Adlercreutzia	6 studies	same direction	3	3	0	yes
+five_cohorts	Adlercreutzia	6 studies	of	5	5	0	yes
+five_cohorts	Adlercreutzia	6 studies	pooled effect	-0.4804243261	-0.4804243287	2.6e-09	yes
+five_cohorts	Adlercreutzia	6 studies	pooled low	-1.307149091	-1.307149087	3.9e-09	yes
+five_cohorts	Adlercreutzia	6 studies	pooled high	0.346300439	0.3463004299	9.1e-09	yes
+five_cohorts	Adlercreutzia	6 studies	pooled FDR	0.4528281413	0.4528281367	4.5e-09	yes
+five_cohorts	Adlercreutzia	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Adlercreutzia	7 leave one out	kept without HanniganGD_2017	FALSE	FALSE		yes
+five_cohorts	Adlercreutzia	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Adlercreutzia	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Adlercreutzia	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Adlercreutzia	7 leave one out	kept in	0	0	0	yes
+five_cohorts	Adlercreutzia	7 leave one out	of	5	5	0	yes
+five_cohorts	Adlercreutzia	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Adlercreutzia	8 heterogeneity	word	low	low		yes
+five_cohorts	Anaerostipes	1 methods	clr_t effect	-1.846946119	-1.846946119	1.3e-15	yes
+five_cohorts	Anaerostipes	1 methods	clr_t p	1.937300669e-06	1.937300669e-06	3.7e-19	yes
+five_cohorts	Anaerostipes	1 methods	clr_t FDR	1.937300669e-05	1.937300669e-05	3.7e-18	yes
+five_cohorts	Anaerostipes	1 methods	wilcox effect	-1.0241806	-1.0241806	4.4e-16	yes
+five_cohorts	Anaerostipes	1 methods	wilcox p	4.907632522e-05	4.905122855e-05	2.5e-08	yes
+five_cohorts	Anaerostipes	1 methods	wilcox FDR	0.00040153357	0.0004013282336	2.1e-07	normal tail
+five_cohorts	Anaerostipes	1 methods	direction	down	down		yes
+five_cohorts	Anaerostipes	1 methods	median effect	-1.435563359	-1.435563359	8.9e-16	yes
+five_cohorts	Anaerostipes	1 methods	votes for	2	2	0	yes
+five_cohorts	Anaerostipes	1 methods	votes against	0	0	0	yes
+five_cohorts	Anaerostipes	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Anaerostipes	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Anaerostipes	2 direction	mean share A	0.002428047143	0.002428047143	8.7e-19	yes
+five_cohorts	Anaerostipes	2 direction	mean share B	0.001193742643	0.001193742643	2.2e-19	yes
+five_cohorts	Anaerostipes	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	3 filters	your settings	kept	kept		yes
+five_cohorts	Anaerostipes	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Anaerostipes	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Anaerostipes	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Anaerostipes	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Anaerostipes	3 filters	found in	5	5	0	yes
+five_cohorts	Anaerostipes	3 filters	of	5	5	0	yes
+five_cohorts	Anaerostipes	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	4 covariates	study: state	kept	kept		yes
+five_cohorts	Anaerostipes	4 covariates	study: without	-1.846946119	-1.846946119	1.3e-14	yes
+five_cohorts	Anaerostipes	4 covariates	study: effect	-1.616550331	-1.616550331	1e-14	yes
+five_cohorts	Anaerostipes	5 confounders	study: change	-0.1247441844	-0.1247441844	1e-15	yes
+five_cohorts	Anaerostipes	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	4 covariates	age: state	kept	kept		yes
+five_cohorts	Anaerostipes	4 covariates	age: without	-2.286020466	-2.286020466	1.2e-14	yes
+five_cohorts	Anaerostipes	4 covariates	age: effect	-2.267125484	-2.267125484	1.1e-14	yes
+five_cohorts	Anaerostipes	5 confounders	age: change	-0.008265447169	-0.008265447169	3.3e-16	yes
+five_cohorts	Anaerostipes	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Anaerostipes	4 covariates	gender: without	-2.286020466	-2.286020466	1.2e-14	yes
+five_cohorts	Anaerostipes	4 covariates	gender: effect	-2.264168497	-2.264168497	8e-15	yes
+five_cohorts	Anaerostipes	5 confounders	gender: change	-0.009558955743	-0.009558955743	1.6e-15	yes
+five_cohorts	Anaerostipes	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Anaerostipes	4 covariates	BMI: without	-2.277757552	-2.277757552	6.7e-15	yes
+five_cohorts	Anaerostipes	4 covariates	BMI: effect	-2.277686231	-2.277686231	8e-15	yes
+five_cohorts	Anaerostipes	5 confounders	BMI: change	-3.131167934e-05	-3.131167934e-05	6.7e-16	yes
+five_cohorts	Anaerostipes	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	4 covariates	country: state	kept	kept		yes
+five_cohorts	Anaerostipes	4 covariates	country: without	-1.846946119	-1.846946119	1.3e-14	yes
+five_cohorts	Anaerostipes	4 covariates	country: effect	-1.586951677	-1.586951677	7.8e-15	yes
+five_cohorts	Anaerostipes	5 confounders	country: change	-0.1407699116	-0.1407699116	2e-15	yes
+five_cohorts	Anaerostipes	4 covariates	kept with	5	5	0	yes
+five_cohorts	Anaerostipes	4 covariates	of	5	5	0	yes
+five_cohorts	Anaerostipes	4 covariates	lost with				yes
+five_cohorts	Anaerostipes	5 confounders	fields named				yes
+five_cohorts	Anaerostipes	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	6 studies	effect in FengQ_2015	-1.17985092	-1.17985093	1e-08	yes
+five_cohorts	Anaerostipes	6 studies	effect in HanniganGD_2017	-0.02237335644	-0.02237335604	4e-10	yes
+five_cohorts	Anaerostipes	6 studies	effect in VogtmannE_2016	-0.8009312266	-0.8009312252	1.4e-09	yes
+five_cohorts	Anaerostipes	6 studies	effect in YuJ_2015	-0.6037520203	-0.6037520255	5.2e-09	yes
+five_cohorts	Anaerostipes	6 studies	effect in ZellerG_2014	-2.734291262	-2.734291262	6.8e-10	yes
+five_cohorts	Anaerostipes	6 studies	same direction	5	5	0	yes
+five_cohorts	Anaerostipes	6 studies	of	5	5	0	yes
+five_cohorts	Anaerostipes	6 studies	pooled effect	-1.181595619	-1.181595623	3.6e-09	yes
+five_cohorts	Anaerostipes	6 studies	pooled low	-2.095306058	-2.095306054	4.3e-09	yes
+five_cohorts	Anaerostipes	6 studies	pooled high	-0.2678851805	-0.2678851919	1.1e-08	yes
+five_cohorts	Anaerostipes	6 studies	pooled FDR	0.06927862192	0.06927862006	1.9e-09	yes
+five_cohorts	Anaerostipes	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Anaerostipes	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Anaerostipes	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Anaerostipes	7 leave one out	of	5	5	0	yes
+five_cohorts	Anaerostipes	8 heterogeneity	I2	49.30471268	49.30471261	6.8e-08	yes
+five_cohorts	Anaerostipes	8 heterogeneity	word	moderate	moderate		yes
+five_cohorts	Anaerotruncus	1 methods	clr_t effect	1.009534095	1.009534095	1.1e-15	yes
+five_cohorts	Anaerotruncus	1 methods	clr_t p	0.00451947073	0.00451947073	4.2e-16	yes
+five_cohorts	Anaerotruncus	1 methods	clr_t FDR	0.01768488546	0.01768488546	1.6e-15	yes
+five_cohorts	Anaerotruncus	1 methods	wilcox effect	1.009243263	1.009243263	4.4e-16	yes
+five_cohorts	Anaerotruncus	1 methods	wilcox p	0.0001021262879	0.0001020865324	4e-08	yes
+five_cohorts	Anaerotruncus	1 methods	wilcox FDR	0.0007070281467	0.0007067529163	2.8e-07	normal tail
+five_cohorts	Anaerotruncus	1 methods	direction	up	up		yes
+five_cohorts	Anaerotruncus	1 methods	median effect	1.009388679	1.009388679	2.2e-16	yes
+five_cohorts	Anaerotruncus	1 methods	votes for	2	2	0	yes
+five_cohorts	Anaerotruncus	1 methods	votes against	0	0	0	yes
+five_cohorts	Anaerotruncus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Anaerotruncus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Anaerotruncus	2 direction	mean share A	0.0005447722954	0.0005447722954	0	yes
+five_cohorts	Anaerotruncus	2 direction	mean share B	0.001096752088	0.001096752088	2.2e-19	yes
+five_cohorts	Anaerotruncus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	3 filters	your settings	kept	kept		yes
+five_cohorts	Anaerotruncus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Anaerotruncus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Anaerotruncus	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Anaerotruncus	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Anaerotruncus	3 filters	found in	5	5	0	yes
+five_cohorts	Anaerotruncus	3 filters	of	5	5	0	yes
+five_cohorts	Anaerotruncus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Anaerotruncus	4 covariates	study: without	1.009534095	1.009534095	4e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	study: effect	0.818055317	0.818055317	1.2e-15	yes
+five_cohorts	Anaerotruncus	5 confounders	study: change	-0.1896704419	-0.1896704419	2e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Anaerotruncus	4 covariates	age: without	1.164921841	1.164921841	3.1e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	age: effect	1.2284494	1.2284494	3.6e-15	yes
+five_cohorts	Anaerotruncus	5 confounders	age: change	0.05453375179	0.05453375179	2.2e-16	yes
+five_cohorts	Anaerotruncus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Anaerotruncus	4 covariates	gender: without	1.164921841	1.164921841	3.1e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	gender: effect	1.160767449	1.160767449	2.2e-15	yes
+five_cohorts	Anaerotruncus	5 confounders	gender: change	-0.00356624073	-0.00356624073	6.7e-16	yes
+five_cohorts	Anaerotruncus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Anaerotruncus	4 covariates	BMI: without	1.229194703	1.229194703	4.4e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	BMI: effect	1.220966858	1.220966858	4.9e-15	yes
+five_cohorts	Anaerotruncus	5 confounders	BMI: change	-0.006693687231	-0.006693687231	3.3e-16	yes
+five_cohorts	Anaerotruncus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	4 covariates	country: state	lost	lost		yes
+five_cohorts	Anaerotruncus	4 covariates	country: without	1.009534095	1.009534095	4e-15	yes
+five_cohorts	Anaerotruncus	4 covariates	country: effect	0.8266250516	0.8266250516	3.7e-15	yes
+five_cohorts	Anaerotruncus	5 confounders	country: change	-0.1811816404	-0.1811816404	3.3e-16	yes
+five_cohorts	Anaerotruncus	4 covariates	kept with	4	4	0	yes
+five_cohorts	Anaerotruncus	4 covariates	of	5	5	0	yes
+five_cohorts	Anaerotruncus	4 covariates	lost with	country	country		yes
+five_cohorts	Anaerotruncus	5 confounders	fields named	country	country		yes
+five_cohorts	Anaerotruncus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	6 studies	effect in FengQ_2015	2.888588319	2.888588308	1e-08	yes
+five_cohorts	Anaerotruncus	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Anaerotruncus	6 studies	effect in VogtmannE_2016	0.1341645213	0.1341645227	1.4e-09	yes
+five_cohorts	Anaerotruncus	6 studies	effect in YuJ_2015	1.068108086	1.068108081	5.2e-09	yes
+five_cohorts	Anaerotruncus	6 studies	effect in ZellerG_2014	1.011422534	1.011422534	6.8e-10	yes
+five_cohorts	Anaerotruncus	6 studies	same direction	4	4	0	yes
+five_cohorts	Anaerotruncus	6 studies	of	4	4	0	yes
+five_cohorts	Anaerotruncus	6 studies	pooled effect	1.210852286	1.210852282	3.9e-09	yes
+five_cohorts	Anaerotruncus	6 studies	pooled low	0.1167178828	0.1167178925	9.7e-09	yes
+five_cohorts	Anaerotruncus	6 studies	pooled high	2.304986688	2.304986671	1.8e-08	yes
+five_cohorts	Anaerotruncus	6 studies	pooled FDR	0.1321808134	0.1321808157	2.4e-09	yes
+five_cohorts	Anaerotruncus	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Anaerotruncus	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Anaerotruncus	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Anaerotruncus	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Anaerotruncus	7 leave one out	kept in	2	2	0	yes
+five_cohorts	Anaerotruncus	7 leave one out	of	4	4	0	yes
+five_cohorts	Anaerotruncus	8 heterogeneity	I2	69.38451896	69.38451867	2.8e-07	yes
+five_cohorts	Anaerotruncus	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Bifidobacterium	1 methods	clr_t effect	-1.158580646	-1.158580646	5.8e-15	yes
+five_cohorts	Bifidobacterium	1 methods	clr_t p	0.01202468199	0.01202468199	4.3e-16	yes
+five_cohorts	Bifidobacterium	1 methods	clr_t FDR	0.03739360357	0.03739360357	6.9e-15	yes
+five_cohorts	Bifidobacterium	1 methods	wilcox effect	-0.6480211225	-0.6480211225	1.4e-15	yes
+five_cohorts	Bifidobacterium	1 methods	wilcox p	0.007400180513	0.007400087709	9.3e-08	yes
+five_cohorts	Bifidobacterium	1 methods	wilcox FDR	0.02296607745	0.02296578944	2.9e-07	normal tail
+five_cohorts	Bifidobacterium	1 methods	direction	down	down		yes
+five_cohorts	Bifidobacterium	1 methods	median effect	-0.9033008841	-0.9033008841	2.1e-15	yes
+five_cohorts	Bifidobacterium	1 methods	votes for	2	2	0	yes
+five_cohorts	Bifidobacterium	1 methods	votes against	0	0	0	yes
+five_cohorts	Bifidobacterium	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Bifidobacterium	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Bifidobacterium	2 direction	mean share A	0.07939432733	0.07939432733	6.9e-17	yes
+five_cohorts	Bifidobacterium	2 direction	mean share B	0.05066581719	0.05066581719	6.9e-18	yes
+five_cohorts	Bifidobacterium	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	3 filters	your settings	kept	kept		yes
+five_cohorts	Bifidobacterium	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Bifidobacterium	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Bifidobacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Bifidobacterium	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Bifidobacterium	3 filters	found in	5	5	0	yes
+five_cohorts	Bifidobacterium	3 filters	of	5	5	0	yes
+five_cohorts	Bifidobacterium	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	4 covariates	study: state	kept	kept		yes
+five_cohorts	Bifidobacterium	4 covariates	study: without	-1.158580646	-1.158580646	9.3e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	study: effect	-1.050547658	-1.050547658	9.3e-15	yes
+five_cohorts	Bifidobacterium	5 confounders	study: change	-0.0932459798	-0.0932459798	7.8e-16	yes
+five_cohorts	Bifidobacterium	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	4 covariates	age: state	kept	kept		yes
+five_cohorts	Bifidobacterium	4 covariates	age: without	-1.780939696	-1.780939696	8.4e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	age: effect	-1.73312885	-1.73312885	4.7e-15	yes
+five_cohorts	Bifidobacterium	5 confounders	age: change	-0.02684585332	-0.02684585332	2e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Bifidobacterium	4 covariates	gender: without	-1.780939696	-1.780939696	8.4e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	gender: effect	-1.781744544	-1.781744544	1.1e-14	yes
+five_cohorts	Bifidobacterium	5 confounders	gender: change	0.0004519232856	0.0004519232856	1.6e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Bifidobacterium	4 covariates	BMI: without	-1.816744855	-1.816744855	6.7e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	BMI: effect	-1.81366266	-1.81366266	2e-15	yes
+five_cohorts	Bifidobacterium	5 confounders	BMI: change	-0.00169654773	-0.00169654773	2.6e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	4 covariates	country: state	lost	lost		yes
+five_cohorts	Bifidobacterium	4 covariates	country: without	-1.158580646	-1.158580646	9.3e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	country: effect	-1.080391391	-1.080391391	4.7e-15	yes
+five_cohorts	Bifidobacterium	5 confounders	country: change	-0.06748710591	-0.06748710591	3.4e-15	yes
+five_cohorts	Bifidobacterium	4 covariates	kept with	4	4	0	yes
+five_cohorts	Bifidobacterium	4 covariates	of	5	5	0	yes
+five_cohorts	Bifidobacterium	4 covariates	lost with	country	country		yes
+five_cohorts	Bifidobacterium	5 confounders	fields named	country	country		yes
+five_cohorts	Bifidobacterium	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	6 studies	effect in FengQ_2015	-1.028765223	-1.028765234	1e-08	yes
+five_cohorts	Bifidobacterium	6 studies	effect in HanniganGD_2017	1.303013388	1.303013389	4e-10	yes
+five_cohorts	Bifidobacterium	6 studies	effect in VogtmannE_2016	-0.6764628261	-0.6764628247	1.4e-09	yes
+five_cohorts	Bifidobacterium	6 studies	effect in YuJ_2015	-0.2843870728	-0.2843870781	5.2e-09	yes
+five_cohorts	Bifidobacterium	6 studies	effect in ZellerG_2014	-1.636396464	-1.636396464	6.8e-10	yes
+five_cohorts	Bifidobacterium	6 studies	same direction	4	4	0	yes
+five_cohorts	Bifidobacterium	6 studies	of	5	5	0	yes
+five_cohorts	Bifidobacterium	6 studies	pooled effect	-0.786229329	-0.7862293337	4.7e-09	yes
+five_cohorts	Bifidobacterium	6 studies	pooled low	-1.518652747	-1.518652746	1.1e-09	yes
+five_cohorts	Bifidobacterium	6 studies	pooled high	-0.05380591124	-0.0538059217	1e-08	yes
+five_cohorts	Bifidobacterium	6 studies	pooled FDR	0.1321808134	0.1321808157	2.4e-09	yes
+five_cohorts	Bifidobacterium	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Bifidobacterium	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Bifidobacterium	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Bifidobacterium	7 leave one out	kept in	3	3	0	yes
+five_cohorts	Bifidobacterium	7 leave one out	of	5	5	0	yes
+five_cohorts	Bifidobacterium	8 heterogeneity	I2	0	3.023461163e-11	3e-11	yes
+five_cohorts	Bifidobacterium	8 heterogeneity	word	low	low		yes
+five_cohorts	Bilophila	1 methods	clr_t effect	1.122519601	1.122519601	8.9e-16	yes
+five_cohorts	Bilophila	1 methods	clr_t p	0.01585785138	0.01585785138	1.7e-15	yes
+five_cohorts	Bilophila	1 methods	clr_t FDR	0.04460020699	0.04460020699	4.7e-15	yes
+five_cohorts	Bilophila	1 methods	wilcox effect	0.8976894358	0.8976894358	8.9e-16	yes
+five_cohorts	Bilophila	1 methods	wilcox p	3.204370388e-05	3.202479929e-05	1.9e-08	yes
+five_cohorts	Bilophila	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts	Bilophila	1 methods	direction	up	up		yes
+five_cohorts	Bilophila	1 methods	median effect	1.010104518	1.010104518	8.9e-16	yes
+five_cohorts	Bilophila	1 methods	votes for	2	2	0	yes
+five_cohorts	Bilophila	1 methods	votes against	0	0	0	yes
+five_cohorts	Bilophila	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Bilophila	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Bilophila	2 direction	mean share A	0.00252462501	0.00252462501	4.3e-19	yes
+five_cohorts	Bilophila	2 direction	mean share B	0.004703751956	0.004703751956	1.7e-18	yes
+five_cohorts	Bilophila	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Bilophila	3 filters	your settings	kept	kept		yes
+five_cohorts	Bilophila	3 filters	in at least 20% of samples	lost	lost		yes
+five_cohorts	Bilophila	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Bilophila	3 filters	counted from a share of 0.01%	lost	lost		yes
+five_cohorts	Bilophila	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Bilophila	3 filters	found in	3	3	0	yes
+five_cohorts	Bilophila	3 filters	of	5	5	0	yes
+five_cohorts	Bilophila	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Bilophila	4 covariates	study: state	lost	lost		yes
+five_cohorts	Bilophila	4 covariates	study: without	1.122519601	1.122519601	4.7e-15	yes
+five_cohorts	Bilophila	4 covariates	study: effect	0.6506363521	0.6506363521	1.1e-16	yes
+five_cohorts	Bilophila	5 confounders	study: change	-0.4203786271	-0.4203786271	2.3e-15	yes
+five_cohorts	Bilophila	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Bilophila	4 covariates	age: state	kept	kept		yes
+five_cohorts	Bilophila	4 covariates	age: without	1.374327926	1.374327926	4e-15	yes
+five_cohorts	Bilophila	4 covariates	age: effect	1.517331595	1.517331595	4.9e-15	yes
+five_cohorts	Bilophila	5 confounders	age: change	0.1040535277	0.1040535277	2.2e-16	yes
+five_cohorts	Bilophila	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Bilophila	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Bilophila	4 covariates	gender: without	1.374327926	1.374327926	4e-15	yes
+five_cohorts	Bilophila	4 covariates	gender: effect	1.362917706	1.362917706	2.9e-15	yes
+five_cohorts	Bilophila	5 confounders	gender: change	-0.0083023995	-0.0083023995	7.8e-16	yes
+five_cohorts	Bilophila	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Bilophila	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Bilophila	4 covariates	BMI: without	1.350351463	1.350351463	4.9e-15	yes
+five_cohorts	Bilophila	4 covariates	BMI: effect	1.34250071	1.34250071	5.3e-15	yes
+five_cohorts	Bilophila	5 confounders	BMI: change	-0.005813858821	-0.005813858821	3.3e-16	yes
+five_cohorts	Bilophila	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Bilophila	4 covariates	country: state	lost	lost		yes
+five_cohorts	Bilophila	4 covariates	country: without	1.122519601	1.122519601	4.7e-15	yes
+five_cohorts	Bilophila	4 covariates	country: effect	0.6824203519	0.6824203519	2e-15	yes
+five_cohorts	Bilophila	5 confounders	country: change	-0.3920637543	-0.3920637543	6.7e-16	yes
+five_cohorts	Bilophila	4 covariates	kept with	3	3	0	yes
+five_cohorts	Bilophila	4 covariates	of	5	5	0	yes
+five_cohorts	Bilophila	4 covariates	lost with	study, country	study, country		yes
+five_cohorts	Bilophila	5 confounders	fields named	study, country	study, country		yes
+five_cohorts	Bilophila	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Bilophila	6 studies	effect in FengQ_2015	2.579110123	2.579110113	1e-08	yes
+five_cohorts	Bilophila	6 studies	effect in HanniganGD_2017	0.4058093065	0.4058093069	4e-10	yes
+five_cohorts	Bilophila	6 studies	effect in VogtmannE_2016	0.4853294229	0.4853294243	1.4e-09	yes
+five_cohorts	Bilophila	6 studies	effect in YuJ_2015	0.02848184434	0.0284818391	5.2e-09	yes
+five_cohorts	Bilophila	6 studies	effect in ZellerG_2014	1.121885233	1.121885233	6.8e-10	yes
+five_cohorts	Bilophila	6 studies	same direction	5	5	0	yes
+five_cohorts	Bilophila	6 studies	of	5	5	0	yes
+five_cohorts	Bilophila	6 studies	pooled effect	0.7580212122	0.758021209	3.2e-09	yes
+five_cohorts	Bilophila	6 studies	pooled low	0.05407663152	0.05407663625	4.7e-09	yes
+five_cohorts	Bilophila	6 studies	pooled high	1.461965793	1.461965782	1.1e-08	yes
+five_cohorts	Bilophila	6 studies	pooled FDR	0.1321808134	0.1321808157	2.4e-09	yes
+five_cohorts	Bilophila	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Bilophila	7 leave one out	kept without HanniganGD_2017	FALSE	FALSE		yes
+five_cohorts	Bilophila	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Bilophila	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Bilophila	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Bilophila	7 leave one out	kept in	1	1	0	yes
+five_cohorts	Bilophila	7 leave one out	of	5	5	0	yes
+five_cohorts	Bilophila	8 heterogeneity	I2	6.540364528	6.54036394	5.9e-07	yes
+five_cohorts	Bilophila	8 heterogeneity	word	low	low		yes
+five_cohorts	Blautia	1 methods	clr_t effect	-0.9756868196	-0.9756868196	6.3e-15	yes
+five_cohorts	Blautia	1 methods	clr_t p	2.56579076e-06	2.56579076e-06	2.6e-19	yes
+five_cohorts	Blautia	1 methods	clr_t FDR	2.309211684e-05	2.309211684e-05	2.3e-18	yes
+five_cohorts	Blautia	1 methods	wilcox effect	-0.495507888	-0.495507888	2.2e-16	yes
+five_cohorts	Blautia	1 methods	wilcox p	0.01636801412	0.01636802731	1.3e-08	yes
+five_cohorts	Blautia	1 methods	wilcox FDR	0.04065827582	0.04065831615	4e-08	yes
+five_cohorts	Blautia	1 methods	direction	down	down		yes
+five_cohorts	Blautia	1 methods	median effect	-0.7355973538	-0.7355973538	3.2e-15	yes
+five_cohorts	Blautia	1 methods	votes for	2	2	0	yes
+five_cohorts	Blautia	1 methods	votes against	0	0	0	yes
+five_cohorts	Blautia	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Blautia	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Blautia	2 direction	mean share A	0.01296299318	0.01296299318	3.5e-18	yes
+five_cohorts	Blautia	2 direction	mean share B	0.009194747004	0.009194747004	1.7e-18	yes
+five_cohorts	Blautia	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Blautia	3 filters	your settings	kept	kept		yes
+five_cohorts	Blautia	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Blautia	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Blautia	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Blautia	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Blautia	3 filters	found in	5	5	0	yes
+five_cohorts	Blautia	3 filters	of	5	5	0	yes
+five_cohorts	Blautia	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Blautia	4 covariates	study: state	kept	kept		yes
+five_cohorts	Blautia	4 covariates	study: without	-0.9756868196	-0.9756868196	6.6e-15	yes
+five_cohorts	Blautia	4 covariates	study: effect	-0.8381980248	-0.8381980248	9.2e-15	yes
+five_cohorts	Blautia	5 confounders	study: change	-0.1409148838	-0.1409148838	3.8e-15	yes
+five_cohorts	Blautia	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Blautia	4 covariates	age: state	kept	kept		yes
+five_cohorts	Blautia	4 covariates	age: without	-1.008523408	-1.008523408	3.3e-15	yes
+five_cohorts	Blautia	4 covariates	age: effect	-1.02740593	-1.02740593	6.9e-15	yes
+five_cohorts	Blautia	5 confounders	age: change	0.01872293885	0.01872293885	3.6e-15	yes
+five_cohorts	Blautia	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Blautia	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Blautia	4 covariates	gender: without	-1.008523408	-1.008523408	3.3e-15	yes
+five_cohorts	Blautia	4 covariates	gender: effect	-1.002802112	-1.002802112	4.7e-15	yes
+five_cohorts	Blautia	5 confounders	gender: change	-0.005672943413	-0.005672943413	1.3e-15	yes
+five_cohorts	Blautia	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Blautia	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Blautia	4 covariates	BMI: without	-1.014070917	-1.014070917	2.4e-15	yes
+five_cohorts	Blautia	4 covariates	BMI: effect	-1.011716115	-1.011716115	2.2e-15	yes
+five_cohorts	Blautia	5 confounders	BMI: change	-0.002322128084	-0.002322128084	2.2e-16	yes
+five_cohorts	Blautia	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Blautia	4 covariates	country: state	kept	kept		yes
+five_cohorts	Blautia	4 covariates	country: without	-0.9756868196	-0.9756868196	6.6e-15	yes
+five_cohorts	Blautia	4 covariates	country: effect	-0.7954220693	-0.7954220693	5.9e-15	yes
+five_cohorts	Blautia	5 confounders	country: change	-0.184756775	-0.184756775	5.6e-16	yes
+five_cohorts	Blautia	4 covariates	kept with	5	5	0	yes
+five_cohorts	Blautia	4 covariates	of	5	5	0	yes
+five_cohorts	Blautia	4 covariates	lost with				yes
+five_cohorts	Blautia	5 confounders	fields named				yes
+five_cohorts	Blautia	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Blautia	6 studies	effect in FengQ_2015	-0.4921019338	-0.492101944	1e-08	yes
+five_cohorts	Blautia	6 studies	effect in HanniganGD_2017	-0.3801510549	-0.3801510545	4e-10	yes
+five_cohorts	Blautia	6 studies	effect in VogtmannE_2016	-0.240490355	-0.2404903535	1.4e-09	yes
+five_cohorts	Blautia	6 studies	effect in YuJ_2015	-0.1567052329	-0.1567052381	5.2e-09	yes
+five_cohorts	Blautia	6 studies	effect in ZellerG_2014	-0.7861430919	-0.7861430926	6.8e-10	yes
+five_cohorts	Blautia	6 studies	same direction	5	5	0	yes
+five_cohorts	Blautia	6 studies	of	5	5	0	yes
+five_cohorts	Blautia	6 studies	pooled effect	-0.4306882377	-0.4306882412	3.5e-09	yes
+five_cohorts	Blautia	6 studies	pooled low	-0.7398708234	-0.7398708245	1.1e-09	yes
+five_cohorts	Blautia	6 studies	pooled high	-0.121505652	-0.1215056579	6e-09	yes
+five_cohorts	Blautia	6 studies	pooled FDR	0.04644192537	0.04644192543	6.6e-11	yes
+five_cohorts	Blautia	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Blautia	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Blautia	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Blautia	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Blautia	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Blautia	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Blautia	7 leave one out	of	5	5	0	yes
+five_cohorts	Blautia	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Blautia	8 heterogeneity	word	low	low		yes
+five_cohorts	Coprococcus	1 methods	clr_t effect	-1.433341986	-1.433341986	4.4e-15	yes
+five_cohorts	Coprococcus	1 methods	clr_t p	0.000490926707	0.000490926707	1.1e-17	yes
+five_cohorts	Coprococcus	1 methods	clr_t FDR	0.003155957402	0.003155957402	6.9e-17	yes
+five_cohorts	Coprococcus	1 methods	wilcox effect	-0.5639991117	-0.5639991117	7.8e-16	yes
+five_cohorts	Coprococcus	1 methods	wilcox p	0.0005478155959	0.0005477205979	9.5e-08	yes
+five_cohorts	Coprococcus	1 methods	wilcox FDR	0.002465170182	0.00246474269	4.3e-07	normal tail
+five_cohorts	Coprococcus	1 methods	direction	down	down		yes
+five_cohorts	Coprococcus	1 methods	median effect	-0.9986705487	-0.9986705487	2.7e-15	yes
+five_cohorts	Coprococcus	1 methods	votes for	2	2	0	yes
+five_cohorts	Coprococcus	1 methods	votes against	0	0	0	yes
+five_cohorts	Coprococcus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Coprococcus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Coprococcus	2 direction	mean share A	0.02806283305	0.02806283305	3.5e-18	yes
+five_cohorts	Coprococcus	2 direction	mean share B	0.0189823234	0.0189823234	1.4e-17	yes
+five_cohorts	Coprococcus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Coprococcus	3 filters	your settings	kept	kept		yes
+five_cohorts	Coprococcus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Coprococcus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Coprococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Coprococcus	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Coprococcus	3 filters	found in	5	5	0	yes
+five_cohorts	Coprococcus	3 filters	of	5	5	0	yes
+five_cohorts	Coprococcus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Coprococcus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Coprococcus	4 covariates	study: without	-1.433341986	-1.433341986	1e-14	yes
+five_cohorts	Coprococcus	4 covariates	study: effect	-1.339667699	-1.339667699	1.2e-14	yes
+five_cohorts	Coprococcus	5 confounders	study: change	-0.06535375888	-0.06535375888	1.4e-15	yes
+five_cohorts	Coprococcus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Coprococcus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Coprococcus	4 covariates	age: without	-1.268269929	-1.268269929	4.2e-15	yes
+five_cohorts	Coprococcus	4 covariates	age: effect	-1.23766383	-1.23766383	5.8e-15	yes
+five_cohorts	Coprococcus	5 confounders	age: change	-0.02413216451	-0.02413216451	1.3e-15	yes
+five_cohorts	Coprococcus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Coprococcus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Coprococcus	4 covariates	gender: without	-1.268269929	-1.268269929	4.2e-15	yes
+five_cohorts	Coprococcus	4 covariates	gender: effect	-1.277250549	-1.277250549	5.1e-15	yes
+five_cohorts	Coprococcus	5 confounders	gender: change	0.007081000461	0.007081000461	6.7e-16	yes
+five_cohorts	Coprococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Coprococcus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Coprococcus	4 covariates	BMI: without	-1.208718596	-1.208718596	2.9e-15	yes
+five_cohorts	Coprococcus	4 covariates	BMI: effect	-1.206112957	-1.206112957	2.2e-15	yes
+five_cohorts	Coprococcus	5 confounders	BMI: change	-0.002155704079	-0.002155704079	5.6e-16	yes
+five_cohorts	Coprococcus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Coprococcus	4 covariates	country: state	kept	kept		yes
+five_cohorts	Coprococcus	4 covariates	country: without	-1.433341986	-1.433341986	1e-14	yes
+five_cohorts	Coprococcus	4 covariates	country: effect	-1.488601431	-1.488601431	8.9e-15	yes
+five_cohorts	Coprococcus	5 confounders	country: change	0.03855286836	0.03855286836	1.3e-15	yes
+five_cohorts	Coprococcus	4 covariates	kept with	5	5	0	yes
+five_cohorts	Coprococcus	4 covariates	of	5	5	0	yes
+five_cohorts	Coprococcus	4 covariates	lost with				yes
+five_cohorts	Coprococcus	5 confounders	fields named				yes
+five_cohorts	Coprococcus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Coprococcus	6 studies	effect in FengQ_2015	-0.08079622702	-0.08079623724	1e-08	yes
+five_cohorts	Coprococcus	6 studies	effect in HanniganGD_2017	-0.1966404847	-0.1966404843	4e-10	yes
+five_cohorts	Coprococcus	6 studies	effect in VogtmannE_2016	-1.481146334	-1.481146333	1.4e-09	yes
+five_cohorts	Coprococcus	6 studies	effect in YuJ_2015	-1.523656607	-1.523656612	5.2e-09	yes
+five_cohorts	Coprococcus	6 studies	effect in ZellerG_2014	-1.069787174	-1.069787174	6.8e-10	yes
+five_cohorts	Coprococcus	6 studies	same direction	5	5	0	yes
+five_cohorts	Coprococcus	6 studies	of	5	5	0	yes
+five_cohorts	Coprococcus	6 studies	pooled effect	-0.8038682427	-0.8038682464	3.6e-09	yes
+five_cohorts	Coprococcus	6 studies	pooled low	-1.508099424	-1.508099422	1.9e-09	yes
+five_cohorts	Coprococcus	6 studies	pooled high	-0.09963706178	-0.09963707099	9.2e-09	yes
+five_cohorts	Coprococcus	6 studies	pooled FDR	0.1189126048	0.1189126017	3.1e-09	yes
+five_cohorts	Coprococcus	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Coprococcus	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Coprococcus	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Coprococcus	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Coprococcus	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Coprococcus	7 leave one out	kept in	2	2	0	yes
+five_cohorts	Coprococcus	7 leave one out	of	5	5	0	yes
+five_cohorts	Coprococcus	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Coprococcus	8 heterogeneity	word	low	low		yes
+five_cohorts	Desulfovibrio	1 methods	clr_t effect	1.303816086	1.303816086	8.9e-16	yes
+five_cohorts	Desulfovibrio	1 methods	clr_t p	0.004397869938	0.004397869938	2.6e-16	yes
+five_cohorts	Desulfovibrio	1 methods	clr_t FDR	0.01768488546	0.01768488546	1.6e-15	yes
+five_cohorts	Desulfovibrio	1 methods	wilcox effect	0.5502962935	0.5502962935	2.2e-16	yes
+five_cohorts	Desulfovibrio	1 methods	wilcox p	0.0004281820128	0.0004280966241	8.5e-08	yes
+five_cohorts	Desulfovibrio	1 methods	wilcox FDR	0.002028230587	0.002027826114	4e-07	normal tail
+five_cohorts	Desulfovibrio	1 methods	direction	up	up		yes
+five_cohorts	Desulfovibrio	1 methods	median effect	0.9270561897	0.9270561897	5.6e-16	yes
+five_cohorts	Desulfovibrio	1 methods	votes for	2	2	0	yes
+five_cohorts	Desulfovibrio	1 methods	votes against	0	0	0	yes
+five_cohorts	Desulfovibrio	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Desulfovibrio	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Desulfovibrio	2 direction	mean share A	0.0008267381037	0.0008267381037	0	yes
+five_cohorts	Desulfovibrio	2 direction	mean share B	0.00121075778	0.00121075778	2.2e-19	yes
+five_cohorts	Desulfovibrio	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	3 filters	your settings	kept	kept		yes
+five_cohorts	Desulfovibrio	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Desulfovibrio	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Desulfovibrio	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Desulfovibrio	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Desulfovibrio	3 filters	found in	5	5	0	yes
+five_cohorts	Desulfovibrio	3 filters	of	5	5	0	yes
+five_cohorts	Desulfovibrio	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	4 covariates	study: state	lost	lost		yes
+five_cohorts	Desulfovibrio	4 covariates	study: without	1.303816086	1.303816086	5.1e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	study: effect	0.9527356349	0.9527356349	4.8e-15	yes
+five_cohorts	Desulfovibrio	5 confounders	study: change	-0.2692714524	-0.2692714524	7.8e-16	yes
+five_cohorts	Desulfovibrio	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	4 covariates	age: state	kept	kept		yes
+five_cohorts	Desulfovibrio	4 covariates	age: without	1.553676953	1.553676953	5.8e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	age: effect	1.55867648	1.55867648	2.9e-15	yes
+five_cohorts	Desulfovibrio	5 confounders	age: change	0.003217868199	0.003217868199	1.8e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Desulfovibrio	4 covariates	gender: without	1.553676953	1.553676953	5.8e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	gender: effect	1.522085973	1.522085973	4e-15	yes
+five_cohorts	Desulfovibrio	5 confounders	gender: change	-0.02033304287	-0.02033304287	1e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Desulfovibrio	4 covariates	BMI: without	1.599994517	1.599994517	5.3e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	BMI: effect	1.591408958	1.591408958	7.1e-15	yes
+five_cohorts	Desulfovibrio	5 confounders	BMI: change	-0.005365992925	-0.005365992925	1.1e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	4 covariates	country: state	kept	kept		yes
+five_cohorts	Desulfovibrio	4 covariates	country: without	1.303816086	1.303816086	5.1e-15	yes
+five_cohorts	Desulfovibrio	4 covariates	country: effect	1.105048044	1.105048044	4.7e-15	yes
+five_cohorts	Desulfovibrio	5 confounders	country: change	-0.1524509816	-0.1524509816	2.2e-16	yes
+five_cohorts	Desulfovibrio	4 covariates	kept with	4	4	0	yes
+five_cohorts	Desulfovibrio	4 covariates	of	5	5	0	yes
+five_cohorts	Desulfovibrio	4 covariates	lost with	study	study		yes
+five_cohorts	Desulfovibrio	5 confounders	fields named	study	study		yes
+five_cohorts	Desulfovibrio	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	6 studies	effect in FengQ_2015	1.549850545	1.549850535	1e-08	yes
+five_cohorts	Desulfovibrio	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Desulfovibrio	6 studies	effect in VogtmannE_2016	1.534754339	1.53475434	1.4e-09	yes
+five_cohorts	Desulfovibrio	6 studies	effect in YuJ_2015	0.5776492196	0.5776492144	5.2e-09	yes
+five_cohorts	Desulfovibrio	6 studies	effect in ZellerG_2014	1.666727576	1.666727575	6.8e-10	yes
+five_cohorts	Desulfovibrio	6 studies	same direction	4	4	0	yes
+five_cohorts	Desulfovibrio	6 studies	of	4	4	0	yes
+five_cohorts	Desulfovibrio	6 studies	pooled effect	1.359759809	1.359759804	4.1e-09	yes
+five_cohorts	Desulfovibrio	6 studies	pooled low	0.5046911413	0.5046911439	2.6e-09	yes
+five_cohorts	Desulfovibrio	6 studies	pooled high	2.214828476	2.214828465	1.1e-08	yes
+five_cohorts	Desulfovibrio	6 studies	pooled FDR	0.01828239249	0.01828239308	5.9e-10	yes
+five_cohorts	Desulfovibrio	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Desulfovibrio	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Desulfovibrio	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Desulfovibrio	7 leave one out	of	4	4	0	yes
+five_cohorts	Desulfovibrio	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Desulfovibrio	8 heterogeneity	word	low	low		yes
+five_cohorts	Escherichia	1 methods	clr_t effect	1.005703175	1.005703175	6.7e-16	yes
+five_cohorts	Escherichia	1 methods	clr_t p	0.01481312681	0.01481312681	2e-15	yes
+five_cohorts	Escherichia	1 methods	clr_t FDR	0.04300585203	0.04300585203	5.9e-15	yes
+five_cohorts	Escherichia	1 methods	wilcox effect	0.5437286057	0.5437286057	4.4e-16	yes
+five_cohorts	Escherichia	1 methods	wilcox p	0.0008007836541	0.0008006738365	1.1e-07	normal tail
+five_cohorts	Escherichia	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts	Escherichia	1 methods	direction	up	up		yes
+five_cohorts	Escherichia	1 methods	median effect	0.7747158902	0.7747158902	6.7e-16	yes
+five_cohorts	Escherichia	1 methods	votes for	2	2	0	yes
+five_cohorts	Escherichia	1 methods	votes against	0	0	0	yes
+five_cohorts	Escherichia	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Escherichia	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Escherichia	2 direction	mean share A	0.03119247888	0.03119247888	0	yes
+five_cohorts	Escherichia	2 direction	mean share B	0.04547046463	0.04547046463	1.4e-17	yes
+five_cohorts	Escherichia	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Escherichia	3 filters	your settings	kept	kept		yes
+five_cohorts	Escherichia	3 filters	in at least 20% of samples	lost	lost		yes
+five_cohorts	Escherichia	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Escherichia	3 filters	counted from a share of 0.01%	lost	lost		yes
+five_cohorts	Escherichia	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Escherichia	3 filters	found in	3	3	0	yes
+five_cohorts	Escherichia	3 filters	of	5	5	0	yes
+five_cohorts	Escherichia	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Escherichia	4 covariates	study: state	lost	lost		yes
+five_cohorts	Escherichia	4 covariates	study: without	1.005703175	1.005703175	2.4e-15	yes
+five_cohorts	Escherichia	4 covariates	study: effect	0.9197151219	0.9197151219	8.9e-16	yes
+five_cohorts	Escherichia	5 confounders	study: change	-0.08550042891	-0.08550042891	1.3e-15	yes
+five_cohorts	Escherichia	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Escherichia	4 covariates	age: state	kept	kept		yes
+five_cohorts	Escherichia	4 covariates	age: without	1.452003543	1.452003543	4e-15	yes
+five_cohorts	Escherichia	4 covariates	age: effect	1.305765492	1.305765492	4e-15	yes
+five_cohorts	Escherichia	5 confounders	age: change	-0.1007146654	-0.1007146654	3.3e-16	yes
+five_cohorts	Escherichia	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Escherichia	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Escherichia	4 covariates	gender: without	1.452003543	1.452003543	4e-15	yes
+five_cohorts	Escherichia	4 covariates	gender: effect	1.440099107	1.440099107	4e-15	yes
+five_cohorts	Escherichia	5 confounders	gender: change	-0.008198627247	-0.008198627247	0	yes
+five_cohorts	Escherichia	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Escherichia	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Escherichia	4 covariates	BMI: without	1.347996345	1.347996345	4.4e-15	yes
+five_cohorts	Escherichia	4 covariates	BMI: effect	1.352249488	1.352249488	5.8e-15	yes
+five_cohorts	Escherichia	5 confounders	BMI: change	0.003155159423	0.003155159423	8.9e-16	yes
+five_cohorts	Escherichia	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Escherichia	4 covariates	country: state	kept	kept		yes
+five_cohorts	Escherichia	4 covariates	country: without	1.005703175	1.005703175	2.4e-15	yes
+five_cohorts	Escherichia	4 covariates	country: effect	1.014925735	1.014925735	4.9e-15	yes
+five_cohorts	Escherichia	5 confounders	country: change	0.009170260999	0.009170260999	2.4e-15	yes
+five_cohorts	Escherichia	4 covariates	kept with	4	4	0	yes
+five_cohorts	Escherichia	4 covariates	of	5	5	0	yes
+five_cohorts	Escherichia	4 covariates	lost with	study	study		yes
+five_cohorts	Escherichia	5 confounders	fields named	study	study		yes
+five_cohorts	Escherichia	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Escherichia	6 studies	effect in FengQ_2015	2.296025078	2.296025067	1e-08	yes
+five_cohorts	Escherichia	6 studies	effect in HanniganGD_2017	0.08241719972	0.08241720012	4e-10	yes
+five_cohorts	Escherichia	6 studies	effect in VogtmannE_2016	2.14626031	2.146260312	1.4e-09	yes
+five_cohorts	Escherichia	6 studies	effect in YuJ_2015	0.03010144132	0.03010143608	5.2e-09	yes
+five_cohorts	Escherichia	6 studies	effect in ZellerG_2014	1.477020285	1.477020284	6.8e-10	yes
+five_cohorts	Escherichia	6 studies	same direction	5	5	0	yes
+five_cohorts	Escherichia	6 studies	of	5	5	0	yes
+five_cohorts	Escherichia	6 studies	pooled effect	1.222930971	1.222930968	3.2e-09	yes
+five_cohorts	Escherichia	6 studies	pooled low	0.2278357907	0.2278357951	4.4e-09	yes
+five_cohorts	Escherichia	6 studies	pooled high	2.218026152	2.218026141	1.1e-08	yes
+five_cohorts	Escherichia	6 studies	pooled FDR	0.08858527501	0.08858527411	9e-10	yes
+five_cohorts	Escherichia	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Escherichia	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Escherichia	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Escherichia	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Escherichia	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Escherichia	7 leave one out	kept in	2	2	0	yes
+five_cohorts	Escherichia	7 leave one out	of	5	5	0	yes
+five_cohorts	Escherichia	8 heterogeneity	I2	46.42394546	46.42394549	2.7e-08	yes
+five_cohorts	Escherichia	8 heterogeneity	word	moderate	moderate		yes
+five_cohorts	Eubacterium	1 methods	clr_t effect	-1.204799841	-1.204799841	5.6e-15	yes
+five_cohorts	Eubacterium	1 methods	clr_t p	5.366363888e-07	5.366363888e-07	6.5e-20	yes
+five_cohorts	Eubacterium	1 methods	clr_t FDR	6.899610713e-06	6.899610713e-06	8.3e-19	yes
+five_cohorts	Eubacterium	1 methods	wilcox effect	-0.4324979904	-0.4324979904	1.7e-15	yes
+five_cohorts	Eubacterium	1 methods	wilcox p	3.024964509e-06	3.021578045e-06	3.4e-09	yes
+five_cohorts	Eubacterium	1 methods	wilcox FDR	4.537446763e-05	4.532367067e-05	5.1e-08	yes
+five_cohorts	Eubacterium	1 methods	direction	down	down		yes
+five_cohorts	Eubacterium	1 methods	median effect	-0.8186489158	-0.8186489158	3.7e-15	yes
+five_cohorts	Eubacterium	1 methods	votes for	2	2	0	yes
+five_cohorts	Eubacterium	1 methods	votes against	0	0	0	yes
+five_cohorts	Eubacterium	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Eubacterium	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Eubacterium	2 direction	mean share A	0.124741295	0.124741295	4.2e-17	yes
+five_cohorts	Eubacterium	2 direction	mean share B	0.09243046428	0.09243046428	8.3e-17	yes
+five_cohorts	Eubacterium	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Eubacterium	3 filters	your settings	kept	kept		yes
+five_cohorts	Eubacterium	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Eubacterium	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Eubacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Eubacterium	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Eubacterium	3 filters	found in	5	5	0	yes
+five_cohorts	Eubacterium	3 filters	of	5	5	0	yes
+five_cohorts	Eubacterium	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Eubacterium	4 covariates	study: state	kept	kept		yes
+five_cohorts	Eubacterium	4 covariates	study: without	-1.204799841	-1.204799841	8.7e-15	yes
+five_cohorts	Eubacterium	4 covariates	study: effect	-1.078349184	-1.078349184	1.4e-14	yes
+five_cohorts	Eubacterium	5 confounders	study: change	-0.1049557387	-0.1049557387	5.3e-15	yes
+five_cohorts	Eubacterium	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Eubacterium	4 covariates	age: state	kept	kept		yes
+five_cohorts	Eubacterium	4 covariates	age: without	-0.8371908076	-0.8371908076	4e-15	yes
+five_cohorts	Eubacterium	4 covariates	age: effect	-0.7994055429	-0.7994055429	2.8e-15	yes
+five_cohorts	Eubacterium	5 confounders	age: change	-0.04513339651	-0.04513339651	1.2e-15	yes
+five_cohorts	Eubacterium	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Eubacterium	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Eubacterium	4 covariates	gender: without	-0.8371908076	-0.8371908076	4e-15	yes
+five_cohorts	Eubacterium	4 covariates	gender: effect	-0.8494096438	-0.8494096438	5.9e-15	yes
+five_cohorts	Eubacterium	5 confounders	gender: change	0.01459504343	0.01459504343	2.2e-15	yes
+five_cohorts	Eubacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Eubacterium	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Eubacterium	4 covariates	BMI: without	-0.8186695195	-0.8186695195	7.1e-15	yes
+five_cohorts	Eubacterium	4 covariates	BMI: effect	-0.8182611356	-0.8182611356	3.4e-15	yes
+five_cohorts	Eubacterium	5 confounders	BMI: change	-0.0004988385126	-0.0004988385126	4.4e-15	yes
+five_cohorts	Eubacterium	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Eubacterium	4 covariates	country: state	kept	kept		yes
+five_cohorts	Eubacterium	4 covariates	country: without	-1.204799841	-1.204799841	8.7e-15	yes
+five_cohorts	Eubacterium	4 covariates	country: effect	-1.164286434	-1.164286434	8.4e-15	yes
+five_cohorts	Eubacterium	5 confounders	country: change	-0.03362667031	-0.03362667031	0	yes
+five_cohorts	Eubacterium	4 covariates	kept with	5	5	0	yes
+five_cohorts	Eubacterium	4 covariates	of	5	5	0	yes
+five_cohorts	Eubacterium	4 covariates	lost with				yes
+five_cohorts	Eubacterium	5 confounders	fields named				yes
+five_cohorts	Eubacterium	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Eubacterium	6 studies	effect in FengQ_2015	-0.1446879257	-0.1446879359	1e-08	yes
+five_cohorts	Eubacterium	6 studies	effect in HanniganGD_2017	0.208285693	0.2082856934	4e-10	yes
+five_cohorts	Eubacterium	6 studies	effect in VogtmannE_2016	0.08030940571	0.08030940715	1.4e-09	yes
+five_cohorts	Eubacterium	6 studies	effect in YuJ_2015	-2.013820262	-2.013820267	5.2e-09	yes
+five_cohorts	Eubacterium	6 studies	effect in ZellerG_2014	-0.9183080743	-0.918308075	6.8e-10	yes
+five_cohorts	Eubacterium	6 studies	same direction	3	3	0	yes
+five_cohorts	Eubacterium	6 studies	of	5	5	0	yes
+five_cohorts	Eubacterium	6 studies	pooled effect	-0.5831680607	-0.5831680638	3.2e-09	yes
+five_cohorts	Eubacterium	6 studies	pooled low	-1.354823329	-1.354823326	2.3e-09	yes
+five_cohorts	Eubacterium	6 studies	pooled high	0.1884872072	0.1884871986	8.6e-09	yes
+five_cohorts	Eubacterium	6 studies	pooled FDR	0.3166832657	0.3166832616	4.1e-09	yes
+five_cohorts	Eubacterium	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Eubacterium	7 leave one out	kept without HanniganGD_2017	FALSE	FALSE		yes
+five_cohorts	Eubacterium	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Eubacterium	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Eubacterium	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Eubacterium	7 leave one out	kept in	0	0	0	yes
+five_cohorts	Eubacterium	7 leave one out	of	5	5	0	yes
+five_cohorts	Eubacterium	8 heterogeneity	I2	73.61783415	73.61783419	4.3e-08	yes
+five_cohorts	Eubacterium	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Faecalibacterium	1 methods	clr_t effect	-0.9883195909	-0.9883195909	3.1e-15	yes
+five_cohorts	Faecalibacterium	1 methods	clr_t p	9.99795662e-06	9.99795662e-06	5.6e-19	yes
+five_cohorts	Faecalibacterium	1 methods	clr_t FDR	8.180146325e-05	8.180146325e-05	4.6e-18	yes
+five_cohorts	Faecalibacterium	1 methods	wilcox effect	-0.2890958306	-0.2890958306	7.8e-16	yes
+five_cohorts	Faecalibacterium	1 methods	wilcox p	0.02091696169	0.02091701474	5.3e-08	yes
+five_cohorts	Faecalibacterium	1 methods	wilcox FDR	0.04954017243	0.04954029808	1.3e-07	normal tail
+five_cohorts	Faecalibacterium	1 methods	direction	down	down		yes
+five_cohorts	Faecalibacterium	1 methods	median effect	-0.6387077107	-0.6387077107	1.2e-15	yes
+five_cohorts	Faecalibacterium	1 methods	votes for	2	2	0	yes
+five_cohorts	Faecalibacterium	1 methods	votes against	0	0	0	yes
+five_cohorts	Faecalibacterium	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Faecalibacterium	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Faecalibacterium	2 direction	mean share A	0.06964806441	0.06964806441	2.8e-17	yes
+five_cohorts	Faecalibacterium	2 direction	mean share B	0.05700097123	0.05700097123	6.9e-18	yes
+five_cohorts	Faecalibacterium	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	3 filters	your settings	kept	kept		yes
+five_cohorts	Faecalibacterium	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Faecalibacterium	3 filters	in at least 30% of samples	lost	lost		yes
+five_cohorts	Faecalibacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Faecalibacterium	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Faecalibacterium	3 filters	found in	4	4	0	yes
+five_cohorts	Faecalibacterium	3 filters	of	5	5	0	yes
+five_cohorts	Faecalibacterium	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	4 covariates	study: state	kept	kept		yes
+five_cohorts	Faecalibacterium	4 covariates	study: without	-0.9883195909	-0.9883195909	7.3e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	study: effect	-0.9912303278	-0.9912303278	1.2e-14	yes
+five_cohorts	Faecalibacterium	5 confounders	study: change	0.002945137339	0.002945137339	4.9e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	4 covariates	age: state	kept	kept		yes
+five_cohorts	Faecalibacterium	4 covariates	age: without	-0.6615570486	-0.6615570486	4.9e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	age: effect	-0.5882556731	-0.5882556731	3.7e-15	yes
+five_cohorts	Faecalibacterium	5 confounders	age: change	-0.1108012916	-0.1108012916	1e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Faecalibacterium	4 covariates	gender: without	-0.6615570486	-0.6615570486	4.9e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	gender: effect	-0.6789745305	-0.6789745305	4.9e-15	yes
+five_cohorts	Faecalibacterium	5 confounders	gender: change	0.02632801203	0.02632801203	0	yes
+five_cohorts	Faecalibacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Faecalibacterium	4 covariates	BMI: without	-0.6166864193	-0.6166864193	2.8e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	BMI: effect	-0.6168232687	-0.6168232687	1.7e-15	yes
+five_cohorts	Faecalibacterium	5 confounders	BMI: change	0.0002219106929	0.0002219106929	1.8e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	4 covariates	country: state	kept	kept		yes
+five_cohorts	Faecalibacterium	4 covariates	country: without	-0.9883195909	-0.9883195909	7.3e-15	yes
+five_cohorts	Faecalibacterium	4 covariates	country: effect	-1.11593126	-1.11593126	8.2e-15	yes
+five_cohorts	Faecalibacterium	5 confounders	country: change	0.1291198413	0.1291198413	2.2e-16	yes
+five_cohorts	Faecalibacterium	4 covariates	kept with	5	5	0	yes
+five_cohorts	Faecalibacterium	4 covariates	of	5	5	0	yes
+five_cohorts	Faecalibacterium	4 covariates	lost with				yes
+five_cohorts	Faecalibacterium	5 confounders	fields named				yes
+five_cohorts	Faecalibacterium	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	6 studies	effect in FengQ_2015	0.3371957739	0.3371957637	1e-08	yes
+five_cohorts	Faecalibacterium	6 studies	effect in HanniganGD_2017	-0.8455372706	-0.8455372702	4e-10	yes
+five_cohorts	Faecalibacterium	6 studies	effect in VogtmannE_2016	-0.7974517966	-0.7974517951	1.4e-09	yes
+five_cohorts	Faecalibacterium	6 studies	effect in YuJ_2015	-1.289071978	-1.289071983	5.2e-09	yes
+five_cohorts	Faecalibacterium	6 studies	effect in ZellerG_2014	-0.4305812859	-0.4305812866	6.8e-10	yes
+five_cohorts	Faecalibacterium	6 studies	same direction	4	4	0	yes
+five_cohorts	Faecalibacterium	6 studies	of	5	5	0	yes
+five_cohorts	Faecalibacterium	6 studies	pooled effect	-0.5508596715	-0.5508596742	2.6e-09	yes
+five_cohorts	Faecalibacterium	6 studies	pooled low	-1.096407269	-1.096407264	4.4e-09	yes
+five_cohorts	Faecalibacterium	6 studies	pooled high	-0.005312074557	-0.005312084151	9.6e-09	yes
+five_cohorts	Faecalibacterium	6 studies	pooled FDR	0.1562937329	0.156293736	3.1e-09	yes
+five_cohorts	Faecalibacterium	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Faecalibacterium	7 leave one out	kept without HanniganGD_2017	FALSE	FALSE		yes
+five_cohorts	Faecalibacterium	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Faecalibacterium	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Faecalibacterium	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Faecalibacterium	7 leave one out	kept in	1	1	0	yes
+five_cohorts	Faecalibacterium	7 leave one out	of	5	5	0	yes
+five_cohorts	Faecalibacterium	8 heterogeneity	I2	41.31588207	41.31588153	5.5e-07	yes
+five_cohorts	Faecalibacterium	8 heterogeneity	word	moderate	moderate		yes
+five_cohorts	Flavonifractor	1 methods	clr_t effect	1.304417537	1.304417537	2.2e-16	yes
+five_cohorts	Flavonifractor	1 methods	clr_t p	0.00146751729	0.00146751729	2.5e-17	yes
+five_cohorts	Flavonifractor	1 methods	clr_t FDR	0.007337586452	0.007337586452	1.2e-16	yes
+five_cohorts	Flavonifractor	1 methods	wilcox effect	1.204518951	1.204518951	2.2e-16	yes
+five_cohorts	Flavonifractor	1 methods	wilcox p	0.0001671363196	0.0001670833974	5.3e-08	yes
+five_cohorts	Flavonifractor	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts	Flavonifractor	1 methods	direction	up	up		yes
+five_cohorts	Flavonifractor	1 methods	median effect	1.254468244	1.254468244	0	yes
+five_cohorts	Flavonifractor	1 methods	votes for	2	2	0	yes
+five_cohorts	Flavonifractor	1 methods	votes against	0	0	0	yes
+five_cohorts	Flavonifractor	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Flavonifractor	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Flavonifractor	2 direction	mean share A	0.0002941798426	0.0002941798426	0	yes
+five_cohorts	Flavonifractor	2 direction	mean share B	0.0006782314051	0.0006782314051	1.1e-19	yes
+five_cohorts	Flavonifractor	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	3 filters	your settings	kept	kept		yes
+five_cohorts	Flavonifractor	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Flavonifractor	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Flavonifractor	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Flavonifractor	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Flavonifractor	3 filters	found in	5	5	0	yes
+five_cohorts	Flavonifractor	3 filters	of	5	5	0	yes
+five_cohorts	Flavonifractor	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	4 covariates	study: state	kept	kept		yes
+five_cohorts	Flavonifractor	4 covariates	study: without	1.304417537	1.304417537	6.9e-15	yes
+five_cohorts	Flavonifractor	4 covariates	study: effect	1.135820419	1.135820419	5.8e-15	yes
+five_cohorts	Flavonifractor	5 confounders	study: change	-0.1292508824	-0.1292508824	2.2e-16	yes
+five_cohorts	Flavonifractor	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	4 covariates	age: state	kept	kept		yes
+five_cohorts	Flavonifractor	4 covariates	age: without	1.797140669	1.797140669	5.3e-15	yes
+five_cohorts	Flavonifractor	4 covariates	age: effect	1.881756996	1.881756996	4.4e-15	yes
+five_cohorts	Flavonifractor	5 confounders	age: change	0.04708386397	0.04708386397	4.4e-16	yes
+five_cohorts	Flavonifractor	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Flavonifractor	4 covariates	gender: without	1.797140669	1.797140669	5.3e-15	yes
+five_cohorts	Flavonifractor	4 covariates	gender: effect	1.802020208	1.802020208	4.9e-15	yes
+five_cohorts	Flavonifractor	5 confounders	gender: change	0.002715167913	0.002715167913	4.4e-16	yes
+five_cohorts	Flavonifractor	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Flavonifractor	4 covariates	BMI: without	1.710941821	1.710941821	5.3e-15	yes
+five_cohorts	Flavonifractor	4 covariates	BMI: effect	1.709125529	1.709125529	7.1e-15	yes
+five_cohorts	Flavonifractor	5 confounders	BMI: change	-0.00106157398	-0.00106157398	1.1e-15	yes
+five_cohorts	Flavonifractor	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	4 covariates	country: state	lost	lost		yes
+five_cohorts	Flavonifractor	4 covariates	country: without	1.304417537	1.304417537	6.9e-15	yes
+five_cohorts	Flavonifractor	4 covariates	country: effect	0.9076275786	0.9076275786	2.4e-15	yes
+five_cohorts	Flavonifractor	5 confounders	country: change	-0.3041893774	-0.3041893774	1.9e-15	yes
+five_cohorts	Flavonifractor	4 covariates	kept with	4	4	0	yes
+five_cohorts	Flavonifractor	4 covariates	of	5	5	0	yes
+five_cohorts	Flavonifractor	4 covariates	lost with	country	country		yes
+five_cohorts	Flavonifractor	5 confounders	fields named	country	country		yes
+five_cohorts	Flavonifractor	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	6 studies	effect in FengQ_2015	2.336594127	2.336594117	1e-08	yes
+five_cohorts	Flavonifractor	6 studies	effect in HanniganGD_2017	1.014924041	1.014924042	4e-10	yes
+five_cohorts	Flavonifractor	6 studies	effect in VogtmannE_2016	1.0139311	1.013931102	1.4e-09	yes
+five_cohorts	Flavonifractor	6 studies	effect in YuJ_2015	-0.3202119191	-0.3202119244	5.2e-09	yes
+five_cohorts	Flavonifractor	6 studies	effect in ZellerG_2014	2.409293576	2.409293575	6.8e-10	yes
+five_cohorts	Flavonifractor	6 studies	same direction	4	4	0	yes
+five_cohorts	Flavonifractor	6 studies	of	5	5	0	yes
+five_cohorts	Flavonifractor	6 studies	pooled effect	1.277363695	1.277363692	2.6e-09	yes
+five_cohorts	Flavonifractor	6 studies	pooled low	0.3558716893	0.3558716949	5.6e-09	yes
+five_cohorts	Flavonifractor	6 studies	pooled high	2.1988557	2.198855689	1.1e-08	yes
+five_cohorts	Flavonifractor	6 studies	pooled FDR	0.04644192537	0.04644192543	6.6e-11	yes
+five_cohorts	Flavonifractor	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Flavonifractor	7 leave one out	kept in	5	5	0	yes
+five_cohorts	Flavonifractor	7 leave one out	of	5	5	0	yes
+five_cohorts	Flavonifractor	8 heterogeneity	I2	54.00241232	54.00241223	9.2e-08	yes
+five_cohorts	Flavonifractor	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Fusobacterium	1 methods	clr_t effect	3.130259554	3.130259554	4.4e-15	yes
+five_cohorts	Fusobacterium	1 methods	clr_t p	1.677536837e-21	1.677536837e-21	2.3e-34	yes
+five_cohorts	Fusobacterium	1 methods	clr_t FDR	7.548915767e-20	7.548915767e-20	1e-32	yes
+five_cohorts	Fusobacterium	1 methods	wilcox effect	5.688941663	5.688941663	2.7e-15	yes
+five_cohorts	Fusobacterium	1 methods	wilcox p	0	7.340605646e-22	7.3e-22	yes
+five_cohorts	Fusobacterium	1 methods	wilcox FDR	0	6.606545082e-20	6.6e-20	yes
+five_cohorts	Fusobacterium	1 methods	direction	up	up		yes
+five_cohorts	Fusobacterium	1 methods	median effect	4.409600608	4.409600608	3.6e-15	yes
+five_cohorts	Fusobacterium	1 methods	votes for	2	2	0	yes
+five_cohorts	Fusobacterium	1 methods	votes against	0	0	0	yes
+five_cohorts	Fusobacterium	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Fusobacterium	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Fusobacterium	2 direction	mean share A	7.957392386e-06	7.957392386e-06	6.8e-21	yes
+five_cohorts	Fusobacterium	2 direction	mean share B	0.0004207104565	0.0004207104565	5.4e-19	yes
+five_cohorts	Fusobacterium	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	3 filters	your settings	kept	kept		yes
+five_cohorts	Fusobacterium	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Fusobacterium	3 filters	in at least 30% of samples	gone	gone		yes
+five_cohorts	Fusobacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Fusobacterium	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Fusobacterium	3 filters	found in	3	3	0	yes
+five_cohorts	Fusobacterium	3 filters	of	5	5	0	yes
+five_cohorts	Fusobacterium	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	4 covariates	study: state	kept	kept		yes
+five_cohorts	Fusobacterium	4 covariates	study: without	3.130259554	3.130259554	1.2e-14	yes
+five_cohorts	Fusobacterium	4 covariates	study: effect	3.099694221	3.099694221	1.5e-14	yes
+five_cohorts	Fusobacterium	5 confounders	study: change	-0.00976447242	-0.00976447242	8.9e-16	yes
+five_cohorts	Fusobacterium	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	4 covariates	age: state	kept	kept		yes
+five_cohorts	Fusobacterium	4 covariates	age: without	3.245506227	3.245506227	1.4e-14	yes
+five_cohorts	Fusobacterium	4 covariates	age: effect	3.250815211	3.250815211	1.2e-14	yes
+five_cohorts	Fusobacterium	5 confounders	age: change	0.001635795185	0.001635795185	4.4e-16	yes
+five_cohorts	Fusobacterium	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Fusobacterium	4 covariates	gender: without	3.245506227	3.245506227	1.4e-14	yes
+five_cohorts	Fusobacterium	4 covariates	gender: effect	3.259520103	3.259520103	9.8e-15	yes
+five_cohorts	Fusobacterium	5 confounders	gender: change	0.004317932177	0.004317932177	1.3e-15	yes
+five_cohorts	Fusobacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Fusobacterium	4 covariates	BMI: without	3.125393605	3.125393605	1.4e-14	yes
+five_cohorts	Fusobacterium	4 covariates	BMI: effect	3.127779504	3.127779504	1.2e-14	yes
+five_cohorts	Fusobacterium	5 confounders	BMI: change	0.0007633915899	0.0007633915899	6.7e-16	yes
+five_cohorts	Fusobacterium	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	4 covariates	country: state	kept	kept		yes
+five_cohorts	Fusobacterium	4 covariates	country: without	3.130259554	3.130259554	1.2e-14	yes
+five_cohorts	Fusobacterium	4 covariates	country: effect	3.12675916	3.12675916	1.5e-14	yes
+five_cohorts	Fusobacterium	5 confounders	country: change	-0.001118243964	-0.001118243964	1e-15	yes
+five_cohorts	Fusobacterium	4 covariates	kept with	5	5	0	yes
+five_cohorts	Fusobacterium	4 covariates	of	5	5	0	yes
+five_cohorts	Fusobacterium	4 covariates	lost with				yes
+five_cohorts	Fusobacterium	5 confounders	fields named				yes
+five_cohorts	Fusobacterium	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	6 studies	effect in FengQ_2015	3.865797978	3.865797967	1e-08	yes
+five_cohorts	Fusobacterium	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Fusobacterium	6 studies	effect in VogtmannE_2016	2.809185874	2.809185875	1.4e-09	yes
+five_cohorts	Fusobacterium	6 studies	effect in YuJ_2015	4.150505305	4.1505053	5.2e-09	yes
+five_cohorts	Fusobacterium	6 studies	effect in ZellerG_2014	3.740525772	3.740525771	6.8e-10	yes
+five_cohorts	Fusobacterium	6 studies	same direction	4	4	0	yes
+five_cohorts	Fusobacterium	6 studies	of	4	4	0	yes
+five_cohorts	Fusobacterium	6 studies	pooled effect	3.650013179	3.650013175	3.4e-09	yes
+five_cohorts	Fusobacterium	6 studies	pooled low	3.025594758	3.02559476	1.5e-09	yes
+five_cohorts	Fusobacterium	6 studies	pooled high	4.274431599	4.274431591	8.4e-09	yes
+five_cohorts	Fusobacterium	6 studies	pooled FDR	0	1.737349048e-28	1.7e-28	yes
+five_cohorts	Fusobacterium	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Fusobacterium	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Fusobacterium	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Fusobacterium	7 leave one out	of	4	4	0	yes
+five_cohorts	Fusobacterium	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Fusobacterium	8 heterogeneity	word	low	low		yes
+five_cohorts	Gemella	1 methods	clr_t effect	1.165024696	1.165024696	2.2e-16	yes
+five_cohorts	Gemella	1 methods	clr_t p	0.0029524681	0.0029524681	4.7e-16	yes
+five_cohorts	Gemella	1 methods	clr_t FDR	0.01288835326	0.01288835326	1.3e-15	yes
+five_cohorts	Gemella	1 methods	wilcox effect	2.695334619	2.695334619	0	yes
+five_cohorts	Gemella	1 methods	wilcox p	8.375818689e-05	8.37229523e-05	3.5e-08	yes
+five_cohorts	Gemella	1 methods	wilcox FDR	0.0006281864016	0.0006279221422	2.6e-07	normal tail
+five_cohorts	Gemella	1 methods	direction	up	up		yes
+five_cohorts	Gemella	1 methods	median effect	1.930179657	1.930179657	2.2e-16	yes
+five_cohorts	Gemella	1 methods	votes for	2	2	0	yes
+five_cohorts	Gemella	1 methods	votes against	0	0	0	yes
+five_cohorts	Gemella	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Gemella	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Gemella	2 direction	mean share A	0.0001125208323	0.0001125208323	0	yes
+five_cohorts	Gemella	2 direction	mean share B	0.0007299074231	0.0007299074231	1.1e-19	yes
+five_cohorts	Gemella	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Gemella	3 filters	your settings	kept	kept		yes
+five_cohorts	Gemella	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Gemella	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Gemella	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Gemella	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Gemella	3 filters	found in	4	4	0	yes
+five_cohorts	Gemella	3 filters	of	5	5	0	yes
+five_cohorts	Gemella	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Gemella	4 covariates	study: state	kept	kept		yes
+five_cohorts	Gemella	4 covariates	study: without	1.165024696	1.165024696	6.4e-15	yes
+five_cohorts	Gemella	4 covariates	study: effect	1.003965578	1.003965578	7.3e-15	yes
+five_cohorts	Gemella	5 confounders	study: change	-0.1382452394	-0.1382452394	1.6e-15	yes
+five_cohorts	Gemella	4 covariates	age: before	FALSE	FALSE		yes
+five_cohorts	Gemella	4 covariates	age: state	lost	lost		yes
+five_cohorts	Gemella	4 covariates	age: without	0.6474261257	0.6474261257	2.8e-15	yes
+five_cohorts	Gemella	4 covariates	age: effect	0.5693201243	0.5693201243	2.8e-15	yes
+five_cohorts	Gemella	5 confounders	age: change	-0.1206407933	-0.1206407933	4.4e-16	yes
+five_cohorts	Gemella	4 covariates	gender: before	FALSE	FALSE		yes
+five_cohorts	Gemella	4 covariates	gender: state	lost	lost		yes
+five_cohorts	Gemella	4 covariates	gender: without	0.6474261257	0.6474261257	2.8e-15	yes
+five_cohorts	Gemella	4 covariates	gender: effect	0.6816870603	0.6816870603	2.2e-15	yes
+five_cohorts	Gemella	5 confounders	gender: change	0.05291867791	0.05291867791	1.1e-15	yes
+five_cohorts	Gemella	4 covariates	BMI: before	FALSE	FALSE		yes
+five_cohorts	Gemella	4 covariates	BMI: state	lost	lost		yes
+five_cohorts	Gemella	4 covariates	BMI: without	0.5310734339	0.5310734339	2.7e-15	yes
+five_cohorts	Gemella	4 covariates	BMI: effect	0.5375864067	0.5375864067	2.2e-15	yes
+five_cohorts	Gemella	5 confounders	BMI: change	0.01226378932	0.01226378932	8.9e-16	yes
+five_cohorts	Gemella	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Gemella	4 covariates	country: state	kept	kept		yes
+five_cohorts	Gemella	4 covariates	country: without	1.165024696	1.165024696	6.4e-15	yes
+five_cohorts	Gemella	4 covariates	country: effect	1.162892185	1.162892185	8.4e-15	yes
+five_cohorts	Gemella	5 confounders	country: change	-0.00183044214	-0.00183044214	1.7e-15	yes
+five_cohorts	Gemella	4 covariates	kept with	2	2	0	yes
+five_cohorts	Gemella	4 covariates	of	2	2	0	yes
+five_cohorts	Gemella	4 covariates	lost with				yes
+five_cohorts	Gemella	5 confounders	fields named				yes
+five_cohorts	Gemella	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Gemella	6 studies	effect in FengQ_2015	1.871638161	1.871638151	1e-08	yes
+five_cohorts	Gemella	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Gemella	6 studies	effect in VogtmannE_2016	1.490342193	1.490342195	1.4e-09	yes
+five_cohorts	Gemella	6 studies	effect in YuJ_2015	2.454454266	2.454454261	5.2e-09	yes
+five_cohorts	Gemella	6 studies	effect in ZellerG_2014	0.02312409223	0.02312409155	6.8e-10	yes
+five_cohorts	Gemella	6 studies	same direction	4	4	0	yes
+five_cohorts	Gemella	6 studies	of	4	4	0	yes
+five_cohorts	Gemella	6 studies	pooled effect	1.45280254	1.452802536	3.5e-09	yes
+five_cohorts	Gemella	6 studies	pooled low	0.3975896972	0.3975897044	7.2e-09	yes
+five_cohorts	Gemella	6 studies	pooled high	2.508015382	2.508015368	1.4e-08	yes
+five_cohorts	Gemella	6 studies	pooled FDR	0.04644192537	0.04644192543	6.6e-11	yes
+five_cohorts	Gemella	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Gemella	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Gemella	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Gemella	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Gemella	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Gemella	7 leave one out	kept in	1	1	0	yes
+five_cohorts	Gemella	7 leave one out	of	4	4	0	yes
+five_cohorts	Gemella	8 heterogeneity	I2	48.70769844	48.70769822	2.3e-07	yes
+five_cohorts	Gemella	8 heterogeneity	word	moderate	moderate		yes
+five_cohorts	Gordonibacter	1 methods	clr_t effect	-1.4741667	-1.4741667	1.1e-15	yes
+five_cohorts	Gordonibacter	1 methods	clr_t p	0.001265482914	0.001265482914	5.3e-16	yes
+five_cohorts	Gordonibacter	1 methods	clr_t FDR	0.006699615428	0.006699615428	2.8e-15	yes
+five_cohorts	Gordonibacter	1 methods	wilcox effect	-0.9530799624	-0.9530799624	3.3e-16	yes
+five_cohorts	Gordonibacter	1 methods	wilcox p	0.01161954373	0.01161950461	3.9e-08	yes
+five_cohorts	Gordonibacter	1 methods	wilcox FDR	0.03192893384	0.03192884436	8.9e-08	yes
+five_cohorts	Gordonibacter	1 methods	direction	down	down		yes
+five_cohorts	Gordonibacter	1 methods	median effect	-1.213623331	-1.213623331	4.4e-16	yes
+five_cohorts	Gordonibacter	1 methods	votes for	2	2	0	yes
+five_cohorts	Gordonibacter	1 methods	votes against	0	0	0	yes
+five_cohorts	Gordonibacter	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Gordonibacter	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Gordonibacter	2 direction	mean share A	0.0005747781838	0.0005747781838	0	yes
+five_cohorts	Gordonibacter	2 direction	mean share B	0.000296791764	0.000296791764	1.1e-19	yes
+five_cohorts	Gordonibacter	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	3 filters	your settings	kept	kept		yes
+five_cohorts	Gordonibacter	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Gordonibacter	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Gordonibacter	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Gordonibacter	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Gordonibacter	3 filters	found in	5	5	0	yes
+five_cohorts	Gordonibacter	3 filters	of	5	5	0	yes
+five_cohorts	Gordonibacter	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	4 covariates	study: state	kept	kept		yes
+five_cohorts	Gordonibacter	4 covariates	study: without	-1.4741667	-1.4741667	1e-14	yes
+five_cohorts	Gordonibacter	4 covariates	study: effect	-1.243209972	-1.243209972	7.8e-15	yes
+five_cohorts	Gordonibacter	5 confounders	study: change	-0.1566693426	-0.1566693426	4.4e-16	yes
+five_cohorts	Gordonibacter	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	4 covariates	age: state	kept	kept		yes
+five_cohorts	Gordonibacter	4 covariates	age: without	-1.296636222	-1.296636222	6.2e-15	yes
+five_cohorts	Gordonibacter	4 covariates	age: effect	-1.281516069	-1.281516069	6.7e-15	yes
+five_cohorts	Gordonibacter	5 confounders	age: change	-0.01166105979	-0.01166105979	3.3e-16	yes
+five_cohorts	Gordonibacter	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Gordonibacter	4 covariates	gender: without	-1.296636222	-1.296636222	6.2e-15	yes
+five_cohorts	Gordonibacter	4 covariates	gender: effect	-1.270242683	-1.270242683	6.2e-15	yes
+five_cohorts	Gordonibacter	5 confounders	gender: change	-0.02035539234	-0.02035539234	1.1e-16	yes
+five_cohorts	Gordonibacter	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Gordonibacter	4 covariates	BMI: without	-1.381958609	-1.381958609	4.2e-15	yes
+five_cohorts	Gordonibacter	4 covariates	BMI: effect	-1.37542725	-1.37542725	3.3e-15	yes
+five_cohorts	Gordonibacter	5 confounders	BMI: change	-0.004726160795	-0.004726160795	5.6e-16	yes
+five_cohorts	Gordonibacter	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	4 covariates	country: state	kept	kept		yes
+five_cohorts	Gordonibacter	4 covariates	country: without	-1.4741667	-1.4741667	1e-14	yes
+five_cohorts	Gordonibacter	4 covariates	country: effect	-1.38626345	-1.38626345	1e-14	yes
+five_cohorts	Gordonibacter	5 confounders	country: change	-0.05962911066	-0.05962911066	5.6e-16	yes
+five_cohorts	Gordonibacter	4 covariates	kept with	5	5	0	yes
+five_cohorts	Gordonibacter	4 covariates	of	5	5	0	yes
+five_cohorts	Gordonibacter	4 covariates	lost with				yes
+five_cohorts	Gordonibacter	5 confounders	fields named				yes
+five_cohorts	Gordonibacter	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	6 studies	effect in FengQ_2015	-0.4640203705	-0.4640203807	1e-08	yes
+five_cohorts	Gordonibacter	6 studies	effect in HanniganGD_2017	-0.6741755348	-0.6741755344	4e-10	yes
+five_cohorts	Gordonibacter	6 studies	effect in VogtmannE_2016	-0.860950594	-0.8609505926	1.4e-09	yes
+five_cohorts	Gordonibacter	6 studies	effect in YuJ_2015	-1.353246266	-1.353246272	5.2e-09	yes
+five_cohorts	Gordonibacter	6 studies	effect in ZellerG_2014	-0.7809207576	-0.7809207583	6.8e-10	yes
+five_cohorts	Gordonibacter	6 studies	same direction	5	5	0	yes
+five_cohorts	Gordonibacter	6 studies	of	5	5	0	yes
+five_cohorts	Gordonibacter	6 studies	pooled effect	-0.8375780271	-0.8375780298	2.7e-09	yes
+five_cohorts	Gordonibacter	6 studies	pooled low	-1.621393372	-1.621393368	3.4e-09	yes
+five_cohorts	Gordonibacter	6 studies	pooled high	-0.05376268222	-0.05376269114	8.9e-09	yes
+five_cohorts	Gordonibacter	6 studies	pooled FDR	0.1321808134	0.1321808157	2.4e-09	yes
+five_cohorts	Gordonibacter	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Gordonibacter	7 leave one out	kept without VogtmannE_2016	FALSE	FALSE		yes
+five_cohorts	Gordonibacter	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Gordonibacter	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Gordonibacter	7 leave one out	kept in	2	2	0	yes
+five_cohorts	Gordonibacter	7 leave one out	of	5	5	0	yes
+five_cohorts	Gordonibacter	8 heterogeneity	I2	0	0	0	yes
+five_cohorts	Gordonibacter	8 heterogeneity	word	low	low		yes
+five_cohorts	Parvimonas	1 methods	clr_t effect	3.600216797	3.600216797	8.9e-16	yes
+five_cohorts	Parvimonas	1 methods	clr_t p	4.134942556e-19	4.134942556e-19	1.8e-32	yes
+five_cohorts	Parvimonas	1 methods	clr_t FDR	1.240482767e-17	1.240482767e-17	5.4e-31	yes
+five_cohorts	Parvimonas	1 methods	wilcox effect	4.331883507	4.331883507	5.3e-15	yes
+five_cohorts	Parvimonas	1 methods	wilcox p	0	9.276916981e-17	9.3e-17	yes
+five_cohorts	Parvimonas	1 methods	wilcox FDR	0	2.783075094e-15	2.8e-15	yes
+five_cohorts	Parvimonas	1 methods	direction	up	up		yes
+five_cohorts	Parvimonas	1 methods	median effect	3.966050152	3.966050152	2.7e-15	yes
+five_cohorts	Parvimonas	1 methods	votes for	2	2	0	yes
+five_cohorts	Parvimonas	1 methods	votes against	0	0	0	yes
+five_cohorts	Parvimonas	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Parvimonas	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Parvimonas	2 direction	mean share A	0.0001449035199	0.0001449035199	3.8e-19	yes
+five_cohorts	Parvimonas	2 direction	mean share B	0.002922000878	0.002922000878	3.9e-18	yes
+five_cohorts	Parvimonas	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Parvimonas	3 filters	your settings	kept	kept		yes
+five_cohorts	Parvimonas	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Parvimonas	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Parvimonas	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Parvimonas	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Parvimonas	3 filters	found in	5	5	0	yes
+five_cohorts	Parvimonas	3 filters	of	5	5	0	yes
+five_cohorts	Parvimonas	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Parvimonas	4 covariates	study: state	kept	kept		yes
+five_cohorts	Parvimonas	4 covariates	study: without	3.600216797	3.600216797	1.5e-14	yes
+five_cohorts	Parvimonas	4 covariates	study: effect	3.381866106	3.381866106	2.1e-14	yes
+five_cohorts	Parvimonas	5 confounders	study: change	-0.06064931747	-0.06064931747	1.9e-15	yes
+five_cohorts	Parvimonas	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Parvimonas	4 covariates	age: state	kept	kept		yes
+five_cohorts	Parvimonas	4 covariates	age: without	3.110576743	3.110576743	1.6e-14	yes
+five_cohorts	Parvimonas	4 covariates	age: effect	3.177647149	3.177647149	1.3e-14	yes
+five_cohorts	Parvimonas	5 confounders	age: change	0.02156204819	0.02156204819	8.9e-16	yes
+five_cohorts	Parvimonas	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Parvimonas	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Parvimonas	4 covariates	gender: without	3.110576743	3.110576743	1.6e-14	yes
+five_cohorts	Parvimonas	4 covariates	gender: effect	3.109403268	3.109403268	7.5e-15	yes
+five_cohorts	Parvimonas	5 confounders	gender: change	-0.0003772532684	-0.0003772532684	2.6e-15	yes
+five_cohorts	Parvimonas	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Parvimonas	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Parvimonas	4 covariates	BMI: without	3.065032146	3.065032146	1e-14	yes
+five_cohorts	Parvimonas	4 covariates	BMI: effect	3.067235661	3.067235661	9.3e-15	yes
+five_cohorts	Parvimonas	5 confounders	BMI: change	0.0007189205046	0.0007189205046	2.2e-16	yes
+five_cohorts	Parvimonas	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Parvimonas	4 covariates	country: state	kept	kept		yes
+five_cohorts	Parvimonas	4 covariates	country: without	3.600216797	3.600216797	1.5e-14	yes
+five_cohorts	Parvimonas	4 covariates	country: effect	3.568429421	3.568429421	2e-14	yes
+five_cohorts	Parvimonas	5 confounders	country: change	-0.008829295085	-0.008829295085	1.3e-15	yes
+five_cohorts	Parvimonas	4 covariates	kept with	5	5	0	yes
+five_cohorts	Parvimonas	4 covariates	of	5	5	0	yes
+five_cohorts	Parvimonas	4 covariates	lost with				yes
+five_cohorts	Parvimonas	5 confounders	fields named				yes
+five_cohorts	Parvimonas	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Parvimonas	6 studies	effect in FengQ_2015	4.487547855	4.487547844	1e-08	yes
+five_cohorts	Parvimonas	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Parvimonas	6 studies	effect in VogtmannE_2016	2.554488585	2.554488586	1.4e-09	yes
+five_cohorts	Parvimonas	6 studies	effect in YuJ_2015	6.238497526	6.238497521	5.2e-09	yes
+five_cohorts	Parvimonas	6 studies	effect in ZellerG_2014	2.599754797	2.599754796	6.8e-10	yes
+five_cohorts	Parvimonas	6 studies	same direction	4	4	0	yes
+five_cohorts	Parvimonas	6 studies	of	4	4	0	yes
+five_cohorts	Parvimonas	6 studies	pooled effect	3.968441076	3.968441073	3.7e-09	yes
+five_cohorts	Parvimonas	6 studies	pooled low	2.245635481	2.245635494	1.3e-08	yes
+five_cohorts	Parvimonas	6 studies	pooled high	5.691246672	5.691246651	2.1e-08	yes
+five_cohorts	Parvimonas	6 studies	pooled FDR	0.0001267951286	0.0001267951257	2.9e-12	yes
+five_cohorts	Parvimonas	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Parvimonas	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Parvimonas	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Parvimonas	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Parvimonas	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Parvimonas	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Parvimonas	7 leave one out	of	4	4	0	yes
+five_cohorts	Parvimonas	8 heterogeneity	I2	80.77727084	80.77727077	7.6e-08	yes
+five_cohorts	Parvimonas	8 heterogeneity	word	high	high		yes
+five_cohorts	Peptostreptococcus	1 methods	clr_t effect	3.691183923	3.691183923	1.3e-15	yes
+five_cohorts	Peptostreptococcus	1 methods	clr_t p	9.723337517e-22	9.723337517e-22	2.3e-34	yes
+five_cohorts	Peptostreptococcus	1 methods	clr_t FDR	7.548915767e-20	7.548915767e-20	1e-32	yes
+five_cohorts	Peptostreptococcus	1 methods	wilcox effect	3.393068947	3.393068947	1.3e-15	yes
+five_cohorts	Peptostreptococcus	1 methods	wilcox p	0	9.887970227e-20	9.9e-20	yes
+five_cohorts	Peptostreptococcus	1 methods	wilcox FDR	0	4.449586602e-18	4.4e-18	yes
+five_cohorts	Peptostreptococcus	1 methods	direction	up	up		yes
+five_cohorts	Peptostreptococcus	1 methods	median effect	3.542126435	3.542126435	1.8e-15	yes
+five_cohorts	Peptostreptococcus	1 methods	votes for	2	2	0	yes
+five_cohorts	Peptostreptococcus	1 methods	votes against	0	0	0	yes
+five_cohorts	Peptostreptococcus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Peptostreptococcus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Peptostreptococcus	2 direction	mean share A	0.0001309389113	0.0001309389113	2.2e-19	yes
+five_cohorts	Peptostreptococcus	2 direction	mean share B	0.001377493568	0.001377493568	1.1e-18	yes
+five_cohorts	Peptostreptococcus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	3 filters	your settings	kept	kept		yes
+five_cohorts	Peptostreptococcus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Peptostreptococcus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Peptostreptococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Peptostreptococcus	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Peptostreptococcus	3 filters	found in	4	4	0	yes
+five_cohorts	Peptostreptococcus	3 filters	of	5	5	0	yes
+five_cohorts	Peptostreptococcus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Peptostreptococcus	4 covariates	study: without	3.691183923	3.691183923	1.3e-14	yes
+five_cohorts	Peptostreptococcus	4 covariates	study: effect	3.536222108	3.536222108	2.1e-14	yes
+five_cohorts	Peptostreptococcus	5 confounders	study: change	-0.04198160241	-0.04198160241	2.3e-15	yes
+five_cohorts	Peptostreptococcus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Peptostreptococcus	4 covariates	age: without	3.004685665	3.004685665	1.5e-14	yes
+five_cohorts	Peptostreptococcus	4 covariates	age: effect	3.031323326	3.031323326	1.1e-14	yes
+five_cohorts	Peptostreptococcus	5 confounders	age: change	0.008865373691	0.008865373691	1.3e-15	yes
+five_cohorts	Peptostreptococcus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Peptostreptococcus	4 covariates	gender: without	3.004685665	3.004685665	1.5e-14	yes
+five_cohorts	Peptostreptococcus	4 covariates	gender: effect	3.013570288	3.013570288	8.4e-15	yes
+five_cohorts	Peptostreptococcus	5 confounders	gender: change	0.002956922719	0.002956922719	2.2e-15	yes
+five_cohorts	Peptostreptococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Peptostreptococcus	4 covariates	BMI: without	3.163529452	3.163529452	1.2e-14	yes
+five_cohorts	Peptostreptococcus	4 covariates	BMI: effect	3.1696108	3.1696108	1.1e-14	yes
+five_cohorts	Peptostreptococcus	5 confounders	BMI: change	0.001922330216	0.001922330216	2.2e-16	yes
+five_cohorts	Peptostreptococcus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	4 covariates	country: state	kept	kept		yes
+five_cohorts	Peptostreptococcus	4 covariates	country: without	3.691183923	3.691183923	1.3e-14	yes
+five_cohorts	Peptostreptococcus	4 covariates	country: effect	3.748953773	3.748953773	2.1e-14	yes
+five_cohorts	Peptostreptococcus	5 confounders	country: change	0.01565076422	0.01565076422	2.2e-15	yes
+five_cohorts	Peptostreptococcus	4 covariates	kept with	5	5	0	yes
+five_cohorts	Peptostreptococcus	4 covariates	of	5	5	0	yes
+five_cohorts	Peptostreptococcus	4 covariates	lost with				yes
+five_cohorts	Peptostreptococcus	5 confounders	fields named				yes
+five_cohorts	Peptostreptococcus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	6 studies	effect in FengQ_2015	3.610397735	3.610397725	1e-08	yes
+five_cohorts	Peptostreptococcus	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Peptostreptococcus	6 studies	effect in VogtmannE_2016	2.240581403	2.240581404	1.4e-09	yes
+five_cohorts	Peptostreptococcus	6 studies	effect in YuJ_2015	6.452399077	6.452399071	5.2e-09	yes
+five_cohorts	Peptostreptococcus	6 studies	effect in ZellerG_2014	3.498229479	3.498229478	6.8e-10	yes
+five_cohorts	Peptostreptococcus	6 studies	same direction	4	4	0	yes
+five_cohorts	Peptostreptococcus	6 studies	of	4	4	0	yes
+five_cohorts	Peptostreptococcus	6 studies	pooled effect	3.944963523	3.94496352	3.6e-09	yes
+five_cohorts	Peptostreptococcus	6 studies	pooled low	2.177518183	2.177518196	1.3e-08	yes
+five_cohorts	Peptostreptococcus	6 studies	pooled high	5.712408864	5.712408844	2e-08	yes
+five_cohorts	Peptostreptococcus	6 studies	pooled FDR	0.0001945879317	0.0001945879304	1.4e-12	yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Peptostreptococcus	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Peptostreptococcus	7 leave one out	of	4	4	0	yes
+five_cohorts	Peptostreptococcus	8 heterogeneity	I2	83.70396729	83.70396725	4.1e-08	yes
+five_cohorts	Peptostreptococcus	8 heterogeneity	word	high	high		yes
+five_cohorts	Porphyromonas	1 methods	clr_t effect	2.580219167	2.580219167	2.7e-15	yes
+five_cohorts	Porphyromonas	1 methods	clr_t p	5.394819551e-13	5.394819551e-13	9.9e-26	yes
+five_cohorts	Porphyromonas	1 methods	clr_t FDR	1.213834399e-11	1.213834399e-11	2.2e-24	yes
+five_cohorts	Porphyromonas	1 methods	wilcox effect	5.195496257	5.195496257	3.6e-15	yes
+five_cohorts	Porphyromonas	1 methods	wilcox p	5.329070518e-15	5.415990691e-15	8.7e-17	yes
+five_cohorts	Porphyromonas	1 methods	wilcox FDR	1.199040867e-13	1.218597906e-13	2e-15	yes
+five_cohorts	Porphyromonas	1 methods	direction	up	up		yes
+five_cohorts	Porphyromonas	1 methods	median effect	3.887857712	3.887857712	4.4e-16	yes
+five_cohorts	Porphyromonas	1 methods	votes for	2	2	0	yes
+five_cohorts	Porphyromonas	1 methods	votes against	0	0	0	yes
+five_cohorts	Porphyromonas	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Porphyromonas	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Porphyromonas	2 direction	mean share A	6.880533796e-05	6.880533796e-05	1.2e-19	yes
+five_cohorts	Porphyromonas	2 direction	mean share B	0.002528481863	0.002528481863	8.7e-19	yes
+five_cohorts	Porphyromonas	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	3 filters	your settings	kept	kept		yes
+five_cohorts	Porphyromonas	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Porphyromonas	3 filters	in at least 30% of samples	gone	gone		yes
+five_cohorts	Porphyromonas	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Porphyromonas	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Porphyromonas	3 filters	found in	3	3	0	yes
+five_cohorts	Porphyromonas	3 filters	of	5	5	0	yes
+five_cohorts	Porphyromonas	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	4 covariates	study: state	kept	kept		yes
+five_cohorts	Porphyromonas	4 covariates	study: without	2.580219167	2.580219167	1.4e-14	yes
+five_cohorts	Porphyromonas	4 covariates	study: effect	2.70619362	2.70619362	1.6e-14	yes
+five_cohorts	Porphyromonas	5 confounders	study: change	0.0488231596	0.0488231596	6.7e-16	yes
+five_cohorts	Porphyromonas	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	4 covariates	age: state	kept	kept		yes
+five_cohorts	Porphyromonas	4 covariates	age: without	3.229690898	3.229690898	1.2e-14	yes
+five_cohorts	Porphyromonas	4 covariates	age: effect	3.291670969	3.291670969	1e-14	yes
+five_cohorts	Porphyromonas	5 confounders	age: change	0.01919071289	0.01919071289	6.7e-16	yes
+five_cohorts	Porphyromonas	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Porphyromonas	4 covariates	gender: without	3.229690898	3.229690898	1.2e-14	yes
+five_cohorts	Porphyromonas	4 covariates	gender: effect	3.214856819	3.214856819	1.1e-14	yes
+five_cohorts	Porphyromonas	5 confounders	gender: change	-0.004593033522	-0.004593033522	3.3e-16	yes
+five_cohorts	Porphyromonas	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Porphyromonas	4 covariates	BMI: without	3.21043684	3.21043684	1.4e-14	yes
+five_cohorts	Porphyromonas	4 covariates	BMI: effect	3.214240513	3.214240513	1.2e-14	yes
+five_cohorts	Porphyromonas	5 confounders	BMI: change	0.001184783778	0.001184783778	6.7e-16	yes
+five_cohorts	Porphyromonas	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	4 covariates	country: state	kept	kept		yes
+five_cohorts	Porphyromonas	4 covariates	country: without	2.580219167	2.580219167	1.4e-14	yes
+five_cohorts	Porphyromonas	4 covariates	country: effect	2.530830208	2.530830208	1.1e-14	yes
+five_cohorts	Porphyromonas	5 confounders	country: change	-0.01914138163	-0.01914138163	1e-15	yes
+five_cohorts	Porphyromonas	4 covariates	kept with	5	5	0	yes
+five_cohorts	Porphyromonas	4 covariates	of	5	5	0	yes
+five_cohorts	Porphyromonas	4 covariates	lost with				yes
+five_cohorts	Porphyromonas	5 confounders	fields named				yes
+five_cohorts	Porphyromonas	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	6 studies	effect in FengQ_2015	3.924358836	3.924358826	1e-08	yes
+five_cohorts	Porphyromonas	6 studies	effect in HanniganGD_2017	1.022320285	1.022320285	4e-10	yes
+five_cohorts	Porphyromonas	6 studies	effect in VogtmannE_2016	3.250921268	3.250921269	1.4e-09	yes
+five_cohorts	Porphyromonas	6 studies	effect in YuJ_2015	1.916426874	1.916426869	5.2e-09	yes
+five_cohorts	Porphyromonas	6 studies	effect in ZellerG_2014	3.483703693	3.483703692	6.8e-10	yes
+five_cohorts	Porphyromonas	6 studies	same direction	5	5	0	yes
+five_cohorts	Porphyromonas	6 studies	of	5	5	0	yes
+five_cohorts	Porphyromonas	6 studies	pooled effect	2.704271463	2.70427146	3.1e-09	yes
+five_cohorts	Porphyromonas	6 studies	pooled low	1.673549185	1.673549191	6.3e-09	yes
+five_cohorts	Porphyromonas	6 studies	pooled high	3.73499374	3.734993728	1.2e-08	yes
+five_cohorts	Porphyromonas	6 studies	pooled FDR	7.237523819e-06	7.237523816e-06	2.5e-15	yes
+five_cohorts	Porphyromonas	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Porphyromonas	7 leave one out	kept in	5	5	0	yes
+five_cohorts	Porphyromonas	7 leave one out	of	5	5	0	yes
+five_cohorts	Porphyromonas	8 heterogeneity	I2	64.60473619	64.60473611	8.2e-08	yes
+five_cohorts	Porphyromonas	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Potyvirus	1 methods	clr_t effect	-1.397856265	-1.397856265	3.1e-15	yes
+five_cohorts	Potyvirus	1 methods	clr_t p	3.893404413e-05	3.893404413e-05	7.7e-18	yes
+five_cohorts	Potyvirus	1 methods	clr_t FDR	0.0002695433824	0.0002695433824	5.3e-17	yes
+five_cohorts	Potyvirus	1 methods	wilcox effect	-1.410190597	-1.410190597	2e-15	yes
+five_cohorts	Potyvirus	1 methods	wilcox p	0.002146604441	0.002146466926	1.4e-07	normal tail
+five_cohorts	Potyvirus	1 methods	wilcox FDR	0.007155348135	0.007154889752	4.6e-07	normal tail
+five_cohorts	Potyvirus	1 methods	direction	down	down		yes
+five_cohorts	Potyvirus	1 methods	median effect	-1.404023431	-1.404023431	4.4e-16	yes
+five_cohorts	Potyvirus	1 methods	votes for	2	2	0	yes
+five_cohorts	Potyvirus	1 methods	votes against	0	0	0	yes
+five_cohorts	Potyvirus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Potyvirus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Potyvirus	2 direction	mean share A	4.164104322e-05	4.164104322e-05	7.5e-20	yes
+five_cohorts	Potyvirus	2 direction	mean share B	1.554204317e-05	1.554204317e-05	6.8e-21	yes
+five_cohorts	Potyvirus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Potyvirus	3 filters	your settings	kept	kept		yes
+five_cohorts	Potyvirus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Potyvirus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Potyvirus	3 filters	counted from a share of 0.01%	gone	gone		yes
+five_cohorts	Potyvirus	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Potyvirus	3 filters	found in	3	3	0	yes
+five_cohorts	Potyvirus	3 filters	of	5	5	0	yes
+five_cohorts	Potyvirus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Potyvirus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Potyvirus	4 covariates	study: without	-1.397856265	-1.397856265	8.2e-15	yes
+five_cohorts	Potyvirus	4 covariates	study: effect	-1.013690383	-1.013690383	4.4e-16	yes
+five_cohorts	Potyvirus	5 confounders	study: change	-0.2748250239	-0.2748250239	4e-15	yes
+five_cohorts	Potyvirus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Potyvirus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Potyvirus	4 covariates	age: without	-1.949525888	-1.949525888	8.4e-15	yes
+five_cohorts	Potyvirus	4 covariates	age: effect	-2.110351743	-2.110351743	8.9e-15	yes
+five_cohorts	Potyvirus	5 confounders	age: change	0.08249485452	0.08249485452	0	yes
+five_cohorts	Potyvirus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Potyvirus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Potyvirus	4 covariates	gender: without	-1.949525888	-1.949525888	8.4e-15	yes
+five_cohorts	Potyvirus	4 covariates	gender: effect	-1.935789823	-1.935789823	8e-15	yes
+five_cohorts	Potyvirus	5 confounders	gender: change	-0.007045849016	-0.007045849016	1.1e-16	yes
+five_cohorts	Potyvirus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Potyvirus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Potyvirus	4 covariates	BMI: without	-1.933006899	-1.933006899	5.6e-15	yes
+five_cohorts	Potyvirus	4 covariates	BMI: effect	-1.922524045	-1.922524045	6e-15	yes
+five_cohorts	Potyvirus	5 confounders	BMI: change	-0.005423081729	-0.005423081729	2.2e-16	yes
+five_cohorts	Potyvirus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Potyvirus	4 covariates	country: state	kept	kept		yes
+five_cohorts	Potyvirus	4 covariates	country: without	-1.397856265	-1.397856265	8.2e-15	yes
+five_cohorts	Potyvirus	4 covariates	country: effect	-1.081882863	-1.081882863	4.7e-15	yes
+five_cohorts	Potyvirus	5 confounders	country: change	-0.2260414103	-0.2260414103	1.2e-15	yes
+five_cohorts	Potyvirus	4 covariates	kept with	5	5	0	yes
+five_cohorts	Potyvirus	4 covariates	of	5	5	0	yes
+five_cohorts	Potyvirus	4 covariates	lost with				yes
+five_cohorts	Potyvirus	5 confounders	fields named	study, country	study, country		yes
+five_cohorts	Potyvirus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Potyvirus	6 studies	effect in FengQ_2015	-2.759285353	-2.759285363	1e-08	yes
+five_cohorts	Potyvirus	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Potyvirus	6 studies	effect in VogtmannE_2016		NA		yes
+five_cohorts	Potyvirus	6 studies	effect in YuJ_2015	-0.4315999539	-0.4315999591	5.2e-09	yes
+five_cohorts	Potyvirus	6 studies	effect in ZellerG_2014		NA		yes
+five_cohorts	Potyvirus	6 studies	same direction	2	2	0	yes
+five_cohorts	Potyvirus	6 studies	of	2	2	0	yes
+five_cohorts	Potyvirus	6 studies	pooled effect	-1.626383169	-1.626383177	7.7e-09	yes
+five_cohorts	Potyvirus	6 studies	pooled low	-3.906666738	-3.906666732	5.4e-09	yes
+five_cohorts	Potyvirus	6 studies	pooled high	0.6539003995	0.6539003787	2.1e-08	yes
+five_cohorts	Potyvirus	6 studies	pooled FDR	0.3325893241	0.3325893219	2.2e-09	yes
+five_cohorts	Potyvirus	7 leave one out	kept without FengQ_2015				yes
+five_cohorts	Potyvirus	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Potyvirus	7 leave one out	kept without VogtmannE_2016				yes
+five_cohorts	Potyvirus	7 leave one out	kept without YuJ_2015				yes
+five_cohorts	Potyvirus	7 leave one out	kept without ZellerG_2014				yes
+five_cohorts	Potyvirus	7 leave one out	kept in	0	0	0	yes
+five_cohorts	Potyvirus	7 leave one out	of	0	0	0	yes
+five_cohorts	Potyvirus	8 heterogeneity	I2	89.28321039	89.28321044	4.6e-08	yes
+five_cohorts	Potyvirus	8 heterogeneity	word	high	high		yes
+five_cohorts	Pseudoflavonifractor	1 methods	clr_t effect	0.8468616995	0.8468616995	8.9e-16	yes
+five_cohorts	Pseudoflavonifractor	1 methods	clr_t p	0.01204905004	0.01204905004	2.2e-15	yes
+five_cohorts	Pseudoflavonifractor	1 methods	clr_t FDR	0.03739360357	0.03739360357	6.9e-15	yes
+five_cohorts	Pseudoflavonifractor	1 methods	wilcox effect	0.07092939959	0.07092939959	9.2e-16	yes
+five_cohorts	Pseudoflavonifractor	1 methods	wilcox p	0.0007437832293	0.0007436762485	1.1e-07	normal tail
+five_cohorts	Pseudoflavonifractor	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts	Pseudoflavonifractor	1 methods	direction	up	up		yes
+five_cohorts	Pseudoflavonifractor	1 methods	median effect	0.4588955496	0.4588955496	0	yes
+five_cohorts	Pseudoflavonifractor	1 methods	votes for	2	2	0	yes
+five_cohorts	Pseudoflavonifractor	1 methods	votes against	0	0	0	yes
+five_cohorts	Pseudoflavonifractor	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Pseudoflavonifractor	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Pseudoflavonifractor	2 direction	mean share A	8.165481204e-05	8.165481204e-05	1.4e-20	yes
+five_cohorts	Pseudoflavonifractor	2 direction	mean share B	8.577982601e-05	8.577982601e-05	6.8e-20	yes
+five_cohorts	Pseudoflavonifractor	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	3 filters	your settings	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	3 filters	counted from a share of 0.01%	lost	lost		yes
+five_cohorts	Pseudoflavonifractor	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Pseudoflavonifractor	3 filters	found in	3	3	0	yes
+five_cohorts	Pseudoflavonifractor	3 filters	of	5	5	0	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	study: state	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	study: without	0.8468616995	0.8468616995	5.1e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	study: effect	0.8997018369	0.8997018369	3.3e-15	yes
+five_cohorts	Pseudoflavonifractor	5 confounders	study: change	0.06239523811	0.06239523811	2.4e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	age: state	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	age: without	1.220253653	1.220253653	3.3e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	age: effect	1.314584405	1.314584405	3.6e-15	yes
+five_cohorts	Pseudoflavonifractor	5 confounders	age: change	0.07730421532	0.07730421532	0	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	gender: without	1.220253653	1.220253653	3.3e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	gender: effect	1.223263713	1.223263713	2.9e-15	yes
+five_cohorts	Pseudoflavonifractor	5 confounders	gender: change	0.002466749133	0.002466749133	4.4e-16	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	BMI: without	1.179869723	1.179869723	3.8e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	BMI: effect	1.174133315	1.174133315	5.8e-15	yes
+five_cohorts	Pseudoflavonifractor	5 confounders	BMI: change	-0.004861899267	-0.004861899267	1.7e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	country: state	lost	lost		yes
+five_cohorts	Pseudoflavonifractor	4 covariates	country: without	0.8468616995	0.8468616995	5.1e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	country: effect	0.7188557281	0.7188557281	2.2e-15	yes
+five_cohorts	Pseudoflavonifractor	5 confounders	country: change	-0.1511533365	-0.1511533365	2.6e-15	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	kept with	4	4	0	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	of	5	5	0	yes
+five_cohorts	Pseudoflavonifractor	4 covariates	lost with	country	country		yes
+five_cohorts	Pseudoflavonifractor	5 confounders	fields named	country	country		yes
+five_cohorts	Pseudoflavonifractor	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	6 studies	effect in FengQ_2015	2.751673687	2.751673677	1e-08	yes
+five_cohorts	Pseudoflavonifractor	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Pseudoflavonifractor	6 studies	effect in VogtmannE_2016	-0.2559787861	-0.2559787847	1.4e-09	yes
+five_cohorts	Pseudoflavonifractor	6 studies	effect in YuJ_2015	0.7012916147	0.7012916095	5.2e-09	yes
+five_cohorts	Pseudoflavonifractor	6 studies	effect in ZellerG_2014	1.734116561	1.73411656	6.8e-10	yes
+five_cohorts	Pseudoflavonifractor	6 studies	same direction	3	3	0	yes
+five_cohorts	Pseudoflavonifractor	6 studies	of	4	4	0	yes
+five_cohorts	Pseudoflavonifractor	6 studies	pooled effect	1.22742215	1.227422147	3.7e-09	yes
+five_cohorts	Pseudoflavonifractor	6 studies	pooled low	-0.007319282723	-0.007319272871	9.9e-09	yes
+five_cohorts	Pseudoflavonifractor	6 studies	pooled high	2.462163583	2.462163566	1.7e-08	yes
+five_cohorts	Pseudoflavonifractor	6 studies	pooled FDR	0.1562937329	0.156293736	3.1e-09	yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	kept in	1	1	0	yes
+five_cohorts	Pseudoflavonifractor	7 leave one out	of	4	4	0	yes
+five_cohorts	Pseudoflavonifractor	8 heterogeneity	I2	72.06216142	72.06216125	1.7e-07	yes
+five_cohorts	Pseudoflavonifractor	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Pseudomonas	1 methods	clr_t effect	-1.474893112	-1.474893112	1.3e-15	yes
+five_cohorts	Pseudomonas	1 methods	clr_t p	7.792970483e-07	7.792970483e-07	1.9e-20	yes
+five_cohorts	Pseudomonas	1 methods	clr_t FDR	8.767091793e-06	8.767091793e-06	2.1e-19	yes
+five_cohorts	Pseudomonas	1 methods	wilcox effect	-1.659578737	-1.659578737	6.7e-16	yes
+five_cohorts	Pseudomonas	1 methods	wilcox p	0.0001757645544	0.0001757101285	5.4e-08	yes
+five_cohorts	Pseudomonas	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts	Pseudomonas	1 methods	direction	down	down		yes
+five_cohorts	Pseudomonas	1 methods	median effect	-1.567235925	-1.567235925	1.1e-15	yes
+five_cohorts	Pseudomonas	1 methods	votes for	2	2	0	yes
+five_cohorts	Pseudomonas	1 methods	votes against	0	0	0	yes
+five_cohorts	Pseudomonas	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Pseudomonas	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Pseudomonas	2 direction	mean share A	4.82139274e-05	4.82139274e-05	2e-20	yes
+five_cohorts	Pseudomonas	2 direction	mean share B	1.512327548e-05	1.512327548e-05	1.5e-20	yes
+five_cohorts	Pseudomonas	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	3 filters	your settings	kept	kept		yes
+five_cohorts	Pseudomonas	3 filters	in at least 20% of samples	gone	gone		yes
+five_cohorts	Pseudomonas	3 filters	in at least 30% of samples	gone	gone		yes
+five_cohorts	Pseudomonas	3 filters	counted from a share of 0.01%	gone	gone		yes
+five_cohorts	Pseudomonas	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Pseudomonas	3 filters	found in	1	1	0	yes
+five_cohorts	Pseudomonas	3 filters	of	5	5	0	yes
+five_cohorts	Pseudomonas	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	4 covariates	study: state	kept	kept		yes
+five_cohorts	Pseudomonas	4 covariates	study: without	-1.474893112	-1.474893112	8.2e-15	yes
+five_cohorts	Pseudomonas	4 covariates	study: effect	-1.211058611	-1.211058611	1.6e-15	yes
+five_cohorts	Pseudomonas	5 confounders	study: change	-0.1788838111	-0.1788838111	3.4e-15	yes
+five_cohorts	Pseudomonas	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	4 covariates	age: state	kept	kept		yes
+five_cohorts	Pseudomonas	4 covariates	age: without	-1.924466572	-1.924466572	6.9e-15	yes
+five_cohorts	Pseudomonas	4 covariates	age: effect	-2.001418391	-2.001418391	8.4e-15	yes
+five_cohorts	Pseudomonas	5 confounders	age: change	0.03998605122	0.03998605122	6.7e-16	yes
+five_cohorts	Pseudomonas	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Pseudomonas	4 covariates	gender: without	-1.924466572	-1.924466572	6.9e-15	yes
+five_cohorts	Pseudomonas	4 covariates	gender: effect	-1.934959781	-1.934959781	6.7e-15	yes
+five_cohorts	Pseudomonas	5 confounders	gender: change	0.005452528566	0.005452528566	2.2e-16	yes
+five_cohorts	Pseudomonas	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Pseudomonas	4 covariates	BMI: without	-1.969730115	-1.969730115	6e-15	yes
+five_cohorts	Pseudomonas	4 covariates	BMI: effect	-1.967279363	-1.967279363	5.6e-15	yes
+five_cohorts	Pseudomonas	5 confounders	BMI: change	-0.001244207071	-0.001244207071	2.2e-16	yes
+five_cohorts	Pseudomonas	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	4 covariates	country: state	kept	kept		yes
+five_cohorts	Pseudomonas	4 covariates	country: without	-1.474893112	-1.474893112	8.2e-15	yes
+five_cohorts	Pseudomonas	4 covariates	country: effect	-1.24426582	-1.24426582	6.7e-15	yes
+five_cohorts	Pseudomonas	5 confounders	country: change	-0.1563688173	-0.1563688173	2.2e-16	yes
+five_cohorts	Pseudomonas	4 covariates	kept with	5	5	0	yes
+five_cohorts	Pseudomonas	4 covariates	of	5	5	0	yes
+five_cohorts	Pseudomonas	4 covariates	lost with				yes
+five_cohorts	Pseudomonas	5 confounders	fields named				yes
+five_cohorts	Pseudomonas	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Pseudomonas	6 studies	effect in FengQ_2015	-2.197264649	-2.197264659	1e-08	yes
+five_cohorts	Pseudomonas	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Pseudomonas	6 studies	effect in VogtmannE_2016	-0.5804380511	-0.5804380497	1.4e-09	yes
+five_cohorts	Pseudomonas	6 studies	effect in YuJ_2015		NA		yes
+five_cohorts	Pseudomonas	6 studies	effect in ZellerG_2014		NA		yes
+five_cohorts	Pseudomonas	6 studies	same direction	2	2	0	yes
+five_cohorts	Pseudomonas	6 studies	of	2	2	0	yes
+five_cohorts	Pseudomonas	6 studies	pooled effect	-1.308667432	-1.308667437	5e-09	yes
+five_cohorts	Pseudomonas	6 studies	pooled low	-2.885315153	-2.885315157	4.1e-09	yes
+five_cohorts	Pseudomonas	6 studies	pooled high	0.2679802885	0.2679802827	5.8e-09	yes
+five_cohorts	Pseudomonas	6 studies	pooled FDR	0.2441712262	0.2441712291	2.9e-09	yes
+five_cohorts	Pseudomonas	7 leave one out	kept without FengQ_2015				yes
+five_cohorts	Pseudomonas	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Pseudomonas	7 leave one out	kept without VogtmannE_2016				yes
+five_cohorts	Pseudomonas	7 leave one out	kept without YuJ_2015				yes
+five_cohorts	Pseudomonas	7 leave one out	kept without ZellerG_2014				yes
+five_cohorts	Pseudomonas	7 leave one out	kept in	0	0	0	yes
+five_cohorts	Pseudomonas	7 leave one out	of	0	0	0	yes
+five_cohorts	Pseudomonas	8 heterogeneity	I2	65.34697094	65.34697144	5e-07	yes
+five_cohorts	Pseudomonas	8 heterogeneity	word	substantial	substantial		yes
+five_cohorts	Ruminococcus	1 methods	clr_t effect	-1.413979975	-1.413979975	2.2e-16	yes
+five_cohorts	Ruminococcus	1 methods	clr_t p	2.052463887e-05	2.052463887e-05	3.3e-18	yes
+five_cohorts	Ruminococcus	1 methods	clr_t FDR	0.0001539347915	0.0001539347915	2.4e-17	yes
+five_cohorts	Ruminococcus	1 methods	wilcox effect	-0.6562694834	-0.6562694834	1.2e-15	yes
+five_cohorts	Ruminococcus	1 methods	wilcox p	1.318725013e-05	1.317708431e-05	1e-08	yes
+five_cohorts	Ruminococcus	1 methods	wilcox FDR	0.0001695503588	0.0001694196555	1.3e-07	normal tail
+five_cohorts	Ruminococcus	1 methods	direction	down	down		yes
+five_cohorts	Ruminococcus	1 methods	median effect	-1.035124729	-1.035124729	6.7e-16	yes
+five_cohorts	Ruminococcus	1 methods	votes for	2	2	0	yes
+five_cohorts	Ruminococcus	1 methods	votes against	0	0	0	yes
+five_cohorts	Ruminococcus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Ruminococcus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Ruminococcus	2 direction	mean share A	0.1083918902	0.1083918902	4.2e-17	yes
+five_cohorts	Ruminococcus	2 direction	mean share B	0.06877641343	0.06877641343	2.8e-17	yes
+five_cohorts	Ruminococcus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	3 filters	your settings	kept	kept		yes
+five_cohorts	Ruminococcus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Ruminococcus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Ruminococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Ruminococcus	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Ruminococcus	3 filters	found in	5	5	0	yes
+five_cohorts	Ruminococcus	3 filters	of	5	5	0	yes
+five_cohorts	Ruminococcus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Ruminococcus	4 covariates	study: without	-1.413979975	-1.413979975	1e-14	yes
+five_cohorts	Ruminococcus	4 covariates	study: effect	-1.274782182	-1.274782182	1.4e-14	yes
+five_cohorts	Ruminococcus	5 confounders	study: change	-0.09844396339	-0.09844396339	3.2e-15	yes
+five_cohorts	Ruminococcus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Ruminococcus	4 covariates	age: without	-1.369150005	-1.369150005	5.1e-15	yes
+five_cohorts	Ruminococcus	4 covariates	age: effect	-1.392083315	-1.392083315	7.1e-15	yes
+five_cohorts	Ruminococcus	5 confounders	age: change	0.01675003484	0.01675003484	1.6e-15	yes
+five_cohorts	Ruminococcus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Ruminococcus	4 covariates	gender: without	-1.369150005	-1.369150005	5.1e-15	yes
+five_cohorts	Ruminococcus	4 covariates	gender: effect	-1.371967278	-1.371967278	5.8e-15	yes
+five_cohorts	Ruminococcus	5 confounders	gender: change	0.002057680365	0.002057680365	6.7e-16	yes
+five_cohorts	Ruminococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Ruminococcus	4 covariates	BMI: without	-1.358812482	-1.358812482	1.8e-15	yes
+five_cohorts	Ruminococcus	4 covariates	BMI: effect	-1.355484441	-1.355484441	4e-15	yes
+five_cohorts	Ruminococcus	5 confounders	BMI: change	-0.002449227398	-0.002449227398	1.7e-15	yes
+five_cohorts	Ruminococcus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	4 covariates	country: state	kept	kept		yes
+five_cohorts	Ruminococcus	4 covariates	country: without	-1.413979975	-1.413979975	1e-14	yes
+five_cohorts	Ruminococcus	4 covariates	country: effect	-1.293153545	-1.293153545	8.2e-15	yes
+five_cohorts	Ruminococcus	5 confounders	country: change	-0.0854513023	-0.0854513023	6.7e-16	yes
+five_cohorts	Ruminococcus	4 covariates	kept with	5	5	0	yes
+five_cohorts	Ruminococcus	4 covariates	of	5	5	0	yes
+five_cohorts	Ruminococcus	4 covariates	lost with				yes
+five_cohorts	Ruminococcus	5 confounders	fields named				yes
+five_cohorts	Ruminococcus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	6 studies	effect in FengQ_2015	-0.8035831794	-0.8035831896	1e-08	yes
+five_cohorts	Ruminococcus	6 studies	effect in HanniganGD_2017	-0.3878507358	-0.3878507354	4e-10	yes
+five_cohorts	Ruminococcus	6 studies	effect in VogtmannE_2016	-0.0300698914	-0.03006988996	1.4e-09	yes
+five_cohorts	Ruminococcus	6 studies	effect in YuJ_2015	-1.313616787	-1.313616792	5.2e-09	yes
+five_cohorts	Ruminococcus	6 studies	effect in ZellerG_2014	-1.503371953	-1.503371954	6.8e-10	yes
+five_cohorts	Ruminococcus	6 studies	same direction	5	5	0	yes
+five_cohorts	Ruminococcus	6 studies	of	5	5	0	yes
+five_cohorts	Ruminococcus	6 studies	pooled effect	-1.058537228	-1.058537233	5.4e-09	yes
+five_cohorts	Ruminococcus	6 studies	pooled low	-1.568485745	-1.568485743	1.3e-09	yes
+five_cohorts	Ruminococcus	6 studies	pooled high	-0.5485887105	-0.5485887225	1.2e-08	yes
+five_cohorts	Ruminococcus	6 studies	pooled FDR	0.0006310530534	0.0006310529409	1.1e-10	yes
+five_cohorts	Ruminococcus	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	7 leave one out	kept without HanniganGD_2017	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Ruminococcus	7 leave one out	kept in	5	5	0	yes
+five_cohorts	Ruminococcus	7 leave one out	of	5	5	0	yes
+five_cohorts	Ruminococcus	8 heterogeneity	I2	2.80466297	2.80466229	6.8e-07	yes
+five_cohorts	Ruminococcus	8 heterogeneity	word	low	low		yes
+five_cohorts	Solobacterium	1 methods	clr_t effect	2.298837331	2.298837331	4.4e-16	yes
+five_cohorts	Solobacterium	1 methods	clr_t p	1.313874094e-10	1.313874094e-10	4.9e-24	yes
+five_cohorts	Solobacterium	1 methods	clr_t FDR	2.364973369e-09	2.364973369e-09	8.9e-23	yes
+five_cohorts	Solobacterium	1 methods	wilcox effect	3.425767783	3.425767783	1.3e-15	yes
+five_cohorts	Solobacterium	1 methods	wilcox p	2.519651154e-11	2.505999073e-11	1.4e-13	yes
+five_cohorts	Solobacterium	1 methods	wilcox FDR	4.535372078e-10	4.510798331e-10	2.5e-12	yes
+five_cohorts	Solobacterium	1 methods	direction	up	up		yes
+five_cohorts	Solobacterium	1 methods	median effect	2.862302557	2.862302557	8.9e-16	yes
+five_cohorts	Solobacterium	1 methods	votes for	2	2	0	yes
+five_cohorts	Solobacterium	1 methods	votes against	0	0	0	yes
+five_cohorts	Solobacterium	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Solobacterium	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Solobacterium	2 direction	mean share A	5.428491996e-05	5.428491996e-05	0	yes
+five_cohorts	Solobacterium	2 direction	mean share B	0.0005853291368	0.0005853291368	4.3e-19	yes
+five_cohorts	Solobacterium	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Solobacterium	3 filters	your settings	kept	kept		yes
+five_cohorts	Solobacterium	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Solobacterium	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Solobacterium	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Solobacterium	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	Solobacterium	3 filters	found in	4	4	0	yes
+five_cohorts	Solobacterium	3 filters	of	5	5	0	yes
+five_cohorts	Solobacterium	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Solobacterium	4 covariates	study: state	kept	kept		yes
+five_cohorts	Solobacterium	4 covariates	study: without	2.298837331	2.298837331	1.2e-14	yes
+five_cohorts	Solobacterium	4 covariates	study: effect	2.196058035	2.196058035	1.2e-14	yes
+five_cohorts	Solobacterium	5 confounders	study: change	-0.04470925145	-0.04470925145	3.3e-16	yes
+five_cohorts	Solobacterium	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Solobacterium	4 covariates	age: state	kept	kept		yes
+five_cohorts	Solobacterium	4 covariates	age: without	1.841155578	1.841155578	4.7e-15	yes
+five_cohorts	Solobacterium	4 covariates	age: effect	1.782189351	1.782189351	5.3e-15	yes
+five_cohorts	Solobacterium	5 confounders	age: change	-0.03202674889	-0.03202674889	4.4e-16	yes
+five_cohorts	Solobacterium	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Solobacterium	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Solobacterium	4 covariates	gender: without	1.841155578	1.841155578	4.7e-15	yes
+five_cohorts	Solobacterium	4 covariates	gender: effect	1.838105551	1.838105551	6.4e-15	yes
+five_cohorts	Solobacterium	5 confounders	gender: change	-0.001656583278	-0.001656583278	8.9e-16	yes
+five_cohorts	Solobacterium	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Solobacterium	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Solobacterium	4 covariates	BMI: without	1.80325493	1.80325493	7.8e-15	yes
+five_cohorts	Solobacterium	4 covariates	BMI: effect	1.806249097	1.806249097	5.8e-15	yes
+five_cohorts	Solobacterium	5 confounders	BMI: change	0.001660423602	0.001660423602	1.1e-15	yes
+five_cohorts	Solobacterium	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Solobacterium	4 covariates	country: state	kept	kept		yes
+five_cohorts	Solobacterium	4 covariates	country: without	2.298837331	2.298837331	1.2e-14	yes
+five_cohorts	Solobacterium	4 covariates	country: effect	2.118075687	2.118075687	1.1e-14	yes
+five_cohorts	Solobacterium	5 confounders	country: change	-0.07863176796	-0.07863176796	0	yes
+five_cohorts	Solobacterium	4 covariates	kept with	5	5	0	yes
+five_cohorts	Solobacterium	4 covariates	of	5	5	0	yes
+five_cohorts	Solobacterium	4 covariates	lost with				yes
+five_cohorts	Solobacterium	5 confounders	fields named				yes
+five_cohorts	Solobacterium	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Solobacterium	6 studies	effect in FengQ_2015	1.891590524	1.891590514	1e-08	yes
+five_cohorts	Solobacterium	6 studies	effect in HanniganGD_2017		NA		yes
+five_cohorts	Solobacterium	6 studies	effect in VogtmannE_2016	1.913042431	1.913042433	1.4e-09	yes
+five_cohorts	Solobacterium	6 studies	effect in YuJ_2015	3.876145414	3.876145409	5.2e-09	yes
+five_cohorts	Solobacterium	6 studies	effect in ZellerG_2014	2.272856598	2.272856598	6.8e-10	yes
+five_cohorts	Solobacterium	6 studies	same direction	4	4	0	yes
+five_cohorts	Solobacterium	6 studies	of	4	4	0	yes
+five_cohorts	Solobacterium	6 studies	pooled effect	2.521306155	2.521306152	3.8e-09	yes
+five_cohorts	Solobacterium	6 studies	pooled low	1.573251997	1.573252002	4.2e-09	yes
+five_cohorts	Solobacterium	6 studies	pooled high	3.469360313	3.469360302	1.2e-08	yes
+five_cohorts	Solobacterium	6 studies	pooled FDR	7.237523819e-06	7.237523816e-06	2.5e-15	yes
+five_cohorts	Solobacterium	7 leave one out	kept without FengQ_2015	TRUE	TRUE		yes
+five_cohorts	Solobacterium	7 leave one out	kept without HanniganGD_2017				yes
+five_cohorts	Solobacterium	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Solobacterium	7 leave one out	kept without YuJ_2015	TRUE	TRUE		yes
+five_cohorts	Solobacterium	7 leave one out	kept without ZellerG_2014	TRUE	TRUE		yes
+five_cohorts	Solobacterium	7 leave one out	kept in	4	4	0	yes
+five_cohorts	Solobacterium	7 leave one out	of	4	4	0	yes
+five_cohorts	Solobacterium	8 heterogeneity	I2	44.2783992	44.27839914	5.4e-08	yes
+five_cohorts	Solobacterium	8 heterogeneity	word	moderate	moderate		yes
+five_cohorts	Streptococcus	1 methods	clr_t effect	-1.439151285	-1.439151285	5.1e-15	yes
+five_cohorts	Streptococcus	1 methods	clr_t p	3.484562022e-08	3.484562022e-08	1.7e-20	yes
+five_cohorts	Streptococcus	1 methods	clr_t FDR	5.226843033e-07	5.226843033e-07	2.6e-19	yes
+five_cohorts	Streptococcus	1 methods	wilcox effect	-0.7032813692	-0.7032813692	1.3e-15	yes
+five_cohorts	Streptococcus	1 methods	wilcox p	3.032948548e-05	3.031127278e-05	1.8e-08	yes
+five_cohorts	Streptococcus	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts	Streptococcus	1 methods	direction	down	down		yes
+five_cohorts	Streptococcus	1 methods	median effect	-1.071216327	-1.071216327	3.3e-15	yes
+five_cohorts	Streptococcus	1 methods	votes for	2	2	0	yes
+five_cohorts	Streptococcus	1 methods	votes against	0	0	0	yes
+five_cohorts	Streptococcus	2 direction	methods the same way	2	2	0	yes
+five_cohorts	Streptococcus	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	Streptococcus	2 direction	mean share A	0.02117775367	0.02117775367	0	yes
+five_cohorts	Streptococcus	2 direction	mean share B	0.01300674137	0.01300674137	1e-17	yes
+five_cohorts	Streptococcus	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	Streptococcus	3 filters	your settings	kept	kept		yes
+five_cohorts	Streptococcus	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	Streptococcus	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	Streptococcus	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	Streptococcus	3 filters	counted from a share of 0.1%	kept	kept		yes
+five_cohorts	Streptococcus	3 filters	found in	5	5	0	yes
+five_cohorts	Streptococcus	3 filters	of	5	5	0	yes
+five_cohorts	Streptococcus	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	Streptococcus	4 covariates	study: state	kept	kept		yes
+five_cohorts	Streptococcus	4 covariates	study: without	-1.439151285	-1.439151285	8e-15	yes
+five_cohorts	Streptococcus	4 covariates	study: effect	-1.369556063	-1.369556063	1.1e-14	yes
+five_cohorts	Streptococcus	5 confounders	study: change	-0.04835851709	-0.04835851709	2.3e-15	yes
+five_cohorts	Streptococcus	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	Streptococcus	4 covariates	age: state	kept	kept		yes
+five_cohorts	Streptococcus	4 covariates	age: without	-1.333904792	-1.333904792	6e-15	yes
+five_cohorts	Streptococcus	4 covariates	age: effect	-1.369336795	-1.369336795	5.3e-15	yes
+five_cohorts	Streptococcus	5 confounders	age: change	0.02656261764	0.02656261764	6.7e-16	yes
+five_cohorts	Streptococcus	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	Streptococcus	4 covariates	gender: state	kept	kept		yes
+five_cohorts	Streptococcus	4 covariates	gender: without	-1.333904792	-1.333904792	6e-15	yes
+five_cohorts	Streptococcus	4 covariates	gender: effect	-1.305037829	-1.305037829	8.7e-15	yes
+five_cohorts	Streptococcus	5 confounders	gender: change	-0.02164094727	-0.02164094727	2.1e-15	yes
+five_cohorts	Streptococcus	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	Streptococcus	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	Streptococcus	4 covariates	BMI: without	-1.355762164	-1.355762164	4.2e-15	yes
+five_cohorts	Streptococcus	4 covariates	BMI: effect	-1.350435418	-1.350435418	2e-15	yes
+five_cohorts	Streptococcus	5 confounders	BMI: change	-0.003928968051	-0.003928968051	1.6e-15	yes
+five_cohorts	Streptococcus	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	Streptococcus	4 covariates	country: state	kept	kept		yes
+five_cohorts	Streptococcus	4 covariates	country: without	-1.439151285	-1.439151285	8e-15	yes
+five_cohorts	Streptococcus	4 covariates	country: effect	-1.30347263	-1.30347263	8e-15	yes
+five_cohorts	Streptococcus	5 confounders	country: change	-0.09427685361	-0.09427685361	5.6e-16	yes
+five_cohorts	Streptococcus	4 covariates	kept with	5	5	0	yes
+five_cohorts	Streptococcus	4 covariates	of	5	5	0	yes
+five_cohorts	Streptococcus	4 covariates	lost with				yes
+five_cohorts	Streptococcus	5 confounders	fields named				yes
+five_cohorts	Streptococcus	6 studies	assessed	TRUE	TRUE		yes
+five_cohorts	Streptococcus	6 studies	effect in FengQ_2015	-1.199882532	-1.199882543	1e-08	yes
+five_cohorts	Streptococcus	6 studies	effect in HanniganGD_2017	-2.693611838	-2.693611837	4e-10	yes
+five_cohorts	Streptococcus	6 studies	effect in VogtmannE_2016	0.5688499168	0.5688499183	1.4e-09	yes
+five_cohorts	Streptococcus	6 studies	effect in YuJ_2015	-0.2127376726	-0.2127376778	5.2e-09	yes
+five_cohorts	Streptococcus	6 studies	effect in ZellerG_2014	-1.647793696	-1.647793697	6.8e-10	yes
+five_cohorts	Streptococcus	6 studies	same direction	4	4	0	yes
+five_cohorts	Streptococcus	6 studies	of	5	5	0	yes
+five_cohorts	Streptococcus	6 studies	pooled effect	-0.9417590576	-0.9417590609	3.3e-09	yes
+five_cohorts	Streptococcus	6 studies	pooled low	-1.930218216	-1.930218212	4.1e-09	yes
+five_cohorts	Streptococcus	6 studies	pooled high	0.04670010074	0.04670009007	1.1e-08	yes
+five_cohorts	Streptococcus	6 studies	pooled FDR	0.1767161724	0.1767161701	2.3e-09	yes
+five_cohorts	Streptococcus	7 leave one out	kept without FengQ_2015	FALSE	FALSE		yes
+five_cohorts	Streptococcus	7 leave one out	kept without HanniganGD_2017	FALSE	FALSE		yes
+five_cohorts	Streptococcus	7 leave one out	kept without VogtmannE_2016	TRUE	TRUE		yes
+five_cohorts	Streptococcus	7 leave one out	kept without YuJ_2015	FALSE	FALSE		yes
+five_cohorts	Streptococcus	7 leave one out	kept without ZellerG_2014	FALSE	FALSE		yes
+five_cohorts	Streptococcus	7 leave one out	kept in	1	1	0	yes
+five_cohorts	Streptococcus	7 leave one out	of	5	5	0	yes
+five_cohorts	Streptococcus	8 heterogeneity	I2	80.39144003	80.39144005	1.7e-08	yes
+five_cohorts	Streptococcus	8 heterogeneity	word	high	high		yes
+five_cohorts	unclassified Eubacteriales	1 methods	clr_t effect	1.382439286	1.382439286	2.2e-16	yes
+five_cohorts	unclassified Eubacteriales	1 methods	clr_t p	0.0006544977624	0.0006544977624	4.2e-17	yes
+five_cohorts	unclassified Eubacteriales	1 methods	clr_t FDR	0.003926986574	0.003926986574	2.5e-16	yes
+five_cohorts	unclassified Eubacteriales	1 methods	wilcox effect	0.8357813799	0.8357813799	8.9e-16	yes
+five_cohorts	unclassified Eubacteriales	1 methods	wilcox p	2.681680026e-05	2.680005583e-05	1.7e-08	yes
+five_cohorts	unclassified Eubacteriales	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts	unclassified Eubacteriales	1 methods	direction	up	up		yes
+five_cohorts	unclassified Eubacteriales	1 methods	median effect	1.109110333	1.109110333	6.7e-16	yes
+five_cohorts	unclassified Eubacteriales	1 methods	votes for	2	2	0	yes
+five_cohorts	unclassified Eubacteriales	1 methods	votes against	0	0	0	yes
+five_cohorts	unclassified Eubacteriales	2 direction	methods the same way	2	2	0	yes
+five_cohorts	unclassified Eubacteriales	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	unclassified Eubacteriales	2 direction	mean share A	0.0001425003191	0.0001425003191	2.7e-20	yes
+five_cohorts	unclassified Eubacteriales	2 direction	mean share B	0.0002544963244	0.0002544963244	1.1e-19	yes
+five_cohorts	unclassified Eubacteriales	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	unclassified Eubacteriales	3 filters	your settings	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	unclassified Eubacteriales	3 filters	found in	4	4	0	yes
+five_cohorts	unclassified Eubacteriales	3 filters	of	5	5	0	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	study: state	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	study: without	1.382439286	1.382439286	8.7e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	study: effect	1.208941569	1.208941569	8e-15	yes
+five_cohorts	unclassified Eubacteriales	5 confounders	study: change	-0.1255011476	-0.1255011476	3.3e-16	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	age: before	FALSE	FALSE		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	age: state	lost	lost		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	age: without	0.8272231092	0.8272231092	2.7e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	age: effect	0.8790713395	0.8790713395	4.7e-15	yes
+five_cohorts	unclassified Eubacteriales	5 confounders	age: change	0.06267744421	0.06267744421	2e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	gender: before	FALSE	FALSE		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	gender: state	lost	lost		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	gender: without	0.8272231092	0.8272231092	2.7e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	gender: effect	0.8143071505	0.8143071505	3e-15	yes
+five_cohorts	unclassified Eubacteriales	5 confounders	gender: change	-0.01561363382	-0.01561363382	4.4e-16	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	BMI: before	FALSE	FALSE		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	BMI: state	lost	lost		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	BMI: without	0.670912464	0.670912464	1.2e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	BMI: effect	0.6652430607	0.6652430607	1.2e-15	yes
+five_cohorts	unclassified Eubacteriales	5 confounders	BMI: change	-0.008450287714	-0.008450287714	1.1e-16	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	country: state	kept	kept		yes
+five_cohorts	unclassified Eubacteriales	4 covariates	country: without	1.382439286	1.382439286	8.7e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	country: effect	1.137992787	1.137992787	4.7e-15	yes
+five_cohorts	unclassified Eubacteriales	5 confounders	country: change	-0.1768225928	-0.1768225928	1.8e-15	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	kept with	2	2	0	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	of	2	2	0	yes
+five_cohorts	unclassified Eubacteriales	4 covariates	lost with				yes
+five_cohorts	unclassified Eubacteriales	5 confounders	fields named				yes
+five_cohorts	unclassified Eubacteriales	6 studies	assessed	FALSE	FALSE		yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	clr_t effect	1.267662067	1.267662067	2.2e-16	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	clr_t p	0.0009020976781	0.0009020976781	2.8e-17	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	clr_t FDR	0.005074299439	0.005074299439	1.6e-16	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	wilcox effect	1.250503719	1.250503719	1.3e-15	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	wilcox p	0.0001205202195	0.0001204763498	4.4e-08	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	wilcox FDR	0.0007747728394	0.00077449082	2.8e-07	normal tail
+five_cohorts	unclassified Oscillospiraceae	1 methods	direction	up	up		yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	median effect	1.259082893	1.259082893	8.9e-16	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	votes for	2	2	0	yes
+five_cohorts	unclassified Oscillospiraceae	1 methods	votes against	0	0	0	yes
+five_cohorts	unclassified Oscillospiraceae	2 direction	methods the same way	2	2	0	yes
+five_cohorts	unclassified Oscillospiraceae	2 direction	methods with a direction	2	2	0	yes
+five_cohorts	unclassified Oscillospiraceae	2 direction	mean share A	0.0004280258733	0.0004280258733	3.3e-19	yes
+five_cohorts	unclassified Oscillospiraceae	2 direction	mean share B	0.001018656727	0.001018656727	2.2e-19	yes
+five_cohorts	unclassified Oscillospiraceae	2 direction	averages agree	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	your settings	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	in at least 20% of samples	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	in at least 30% of samples	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	counted from a share of 0.01%	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	counted from a share of 0.1%	gone	gone		yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	found in	4	4	0	yes
+five_cohorts	unclassified Oscillospiraceae	3 filters	of	5	5	0	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	study: before	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	study: state	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	study: without	1.267662067	1.267662067	6.4e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	study: effect	1.262476955	1.262476955	5.8e-15	yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	study: change	-0.004090295488	-0.004090295488	5.6e-16	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	age: before	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	age: state	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	age: without	1.791383321	1.791383321	4.2e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	age: effect	1.832082032	1.832082032	6.7e-15	yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	age: change	0.02271915258	0.02271915258	1.3e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	gender: before	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	gender: state	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	gender: without	1.791383321	1.791383321	4.2e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	gender: effect	1.798497443	1.798497443	5.3e-15	yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	gender: change	0.003971300792	0.003971300792	6.7e-16	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	BMI: before	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	BMI: state	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	BMI: without	1.8166412	1.8166412	5.1e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	BMI: effect	1.809725001	1.809725001	7.5e-15	yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	BMI: change	-0.003807135523	-0.003807135523	1.3e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	country: before	TRUE	TRUE		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	country: state	kept	kept		yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	country: without	1.267662067	1.267662067	6.4e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	country: effect	1.096572312	1.096572312	3.8e-15	yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	country: change	-0.1349647981	-0.1349647981	1.4e-15	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	kept with	5	5	0	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	of	5	5	0	yes
+five_cohorts	unclassified Oscillospiraceae	4 covariates	lost with				yes
+five_cohorts	unclassified Oscillospiraceae	5 confounders	fields named				yes
+five_cohorts	unclassified Oscillospiraceae	6 studies	assessed	FALSE	FALSE		yes
+five_cohorts_knha	Anaerostipes	1 methods	wilcox FDR	0.00040153357	0.0004013282336	2.1e-07	normal tail
+five_cohorts_knha	Anaerotruncus	1 methods	wilcox FDR	0.0007070281467	0.0007067529163	2.8e-07	normal tail
+five_cohorts_knha	Bifidobacterium	1 methods	wilcox FDR	0.02296607745	0.02296578944	2.9e-07	normal tail
+five_cohorts_knha	Bilophila	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_knha	Coprococcus	1 methods	wilcox FDR	0.002465170182	0.00246474269	4.3e-07	normal tail
+five_cohorts_knha	Desulfovibrio	1 methods	wilcox FDR	0.002028230587	0.002027826114	4e-07	normal tail
+five_cohorts_knha	Escherichia	1 methods	wilcox p	0.0008007836541	0.0008006738365	1.1e-07	normal tail
+five_cohorts_knha	Escherichia	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts_knha	Faecalibacterium	1 methods	wilcox FDR	0.04954017243	0.04954029808	1.3e-07	normal tail
+five_cohorts_knha	Flavonifractor	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts_knha	Gemella	1 methods	wilcox FDR	0.0006281864016	0.0006279221422	2.6e-07	normal tail
+five_cohorts_knha	Potyvirus	1 methods	wilcox p	0.002146604441	0.002146466926	1.4e-07	normal tail
+five_cohorts_knha	Potyvirus	1 methods	wilcox FDR	0.007155348135	0.007154889752	4.6e-07	normal tail
+five_cohorts_knha	Pseudoflavonifractor	1 methods	wilcox p	0.0007437832293	0.0007436762485	1.1e-07	normal tail
+five_cohorts_knha	Pseudoflavonifractor	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts_knha	Pseudomonas	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts_knha	Ruminococcus	1 methods	wilcox FDR	0.0001695503588	0.0001694196555	1.3e-07	normal tail
+five_cohorts_knha	Streptococcus	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_knha	unclassified Eubacteriales	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_knha	unclassified Oscillospiraceae	1 methods	wilcox FDR	0.0007747728394	0.00077449082	2.8e-07	normal tail
+five_cohorts_swapped	Anaerostipes	1 methods	wilcox FDR	0.00040153357	0.0004013282336	2.1e-07	normal tail
+five_cohorts_swapped	Anaerotruncus	1 methods	wilcox FDR	0.0007070281467	0.0007067529163	2.8e-07	normal tail
+five_cohorts_swapped	Bifidobacterium	1 methods	wilcox FDR	0.02296607745	0.02296578944	2.9e-07	normal tail
+five_cohorts_swapped	Bilophila	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_swapped	Coprococcus	1 methods	wilcox FDR	0.002465170182	0.00246474269	4.3e-07	normal tail
+five_cohorts_swapped	Desulfovibrio	1 methods	wilcox FDR	0.002028230587	0.002027826114	4e-07	normal tail
+five_cohorts_swapped	Escherichia	1 methods	wilcox p	0.0008007836541	0.0008006738365	1.1e-07	normal tail
+five_cohorts_swapped	Escherichia	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts_swapped	Faecalibacterium	1 methods	wilcox FDR	0.04954017243	0.04954029808	1.3e-07	normal tail
+five_cohorts_swapped	Flavonifractor	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts_swapped	Gemella	1 methods	wilcox FDR	0.0006281864016	0.0006279221422	2.6e-07	normal tail
+five_cohorts_swapped	Potyvirus	1 methods	wilcox p	0.002146604441	0.002146466926	1.4e-07	normal tail
+five_cohorts_swapped	Potyvirus	1 methods	wilcox FDR	0.007155348135	0.007154889752	4.6e-07	normal tail
+five_cohorts_swapped	Pseudoflavonifractor	1 methods	wilcox p	0.0007437832293	0.0007436762485	1.1e-07	normal tail
+five_cohorts_swapped	Pseudoflavonifractor	1 methods	wilcox FDR	0.003133501255	0.003133071534	4.3e-07	normal tail
+five_cohorts_swapped	Pseudomonas	1 methods	wilcox FDR	0.0008788227722	0.0008785506427	2.7e-07	normal tail
+five_cohorts_swapped	Ruminococcus	1 methods	wilcox FDR	0.0001695503588	0.0001694196555	1.3e-07	normal tail
+five_cohorts_swapped	Streptococcus	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_swapped	unclassified Eubacteriales	1 methods	wilcox FDR	0.0002883933349	0.0002882231936	1.7e-07	normal tail
+five_cohorts_swapped	unclassified Oscillospiraceae	1 methods	wilcox FDR	0.0007747728394	0.00077449082	2.8e-07	normal tail
+five_cohorts_species	Actinomyces odontolyticus	1 methods	wilcox FDR	0.03974881099	0.0397486503	1.6e-07	normal tail
+five_cohorts_species	Actinomyces viscosus	1 methods	wilcox FDR	0.03186702513	0.03186667002	3.6e-07	normal tail
+five_cohorts_species	Anaerostipes hadrus	1 methods	wilcox FDR	0.0005692853726	0.0005689942512	2.9e-07	normal tail
+five_cohorts_species	Anaerotruncus colihominis	1 methods	wilcox p	0.0008760844028	0.0008759711936	1.1e-07	normal tail
+five_cohorts_species	Anaerotruncus colihominis	1 methods	wilcox FDR	0.005409280075	0.005408586344	6.9e-07	normal tail
+five_cohorts_species	Bacteroides caccae	1 methods	wilcox p	0.001613441433	0.001613308902	1.3e-07	normal tail
+five_cohorts_species	Bacteroides caccae	1 methods	wilcox FDR	0.008853477413	0.00885277385	7e-07	normal tail
+five_cohorts_species	Bacteroides dorei	1 methods	wilcox FDR	0.03451197015	0.03451168779	2.8e-07	normal tail
+five_cohorts_species	Bifidobacterium animalis	1 methods	wilcox p	0.001665254275	0.001665121023	1.3e-07	normal tail
+five_cohorts_species	Bifidobacterium animalis	1 methods	wilcox FDR	0.008853477413	0.00885277385	7e-07	normal tail
+five_cohorts_species	Bifidobacterium catenulatum	1 methods	wilcox FDR	0.001805612911	0.001805097401	5.2e-07	normal tail
+five_cohorts_species	Bilophila wadsworthia	1 methods	wilcox FDR	0.002425349941	0.002424759617	5.9e-07	normal tail
+five_cohorts_species	Clostridiales bacterium 1 7 47FAA	1 methods	wilcox FDR	0.0003888436038	0.0003886008095	2.4e-07	normal tail
+five_cohorts_species	Clostridium asparagiforme	1 methods	wilcox FDR	0.003525064848	0.003524372894	6.9e-07	normal tail
+five_cohorts_species	Clostridium bolteae	1 methods	wilcox FDR	0.0002316828347	0.0002315105752	1.7e-07	normal tail
+five_cohorts_species	Clostridium citroniae	1 methods	wilcox FDR	0.0004602026727	0.0004599452335	2.6e-07	normal tail
+five_cohorts_species	Clostridium clostridioforme	1 methods	wilcox FDR	0.0002316828347	0.0002315105752	1.7e-07	normal tail
+five_cohorts_species	Coprococcus comes	1 methods	wilcox FDR	0.004077761953	0.004077038906	7.2e-07	normal tail
+five_cohorts_species	Dasheen mosaic virus	1 methods	wilcox p	0.002146604441	0.002146466926	1.4e-07	normal tail
+five_cohorts_species	Dasheen mosaic virus	1 methods	wilcox FDR	0.01082635283	0.01082565928	6.9e-07	normal tail
+five_cohorts_species	Desulfovibrio desulfuricans	1 methods	wilcox FDR	0.001237527032	0.001237079869	4.5e-07	normal tail
+five_cohorts_species	Escherichia coli	1 methods	wilcox p	0.0007062236158	0.000706118646	1e-07	normal tail
+five_cohorts_species	Escherichia coli	1 methods	wilcox FDR	0.004818937614	0.004818221349	7.2e-07	normal tail
+five_cohorts_species	Eubacterium eligens	1 methods	wilcox p	0.006248561092	0.006248453676	1.1e-07	normal tail
+five_cohorts_species	Eubacterium eligens	1 methods	wilcox FDR	0.02603250834	0.02603206513	4.4e-07	normal tail
+five_cohorts_species	Eubacterium rectale	1 methods	wilcox p	0.005059599695	0.005059478299	1.2e-07	normal tail
+five_cohorts_species	Eubacterium rectale	1 methods	wilcox FDR	0.02257359864	0.02257305702	5.4e-07	normal tail
+five_cohorts_species	Eubacterium ventriosum	1 methods	wilcox p	0.0008860027708	0.0008858891425	1.1e-07	normal tail
+five_cohorts_species	Eubacterium ventriosum	1 methods	wilcox FDR	0.005409280075	0.005408586344	6.9e-07	normal tail
+five_cohorts_species	Flavonifractor plautii	1 methods	wilcox FDR	0.001551025046	0.001550533928	4.9e-07	normal tail
+five_cohorts_species	Gordonibacter pamelaeae	1 methods	wilcox FDR	0.040168865	0.04016873787	1.3e-07	normal tail
+five_cohorts_species	Lachnospiraceae bacterium 3 1 57FAA CT1	1 methods	wilcox FDR	0.0006275215725	0.000627216785	3e-07	normal tail
+five_cohorts_species	Lachnospiraceae bacterium 5 1 63FAA	1 methods	wilcox FDR	0.0002316828347	0.0002315105752	1.7e-07	normal tail
+five_cohorts_species	Lachnospiraceae bacterium 7 1 58FAA	1 methods	wilcox FDR	0.004394273449	0.004393542062	7.3e-07	normal tail
+five_cohorts_species	Peptostreptococcus unclassified	1 methods	wilcox p	0.0006295418368	0.0006294413666	1e-07	normal tail
+five_cohorts_species	Peptostreptococcus unclassified	1 methods	wilcox FDR	0.004564178317	0.004563449908	7.3e-07	normal tail
+five_cohorts_species	Pseudoflavonifractor capillosus	1 methods	wilcox p	0.0007437832293	0.0007436762485	1.1e-07	normal tail
+five_cohorts_species	Pseudoflavonifractor capillosus	1 methods	wilcox FDR	0.004930220263	0.004929511133	7.1e-07	normal tail
+five_cohorts_species	Pseudomonas unclassified	1 methods	wilcox FDR	0.00156836064	0.001567874993	4.9e-07	normal tail
+five_cohorts_species	Roseburia intestinalis	1 methods	wilcox p	0.001073677708	0.001073557189	1.2e-07	normal tail
+five_cohorts_species	Roseburia intestinalis	1 methods	wilcox FDR	0.006387005854	0.006386288917	7.2e-07	normal tail
+five_cohorts_species	Ruminococcaceae bacterium D16	1 methods	wilcox FDR	0.001237527032	0.001237079869	4.5e-07	normal tail
+five_cohorts_species	Ruminococcus obeum	1 methods	wilcox p	0.006135645178	0.00613553637	1.1e-07	normal tail
+five_cohorts_species	Ruminococcus obeum	1 methods	wilcox FDR	0.02603250834	0.02603206513	4.4e-07	normal tail
+five_cohorts_species	Ruminococcus sp 5 1 39BFAA	1 methods	wilcox FDR	0.0004068626499	0.0004066169852	2.5e-07	normal tail
+five_cohorts_species	Streptococcus australis	1 methods	wilcox FDR	0.001303276751	0.00130282402	4.5e-07	normal tail
+five_cohorts_species	Streptococcus infantis	1 methods	wilcox p	0.001221363243	0.001221238461	1.2e-07	normal tail
+five_cohorts_species	Streptococcus infantis	1 methods	wilcox FDR	0.007083906809	0.007083183075	7.2e-07	normal tail
+five_cohorts_species	Streptococcus thermophilus	1 methods	wilcox p	0.001870312859	0.001870177299	1.4e-07	normal tail
+five_cohorts_species	Streptococcus thermophilus	1 methods	wilcox FDR	0.009642501849	0.009641802964	7e-07	normal tail
+five_cohorts_species	Subdoligranulum sp 4 3 54A2FAA	1 methods	wilcox p	0.001679107785	0.001678974351	1.3e-07	normal tail
+five_cohorts_species	Subdoligranulum sp 4 3 54A2FAA	1 methods	wilcox FDR	0.008853477413	0.00885277385	7e-07	normal tail
+zeller_species	Bacteroides fragilis	1 methods	wilcox p	0.0006358886697	0.0006357878054	1e-07	normal tail
+zeller_species	Bacteroides fragilis	1 methods	wilcox FDR	0.02225214237	0.02224874596	3.4e-06	normal tail
+zeller_species	Eubacterium hallii	1 methods	wilcox p	0.001171501346	0.001171377904	1.2e-07	normal tail
+zeller_species	Eubacterium hallii	1 methods	wilcox FDR	0.02688578161	0.02688334924	2.4e-06	normal tail
+zeller_species	Fusobacterium nucleatum	1 methods	wilcox FDR	0.0006436844019	0.0006430412698	6.4e-07	normal tail
+zeller_species	Peptostreptococcus stomatis	1 methods	wilcox FDR	0.007013517981	0.007011070239	2.4e-06	normal tail
+zeller_species	Porphyromonas asaccharolytica	1 methods	wilcox FDR	0.001367684101	0.001366679015	1e-06	normal tail
+zeller_species	Pseudoflavonifractor capillosus	1 methods	wilcox FDR	0.00237524035	0.002373892857	1.3e-06	normal tail
+zeller_species	Streptococcus salivarius	1 methods	wilcox p	0.001252963291	0.001252837708	1.3e-07	normal tail
+zeller_species	Streptococcus salivarius	1 methods	wilcox FDR	0.02688578161	0.02688334924	2.4e-06	normal tail
+zeller_species	unnamed Parvimonas sp. oral taxon 110	1 methods	wilcox p	0.001295355082	0.001295228479	1.3e-07	normal tail
+zeller_species	unnamed Parvimonas sp. oral taxon 110	1 methods	wilcox FDR	0.02688578161	0.02688334924	2.4e-06	normal tail
+zeller_species	unnamed Ruminococcus sp. 5 1 39BFAA	1 methods	wilcox p	0.002748656321	0.002748517881	1.4e-07	normal tail
+zeller_species	unnamed Ruminococcus sp. 5 1 39BFAA	1 methods	wilcox FDR	0.03804719013	0.03804527382	1.9e-06	normal tail

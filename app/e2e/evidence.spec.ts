@@ -1,0 +1,152 @@
+// The evidence matrix on the robustness page: what it assesses, what it says when it cannot, and that it can be used on a phone.
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
+
+/** The test cohort with an age that is higher in the cases, a sex, a centre and a plate that is another name for the groups. */
+function cohort(patch: Record<string, unknown> = {}) {
+  const s = session('robustness', study());
+  s.dataset.metaFields = ['group', 'age', 'sex', 'centre', 'plate'];
+  s.dataset.samples.forEach((id, j) => Object.assign(s.dataset.metadata[id], { age: String(40 + ((j * 7) % 13) + (j < 8 ? 0 : 6)), sex: j % 2 ? 'f' : 'm', centre: j % 8 < 4 ? 'North' : 'South', plate: j < 8 ? 'P1' : 'P2' }));
+  return { ...s, settings: { ...s.settings, ...patch } };
+}
+const card = (page: Page) => page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How robust is each finding?' }) });
+const start = (page: Page) => card(page).getByRole('button', { name: 'Start' }).click();
+const row = (page: Page, name: string) => card(page).locator('.ev-table tbody tr').filter({ has: page.getByRole('button', { name, exact: true }) });
+
+test('every kind of evidence has its own column, a row opens its numbers, and the table can be saved', async ({ page }) => {
+  await page.goto('/#home');
+  await openSession(page, cohort());
+  await page.goto('/#robustness');
+  const box = card(page);
+  await expect(box).toBeVisible();
+  for (const text of ['they are not independent confirmations', 'not independent of it either', 'may only mean less power', 'there is no overall score']) await expect(box.getByText(text)).toBeVisible();
+  await expect(box.getByText('Cannot be separated from the groups')).toContainText('plate');
+  await expect(box.getByRole('checkbox', { name: /^plate/ })).toHaveCount(0);
+  await expect(box.getByLabel('Studies')).toHaveValue('centre');
+  await start(page);
+  const table = box.locator('.ev-table');
+  await expect(table.getByRole('columnheader')).toHaveText(['Same samples', 'Across studies', /^Feature/, '1 Methods', '2 Direction', '3 Filters', '4 Covariates', '5 Possible confounders', '6 Studies', '7 Leave one study out', '8 Heterogeneity']);
+  await expect(row(page, 'Up1')).toContainText('higher in Case');
+  await expect(row(page, 'Up1').locator('td').nth(1)).toHaveText('4 of 4');
+  await expect(row(page, 'Up1').locator('td').nth(6)).toContainText('2 of 2');
+  await expect(row(page, 'Up1').locator('td').nth(7)).toContainText('not assessed'); // needs three studies
+  await expect(row(page, 'Up1').locator('td').nth(8)).toContainText(/\d+% (low|moderate|substantial|high)/);
+
+  // the keyboard sorts a column and opens a row
+  const sort = table.getByRole('button', { name: /^Feature/ }), names = table.locator('tbody .row-btn');
+  const before = await names.allInnerTexts();
+  await sort.focus();
+  await page.keyboard.press('Enter');
+  await expect(table.getByRole('columnheader', { name: /^Feature/ })).toHaveAttribute('aria-sort', 'descending');
+  expect(await names.allInnerTexts()).toEqual([...before].reverse());
+  const open = row(page, 'Up1').getByRole('button');
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  const detail = page.getByRole('region', { name: 'Evidence for Up1' });
+  await expect(detail).toBeInViewport();
+  // the keyboard goes to the numbers and back to the row
+  await expect(detail.getByRole('heading', { name: /^Up1/ })).toBeFocused();
+  await detail.getByRole('button', { name: 'Close' }).press('Enter');
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  for (const text of ['your settings', 'age', 'sex', 'North', 'South']) await expect(detail.getByRole('cell', { name: text, exact: true })).toBeVisible();
+
+  const saved = page.waitForEvent('download');
+  await box.getByRole('button', { name: 'Download TSV' }).click();
+  const file = await saved, lines = readFileSync(await file.path(), 'utf8').replace(/\n$/, '').split('\n').map((l) => l.split('\t'));
+  expect(file.suggestedFilename()).toBe('evidence_Case_vs_Control.tsv');
+  expect(lines.length).toBe(before.length + 1);
+  expect(lines.every((l) => l.length === lines[0].length)).toBe(true);
+  expect(lines[0]).toEqual(expect.arrayContaining(['votes_for', 'votes_against', 'age: change', 'study North: log2FC']));
+  expect(lines[0].join()).not.toMatch(/score|confidence|rank/i);
+
+  // the choices are kept while other pages are open, and so is the result
+  await page.goto('/#composition');
+  await page.goto('/#robustness');
+  await expect(row(page, 'Up1')).toBeVisible();
+  // without covariates and studies the columns say so instead of showing a zero
+  await box.getByRole('checkbox', { name: /^age/ }).uncheck();
+  await box.getByRole('checkbox', { name: /^sex/ }).uncheck();
+  await box.getByRole('checkbox', { name: /^centre/ }).uncheck();
+  await box.getByLabel('Studies').selectOption('');
+  await start(page);
+  for (const k of [4, 5, 6, 7, 8]) await expect(row(page, 'Up1').locator('td').nth(k)).toHaveText('not assessed');
+  await box.getByRole('button', { name: 'studies on the Meta-analysis page' }).first().click();
+  await expect(page).toHaveURL(/#meta$/);
+  // studies loaded there can be used here, with a reminder where their groups have other names
+  await page.getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await page.goto('/#robustness');
+  await box.getByLabel('Studies').selectOption({ label: '4 from Meta-analysis' });
+  await expect(box.getByText('Check that these mean Case vs Control')).toContainText('IBD vs Control in Cohort A');
+  await start(page);
+  await expect(row(page, 'Up1').locator('td').nth(6)).toContainText('in too few studies');
+});
+
+test('the columns about studies give the true reason and do not call an uncorrected P a finding', async ({ page }) => {
+  await page.goto('/#data/real');
+  await page.getByRole('button', { name: 'Load this study: Colorectal cancer, 5 cohorts' }).click();
+  await expect(page).toHaveURL(/#check$/);
+  await page.goto('/#robustness');
+  await start(page);
+  const nameless = row(page, 'unclassified Eubacteriales');
+  for (const k of [6, 7, 8]) await expect(nameless.locator('td').nth(k)).toContainText('unclassified groups are not pooled');
+  await nameless.click();
+  await expect(page.getByRole('region', { name: 'Evidence for unclassified Eubacteriales' })).toContainText('can hold different taxa in each study');
+  // four of five pooled effects have P < 0.05, but all studies together do not pass the FDR cut-off
+  await expect(row(page, 'Anaerostipes').locator('td').nth(7)).toContainText(/4 of 5\s*all studies: FDR\s0\.069/);
+  await row(page, 'Anaerostipes').click();
+  const detail = page.getByRole('region', { name: 'Evidence for Anaerostipes' });
+  await expect(detail.getByRole('cell', { name: 'P < 0.05, same direction' })).toHaveCount(4);
+  await expect(detail).not.toContainText('still found');
+  await expect(detail).toContainText('not corrected for the number of taxa');
+});
+
+test('batches named by numbers are groups, and studies that cannot be used are named', async ({ page }) => {
+  const s = cohort();
+  s.dataset.metaFields.push('batch');
+  s.dataset.samples.forEach((id, j) => Object.assign(s.dataset.metadata[id], { batch: String(1 + (j % 4)), centre: j > 14 ? 'West' : j % 8 < 4 ? 'North' : 'South' }));
+  await page.goto('/#home');
+  await openSession(page, s);
+  await page.goto('/#robustness');
+  await expect(card(page).locator('.ev-covs label', { hasText: 'batch' })).toContainText('(4 groups)');
+  await expect(card(page).getByText('Studies left out: West')).toContainText('at least three samples in both groups');
+});
+
+test('a design formula, a number and a comparison without findings are answered, not failed', async ({ page }) => {
+  await page.goto('/#home');
+  const design = { enabled: true, main: 'group', covariates: ['sex'], block: '', standardise: true };
+  await openSession(page, cohort({ design }));
+  await page.goto('/#robustness');
+  await expect(card(page).getByRole('checkbox', { name: /^sex/ })).toHaveCount(0); // already in the model
+  await start(page);
+  await expect(row(page, 'Up1')).toBeVisible();
+
+  await openSession(page, cohort({ design: { ...design, main: 'age', mainAsFactor: false } }));
+  await page.goto('/#robustness');
+  await expect(card(page).getByText('They need two groups')).toBeVisible();
+  await expect(card(page).getByLabel('Studies')).toHaveCount(0);
+
+  await openSession(page, cohort({ alpha: 1e-9 }));
+  await page.goto('/#robustness');
+  await start(page);
+  await expect(card(page).getByText('so there is nothing to check here')).toBeVisible();
+});
+
+test('the matrix fits every width in both themes', async ({ page }) => {
+  await page.goto('/#home');
+  // a long name without spaces, as in tables of representative sequences
+  const long = 'Candidatus_Methanomassiliicoccus_uncultured_bacterium_clone_ELU0038-T0';
+  await openSession(page, JSON.parse(JSON.stringify(cohort()).replaceAll('Up1', long)));
+  await page.goto('/#robustness');
+  await start(page);
+  await row(page, long).click();
+  for (const theme of ['light', 'dark']) for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('region', { name: `Evidence for ${long}` })).toBeVisible();
+    await expectNoSidewaysScroll(page, `the evidence at ${width} px, ${theme}`);
+  }
+});

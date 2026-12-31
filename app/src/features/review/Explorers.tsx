@@ -8,6 +8,7 @@ import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
 import { About, Empty, Field, Pending, RowButton, RunButton, TaskProgress, fmtPct } from '../../ui';
+import Evidence from '../compare/Evidence';
 import NoGroups from '../compare/NoGroups';
 import { rowsNoun, twoGroups } from '../compare/wording';
 
@@ -17,7 +18,10 @@ const COUNT_METHODS = ['aldex', 'linda'];
 const QUICK = 20000;
 const SHOWN = 200;
 
-export function Robustness({ ctx }: { ctx: Ctx }) {
+/** The robustness page: the kinds of evidence side by side, then every threshold of one filter in full. */
+export const Robustness = ({ ctx }: { ctx: Ctx }) => <><Evidence ctx={ctx} /><OtherFilters ctx={ctx} /></>;
+
+function OtherFilters({ ctx }: { ctx: Ctx }) {
   const { st, ds, proc } = ctx;
   const [query, search] = useState(ctx.focused.taxa);
   const [axis, setAxis] = useState('prevalence');
@@ -55,7 +59,7 @@ export function Robustness({ ctx }: { ctx: Ctx }) {
     <section className="card">
       <h2>{st.design?.enabled ? 'Two independent groups are needed' : 'Choose two groups first'}</h2>
       {st.design?.enabled
-        ? <Empty text="This page repeats the comparison of two independent groups. It cannot repeat a design formula."><button className="btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></Empty>
+        ? <Empty text="This part repeats the comparison of two independent groups at every threshold of one filter. It cannot repeat a design formula."><button className="btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></Empty>
         : <NoGroups ctx={ctx} />}
     </section>
   );
