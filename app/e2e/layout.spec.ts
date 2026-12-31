@@ -279,6 +279,19 @@ test('the buttons of a row of study cards stand on one line', async ({ page }) =
   }
 });
 
+test('no page scrolls sideways on the smallest phone, also where the letters are wider', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/#home');
+  await page.addStyleTag({ content: '* { letter-spacing: .035em !important }' }); // other systems replace Arial by a wider font
+  for (const id of ['data', 'check', 'composition', 'differential', 'code', 'storms', 'api', 'network', 'help', 'about']) {
+    await page.goto(`/#${id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('Opening the page…')).toHaveCount(0);
+    if (id === 'code') await expect(page.getByText('https://doi.org').first()).toBeVisible();
+    await expectNoSidewaysScroll(page, `#${id} with wider letters`);
+  }
+});
+
 test('the names in the upper menu are never cut and never overlap', async ({ page }) => {
   await page.goto('/#differential');
   for (const width of [320, 360, 390, 600, 768, 861, 960, 1024, 1141, 1280, 1366, 1920]) {

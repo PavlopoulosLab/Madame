@@ -1,6 +1,8 @@
 /* The frame around every page: green header with the data strip, the path of steps, the rail of pages, the page title and
    the settings sentence. Yellow tape marks one thing only: a choice of yours that you can change by clicking it. */
 
+main { overflow-wrap: break-word; } /* a long address or taxon name wraps instead of widening the page */
+
 /* ---------- header ---------- */
 .topbar { position: sticky; top: calc(-1 * var(--bar)); z-index: 20; background: var(--bottle); color: var(--on-bottle); --bar: 68px; }
 .topbar.plain { position: relative; top: 0; }
@@ -284,7 +286,7 @@
   .step-footer .next { max-width: none; }
   .footer { padding: 16px; }
 }
-@media (max-width: 360px) { .bar-btn { min-width: 33px; } .path-step { padding-inline: 1px; } .path-text b { font-size: 12.5px; letter-spacing: -.01em; } } /* the smallest phones: every button of the header still fits */
+@media (max-width: 360px) { .bar { padding: 0 6px; gap: 0; } .madame-logo, .madame-logo img { width: 44px; } .brand { margin-right: 0; } .bar-btn { min-width: 32px; font-size: 15px; } .path-step { padding-inline: 1px; } .path-text b { font-size: 12.5px; letter-spacing: -.01em; } } /* the smallest phones: every button of the header still fits */
 @media (pointer: coarse) {
   .fold > button::after { content: ''; position: absolute; inset: -8px; }
   .tape { padding-top: 6px; padding-bottom: 6px; }
