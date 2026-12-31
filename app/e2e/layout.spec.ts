@@ -230,3 +230,64 @@ test('little has to arrive before the app opens', async ({ request }) => {
   }
   expect(bytes / 1024).toBeLessThan(170); // 130 to 150 kB today; what only one page needs belongs in that page's own file
 });
+
+test('controls side by side have one height and one line, and a folding arrow takes no column', async ({ browser }) => {
+  for (const touch of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: touch ? 820 : 1366, height: 900 }, hasTouch: touch, isMobile: touch }), page = await context.newPage();
+    for (const tab of ['beta', 'network', 'code', 'samples', 'types', 'taxon', 'sources', 'robustness', 'workflow', 'ml', 'power']) {
+      await page.goto(`/#${tab}`);
+      await expect(page.locator('main .card').first()).toBeVisible();
+      await expect(page.locator('main .card[data-fold]').or(page.locator('main .card h2')).first()).toBeVisible();
+      const off = await page.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect(), seen = (e: Element) => box(e).height > 0 && !e.closest('.plot-actions');
+        const rows = [...document.querySelectorAll('main :is(.fields, .row, .netview-tools, .figure-tools)')], bad: string[] = [];
+        for (const row of rows) {
+          const all = [...row.querySelectorAll(':scope > :is(.btn, .seg, select, .input), :scope > .field > :is(.seg, select, .input, input:not([type=checkbox]))')].filter(seen);
+          for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) {
+            const p = box(a), q = box(b), overlap = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+            if (overlap > 4 && !a.matches('.next') && (Math.abs(p.top - q.top) > 1 || Math.abs(p.bottom - q.bottom) > 1)) bad.push(`${a.outerHTML.slice(0, 70)} ${p.top},${p.bottom} | ${b.outerHTML.slice(0, 70)} ${q.top},${q.bottom}`);
+          }
+        }
+        return bad;
+      });
+      expect.soft(off, `${tab}${touch ? ', touch' : ''}`).toEqual([]);
+    }
+    if (!touch) for (const tab of ['samples', 'metadata', 'check']) {
+      await page.goto(`/#${tab}`);
+      const two = page.locator('.card.grid2[data-fold=open], .card.split[data-fold=open]').first();
+      await expect(two).toBeVisible();
+      const shift = await two.evaluate((card) => card.querySelector(':scope > :not(.fold)')!.getBoundingClientRect().left - card.getBoundingClientRect().left);
+      expect.soft(Math.abs(shift), `first column of ${tab}`).toBeLessThan(2);
+    }
+    await context.close();
+  }
+});
+
+test('the buttons of a row of study cards stand on one line', async ({ page }) => {
+  for (const [part, width] of [['real', 1366], ['real', 1180], ['real', 800], ['tutorial', 1366], ['tutorial', 800]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/#data/${part}`);
+    const cards = page.locator('.study-cards > .result');
+    await expect(cards.nth(3)).toBeVisible();
+    const rows = await cards.evaluateAll((all) => {
+      const by = new Map<number, number[][]>();
+      for (const card of all) { const top = Math.round(card.getBoundingClientRect().top), at = [...card.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)); by.set(top, [...(by.get(top) ?? []), at]); }
+      return [...by.values()];
+    });
+    expect(rows.some((r) => r.length > 1)).toBe(true);
+    for (const row of rows) for (const at of row) expect.soft(at, `${part} at ${width}`).toEqual(row[0]);
+  }
+});
+
+test('the names in the upper menu are never cut and never overlap', async ({ page }) => {
+  await page.goto('/#differential');
+  for (const width of [320, 360, 390, 600, 768, 861, 960, 1024, 1141, 1280, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const names = await page.locator('.path-text b').evaluateAll((all) => all.map((b) => {
+      const box = b.getBoundingClientRect(), button = b.closest('button')!.getBoundingClientRect();
+      return { name: b.textContent!, cut: b.scrollWidth > b.clientWidth + 1 || box.left < button.left - 1 || box.right > button.right + 1 || button.right > innerWidth + 1, left: button.left, right: button.right };
+    }));
+    expect.soft(names.filter((n) => n.cut).map((n) => n.name), `cut at ${width}`).toEqual([]);
+    for (const [i, n] of names.entries()) if (i) expect.soft(n.left, `${n.name} at ${width}`).toBeGreaterThanOrEqual(names[i - 1].right - 1);
+  }
+});

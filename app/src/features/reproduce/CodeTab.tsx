@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import type { Ctx } from '../../app/context';
 import { download } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
+import { openPoints } from '../../lib/core/checks';
 import { manuscript } from './manuscript';
 import { reportStore } from '../../lib/io/report';
 import { analysisScripts, scriptTables } from '../../lib/io/scripts';
@@ -43,13 +44,13 @@ export default function CodeTab({ ctx }: { ctx: Ctx }) {
   const files = (Object.keys(tables) as (keyof typeof tables)[]).filter((name) => !proc.isRelative || name !== 'madame_counts.tsv');
   const nTables = files.length + Number(!!ctx.da);
   const now = JSON.stringify(st), old = figures.filter((f) => f.settings && JSON.stringify(f.settings) !== now).length;
-  const { input, design } = ctx.review;
-  const look = input.filter((c) => c.level !== 'ok').length + design.points;
+  // one list for the number and for the text below it, the same as on the Data check page
+  const { design } = ctx.review, points = openPoints(ctx.review);
   const warnings = [
-    look > 0 && <>{look} {look === 1 ? 'point' : 'points'} of the data check {look === 1 ? 'is' : 'are'} open: {[...input, ...design.checks].filter((c) => c.level !== 'ok').map((c) => c.title).join('; ')}. <button className="link-btn" onClick={() => ctx.goto('check')}>Open the data check</button></>,
-    design.level === 'none' && <>The study design was not assessed, because no groups are compared.</>,
-    old > 0 && <>{old === 1 ? 'One saved figure was' : `${old} saved figures were`} made with other settings than the current ones.</>,
-  ].filter(Boolean);
+    ...points.map((p) => ({ key: p.key, from: p.from === 'input' ? 'Input quality' : 'Study design', text: p.title })),
+    ...(old > 0 ? [{ key: 'figures', from: 'Saved figures', text: old === 1 ? 'One was made with other settings than the current ones' : `${old} were made with other settings than the current ones` }] : []),
+  ];
+  const sources = [...new Set(warnings.map((w) => w.from))];
   return (
     <>
       <section className="card report-summary">
@@ -60,7 +61,9 @@ export default function CodeTab({ ctx }: { ctx: Ctx }) {
           <div className="stat"><b>{nTables}</b><span>tables{ctx.da ? ', with the differential results' : ctx.daStatus.busy ? ', the tests are still running' : ''}</span></div>
           <div className="stat"><b>{warnings.length || 'None'}</b><span>{warnings.length === 1 ? 'warning' : 'warnings'} outstanding</span></div>
         </div>
-        {warnings.length > 0 && <ul className="report-warnings">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+        {sources.length > 0 && <div className="report-warnings">{sources.map((from) => <div key={from}><h3>{from}</h3><ul aria-label={from}>{warnings.filter((w) => w.from === from).map((w) => <li key={w.key}>{w.text}</li>)}</ul></div>)}</div>}
+        {design.level === 'none' && design.points === 0 && <p className="muted">Study design: not assessed, because no groups are compared. A descriptive report does not need a comparison.</p>}
+        {(points.length > 0 || design.level === 'none') && <p><button className="link-btn" onClick={() => ctx.goto('check')}>Open the data check</button></p>}
         <div className="row report-actions">
           <button className="btn primary" disabled={ctx.daStatus.busy} aria-disabled={packing} onClick={pack}>{packing ? 'Preparing the archive' : 'Download analysis ZIP'}</button>
           <button className="btn" onClick={() => copy(methods)}>Copy the methods text</button>

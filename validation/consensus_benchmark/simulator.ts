@@ -68,7 +68,7 @@ export function simulate(t: Template, s: Pick<Scenario, 'n' | 'effect' | 'share'
 const base = { template: 'smokers', n: 50, effect: 2, share: 0.1, direction: 'balanced', depthRatio: 1, route: 'two-group', runs: 200 } as const;
 const make = (id: string, label: string, change: Partial<Scenario> = {}): Scenario => ({ ...base, id, label, ...change });
 const ag = { template: 'americangut' } as const;
-/** One factor changes at a time from the base case. The list, effect sizes and run numbers were fixed before any result was seen. */
+/** One factor changes at a time from the base case. The list was fixed before the results, apart from one test table of six scenarios and the last four entries. */
 export const SCENARIOS: Scenario[] = [
   make('null', 'No effect, n = 50', { effect: 0, runs: 500 }),
   make('null_n10', 'No effect, n = 10', { effect: 0, n: 10, runs: 500 }),

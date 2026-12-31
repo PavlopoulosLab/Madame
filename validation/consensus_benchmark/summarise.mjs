@@ -1,4 +1,4 @@
-// node summarise.mjs OUT_DIR   reads part*.jsonl, perm*.jsonl, ancombc*.jsonl and writes results.tsv, permutations.tsv, ancombc.tsv, paired.tsv
+// node summarise.mjs OUT_DIR   reads part*.jsonl, check*.jsonl, perm*.jsonl, ancombc*.jsonl and writes results.tsv, check.tsv, permutations.tsv, ancombc.tsv, paired.tsv, decision.tsv
 // Decision rule, written before the summary was run for the first time. Scenarios with independent samples, no batch and no
 // one-directional change count. Among the vote rules (2, 3, 4 of 4), the best default has the highest sensitivity among those whose
 // mean FDP exceeds 0.05 by no more than two Monte Carlo standard errors in all of these scenarios, and whose chance of any call
@@ -23,6 +23,10 @@ function stats(id, rule, rows) {
 const tsv = (name, h, rows) => writeFileSync(here + name, [h, ...rows].map((r) => r.join('\t')).join('\n') + '\n');
 const sim = by(read(/^part\d+\.jsonl$/));
 tsv('results.tsv', head, [...sim].flatMap(([id, rows]) => Object.keys(rows[0].res).map((r) => stats(id, r, rows))));
+
+// check.ts: calls, true (absolute), wrong direction, true (relative); the CLR truth was not scored there
+const chk = by(read(/^check\d+\.jsonl$/).map((r) => ({ ...r, res: Object.fromEntries(Object.entries(r.res).map(([k, c]) => [k, [c[0], c[1], c[2], NaN, c[0] - c[3]]])) })));
+if (chk.size) tsv('check.tsv', head, [...chk].flatMap(([id, rows]) => Object.keys(rows[0].res).map((r) => stats(id, r, rows))));
 
 // two votes against three, and against each single method, on the same tables
 const pair = [];

@@ -2,14 +2,14 @@
    the settings sentence. Yellow tape marks one thing only: a choice of yours that you can change by clicking it. */
 
 /* ---------- header ---------- */
-.topbar { position: sticky; top: calc(-1 * var(--bar)); z-index: 20; background: var(--bottle); color: var(--on-bottle); --bar: 58px; }
+.topbar { position: sticky; top: calc(-1 * var(--bar)); z-index: 20; background: var(--bottle); color: var(--on-bottle); --bar: 68px; }
 .topbar.plain { position: relative; top: 0; }
 .topbar:has(.session-panel) { top: 0; } /* the open menu keeps its button in view */
 .topbar.plain .brand { margin-right: auto; }
 .bar { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 20px; }
 .brand { flex: none; display: block; margin-right: 14px; }
-.madame-logo, .madame-logo img { display: block; width: 148px; height: auto; }
-.bar-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.madame-logo, .madame-logo img { display: block; width: 200px; height: auto; }
+.bar-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 16px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .bar-btn:hover, .bar-btn[aria-expanded=true] { background: rgb(255 255 255 / .14); }
 .bar-btn kbd { font: inherit; font-weight: 500; opacity: .75; }
 .session-menu { display: none; position: relative; flex: none; }
@@ -31,33 +31,39 @@
 .community-strip { flex: none; width: 150px; height: 34px; border-radius: 3px; image-rendering: pixelated; }
 .data-badge span { min-width: 0; line-height: 1.25; }
 .data-badge b, .data-badge small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.data-badge b { font-size: 14px; }
-.data-badge small { font-size: 13px; opacity: .85; }
+.data-badge b { font-size: 16px; }
+.data-badge small { font-size: 14px; opacity: .85; }
 
 /* ---------- the path ---------- */
 .path { display: flex; align-items: flex-end; gap: 4px; padding: 0 14px; }
 .path ol { display: flex; flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
-.path li { flex: 1 1 0; min-width: 0; max-width: 250px; position: relative; }
+/* at least as wide as its name, which is never cut; the note below it takes the room there is */
+.path li { flex: 1 1 0; min-width: min-content; max-width: 280px; position: relative; }
 .path-step { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 7px 12px; border: 0; border-radius: 10px 10px 0 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .path-step:hover { background: rgb(255 255 255 / .1); }
 .path-step.on { background: var(--sheet); color: var(--ink); }
-.path-n { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid currentColor; font-size: 14px; font-weight: 800; }
+.path-n { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid currentColor; font-size: 16px; font-weight: 800; }
 /* visited: a filled number instead of an outlined one. What a check found is a small mark on its corner. */
 .path-step.visited .path-n { background: var(--on-bottle); border-color: var(--on-bottle); color: var(--bottle); }
 .path-n i { position: absolute; right: -12px; top: -9px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bottle); background: var(--on-bottle); color: var(--bottle); font-size: 11px; font-weight: 900; font-style: normal; line-height: 1; }
-.path-n i.warn { background: var(--warn-mark); color: #fff; }
+/* a quiet dot, not an alarm: the note and the accessible name say what to look at */
+.path-n i.warn { right: -5px; top: -4px; width: 11px; height: 11px; background: #fdba74; }
+.path-step.on .path-n i.warn { background: var(--warn-mark); }
 .path-step.on .path-n i { box-shadow: 0 0 0 2px var(--sheet); }
 .path-step.on .path-n i.passed { background: var(--teal-soft); color: var(--ink); }
 .path-step.on .path-n { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.path-text { min-width: 0; line-height: 1.25; }
+.path-text { line-height: 1.25; }
+.path li .path-text { flex: 1; }
+.path li .path-text small { width: 0; min-width: 100%; }
 .path-text b, .path-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.path-text b { font-size: 14px; font-weight: 800; }
-.path-text small { font-size: 13px; opacity: .85; }
+.path-text b { font-size: 16.5px; font-weight: 800; }
+.path-text small { font-size: 14px; opacity: .85; }
 .path .short { display: none; }
 .path-step.on small { color: var(--muted); opacity: 1; }
 .chevron { flex: none; }
 .more { flex: none; border-left: 1px solid rgb(255 255 255 / .25); padding-left: 4px; }
 .more-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: calc(100dvh - 150px); overflow: auto; padding: 24px 28px 28px; background: var(--sheet); color: var(--ink); border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px -20px rgb(0 40 38 / .35); }
+.more-find { display: none; }
 .topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 28px; }
 @media (max-width: 1000px) { .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .topics { grid-template-columns: minmax(0, 1fr); } }
@@ -145,16 +151,18 @@
 /* a section folds to its title */
 .card > .fold + .beside { margin-top: 0; }
 .page .card { position: relative; }
+.card[data-fold=open] > div.fold { display: contents; } /* the arrow stands beside the section: it is no column of a section in two columns */
+.card.grid2 > .fold { grid-column: 1 / -1; }
 .card[data-fold=closed] > :not(.fold), .card[data-closed]:not([data-fold]) > * { display: none; }
 .fold > button { position: absolute; left: -27px; top: 1px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
-.card + .card > .fold > button, .subtabs + .card > .fold > button { top: 29px; }
+:is(.page, .subtab) > .card + .card > .fold > button, .subtabs + .card > .fold > button { top: 29px; } /* below the line between two sections */
 .fold > button:hover, .fold h2 button:hover { background: var(--panel-2); color: var(--ink); }
 .fold .chevron { transition: rotate .15s; }
 .card .fold h2 { margin: 0; }
 .fold h2 button { display: flex; align-items: center; gap: 9px; width: calc(100% + 27px); min-height: 34px; margin-left: -27px; padding: 3px 6px 3px 5px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .fold h2 .chevron { flex: none; rotate: -90deg; }
 .page > .card[data-fold=closed] + .card, .subtab > .card[data-fold=closed] + .card, .page > .card + .card[data-fold=closed], .subtab > .card + .card[data-fold=closed] { margin-top: 14px; padding-top: 14px; }
-.card[data-fold=closed] + .card > .fold > button { top: 15px; }
+:is(.page, .subtab) > .card[data-fold=closed] + .card > .fold > button { top: 15px; }
 .fold-all { display: flex; gap: 14px; }
 @media print { .fold > button { display: none; } }
 
@@ -197,19 +205,20 @@
 
 /* ---------- laptops, tablets, phones ---------- */
 @media (min-width: 1141px) { .path-more { min-width: 240px; justify-content: space-between; } } /* one width, so that the steps never shift */
+@media (min-width: 1141px) and (max-width: 1439px) { .path-more { min-width: 0; } .path-more small { display: none; } } /* the room goes to the notes of the steps */
 @media (max-width: 1280px) { .path li { max-width: none; } .path-step { padding: 7px 9px; gap: 8px; } .main { padding: 24px 28px; } }
 @media (max-width: 1140px) {
   /* each step as wide as its name, so that no name is cut */
   .path li { flex: 1 1 auto; }
   .path-text small { display: none; }
   .path-step { min-height: 48px; padding: 7px 8px; }
-  .path-text b { font-size: 14px; }
+  .path-text b { font-size: 16px; }
 }
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .path { padding: 0 4px; gap: 0; }
   .path-step { padding: 7px 5px; gap: 5px; }
-  .path-n { width: 24px; height: 24px; font-size: 13px; }
-  .path-text b { font-size: 13px; }
+  .path-n { width: 26px; height: 26px; font-size: 14px; }
+  .path-text b { font-size: 14.5px; }
   .path-more .long { display: none; }
   .path-more .short { display: inline; }
 }
@@ -232,12 +241,15 @@
   .section-select select { flex: 1; min-width: 0; min-height: 44px; font-weight: 700; color: var(--ink); }
   .section-select { width: 100%; }
 }
+@media (max-width: 999px) { .madame-logo, .madame-logo img { width: 172px; } }
+@media (max-width: 860px) { .data-badge span { display: none; } } /* the strip opens the same facts */
 @media (max-width: 760px) {
   .bar { padding: 0 10px; gap: 2px; }
   .session-menu { position: static; }
   .session-panel { left: 10px; right: 10px; top: var(--bar); width: auto; }
   .brand { margin-right: 4px; }
-  .madame-logo, .madame-logo img { width: 36px; }
+  .topbar { --bar: 62px; }
+  .madame-logo, .madame-logo img { width: 48px; }
   .data-menu { position: static; flex: 1 1 0; }
   .data-badge { padding: 4px; }
   .data-badge span { display: none; }
@@ -248,17 +260,18 @@
   /* every step keeps its number and its name, one above the other, so that all destinations can be read */
   .path li { flex: 1 1 auto; max-width: none; }
   .path-step { flex-direction: column; justify-content: center; gap: 3px; min-height: 58px; padding: 8px 2px 6px; text-align: center; }
-  .path-n { width: 24px; height: 24px; }
+  .path-n { width: 28px; height: 28px; font-size: 15px; }
   .path .long { display: none; }
   .path .short { display: inline; }
-  .path-text b { font-size: 12.5px; }
+  .path-text b { font-size: 14px; }
   .path-more { flex: 1.2 1 auto; width: auto; border-left: 0; }
-  .path-more .chevron { order: -1; width: 24px; height: 24px; padding: 3px; border: 2px solid currentColor; border-radius: 50%; }
+  .path-more .chevron { order: -1; width: 28px; height: 28px; padding: 4px; border: 2px solid currentColor; border-radius: 50%; }
   .more-panel { padding: 16px 12px; }
+  .more-find { display: flex; width: 100%; margin-bottom: 14px; }
   /* the arrow stands at the right of the title: there is no margin to put it in */
   .fold > button { left: auto; right: -8px; top: -8px; width: 44px; height: 44px; }
-  .card + .card > .fold > button, .subtabs + .card > .fold > button { top: 18px; }
-  .card[data-fold=closed] + .card > .fold > button { top: 4px; }
+  :is(.page, .subtab) > .card + .card > .fold > button, .subtabs + .card > .fold > button { top: 18px; }
+  :is(.page, .subtab) > .card[data-fold=closed] + .card > .fold > button { top: 4px; }
   .card:has(> .fold > button) > h2, .card:has(> .fold > button) > .figure:first-of-type > .figure-head h2 { padding-right: 40px; }
   .fold h2 button { flex-direction: row-reverse; justify-content: space-between; width: 100%; min-height: 44px; margin: 0; padding: 4px 6px 4px 0; }
   .rail-toggle { padding: 8px 16px; }
@@ -271,7 +284,7 @@
   .step-footer .next { max-width: none; }
   .footer { padding: 16px; }
 }
-@media (max-width: 360px) { .bar-btn { min-width: 33px; } } /* the smallest phones: every button of the header still fits */
+@media (max-width: 360px) { .bar-btn { min-width: 33px; } .path-step { padding-inline: 1px; } .path-text b { font-size: 12.5px; letter-spacing: -.01em; } } /* the smallest phones: every button of the header still fits */
 @media (pointer: coarse) {
   .fold > button::after { content: ''; position: absolute; inset: -8px; }
   .tape { padding-top: 6px; padding-bottom: 6px; }

@@ -16,3 +16,10 @@ cat("simulated tables without effect, sum of 5, by number of samples (of 100) wi
 x <- fromJSON(file.path(dir, "smokers.json"))$counts
 set.seed(7); real <- lapply(1:5, function(i) run(x, sample(rep(c("A", "B"), length.out = ncol(x)))))
 cat("real throat table, permuted labels, sum of 5, by number of samples (of 68) with the taxon\n"); print(add(real))
+# the same permuted throat table with a higher prevalence limit: taxa with q < 0.05 in each of 10 permutations
+set.seed(11)
+for (cut in c(0.3, 0.5)) {
+  y <- x[rowMeans(x > 0) >= cut, ]
+  h <- replicate(10, sum(run(y, sample(rep(c("A", "B"), length.out = ncol(y))))[, "q_below_0.05"], na.rm = TRUE))
+  cat("prevalence limit", cut, ":", nrow(y), "taxa; calls per permutation", h, "\n")
+}

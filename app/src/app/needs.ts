@@ -44,7 +44,7 @@ export function needOf(tab: TabId, { dsAll, ds, st, twoGroups, studies }: NeedFa
     }
     case 'batch': return !dsAll.metaFields.length ? noFields : fields.some((f) => f !== st.groupField) ? null : file('a metadata column that names the batch');
     case 'absolute': return st.absolute ? null : choice('You choose the measured load or the spike-in');
-    case 'meta': return studies > 1 ? null : choice('You add two studies or more');
+    case 'meta': return studies > 1 ? null : choice(studies === 1 ? 'Add one more study' : 'Add at least two studies');
     default: return null;
   }
 }

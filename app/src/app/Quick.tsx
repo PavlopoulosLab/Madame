@@ -7,6 +7,9 @@ import { TABS, matchesName, matchesTool, workspaceOf } from './navigation';
 
 const PINS = 'madame.tools';
 const storedPins = (): string[] => { try { const a = JSON.parse(localStorage.getItem(PINS) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const FIND = 'madame:find';
+/** Open Find from elsewhere, for example from the menu of advanced analyses. */
+export const openFind = () => window.dispatchEvent(new Event(FIND));
 interface Hit { key: string; label: string; where: string; /** why it is in the list */ why?: string; tool?: string; go: () => void }
 
 export function Quick({ ctx }: { ctx: Ctx }) {
@@ -17,7 +20,8 @@ export function Quick({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); show(); } };
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener(FIND, show);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener(FIND, show); };
   }, []);
   const word = q.trim().toLowerCase();
   const analyses = word ? TOPICS.filter((t) => matchesName(`${t.label} ${t.words ?? ''}`, q)) : [];

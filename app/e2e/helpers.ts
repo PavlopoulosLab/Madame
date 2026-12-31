@@ -51,6 +51,9 @@ export const pagesOf = (page: Page, step: string | RegExp) => page.getByRole('na
 export const openData = (page: Page) => page.locator('.data-badge');
 
 export async function openSession(page: Page, data: unknown) {
+  // the message of the session before must not be taken for the one of this session
+  const before = page.getByText(/Opened the session saved/), dismiss = page.getByRole('button', { name: 'Dismiss' });
+  while (await before.count()) { await dismiss.first().click(); }
   await page.getByRole('banner').locator('input[type=file]').setInputFiles({ name: 'study.madame.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
   await expect(page.getByText(/Opened the session saved/)).toBeVisible();
 }

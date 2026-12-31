@@ -108,7 +108,7 @@ for (const group of WORKSPACE) {
       if (id === 'meta') for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add the current dataset' }).click();
       const pressed = await useEverything(page, id);
       for (const name of STARTED[id] ?? []) expect(pressed.some((p) => name.test(p)), `${id}: ${name} was started`).toBe(true);
-      if (id === 'differential') await expect(page.locator('#da-answer')).toHaveText(`2 of 20 taxa differ between ${MARK}Case and ${MARK}Control`);
+      if (id === 'differential') await expect(page.locator('#da-answer')).toHaveText(`2 of 20 taxa meet the agreement rule, ${MARK}Case vs ${MARK}Control`);
       if (id === 'meta') await expect(page.getByRole('heading', { name: 'Every pooled taxon' })).toBeVisible();
       await expect(page.locator('main')).not.toContainText(/could not be shown|Something went wrong/i);
       info.annotations.push({ type: id, description: pressed.join('; ') || 'computed on opening, or nothing to compute' });

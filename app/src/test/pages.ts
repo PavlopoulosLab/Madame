@@ -87,11 +87,13 @@ assert.match(saved.text, /published methods \[2, 8, 9\]/, 'a reference cited twi
 // the sentence on top of the differential page
 const row = (q: number, effect: number, call: DARow['call'], id = 'clr_lm') => ({ taxon: `t${q}`, methods: { [id]: { q, p: q, effect } }, nSig: 0, consensusEffect: effect, call, meanA: 0.1, meanB: 0.2 }) as unknown as DARow;
 const one = [{ id: 'clr_lm', name: 'linear model', short: 'LM', desc: '' }], ask: AnswerInput = { da: [row(0.01, 1, 'ns'), row(0.5, 1, 'ns')], methods: one, ds, proc, st, contrast: { a: 'A', b: 'B', numeric: false } };
-assert.deepEqual([answer(ask).headline, answer(ask).up.length, answer(ask).down.length], ['1 of 2 taxa differs between B and A', 1, 0]);
+assert.deepEqual([answer(ask).headline, answer(ask).up.length, answer(ask).down.length], ['1 of 2 taxa passes the cut-off of the linear model, B vs A', 1, 0]);
 const byAge = { ...st, design: { ...design, main: 'age' } };
-assert.equal(answer({ ...ask, st: byAge, contrast: { a: '', b: '', numeric: true } }).headline, '1 of 2 taxa changes with age');
+assert.equal(answer({ ...ask, st: byAge, contrast: { a: '', b: '', numeric: true } }).headline, '1 of 2 taxa passes the cut-off of the linear model, change with age');
 assert.equal(answer({ ...ask, da: [row(0.5, 1, 'ns')] }).headline, 'No taxon passed the cut-off');
 assert.equal(answer({ ...ask, methods: TWO_GROUP_METHODS }).headline, 'No taxon met the agreement rule');
+// a vote of several methods is an exploratory rule, and the sentence says so
+assert.equal(answer({ ...ask, da: [{ ...row(0.01, 1, 'up', 'clr_t'), nSig: 2 }, row(0.5, 1, 'ns', 'clr_t')], methods: TWO_GROUP_METHODS }).headline, '1 of 2 taxa meets the agreement rule, B vs A');
 
 // groups a test can use: samples without a value and single samples are left out and counted
 const g = ['x', 'x', '', 'NA', 'y', undefined, 'unknown'], small = { ...ds, metadata: Object.fromEntries(g.map((v, i) => ['s' + i, v === undefined ? {} : { g: v }])) as Dataset['metadata'] };

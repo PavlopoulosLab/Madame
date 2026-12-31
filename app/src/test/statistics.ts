@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { makeExample } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { TUTORIALS, tutorialDataset } from '../features/data/tutorials';
-import { dataChecks, inputChecks, studyDesign } from '../lib/core/checks';
+import { dataChecks, inputChecks, openPoints, studyDesign } from '../lib/core/checks';
+import { spoken, stepState } from '../app/steps';
 import { defaultSettings } from '../lib/core/defaults';
 import { diagnostics } from '../lib/core/diagnostics';
 import { resolveDesign } from '../lib/core/design';
@@ -303,7 +304,17 @@ console.log('Untestable comparisons, missing values, designs and names across st
   for (const t of TUTORIALS) verdict(tutorialDataset(t.id));
   const ibd = tutorialDataset('ibd');
   assert.equal(verdict(ibd).checks.find((c) => c.id === 'confounding')?.title, 'The groups share no value of subtype');
-  assert.equal(verdict(ibd, { groupField: '', groupA: '', groupB: '' }).level, 'none');
+  const none = verdict(ibd, { groupField: '', groupA: '', groupB: '' });
+  assert.equal(none.level, 'none');
+  // no comparison is a fact, a comparison that cannot be made is a point; the step, its words and the list agree in each case
+  const step = (design: ReturnType<typeof verdict>) => stepState('check', { waiting: 0, example: false, samples: 50, visited: new Set(['check']), input: [], design, contrast: '', hits: null });
+  assert.deepEqual([none.points, openPoints({ input: [], design: none }).length, step(none).badge], [0, 0, undefined]);
+  assert.equal(spoken(step(none), true), ', input checks passed, study design not assessed');
+  const same = verdict(ibd, { groupA: 'IBD', groupB: 'IBD' });
+  assert.deepEqual([same.level, same.points, openPoints({ input: [], design: same }).length, step(same).badge], ['none', 1, 1, 'warn']);
+  const fine = verdict(await loadPublicExample('crc_zeller'));
+  assert.deepEqual([step(fine).badge, spoken(step(fine), true)], ['passed', ', checks passed']);
+  for (const d of [none, same, fine, oddDesign, verdict(ibd)]) { const p = openPoints({ input: [], design: d }); assert.equal(p.length, d.points); assert.equal(new Set(p.map((x) => x.key)).size, p.length); }
   assert.equal(verdict(await loadPublicExample('crc_zeller')).level, 'ok');
 }
 

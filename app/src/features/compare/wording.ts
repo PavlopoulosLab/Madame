@@ -48,8 +48,8 @@ export function answer({ da, methods, ds, proc, st, contrast }: AnswerInput): An
   const all = `${da.length.toLocaleString('en-US')} ${rowsNoun(ds, proc, da.length)}`;
   const variable = st.design?.main || st.groupField;
   const headline = !n ? (single ? `No ${rowsNoun(ds, proc, 1)} passed the cut-off` : `No ${rowsNoun(ds, proc, 1)} met the agreement rule`)
-    : contrast.numeric ? `${n} of ${all} ${n === 1 ? 'changes' : 'change'} with ${variable}`
-      : `${n} of ${all} ${n === 1 ? 'differs' : 'differ'} between ${contrast.b} and ${contrast.a}`;
+    // the vote is an exploratory rule: the sentence says what was met, not that so many taxa truly differ
+    : `${n} of ${all} ${single ? `${n === 1 ? 'passes' : 'pass'} the cut-off of the ${methods[0].name}` : `${n === 1 ? 'meets' : 'meet'} the agreement rule`}, ${contrast.numeric ? `change with ${variable}` : `${contrast.b} vs ${contrast.a}`}`;
   const rule = single
     ? `Only one method fits this design, so a ${rowsNoun(ds, proc, 1)} is listed when the ${methods[0].name} finds it (FDR below ${st.alpha}); no second method confirms it.`
     : `A ${rowsNoun(ds, proc, 1)} is listed when at least ${votes} of ${methods.length} methods find it (FDR below ${st.alpha} in each) in the same direction, more than find the opposite, and the median change points that way.`;

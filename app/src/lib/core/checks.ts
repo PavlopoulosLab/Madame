@@ -9,7 +9,8 @@ import { SUBJECT_ID, repeatedSubjects, repeatsNote } from './repeats';
 import type { Dataset, Processed, Settings } from './types';
 import { median } from '../stats/stats';
 
-export type CheckLevel = 'ok' | 'warn' | 'stop';
+/** info: a fact without a verdict, such as that no groups are compared */
+export type CheckLevel = 'ok' | 'info' | 'warn' | 'stop';
 export interface DataCheck {
   id: 'samples' | 'reads' | 'metadata' | 'groups' | 'repeats' | 'taxonomy' | 'controls' | 'confounding' | 'design';
   level: CheckLevel; title: string; detail: string;
@@ -21,6 +22,8 @@ export interface DataCheck {
   about?: 'names';
   /** the button that goes there */
   action?: string;
+  /** which point of the study design diagnostic, when id is 'design' */
+  kind?: string;
 }
 export interface LeftOut { sample: string; reads: number; reason: string }
 
@@ -153,13 +156,27 @@ const ABOUT_DESIGN: DataCheck['id'][] = ['groups', 'repeats'];
 export const inputChecks = (checks: DataCheck[]) => checks.filter((c) => !ABOUT_DESIGN.includes(c.id));
 
 export interface StudyDesign {
-  /** none: there is no comparison yet, so nothing was assessed. ok: assessed, nothing found. */
+  /** none: there is no comparison, so nothing was assessed; points then say why a chosen one cannot be made. ok: assessed, nothing found. */
   level: 'none' | 'ok' | 'warn'; checks: DataCheck[]; /** how many need a look */ points: number;
 }
+const isOpen = (c: DataCheck) => c.level === 'warn' || c.level === 'stop';
+export type OpenPoint = DataCheck & { from: 'input' | 'design'; key: string };
+/** Every point that needs a look, once. The Check data step, its page, the Load data page and the report all count this list. */
+export const openPoints = ({ input, design }: { input: DataCheck[]; design: StudyDesign }): OpenPoint[] =>
+  ([['input', input], ['design', design.checks]] as const).flatMap(([from, checks]) => checks.filter(isOpen).map((c) => ({ ...c, from, key: [from, c.id, c.kind].filter(Boolean).join(' ') })));
 /** What the chosen comparison can and cannot show, from the same diagnostic as the Differential abundance page. */
 export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: DataCheck[], comparable: boolean): StudyDesign {
   const own = checks.filter((c) => ABOUT_DESIGN.includes(c.id));
-  if (!comparable) return { level: 'none', checks: own, points: 0 };
+  if (!comparable) {
+    const { st, ds, proc } = ctx, asked = !!st.design?.enabled || !!(st.groupField && (st.groupA || st.groupB));
+    // a descriptive analysis has no comparison: that is a fact, not a fault
+    if (!asked) return { level: 'none', checks: own.map((c) => (isOpen(c) ? { ...c, level: 'info' } : c)), points: 0 };
+    if (!own.some(isOpen)) {
+      const design = st.design?.enabled ? resolveDesign(ds, proc, st) : null;
+      own.unshift({ id: 'groups', level: 'warn', title: design ? 'The design formula cannot be used' : 'The chosen groups cannot be compared', detail: design && !design.ok ? design.error : 'Choose two groups with at least two samples each.', settings: 'compare', action: design ? 'Change the design' : 'Choose groups' });
+    }
+    return { level: 'none', checks: own, points: own.filter(isOpen).length };
+  }
   const review = diagnostics(ctx), see = { goto: 'differential' as const, action: 'See the design checks' };
   if (review.confounding) {
     const [title, ...rest] = review.confounding.split(/(?<=\.) /);
@@ -167,8 +184,8 @@ export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: Data
   }
   // every point of the diagnostic counts, so that this page and Differential abundance agree; some are among the checks above
   const said = (id: DataCheck['id']) => checks.some((c) => c.id === id && c.level !== 'ok' && c.about !== 'names');
-  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', level: 'warn', title: p.text.split(/(?<=\.) /)[0].replace(/\.$/, ''), detail: p.text.split(/(?<=\.) /).slice(1).join(' '), ...see });
-  const points = own.filter((c) => c.level !== 'ok').length;
+  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.text.split(/(?<=\.) /)[0].replace(/\.$/, ''), detail: p.text.split(/(?<=\.) /).slice(1).join(' '), ...see });
+  const points = own.filter(isOpen).length;
   return { level: points ? 'warn' : 'ok', checks: own, points };
 }
 export const worst = (checks: DataCheck[]): CheckLevel => checks.some((c) => c.level === 'stop') ? 'stop' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok';

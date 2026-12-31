@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { fold } from './Folds';
+import { ICON } from './icons';
 import { MORE, STEPS, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabId } from './navigation';
 import type { Need } from './needs';
 import { spoken, type StepState } from './steps';
@@ -15,7 +16,7 @@ type Goto = (t: TabId) => void;
 export type NeedOf = (t: TabId) => Need | null;
 const pages = (g: NavGroup) => g.tabs.filter((t) => !t.parent);
 
-export function StepPath({ tab, goto, states, need }: { tab: TabId; goto: Goto; states: Record<string, StepState>; need: NeedOf }) {
+export function StepPath({ tab, goto, states, need, find }: { tab: TabId; goto: Goto; states: Record<string, StepState>; need: NeedOf; find: () => void }) {
   const group = workspaceOf(tab), inMore = MORE.some((g) => g.id === group?.id);
   return (
     <nav className="path" aria-label="Steps">
@@ -25,14 +26,14 @@ export function StepPath({ tab, goto, states, need }: { tab: TabId; goto: Goto; 
           return (
             <li key={g.id}>
               <button className={`path-step${s.visited ? ' visited' : ''}${on ? ' on' : ''}`} aria-current={on ? 'step' : undefined} aria-label={`Step ${g.step}: ${g.label}${spoken(s, on)}`} title={`${g.blurb}${s.note ? `. ${s.note}` : ''}`} onClick={() => goto(g.tabs[0].id)}>
-                <span className="path-n" aria-hidden>{g.step}{s.badge && <i className={s.badge}>{s.badge === 'passed' ? '✓' : '!'}</i>}</span>
+                <span className="path-n" aria-hidden>{g.step}{s.badge && <i className={s.badge}>{s.badge === 'passed' && '✓'}</i>}</span>
                 <span className="path-text"><Name long={g.label} short={g.short} /><small>{s.note}</small></span>
               </button>
             </li>
           );
         })}
       </ol>
-      <MoreMenu tab={tab} goto={goto} on={inMore} need={need} />
+      <MoreMenu tab={tab} goto={goto} on={inMore} need={need} find={find} />
     </nav>
   );
 }
@@ -41,7 +42,7 @@ export function StepPath({ tab, goto, states, need }: { tab: TabId; goto: Goto; 
 const Name = ({ long, short }: { long: string; short?: string }) => <b>{short ? <><span className="long">{long}</span><span className="short">{short}</span></> : long}</b>;
 
 /** The specialist topics with all their pages, in one panel under the path. */
-function MoreMenu({ tab, goto, on, need }: { tab: TabId; goto: Goto; on: boolean; need: NeedOf }) {
+function MoreMenu({ tab, goto, on, need, find }: { tab: TabId; goto: Goto; on: boolean; need: NeedOf; find: () => void }) {
   const { open, setOpen, box, button } = usePopover(), id = useId();
   useEffect(() => setOpen(false), [tab, setOpen]);
   return (
@@ -49,7 +50,10 @@ function MoreMenu({ tab, goto, on, need }: { tab: TabId; goto: Goto; on: boolean
       <button ref={button} className={'path-step path-more' + (on ? ' on' : '')} aria-label="Advanced analyses" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <span className="path-text"><Name long="Advanced analyses" short="Advanced" /><small>{on ? workspaceOf(tab)?.label : 'Ecology, models, integration, profiles'}</small></span><Chevron />
       </button>
-      {open && <div className="more-panel" id={id} data-panel><Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} need={need} /></div>}
+      {open && <div className="more-panel" id={id} data-panel>
+        {/* on a phone the list is long: search it instead */}
+        <button type="button" className="btn more-find" onClick={() => { setOpen(false); button.current?.focus({ preventScroll: true }); find(); }}>{ICON.find}Find a page or an analysis</button>
+        <Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} need={need} /></div>}
     </div>
   );
 }

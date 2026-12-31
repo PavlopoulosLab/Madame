@@ -140,7 +140,7 @@ test('home opens each data source and recovers from an unavailable study', async
   await page.getByRole('button',{name:'Try a tutorial'}).click();
   await expect(page.getByRole('tab',{name:/Tutorials/})).toHaveAttribute('aria-selected','true');
   await page.goBack();
-  await page.getByRole('button',{name:'Open a published study'}).click();
+  await page.getByRole('button',{name:'Published studies'}).click();
   await expect(page.getByRole('tab',{name:/Published studies/})).toHaveAttribute('aria-selected','true');
   await page.route('**/examples/globalpatterns.json', route => route.fulfill({status:503}), {times:1});
   await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');

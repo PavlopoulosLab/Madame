@@ -29,7 +29,7 @@ import Home from '../features/home/Home';
 import { ShareBanner, type ShareNotice } from '../features/share/ShareBanner';
 import { SettingsLine, type DesignSummary } from './SettingsLine';
 import { ICON } from './icons';
-import { Quick } from './Quick';
+import { Quick, openFind } from './Quick';
 import type { Ctx, RResults, SettingsSection, TabId } from './context';
 import { useHeader } from './hooks/useHeader';
 import { useTheme } from './hooks/useTheme';
@@ -346,7 +346,7 @@ export default function App() {
   useEffect(() => {
     if (daTask.busy) return;
     const now = [`${proc.samples.length} of ${dsAll.samples.length} samples and ${proc.taxa.length} taxa are analysed.`, comparable ? `Comparing ${contrast.title}.` : '',
-      facts.hits === null ? '' : `${facts.hits} taxa differ.`, selected.size ? `${selected.size} selected.` : 'Nothing selected.'];
+      facts.hits === null ? '' : `${facts.hits} taxa listed.`, selected.size ? `${selected.size} selected.` : 'Nothing selected.'];
     const id = window.setTimeout(() => {
       const fresh = said.current.length ? now.filter((s) => s && !said.current.includes(s)) : [];
       said.current = now;
@@ -397,7 +397,7 @@ export default function App() {
           <button className="bar-btn" title="About MADAME: last update and how to cite" aria-label="About" aria-current={tab === 'about' ? 'page' : undefined} onClick={() => goto('about')}>{ICON.about}<span className="label">About</span></button>
           <button className="bar-btn" aria-label={`Theme: ${theme}`} title={`Theme: ${theme}. Click for light, dark or automatic (as your system)`} onClick={nextTheme}>{ICON[theme]}</button>
         </div>
-        {tab !== 'home' && <StepPath tab={tab} goto={goto} states={states} need={need} />}
+        {tab !== 'home' && <StepPath tab={tab} goto={goto} states={states} need={need} find={openFind} />}
         {daTask.busy && <TestsStrip />}
       </header>
       <LoadingOverlay />

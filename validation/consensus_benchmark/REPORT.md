@@ -1,10 +1,10 @@
 # Benchmark of the consensus of differential-abundance methods on realistic tables
 
-Generated 2026-12-31. App code: `app/src/lib/methods/da.ts` (`runDA`, `consensusCall`) and `designDA.ts` (`runDesignDA`), used unchanged, with the app's default prevalence filter (10%), FDR 0.05 per method and the app's fixed seed. R 4.6.2, ANCOMBC 2.14.0.
+Generated 2026-12-31, checked and rerun the same day with the present agreement rule. App code: `app/src/lib/methods/da.ts` (`runDA`, `consensusCall`) and `designDA.ts` (`runDesignDA`), used unchanged, with the app's default prevalence filter (10%), FDR 0.05 per method and the app's fixed seed. R 4.6.2, ANCOMBC 2.14.0.
 
-**Result.** With equal depth, independent samples and no batch, the default of two of four votes keeps the false discovery proportion (FDR below) near or below 5% (1.2% to 6.0%), except for 8-fold changes (8.3%). It is then almost the same as CLR-t alone: it is not more powerful. It is better controlled than LinDA-like or Wilcoxon alone. Three votes stay within the limit in all of these scenarios and miss 15% (throat) to 30% (stool) of the changes that two votes find in the base cases. No vote rule repairs a flawed design: unequal depth, a batch, or several samples per subject in one group give false calls under two and three votes alike, because the methods agree on them.
+**Result.** With equal depth, independent samples and no batch, the default of two of four votes keeps the false discovery proportion (FDR below) near or below 5% (1.2% to 6.0%), except for 8-fold changes in the simulated throat tables (8.3%). That excess is a change of relative abundance: against this truth the FDR is 2.0%. With changes imposed on real tables, without the simulator, two votes have 2.5% to 4.2%. The rule is then almost the same as CLR-t alone: it is not more powerful. It is better controlled than LinDA-like alone, and than Wilcoxon alone in most settings with a large effect. Three votes have a lower FDR (0% to 6.4%) and find 14% to 35% fewer changes than two (4-fold or larger changes, 34 or more samples per group). No vote rule repairs a flawed design: unequal depth, a batch, or several samples per subject in one group give false calls under two and three votes alike, because the methods agree on them.
 
-**Recommendation.** Three of four votes is the better default for the two-group comparison of counts if a call is to be read as "about 5% false". Two of four remains reasonable for screening. For design formulas keep the present rule. Checking depth, batch and subjects matters far more than the number of votes. The app was not changed.
+**Recommendation.** The numbers support two of four votes as the default when read depth is similar. They do not show that three is the better default. Three is the stricter choice when a false lead costs more than a missed taxon, or when depths differ and the table cannot be rarefied. For design formulas keep the present rule. Checking depth, batch and subjects matters far more than the number of votes. The app was not changed.
 
 ## Simulator
 
@@ -13,7 +13,7 @@ Generated 2026-12-31. App code: `app/src/lib/methods/da.ts` (`runDA`, `consensus
 - **Templates.** Throat: smokers (Charlson et al. 2010), 222 OTUs in 68 samples, median 1,990 reads. Stool: American Gut (SpiecEasi subset), 138 OTUs in 261 samples, median 29,446 reads. Samples with fewer than 1,000 reads and OTUs in fewer than 10% of samples were left out first.
 - **Counts.** For each OTU a negative binomial with depth offset was fitted by maximum likelihood, with zero inflation where the AIC preferred it (16 throat and 21 stool OTUs; the low dispersion parameter explains most zeros, median theta 0.20 and 0.28). The simulator draws absolute abundances from the gamma part, converts them to proportions, and draws Poisson counts at a read depth taken from the real samples.
 - **Correlation.** A Gaussian copula carries the correlation of the randomised quantile residuals, shrunk towards zero (Schäfer-Strimmer; lambda 0.57 throat, 0.09 stool).
-- **Repeated samples.** Two samples of one subject have a latent correlation of 0.65. This is the value between the left and right throat of 61 subjects, for OTUs found in at least half of the samples.
+- **Repeated samples.** Two samples of one subject have a latent correlation of 0.65. This is the value between the left and right throat of 61 subjects, for OTUs found in at least half of the samples; over all 198 OTUs it is 0.37, because the randomised residuals of rare OTUs are noisy. Simulated pairs are not more alike than the real ones: the mean Spearman correlation over the OTUs is 0.43 (real 0.48).
 - **Truth.** The generator multiplies the absolute abundance of randomly chosen OTUs in group B. A call is true only if the OTU was changed and the direction is right. Two other truths are also reported: the change of the CLR (imposed log2 change minus its mean over the analysed OTUs) and of the relative abundance (imposed log2 change minus the change of the total). Here a change below 0.1 log2 units counts as none.
 
 One hundred simulated tables without effect per template, with as many samples as the real table: mean (2.5% to 97.5% quantile). Correlations use OTUs found in at least 25% of samples.
@@ -160,7 +160,9 @@ With an effect:
 | stool, 4:1 | FDR | 10.8 (1.0) | 8.2 (1.1) | 2.6 (0.9) | 13.4 (1.2) | 9.5 (1.0) | 3.0 (0.7) | 1.4 (0.6) |
 | stool, 4:1 | sensitivity | 34.1 (1.1) | 22.5 (0.9) | 8.2 (0.6) | 34.2 (1.0) | 31.9 (1.0) | 18.1 (0.8) | 7.1 (0.5) |
 
-This is the most serious finding. In sparse, shallow tables, depth decides how many zeros a group has. The zeros become differences in all four methods. At 2:1 two votes give a false call in two of three tables; the app warns only when mean depth differs by more than twofold. Three votes reduce the damage but do not remove it. Rarefying all samples to the same depth before the analysis removes it. The app does not offer this for these tests: the normalisation "rarefy" changes the plots, while `runDA` reads the unrarefied counts. In the deep stool template the problem is smaller.
+The rarefied tables keep about 146 OTUs after the prevalence filter, the others about 206. Their sensitivities therefore have different denominators and must not be compared.
+
+This is the most serious finding. In sparse, shallow tables, depth decides how many zeros a group has. The zeros become differences in all four methods. At 2:1 two votes give a false call in two of three tables; the app now warns when mean depth differs by more than 1.5-fold. At 1.5:1 the share is already 12.5%. Three votes reduce the damage but do not remove it. Rarefying all samples to the same depth before the analysis removes it (tested at 4:1). The app does not offer this for these tests: the normalisation "rarefy" changes the plots, while `runDA` reads the unrarefied counts. In the deep stool template the problem is smaller.
 
 ## Repeated samples, batch, and the design route
 
@@ -186,7 +188,7 @@ The design route uses CLR linear model, ALDEx2-glm-like, LinDA and a logistic pr
 |  | `~ group + batch` | sensitivity | 14.8 (0.7) | 14.4 (0.7) | 3.5 (0.3) | 13.6 (0.7) | 3.9 (0.3) | 0.0 (0.0) |
 
 - Pairs that are ignored cost power (4.7% against 13.8% found) but give no false calls.
-- Several samples per subject within one group, treated as independent, give false calls in 95% of the tables without effect, and in 92% with three votes. Summing the reads per subject repairs this. A subject block cannot, because subjects do not cross the groups.
+- Several samples per subject within one group, treated as independent, give false calls in 95% of the tables without effect, and in 92% with three votes. With a weaker latent correlation of 0.37 the shares are still 60% and 52%. Summing the reads per subject repairs this. A subject block cannot, because subjects do not cross the groups.
 - A partly confounded batch gives false calls under every rule. Adding it to the formula repairs this.
 - With a design formula, three votes lose about two thirds of the sensitivity, since prevalence rarely changes. Two votes have an FDR of 1.7% to 4.4%.
 
@@ -206,7 +208,46 @@ The first 50 tables of five scenarios, `ancombc2` with BH adjustment and no furt
 | stool, 20% up | 50 | FDR | 23.1 (2.4) | 0.0 (0.0) | 5.5 (1.6) | 11.3 (3.3) | 11.8 (4.3) | 4.5 (2.6) |
 | stool, 20% up | 50 | sensitivity | 37.1 (2.1) | 0.4 (0.2) | 24.5 (2.1) | 11.0 (1.5) | 5.9 (1.1) | 2.4 (0.5) |
 
-Without the filter ANCOM-BC2 calls many unchanged taxa in the throat template. This is not caused by the simulator: `ancombc_check.R` finds the same in the real throat table with permuted labels (5 permutations; q < 0.05 for 158 of 485 taxa found in 15 samples or fewer, and for 2 of 65 found in more than 60 of the 68 samples). The excess sits in rare taxa, whose zeros the method treats as missing. With the filter it is very strict: hardly any false call, and lower sensitivity than two or three votes. These runs keep taxa from 10% prevalence, as in the app. A higher prevalence limit would suit the method better and was not tested.
+Without the filter ANCOM-BC2 calls many unchanged taxa in the throat template. This is not caused by the simulator: `ancombc_check.R` finds the same in the real throat table with permuted labels (5 permutations; q < 0.05 for 158 of 485 taxa found in 15 samples or fewer, and for 2 of 65 found in more than 60 of the 68 samples). The excess sits in rare taxa, whose zeros the method treats as missing. With the filter it is very strict: hardly any false call, and lower sensitivity than two or three votes. These runs keep taxa from 10% prevalence, as in the app. A higher limit suits the method better but does not remove the excess: in 10 permutations of the real throat table, 7 had a call at a limit of 30% and 2 at 50%, without the filter. The comparison is therefore not a general verdict on ANCOM-BC2.
+
+## Check without the simulator, and with new random numbers
+
+`check.ts` was added after the main results. "Real" tables are real samples with random labels (34 v 34 throat, 50 v 50 stool). A change was imposed on 10% of the OTUs, half up and half down, by binomial thinning of the real counts in one group. Zeros, dominance and correlation stay as they are. "New tables" repeat simulated scenarios with other random numbers. 500 tables each, 1,000 for the throat 8-fold case and 300 for n = 100.
+
+| Tables | Measure | CLR-t | Wilcoxon | ALDEx2-like | LinDA-like | ≥ 2 votes | ≥ 3 votes | 4 votes |
+|---|---|---|---|---|---|---|---|---|
+| real throat, no effect | any call | 3.2 (0.8) | 1.4 (0.5) | 0.0 (0.0) | 3.6 (0.8) | 2.4 (0.7) | 1.0 (0.4) | 0.0 (0.0) |
+| real stool, no effect | any call | 4.2 (0.9) | 3.8 (0.9) | 0.6 (0.4) | 7.4 (1.2) | 4.0 (0.9) | 2.0 (0.6) | 0.4 (0.3) |
+| simulated throat, no effect, new tables | any call | 2.2 (0.7) | 2.4 (0.7) | 0.2 (0.2) | 3.2 (0.8) | 2.4 (0.7) | 1.4 (0.5) | 0.2 (0.2) |
+| real throat, 4-fold | FDR | 2.3 (0.4) | 2.1 (0.4) | 0.0 (0.0) | 3.9 (0.5) | 2.5 (0.4) | 0.9 (0.2) | 0.0 (0.0) |
+|  | FDR, relative abundance | 2.0 (0.4) | 1.8 (0.4) | 0.0 (0.0) | 3.4 (0.5) | 2.1 (0.4) | 0.7 (0.2) | 0.0 (0.0) |
+|  | sensitivity | 11.9 (0.4) | 10.9 (0.4) | 2.7 (0.2) | 12.7 (0.4) | 11.8 (0.4) | 9.5 (0.4) | 2.7 (0.2) |
+| real throat, 8-fold | FDR | 2.8 (0.3) | 3.6 (0.4) | 0.1 (0.1) | 4.5 (0.5) | 3.0 (0.4) | 1.7 (0.3) | 0.1 (0.1) |
+|  | FDR, relative abundance | 2.4 (0.3) | 3.0 (0.4) | 0.1 (0.1) | 4.1 (0.4) | 2.6 (0.3) | 1.5 (0.3) | 0.1 (0.1) |
+|  | sensitivity | 33.2 (0.6) | 29.5 (0.6) | 9.1 (0.3) | 34.6 (0.6) | 32.9 (0.6) | 27.5 (0.6) | 9.1 (0.3) |
+| real stool, 4-fold | FDR | 4.3 (0.4) | 5.5 (0.6) | 0.6 (0.3) | 6.2 (0.6) | 4.2 (0.5) | 2.1 (0.4) | 0.5 (0.3) |
+|  | FDR, relative abundance | 3.9 (0.4) | 3.1 (0.4) | 0.5 (0.3) | 5.7 (0.5) | 3.7 (0.4) | 1.7 (0.3) | 0.4 (0.2) |
+|  | sensitivity | 38.3 (0.7) | 30.7 (0.7) | 8.4 (0.4) | 38.7 (0.7) | 36.8 (0.7) | 24.1 (0.6) | 8.1 (0.4) |
+| real stool, 8-fold | FDR | 4.4 (0.4) | 5.9 (0.5) | 0.8 (0.2) | 6.4 (0.5) | 4.2 (0.4) | 2.4 (0.3) | 0.6 (0.2) |
+|  | FDR, relative abundance | 4.0 (0.3) | 3.5 (0.4) | 0.8 (0.2) | 6.1 (0.5) | 3.8 (0.3) | 2.1 (0.2) | 0.6 (0.2) |
+|  | sensitivity | 79.1 (0.5) | 72.0 (0.6) | 35.7 (0.6) | 79.0 (0.5) | 78.4 (0.5) | 67.2 (0.7) | 35.6 (0.6) |
+| simulated throat, base case, new tables | FDR | 4.5 (0.4) | 5.7 (0.5) | 0.1 (0.1) | 6.2 (0.5) | 4.6 (0.4) | 3.2 (0.4) | 0.1 (0.1) |
+|  | FDR, relative abundance | 2.8 (0.3) | 1.9 (0.3) | 0.0 (0.0) | 3.4 (0.4) | 2.2 (0.3) | 1.4 (0.3) | 0.0 (0.0) |
+|  | sensitivity | 21.1 (0.5) | 18.9 (0.5) | 5.4 (0.2) | 21.6 (0.5) | 20.5 (0.5) | 17.1 (0.4) | 5.4 (0.2) |
+| simulated throat, 8-fold, new tables | FDR | 8.1 (0.4) | 12.2 (0.5) | 0.4 (0.1) | 8.9 (0.4) | 8.0 (0.4) | 5.3 (0.3) | 0.4 (0.1) |
+|  | FDR, relative abundance | 4.6 (0.3) | 1.1 (0.1) | 0.0 (0.0) | 2.5 (0.2) | 2.1 (0.1) | 0.9 (0.1) | 0.0 (0.0) |
+|  | sensitivity | 50.1 (0.4) | 44.9 (0.4) | 15.6 (0.3) | 50.1 (0.4) | 49.2 (0.4) | 40.7 (0.4) | 15.6 (0.3) |
+| simulated stool, base case, new tables | FDR | 5.2 (0.5) | 6.1 (0.7) | 1.1 (0.4) | 7.2 (0.7) | 5.0 (0.5) | 2.8 (0.4) | 0.9 (0.3) |
+|  | FDR, relative abundance | 3.9 (0.5) | 2.5 (0.4) | 0.9 (0.3) | 5.8 (0.6) | 3.9 (0.5) | 1.9 (0.4) | 0.7 (0.3) |
+|  | sensitivity | 27.1 (0.7) | 23.2 (0.6) | 6.3 (0.3) | 26.9 (0.7) | 26.1 (0.6) | 17.6 (0.6) | 6.1 (0.3) |
+| simulated stool, 8-fold | FDR | 5.2 (0.4) | 10.4 (0.8) | 0.4 (0.1) | 6.7 (0.4) | 5.4 (0.4) | 3.0 (0.3) | 0.3 (0.1) |
+|  | FDR, relative abundance | 2.8 (0.2) | 1.2 (0.2) | 0.2 (0.1) | 3.7 (0.3) | 2.5 (0.2) | 0.9 (0.1) | 0.1 (0.1) |
+|  | sensitivity | 66.2 (0.7) | 60.0 (0.7) | 30.4 (0.6) | 65.4 (0.7) | 65.1 (0.7) | 55.4 (0.7) | 30.1 (0.7) |
+| simulated stool, n = 100 | FDR | 5.1 (0.4) | 9.6 (1.0) | 1.0 (0.3) | 6.2 (0.5) | 5.0 (0.5) | 2.9 (0.4) | 0.9 (0.3) |
+|  | FDR, relative abundance | 4.1 (0.4) | 3.3 (0.4) | 0.9 (0.3) | 4.8 (0.4) | 3.7 (0.4) | 2.1 (0.3) | 0.8 (0.3) |
+|  | sensitivity | 64.3 (0.9) | 59.0 (0.9) | 28.1 (0.8) | 62.3 (0.8) | 63.0 (0.9) | 53.3 (0.9) | 27.9 (0.8) |
+
+Two votes stay near 5% in the real tables, also after 8-fold changes. The simulated scenarios repeat the main results.
 
 ## Is two of four the right default?
 
@@ -222,7 +263,12 @@ The rule for this decision was written down before the first summary (`summarise
 | ≥ 3 votes | 2 | 0 |
 | 4 votes | 0 | 0 |
 
-Taken literally, only four votes pass, because the scenarios with unequal depth are included. The view at equal depth, on which our recommendation rests, was added after the results. We do not recommend four: this is ALDEx2 alone, and it misses about 94% of the changes in the base case. Unequal depth should be corrected before the test, not by votes. At equal depth three votes pass everywhere and two votes fail once (8-fold changes, 8.3%). On this basis three is the better default. The margin is small and the price is real, so two votes are defensible when missing a taxon is worse than a false lead.
+Taken literally, only four votes pass, because the scenarios with unequal depth are included. We do not recommend four: this is ALDEx2-like alone at equal depth, and it misses about 94% of the changes in the base case. Everything below was reasoned after the results.
+
+- **Unequal depth.** At 4:1 both fail in the throat template; in the stool template only two votes fail (9.5% against 3.0% with an effect). Three votes are clearly less affected, but not safe. Depth should be corrected before the test, not by votes. At 1.5:1 and 2:1 they give a false call in 1.5% and 11.0% of the tables, two votes in 12.5% and 66.5%.
+- **At equal depth** three votes pass everywhere and two fail once, for 8-fold changes in the throat template. A new set of 1,000 tables repeats this (8.0% and 5.3%). The excess disappears when the truth is relative abundance (2.1%). The rule leaves out one-directional scenarios for this same reason. The excess is not seen with 8-fold changes in the stool template (5.4%) or in real tables (3.0% and 4.2%).
+
+One scenario whose result depends on the definition of truth is not enough to change the default. Two votes are supported at equal depth. Three votes lower the FDR by one to three points and cost 14% to 35% of the findings.
 
 When the consensus is better than one method: it does not depend on picking the right method, and it avoids the excess of LinDA-like (up to 10.6% of permutations with a call) and of Wilcoxon (FDR up to 11.9%). When it is not better: against CLR-t alone two votes gain nothing measurable, at equal depth no rule has a clearly lower FDR than ALDEx2-like alone, and no rule helps when all methods share the same bias. Three of the four methods work on CLR values, so their votes are not independent. The consensus gives no formal FDR guarantee.
 
@@ -231,19 +277,22 @@ When the consensus is better than one method: it does not depend on picking the 
 - Two 16S templates, OTU level, two groups. No shotgun data and no genus-level simulation.
 - Every changed taxon changes by the same factor, and rare taxa are as likely to change as common ones. This lowers all sensitivities.
 - Template parameters come from mixed groups of people, so the spread includes real differences between them.
-- Simulated correlations are weaker than the real ones. With the real correlation, false calls would come in larger groups.
+- Simulated correlations are weaker than the real ones. The thinned and the permuted real tables cover this point.
+- Thinning imposes a change on taxa that are present. It does not add taxa to samples that lack them.
 - Batch strength (SD of 1 log2 unit per taxon, 75:25) and the within-subject correlation are single choices.
 
 ## Reproduce
 
-From this folder, with `OUT` an empty folder. Simulation 25 minutes with three processes, permutations 5 minutes, ANCOM-BC2 about one hour.
+From this folder, with `OUT` an empty folder. Simulation 20 to 25 minutes with three processes, permutations 5 minutes, check 12 minutes, ANCOM-BC2 about one hour.
 
 ```bash
-B="../../app/node_modules/.bin/esbuild --bundle --platform=node --format=esm"
 Rscript fit_templates.R OUT
-for f in similarity run permute export_ancombc; do $B $f.ts --outfile=OUT/$f.mjs; done
+for f in similarity run check permute export_ancombc; do
+  ../../app/node_modules/.bin/esbuild $f.ts --bundle --platform=node --format=esm --outfile=OUT/$f.mjs
+done
 node OUT/similarity.mjs OUT > similarity.tsv
 for i in 0 1 2; do node OUT/run.mjs OUT OUT $i 3 & done; wait
+for i in 0 1 2; do node OUT/check.mjs OUT OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/permute.mjs OUT $i 3 & done; wait
 node OUT/export_ancombc.mjs OUT OUT
 for i in 0 1 2; do Rscript ancombc.R OUT $i 3 & done; wait

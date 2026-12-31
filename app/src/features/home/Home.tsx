@@ -18,7 +18,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           <p>MADAME turns your 16S, shotgun, viral or genome table into figures, statistics and a methods text. No code, no login. The analysis runs in your browser; your data leave it only if you share them or call an online service.</p>
           <div className="home-start">
             <button className="btn big tape-btn" onClick={() => ctx.goto('data')}>Analyse your data</button>
-            <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Open a published study</button>
+            <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Published studies</button>
             <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try a tutorial</button>
           </div>
         </div>

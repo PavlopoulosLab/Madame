@@ -6,7 +6,7 @@ export function usePopover() {
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    box.current?.querySelector<HTMLElement>('[data-panel] button')?.focus();
+    [...(box.current?.querySelectorAll<HTMLElement>('[data-panel] button') ?? [])].find((b) => b.offsetParent)?.focus(); // some are for phones only
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
     const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
     const resized = () => { if (!button.current?.offsetParent) setOpen(false); }; // wider window: the button is gone

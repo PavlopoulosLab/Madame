@@ -4,5 +4,5 @@
 .share-dialog .seg + .share-body { margin-top: 14px; }
 .share-body p { margin: 0 0 10px; }
 .share-copy { display: flex; align-items: center; gap: 8px; }
-.share-copy .btn { flex: none; min-height: 36px; }
+.share-copy .btn { flex: none; }
 .share-qr img { display: block; width: 100%; }

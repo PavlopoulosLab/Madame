@@ -43,7 +43,7 @@ export const HELP: HelpTopic[] = [
     id: 'start', group: 'Using MADAME', title: 'The five steps of an analysis',
     body: [
       'MADAME analyses processed microbiome tables (taxa or functions × samples) in your browser. Read **Privacy** below before you use a service that sends data.',
-      'The steps run across the top. Follow them from left to right, or use **Next** at the end of every page. A filled number is a step you have visited. A small tick beside Check data means that the automatic checks found no problem; an orange mark means that something needs a look. Neither says that an analysis or an export is finished.',
+      'The steps run across the top. Follow them from left to right, or use **Next** at the end of every page. A filled number is a step you have visited. A small tick beside Check data means that the files and the study design were checked and no problem was found; a small dot means that something needs a look. Without a comparison the design is not assessed, and there is neither. Neither says that an analysis or an export is finished.',
     ],
     steps: [
       '**Load data**: your own files, a published study, a tutorial, or a study found on MGnify.',

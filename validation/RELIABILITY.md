@@ -18,7 +18,7 @@ Four methods vote on count tables with two groups: CLR with Welch's t test, Wilc
 
 ## Calibration under realistic conditions
 
-The [benchmark](consensus_benchmark/REPORT.md) makes 9,400 analyses of simulated tables with 138 to 222 taxa. Abundance, spread, zeros, depth and correlation come from two real 16S data sets (throat of smokers and nonsmokers; stool, American Gut). Base case: 50 samples per group, 10% of the taxa changed 4-fold, half up and half down. "Any call" is the share of tables with a call when nothing differs. FDR is the mean false discovery proportion. Percentages, with Monte Carlo standard errors.
+The [benchmark](consensus_benchmark/REPORT.md) makes 9,400 analyses of simulated tables, from templates of 138 and 222 taxa. A second check imposes changes on the real tables themselves. Abundance, spread, zeros, depth and correlation come from two real 16S data sets (throat of smokers and nonsmokers; stool, American Gut). Base case: 50 samples per group, 10% of the taxa changed 4-fold, half up and half down. "Any call" is the share of tables with a call when nothing differs. FDR is the mean false discovery proportion. Percentages, with Monte Carlo standard errors.
 
 | Condition | Measure | ≥ 2 votes | ≥ 3 votes | 4 votes |
 |---|---|---|---|---|
@@ -30,6 +30,10 @@ The [benchmark](consensus_benchmark/REPORT.md) makes 9,400 analyses of simulated
 |  | sensitivity | 21.2 (0.5) | 18.0 (0.4) | 5.9 (0.2) |
 | Base case, stool | FDR | 4.1 (0.4) | 2.0 (0.4) | 0.3 (0.1) |
 |  | sensitivity | 24.8 (0.7) | 17.3 (0.5) | 6.5 (0.3) |
+| Real throat table, 4-fold change imposed | FDR | 2.5 (0.4) | 0.9 (0.2) | 0.0 (0.0) |
+| Real throat table, 8-fold change imposed | FDR | 3.0 (0.4) | 1.7 (0.3) | 0.1 (0.1) |
+| Real stool table, 4-fold change imposed | FDR | 4.2 (0.5) | 2.1 (0.4) | 0.5 (0.3) |
+| Real stool table, 8-fold change imposed | FDR | 4.2 (0.4) | 2.4 (0.3) | 0.6 (0.2) |
 | 8-fold change, throat | FDR | 8.3 (0.9) | 6.4 (0.8) | 0.5 (0.3) |
 | 20% changed, all up, throat | FDR | 21.6 (1.4) | 22.5 (1.6) | 6.9 (1.6) |
 | No effect, depth 2:1, throat | any call | 66.5 (3.4) | 11.0 (2.2) | 0.5 (0.5) |
@@ -42,13 +46,13 @@ The [benchmark](consensus_benchmark/REPORT.md) makes 9,400 analyses of simulated
 
 What this means in practice:
 
-1. **Equal depth, independent samples, no batch.** Two votes have a false discovery proportion of 1% to 6%, except for very strong changes (8.3%). Three votes stay within the limit in all these scenarios.
+1. **Equal depth, independent samples, no batch.** Two votes have a false discovery proportion of 1% to 6%. The exception is 8-fold changes in the simulated throat tables (8.3%), where most of the excess is a real change of relative abundance (2.0% against that truth). Changes imposed on real tables give 2.5% to 4.2%.
 2. **The consensus is not more powerful than one good method.** Two votes behave almost like CLR with a t test alone. The gain is protection from the excess false calls of LinDA-like or Wilcoxon in some settings.
 3. **Small studies find little.** With 10 samples per group, or 2-fold changes, less than 2% of the changed taxa are found.
-4. **Votes do not repair the design.** Unequal depth, a batch, and several samples per subject mislead the methods in the same way. Put the batch in the design formula. Use one sample per subject, or pairs with the subject as block. Compare the read depth of the groups first. The app warns when mean depth differs more than 1.5-fold, but in shallow, sparse tables false calls are already frequent at twofold.
+4. **Votes do not repair the design.** Unequal depth, a batch, and several samples per subject mislead the methods in the same way. Put the batch in the design formula. Use one sample per subject, or pairs with the subject as block. Compare the read depth of the groups first. The app warns when mean depth differs more than 1.5-fold, but at that ratio two votes already give a false call in 12.5% of the shallow, sparse tables, and at twofold in 66.5%. Rarefying the table to even depth before loading removed this in the test at 4:1.
 5. **Calls are about composition.** If many taxa increase and none decrease, the others fall as a share of the total and are called. These calls are correct for relative abundance and wrong for absolute abundance.
 
-**Two votes or three?** The app uses two. The benchmark favours three for the two-group comparison of counts when calls are reported as findings, and accepts two for screening. The price is 15% to 30% fewer changes found in the base cases. With design formulas two is the better choice, since the prevalence model rarely votes. Choose before looking at the results.
+**Two votes or three?** The app uses two, and the benchmark supports this when read depth is similar. It does not show that three is the better default. Three votes lower the false discovery proportion by one to three points and find 14% to 35% fewer changes. They suit cases in which a false lead costs more than a missed taxon, or in which depths differ and the table cannot be rarefied. With design formulas two is the better choice, since the prevalence model rarely votes. Choose before looking at the results. This advice was reasoned after the results. The rule written beforehand would select four votes, which miss about 94% of the changes; the [report](consensus_benchmark/REPORT.md) explains why we do not follow it.
 
 ## The older, simple simulation
 
@@ -62,7 +66,7 @@ Kept as a regression check. It is too simple to describe real data: 20 taxa, 2 �
 | No effect, fourfold depth difference | 58 | 23 | 0 | 5.80% | 2.30% | 0% |
 | Batch identical with group | 1,000 | 1,000 | 1,000 | 100% | 100% | 100% |
 
-Poisson means are 20. The shift multiplies the first taxon in group B by 4.5; every rule found it in all 1,000 tables. Sparse tables have a mean of 0.4 in ten taxa. The batch scenario multiplies four taxa by 4.5 and has no biological effect. Truth is the change imposed on the counts, so changes of the other taxa by closure count as false; with 20 taxa this explains most of the 17.70%. The numbers were repeated on 2026-12-31 with the present rule and did not change. Run `npm run benchmark:da` in `app/`.
+Poisson means are 20. The shift multiplies the first taxon in group B by 4.5; every rule found it in all 1,000 tables. Sparse tables have a mean of 0.4 in ten taxa. The batch scenario multiplies four taxa by 4.5 and has no biological effect. Truth is the change imposed on the counts, so changes of the other taxa by closure count as false; with 20 taxa this explains most of the 17.70% (nearly all false calls are decreases). The numbers were repeated on 2026-12-31 with the present rule and did not change. Run `npm run benchmark:da` in `app/`.
 
 ## Safeguards in the analysis
 
@@ -73,6 +77,6 @@ Poisson means are 20. The shift multiplies the first taxon in group B by 4.5; ev
 
 ## What is still open
 
-- Shotgun tables, genus-level simulation and stronger correlation between taxa than the simulator produces. The permuted real tables cover the last point only without an effect.
+- Shotgun tables and genus-level simulation. Correlation between taxa is weaker in the simulator than in real tables; the real tables with permuted labels and with imposed changes cover this.
 - Results depend on the generators and on two 16S data sets. They do not measure clinical accuracy.
 - Use by researchers who are new to the app has not been tested.

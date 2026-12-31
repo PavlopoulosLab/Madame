@@ -17,7 +17,8 @@ test('a step says whether it was visited, and only a passed check gets a tick', 
   await page.goto('/#composition');
   // opening the report page is not an export: no tick
   await expect(step(page, 5)).toHaveAccessibleName('Step 5: Report & export, visited');
-  await expect(steps(page).locator('.path-n')).toHaveText(['1', '2!', '3', '4', '5']);
+  await expect(steps(page).locator('.path-n')).toHaveText(['1', '2', '3', '4', '5']);
+  await expect(steps(page).locator('.path-n i.warn')).toHaveCount(1);
   // the point leads to the full diagnostic
   await page.goto('/#check');
   await page.getByRole('button', { name: 'See the design checks' }).click();
@@ -123,4 +124,94 @@ test('the open data show their whole name on a phone, and the report says what i
   await expect(report.getByRole('group', { name: 'Contents' })).toContainText('1saved figure');
   await expect(report.getByRole('button', { name: 'Download analysis ZIP' })).toBeEnabled({ timeout: 20000 });
   await expectNoSidewaysScroll(page, 'the report');
+});
+
+// ---------- the state of the checks is told the same way by the step, the data check and the report ----------
+type Step = Parameters<typeof steps>[0];
+const badge = (page: Step) => step(page, 2).locator('.path-n i');
+/** The study without its shallow sample and with a complete taxonomy: nothing to point out. */
+function clean(tab: string) {
+  const s = study(), base = session(tab, { ...s, counts: s.counts.map((row) => [...row.slice(0, -1), row[0]]) });
+  return { ...base, dataset: { ...base.dataset, taxonomy: Object.fromEntries(s.taxa.map((t) => [t, ['Bacteria', 'Phylum', 'Class', 'Order', 'Family', t]])) } };
+}
+const without = (data: ReturnType<typeof clean>) => ({ ...data, settings: { ...data.settings, groupField: '', groupA: '', groupB: '' } });
+/** The number in the report, the points in its list, and the points on the data check page. */
+async function countsOf(page: Step) {
+  await page.goto('/#code');
+  const report = page.locator('.report-summary'), stat = report.getByRole('group', { name: 'Contents' }).locator('.stat').nth(2);
+  await expect(stat).toContainText('outstanding');
+  const said = (await stat.locator('b').textContent())!, listed = await report.locator('.report-warnings li').allTextContents();
+  await page.goto('/#check');
+  await expect(page.locator('.verdict h2')).toHaveCount(2);
+  const checked = await page.locator('.verdict .check-list > li:is(.warn, .stop) b').allTextContents();
+  return { said: said === 'None' ? 0 : Number(said), listed, checked: checked.map((t) => t.replace(/^[^:]+: /, '')) };
+}
+
+for (const width of [320, 390]) {
+  test(`a tick needs input and design checked: no comparison, a comparison, and back, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#data');
+    for (const compared of [false, true, false]) {
+      await openSession(page, compared ? clean('check') : without(clean('check')));
+      await expect(page.locator('.verdict h2')).toHaveText(['Input quality: no problems found', compared ? 'Study design: no problems found' : 'Study design: not assessed']);
+      await expect(step(page, 2)).toHaveAccessibleName(compared ? 'Step 2: Check data, checks passed' : 'Step 2: Check data, input checks passed, study design not assessed');
+      if (compared) await expect(badge(page)).toHaveText('✓'); else await expect(badge(page)).toHaveCount(0);
+      await expect(page.locator('.verdict .check-list > .warn')).toHaveCount(0);
+      expect(await countsOf(page)).toEqual({ said: 0, listed: [], checked: [] });
+      await page.goto('/#code');
+      await expect(page.locator('.report-summary').getByText('not assessed, because no groups are compared')).toHaveCount(compared ? 0 : 1);
+      await expectNoSidewaysScroll(page, 'the report');
+    }
+  });
+}
+
+test('the report counts the points that the data check lists, also after the filters change', async ({ page }) => {
+  // three points: a shallow sample, no taxonomy, and a subtype that follows the groups
+  const s = study(), base = session('check', s);
+  const metadata = Object.fromEntries(s.samples.map((n, j) => [n, { group: s.group[j], subtype: s.group[j] }]));
+  const three = { ...base, dataset: { ...base.dataset, metaFields: ['group', 'subtype'], metadata }, settings: { ...base.settings, minDepth: 1000 } };
+  await page.goto('/#data');
+  await openSession(page, three);
+  let now = await countsOf(page);
+  expect(now.listed).toEqual(['1 of 17 samples left out', 'No taxonomy', 'The groups share no value of subtype']);
+  expect([now.said, now.checked]).toEqual([3, now.listed]);
+  await expect(step(page, 2)).toHaveAttribute('title', /Input: 2 points, design: 1/);
+  // the shallow sample is kept once the filter allows it: one point less in both
+  await openSession(page, { ...three, settings: { ...three.settings, minDepth: 0 } });
+  now = await countsOf(page);
+  expect(now.listed).not.toContain('1 of 17 samples left out');
+  expect([now.said, now.checked]).toEqual([now.listed.length, now.listed]);
+  // one point only
+  const one = clean('check');
+  await openSession(page, { ...one, dataset: { ...one.dataset, taxonomy: {} } });
+  expect(await countsOf(page)).toEqual({ said: 1, listed: ['No taxonomy'], checked: ['No taxonomy'] });
+});
+
+test('a comparison that was chosen but cannot be made is one point, not a missing comparison', async ({ page }) => {
+  const data = clean('check');
+  await page.goto('/#data');
+  // the filter leaves the controls only
+  const samples = data.dataset.samples.slice(0, 8);
+  await openSession(page, { ...data, dataset: { ...data.dataset, samples, counts: data.dataset.counts.map((r) => r.slice(0, 8)), metadata: Object.fromEntries(samples.map((n, j) => [n, { group: j ? 'Control' : 'Case' }])) } });
+  const now = await countsOf(page);
+  expect([now.said, now.listed.length, now.checked]).toEqual([1, 1, now.listed]);
+  await expect(step(page, 2)).toHaveAccessibleName(/needs attention/);
+});
+
+test('on a phone the menu of advanced analyses opens Find, and the start buttons stay short', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#home');
+    for (const name of ['Analyse your data', 'Published studies', 'Try a tutorial']) {
+      const label = page.locator('.home-start').getByRole('button', { name });
+      expect(await label.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }), `${name} at ${width}`).toBeLessThanOrEqual(2);
+    }
+    await page.goto('/#composition');
+    await page.getByRole('button', { name: 'Advanced analyses' }).click();
+    await expect(page.getByRole('region', { name: 'Data integration' })).toContainText('Add at least two studies');
+    await page.getByRole('button', { name: 'Find a page or an analysis' }).click();
+    await expect(page.getByRole('dialog', { name: 'Find' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Find' })).toBeFocused();
+    await page.keyboard.press('Escape');
+  }
 });

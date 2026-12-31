@@ -49,7 +49,7 @@ for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375
 
     await next(page, 'Compare groups').click();
     await expect(step).toHaveAccessibleName(/^Step 4: Compare groups/);
-    await expect(page.locator('#da-answer')).toHaveText('2 of 20 taxa differ between Case and Control');
+    await expect(page.locator('#da-answer')).toHaveText('2 of 20 taxa meet the agreement rule, Case vs Control');
     await expect(page.locator('.da-side.up')).toContainText('Higher in Case (1)');
     await expect(page.locator('.da-side.up li')).toContainText('Up1');
     await expect(page.locator('.da-side.down li')).toContainText('Down1');
@@ -138,7 +138,7 @@ test('a published study opens on the data check', async ({ page }) => {
 
 test('the example answers which taxa differ, and the table sorts all rows', async ({ page }) => {
   await page.goto('/#differential');
-  await expect(page.locator('#da-answer')).toHaveText('26 of 61 taxa differ between IBD and Control');
+  await expect(page.locator('#da-answer')).toHaveText('26 of 61 taxa meet the agreement rule, IBD vs Control');
   const table = page.locator('table[data-nosort]').filter({ hasText: 'RRA q' });
   await expect(table.locator('tbody tr')).toHaveCount(61);
   const sorted = table.locator('th[aria-sort=ascending]');

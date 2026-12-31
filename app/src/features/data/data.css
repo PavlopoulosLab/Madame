@@ -44,8 +44,10 @@
 .study-cards .result { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .study-cards .result h4 { margin: 0; }
 .study-cards p { margin: 0; font-size: 14px; }
-.study-cards .row { margin-top: auto; padding-top: 10px; }
-.study-cards .link-btn { font-size: 13.5px; min-height: 32px; }
+/* the button above the link in every card, at the foot, so that the buttons of a row of cards stand on one line */
+.study-cards .row { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 4px; margin-top: auto; padding-top: 10px; }
+.study-cards .btn { text-align: left; }
+.study-cards .link-btn { min-height: 28px; margin-left: -2px; font-size: 13.5px; text-align: left; }
 .try-row { align-items: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
 .try-row .chip { color: var(--ink); }
 .mgnify-results { margin-top: 26px; }
@@ -72,7 +74,6 @@
 .fold > summary h2 { display: inline; }
 .fold > summary .lede { margin: 2px 0 0 19px; }
 .fold[open] > summary { margin-bottom: 12px; }
-.fold .fields > .btn { min-height: 36px; }
 .tax-tree mark { background: var(--teal-soft); color: inherit; }
 .tax-tree .twisty { font-size: 11px; line-height: 1; }
 .tax-tree tbody tr { cursor: pointer; }

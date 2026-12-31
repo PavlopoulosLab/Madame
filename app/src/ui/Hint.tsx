@@ -48,7 +48,7 @@ export function Hint({ children, label = 'More about this' }: { children: ReactN
       <button type="button" className="hint-btn" aria-label={label} aria-expanded={!!open} aria-controls={id}
         onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setOpen((now) => now || 'hover'); }}
         onClick={() => { clearTimeout(wait.current); setOpen(open === 'pinned' ? false : 'pinned'); }}>
-        <svg viewBox="0 0 16 16" aria-hidden><path d="M8 7v4.5M8 4.4v.1" /></svg>
+        <svg viewBox="0 0 16 16" aria-hidden><path d="M6 6.4a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.3M8 11.6v.1" /></svg>
       </button>
       <span className="hint-pop" id={id} ref={pop} role="note" hidden={!open}>{children}</span>
     </span>

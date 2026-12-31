@@ -5,7 +5,7 @@ import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { viewOf, type TabId } from '../../app/navigation';
 import { moduleHasData } from '../../app/needs';
-import { leftOut, readTotals, worst, type DataCheck } from '../../lib/core/checks';
+import { leftOut, readTotals, openPoints, worst, type DataCheck } from '../../lib/core/checks';
 import { rankLabel } from '../../lib/core/process';
 import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
@@ -19,8 +19,8 @@ import './data.css';
 const Rarefaction = lazy(() => import('./Rarefaction'));
 const TaxonomyBrowser = lazy(() => import('./TaxonomyBrowser'));
 
-const ICON = { ok: '✓', warn: '!', stop: '✕' } as const;
-const WORD = { ok: 'Fine', warn: 'Look at this', stop: 'Problem' } as const;
+const ICON = { ok: '✓', info: 'i', warn: '!', stop: '✕' } as const;
+const WORD = { ok: 'Fine', info: 'Note', warn: 'Look at this', stop: 'Problem' } as const;
 /** checks that depend on how the samples were made */
 const OTHER: [TabId, string][] = [
   ['marker', 'You sequenced 16S, 18S or ITS: remove chloroplasts and mitochondria, correct copy numbers'],
@@ -32,7 +32,8 @@ const OTHER: [TabId, string][] = [
 
 export default function CheckData({ ctx }: { ctx: Ctx }) {
   const { dsAll, ds, proc, st } = ctx;
-  const { input: checks, design } = ctx.review, level = worst(checks), open = checks.filter((c) => c.level !== 'ok').length;
+  const { input: checks, design } = ctx.review, level = worst(checks), open = openPoints(ctx.review).filter((p) => p.from === 'input').length;
+  const impossible = design.level === 'none' && design.points > 0; // groups or a formula were chosen, but cannot be used
   const out = leftOut(ds, proc, st);
   const waiting = useWaitingFiles(dsAll);
   const example = datasetRef(dsAll).kind === 'example';
@@ -45,9 +46,9 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
         <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {proc.samples.length} of {dsAll.samples.length} samples and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : 'taxa'} (${rankLabel(ds, proc).toLowerCase()} level)`} are analysed. {level === 'warn' && 'You can go on. '}These checks look at the files, not at the study design.</p>
         <Checks ctx={ctx} checks={checks} />
       </section>
-      <section className={`card verdict ${design.level === 'none' ? 'unassessed' : design.level}`}>
-        <h2>{design.level === 'none' ? 'Study design: not assessed' : design.level === 'ok' ? 'Study design: no problems found' : `Study design: ${design.points} ${design.points === 1 ? 'point' : 'points'} to read`}</h2>
-        <p className="lede">{design.level === 'none' ? 'There is no comparison between groups yet, so nothing was checked. You can still explore the samples.' : <>For the comparison {ctx.contrast.title}. The list is made again when you change the groups or the filters. These checks cannot show that there were enough samples, or rule out confounding.</>}</p>
+      <section className={`card verdict ${impossible ? 'warn' : design.level === 'none' ? 'unassessed' : design.level}`}>
+        <h2>{design.level === 'none' && !impossible ? 'Study design: not assessed' : design.level === 'ok' ? 'Study design: no problems found' : `Study design: ${design.points} ${design.points === 1 ? 'point' : 'points'} to read`}</h2>
+        <p className="lede">{impossible ? 'The comparison you chose cannot be made, so the rest of the design was not assessed. You can still explore the samples.' : design.level === 'none' ? 'There is no comparison between groups yet, so nothing was checked. You can still explore the samples.' : <>For the comparison {ctx.contrast.title}. The list is made again when you change the groups or the filters. These checks cannot show that there were enough samples, or rule out confounding.</>}</p>
         {design.checks.length > 0 && <Checks ctx={ctx} checks={design.checks} />}
       </section>
       {out.length > 0 && (
@@ -80,7 +81,7 @@ function Checks({ ctx, checks }: { ctx: Ctx; checks: DataCheck[] }) {
   return (
     <ul className="check-list">
       {[...checks].sort((a, b) => Number(a.level === 'ok') - Number(b.level === 'ok')).map((c) => (
-        <li key={c.id + c.title} className={c.level}>
+        <li key={`${c.id} ${c.kind ?? ''}`} className={c.level}>
           <span className="check-icon" aria-hidden>{ICON[c.level]}</span>
           <div><b><span className="sr-only">{WORD[c.level]}: </span>{c.title}</b><p>{c.detail}</p></div>
           {c.action && <button className="btn small" onClick={() => (c.settings ? ctx.openSettings(c.settings) : c.goto === 'differential' ? ctx.open({ tab: 'differential', section: 'Study design checks' }) : ctx.goto(c.goto!))}>{c.action}</button>}
