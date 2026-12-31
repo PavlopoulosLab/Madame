@@ -23,12 +23,12 @@ export function Quick({ ctx }: { ctx: Ctx }) {
     window.addEventListener(FIND, show);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener(FIND, show); };
   }, []);
-  const word = q.trim().toLowerCase();
-  const analyses = word ? TOPICS.filter((t) => matchesName(`${t.label} ${t.words ?? ''}`, q)) : [];
+  const word = q.trim().toLowerCase(), named = !word || /[\p{L}\p{N}]/u.test(word); // a sign such as + is in no name of a page
+  const analyses = word && named ? TOPICS.filter((t) => matchesName(`${t.label} ${t.words ?? ''}`, q)) : [];
   const topics: Hit[] = analyses.map((t) => ({ key: `topic ${t.label}`, label: t.label, where: TABS.find((v) => v.id === t.tab)!.label, why: t.detail + (t.design && ctx.design ? ', which is set' : ''),
     go: () => { if (t.design && !ctx.design) { ctx.goto(t.tab); ctx.openSettings('compare'); } else ctx.open(t); } }));
   // a page found by its name comes first; one found by a word in its description says so, unless its analyses are listed already
-  const pages = TABS.filter((t) => matchesTool(t.id, q) && (!word || matchesName(t.label, q) || !analyses.some((a) => a.tab === t.id)))
+  const pages = TABS.filter((t) => named && matchesTool(t.id, q) && (!word || matchesName(t.label, q) || !analyses.some((a) => a.tab === t.id)))
     .sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)))
     .map((t): Hit & { named: boolean } => ({ key: t.id, label: t.label, where: workspaceOf(t.id)?.label ?? '', tool: t.id, why: t.blurb, named: !word || matchesName(t.label, q), go: () => ctx.goto(t.id) }));
   const things: Hit[] = !word ? [] : (['samples', 'taxa'] as const).flatMap((k) => ctx.proc[k].filter((x) => x.toLowerCase().includes(word)).slice(0, 6)

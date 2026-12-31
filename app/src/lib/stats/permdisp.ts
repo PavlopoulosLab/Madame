@@ -119,12 +119,14 @@ export function permdisp(D: number[][], labels: string[], perms = 999, seed = 1,
   const groupMean = byG.map((v) => v.reduce((s, x) => s + x, 0) / (v.length || 1));
   const groupMedian = byG.map((v) => (v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : NaN));
   const df1 = k - 1, df2 = N - k;
-  const F = k > 1 && df2 > 0 ? oneWayF(z, g, k) : NaN;
+  // the two samples of a pair lie equally far from its centre, so groups of up to two samples show no spread to compare with
+  const spread = (...groups: number[]) => Math.max(...groups) > 2;
+  const F = k > 1 && df2 > 0 && spread(...n) ? oneWayF(z, g, k) : NaN;
   const pParam = isFinite(F) ? fUpper(F, df1, df2) : isNaN(F) ? NaN : 0;
   // permutation of residuals from the group means (vegan: qr.resid of lm(distances ~ group))
   const resid = z.map((v, i) => v - groupMean[g[i]]);
   const pairs: [number, number][] = [];
-  for (let a = 0; a < k; a++) for (let b = a + 1; b < k; b++) if (n[a] > 0 && n[b] > 0 && n[a] + n[b] > 2) pairs.push([a, b]);
+  for (let a = 0; a < k; a++) for (let b = a + 1; b < k; b++) if (n[a] > 0 && n[b] > 0 && spread(n[a], n[b])) pairs.push([a, b]);
   const T0 = pairs.map(([a, b]) => pooledT(z, g, a, b));
   const geT = new Array(pairs.length).fill(0);
   let ge = 0;

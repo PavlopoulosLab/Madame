@@ -8,9 +8,10 @@
 // A file belongs to a sample (or to a genome) when its name contains that sample's (genome's) ID.
 import { leftOutNote, noValue, numberReader } from './numbers';
 import { parseGrid } from './parse';
+import { holdsId } from './strains';
 import type { Dataset, OmicsLayer } from './types';
 
-export interface ArgHit { gene: string; drugClass: string; mechanism: string; family: string; contig: string; owner: string; ownerKind: 'sample' | 'genome' | 'file'; identity?: number; coverage?: number; tool: string; reads?: number }
+export interface ArgHit { gene: string; drugClass: string; mechanism: string; family: string; contig: string; owner: string; ownerKind: 'sample' | 'genome' | 'file'; identity?: number; coverage?: number; tool: string; reads?: number; /** the file it was read from */ source?: string }
 export interface Resistome { hits: ArgHit[]; matrix?: { genes: string[]; samples: string[]; values: number[][]; unit: string }; plasmids: string[]; sources: string[] }
 
 export const emptyResistome = (): Resistome => ({ hits: [], plasmids: [], sources: [] });
@@ -26,7 +27,7 @@ const tidyMech = (s: string) => (s || 'unknown').split(';').map((x) => x.trim().
 /** Which sample or genome a file belongs to, from its name (longest ID contained in the name wins). */
 export function ownerOf(name: string, samples: string[], genomes: string[]): { owner: string; kind: ArgHit['ownerKind'] } {
   const base = name.replace(/\.(txt|tsv|csv|tab)$/i, '');
-  const pick = (ids: string[]) => ids.filter((id) => id && base.includes(id)).sort((a, b) => b.length - a.length)[0];
+  const pick = (ids: string[]) => ids.filter((id) => holdsId(base, id)).sort((a, b) => b.length - a.length)[0];
   const g = pick(genomes); if (g) return { owner: g, kind: 'genome' };
   const s = pick(samples); if (s) return { owner: s, kind: 'sample' };
   return { owner: base.replace(/[._-]?(rgi|amrfinder(plus)?|card|resfinder|args?|gene_mapping_data|overall_mapping_stats).*$/i, '') || base, kind: 'file' };
@@ -47,7 +48,8 @@ export function sniffResistome(text: string): ResistomeFile {
 /** Parse one resistome file; hits get the owner (sample or genome) of the file. */
 export function addResistomeFile(r: Resistome, text: string, name: string, samples: string[], genomes: string[]): { res: Resistome; kind: string; n: number; notes: string[] } {
   const kind = sniffResistome(text);
-  const res: Resistome = { hits: [...r.hits], matrix: r.matrix, plasmids: [...r.plasmids], sources: [...r.sources, name] };
+  const res: Resistome = { hits: r.hits.filter((h) => h.source !== name), matrix: r.matrix, plasmids: [...r.plasmids], sources: r.sources.includes(name) ? r.sources : [...r.sources, name] };
+  const before = res.hits.length; // a file that is loaded again takes the place of its earlier hits
   const g = parseGrid(text);
   const num = numberReader(g);
   const { owner, kind: ok } = ownerOf(name, samples, genomes);
@@ -102,6 +104,7 @@ export function addResistomeFile(r: Resistome, text: string, name: string, sampl
   } else {
     throw new Error(`${name}: not recognised as RGI output (main or bwt), AMRFinderPlus output, a genes × samples ARG table with a class column, or a geNomad plasmid summary.`);
   }
+  for (const h of res.hits.slice(before)) h.source = name;
   return { res, kind: kind!, n, notes };
 }
 
@@ -115,7 +118,7 @@ export function resistomeMatrix(r: Resistome, ds: Dataset): { genes: string[]; m
   const gi = new Map(genes.map((g, i) => [g, i]));
   const values = genes.map(() => new Array(ds.samples.length).fill(0));
   const si = new Map(ds.samples.map((s, j) => [s, j]));
-  const reads = r.hits.some((h) => h.reads !== undefined);
+  const reads = r.hits.some((h) => h.reads !== undefined), whole = r.hits.every((h) => h.reads === undefined || Number.isInteger(h.reads)); // RPKM, TPM and the like are not reads
   const byGenome = r.hits.filter((h) => h.ownerKind === 'genome');
   if (byGenome.length) {
     const fi = new Map(ds.features.map((f, i) => [f, i]));
@@ -123,7 +126,7 @@ export function resistomeMatrix(r: Resistome, ds: Dataset): { genes: string[]; m
     for (const h of byGenome) { const i = fi.get(h.owner); if (i === undefined) continue; ds.samples.forEach((_, j) => (values[gi.get(h.gene)!][j] += (ds.counts[i][j] / tot[j]) * 1e6)); }
   }
   for (const h of r.hits) if (h.ownerKind !== 'genome') { const j = si.get(h.owner); if (j !== undefined) values[gi.get(h.gene)!][j] += h.reads ?? 1; }
-  return { genes, meta, values, unit: byGenome.length ? 'genome-weighted copies per million' : reads ? 'reads' : 'gene hits' };
+  return { genes, meta, values, unit: byGenome.length ? 'genome-weighted copies per million' : reads ? (whole ? 'reads' : 'abundance as in the file') : 'gene hits' };
 }
 
 /** The resistome as a dataset (genes as features, drug class → mechanism → gene family → gene), so every view can use it. */

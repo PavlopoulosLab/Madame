@@ -1,7 +1,7 @@
 // Co-occurrence networks from compositional data, module detection and network export formats.
 import { toTsv } from '../io/export';
 import type { Processed } from '../core/types';
-import { bh, mulberry32, normCdf, tTwoSided } from '../stats/stats';
+import { bh, mulberry32, tTwoSided, zTwoSided } from '../stats/stats';
 import { sparcc } from './sparcc';
 
 export type Assoc = 'clr-pearson' | 'spearman' | 'rho' | 'sparcc';
@@ -142,14 +142,14 @@ export function differentialAssociations(A: Net, B: Net, minAbs: number): { pair
   const idA = new Map(A.nodes.map((n, k) => [n.id, k]));
   const wB = new Map(B.pairs.map((x) => [`${B.nodes[x.a].id}\u241f${B.nodes[x.b].id}`, x.w]));
   const out: DiffPair[] = [];
-  const atanh = (r: number) => 0.5 * Math.log((1 + Math.min(0.999999, r)) / (1 - Math.max(-0.999999, r)));
+  const atanh = (r: number) => Math.atanh(Math.max(-0.999999, Math.min(0.999999, r)));
   const se = Math.sqrt(1 / Math.max(1, A.nSamples - 3) + 1 / Math.max(1, B.nSamples - 3));
   for (const x of A.pairs) {
     const a = A.nodes[x.a].id, b = A.nodes[x.b].id;
     const w2 = wB.get(`${a}\u241f${b}`) ?? wB.get(`${b}\u241f${a}`);
     if (w2 === undefined || !idA.has(a)) continue;
     const z = (atanh(x.w) - atanh(w2)) / se;
-    const p = 2 * (1 - normCdf(Math.abs(z)));
+    const p = zTwoSided(z);
     const inA = Math.abs(x.w) >= minAbs, inB = Math.abs(w2) >= minAbs;
     const kind: DiffPair['kind'] = inA !== inB ? (inB ? 'gained' : 'lost') : x.w * w2 < 0 ? 'sign flip' : Math.abs(w2) > Math.abs(x.w) ? 'stronger' : 'weaker';
     out.push({ a, b, wA: x.w, wB: w2, delta: w2 - x.w, z, p, q: 1, kind });

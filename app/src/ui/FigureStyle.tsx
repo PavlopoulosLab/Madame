@@ -43,19 +43,20 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
   useLayoutEffect(() => {
     const el = root.current;
     if (!el || isDefaultStyle(s)) return;
-    const mem = new WeakMap<Element, Mem>();
+    const mem = new WeakMap<Element, Mem>(), widths = new WeakMap<SVGElement, { own: [string, string, string]; applied: string }>();
     const touch = (node: Element) => {
       const m = mem.get(node) ?? {};
       const tag = node.tagName.toLowerCase();
       const st = (node as SVGElement).style;
       if (tag === 'text' || tag === 'tspan') {
-        // original size: our record if the current value is ours, else the attribute or computed size
+        // original size: our record if the current value is ours, else the attribute or computed size; a part of a text
+        // (tspan) without a size of its own follows the text around it
         let orig: number;
         if (m.font && st.fontSize === m.font[1]) orig = m.font[0];
         else { st.fontSize = ''; orig = parseFloat(node.getAttribute('font-size') || '') || parseFloat(getComputedStyle(node).fontSize) || 12; }
         const inAxis = !!node.closest('.axis');
         const v = `${(orig * s.text * (inAxis ? s.axis : 1)).toFixed(2)}px`;
-        if (tag === 'text' || !node.getAttribute('font-size')) st.fontSize = v;
+        if (tag === 'text' || node.getAttribute('font-size')) st.fontSize = v;
         m.font = [orig, st.fontSize];
         if (s.bold) st.fontWeight = '700'; else if (st.fontWeight === '700') st.fontWeight = '';
       }
@@ -85,7 +86,11 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
       el.querySelectorAll('svg *').forEach(touch);
       svgs().forEach((sv) => {
         sv.style.fontFamily = FONTS[s.font] || '';
-        if (s.width !== 100) { sv.style.maxWidth = `${s.width}%`; sv.style.marginInline = 'auto'; sv.style.display = 'block'; } else { sv.style.maxWidth = ''; }
+        if (s.width === 100) return;
+        // the chart may have a greatest width of its own: it shrinks from there, and gets it back when the style is reset
+        const was = widths.get(sv), own = was && sv.style.maxWidth === was.applied ? was.own : [sv.style.maxWidth, was?.own[1] ?? sv.style.marginInline, was?.own[2] ?? sv.style.display] as [string, string, string];
+        sv.style.maxWidth = /px$/.test(own[0]) ? `min(${(parseFloat(own[0]) * s.width) / 100}px, ${s.width}%)` : `${s.width}%`; sv.style.marginInline = 'auto'; sv.style.display = 'block';
+        widths.set(sv, { own, applied: sv.style.maxWidth });
       });
       el.querySelectorAll<HTMLElement>('.legend').forEach((lg) => {
         lg.style.fontSize = s.legend !== 1 ? `${(12 * s.legend).toFixed(1)}px` : '';
@@ -114,7 +119,7 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
         if (m.op && node.getAttribute('fill-opacity') === m.op[1]) { if (m.op[0]) node.setAttribute('fill-opacity', m.op[0]); else node.removeAttribute('fill-opacity'); }
         if (node.classList.contains('gridline')) st.display = '';
       });
-      svgs().forEach((sv) => { sv.style.fontFamily = ''; sv.style.maxWidth = ''; });
+      svgs().forEach((sv) => { sv.style.fontFamily = ''; const w = widths.get(sv); if (!w) return; if (sv.style.maxWidth === w.applied) sv.style.maxWidth = w.own[0]; [, sv.style.marginInline, sv.style.display] = w.own; });
       el.querySelectorAll<HTMLElement>('.legend').forEach((lg) => { lg.style.fontSize = lg.style.display = lg.style.order = lg.style.fontWeight = ''; lg.querySelectorAll('i').forEach((i) => { (i as HTMLElement).style.width = (i as HTMLElement).style.height = ''; }); });
       el.style.display = el.style.flexDirection = '';
     };

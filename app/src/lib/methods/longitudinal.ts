@@ -41,7 +41,8 @@ export function structure(ds: Dataset, samples: string[], spec: LongSpec): LongS
   const present = raw.filter((x) => !isMissing(x));
   const numericTime = present.length > 0 && (fieldType(raw) === 'numeric' || present.every((x) => !isNaN(Number(x))));
   const hasTime = (x: string) => !isMissing(x) && !(numericTime && isNaN(Number(x)));
-  const times = [...new Set(present.filter(hasTime))];
+  // one label per time: "1" and "1.0" are the same day
+  const times = [...new Map(present.filter(hasTime).map((x) => [numericTime ? Number(x) : x, x])).values()];
   const labels = numericTime ? times.sort((a, b) => Number(a) - Number(b)) : times.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const tval = (x: string) => (numericTime ? Number(x) : labels.indexOf(x));
   const bySubject = new Map<string, Subject>();

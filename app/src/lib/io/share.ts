@@ -80,10 +80,15 @@ export async function decodeState(token: string): Promise<ShareState> {
   if (token.length > 3000000 || !/^[01]\.[a-zA-Z0-9_-]+$/.test(token)) throw Error('Invalid shared settings link.');
   const [ver, body] = token.split('.', 2);
   if (!body) throw new Error('This shared link is incomplete.');
-  const bytes = unb64url(body);
-  const raw = ver === '1' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
-  if (raw.length > 2**21) throw Error('Shared settings exceed 2 MiB.');
-  const st = JSON.parse(new TextDecoder().decode(raw));
+  let st;
+  try {
+    const bytes = unb64url(body);
+    const raw = ver === '1' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+    if (raw.length > 2**21) throw Error('Shared settings exceed 2 MiB.');
+    st = JSON.parse(new TextDecoder().decode(raw));
+  } catch (e) { // messages and mail programs cut long links
+    throw /2 MiB/.test((e as Error).message) ? e : new Error('This shared link is incomplete or damaged. Copy all of it, or ask for it again.');
+  }
   if (st?.v !== 1 || !st.settings) throw new Error('Unsupported shared-link version.');
   if (!st.dataset || typeof st.settings !== 'object' || Array.isArray(st.settings) ||
       !Array.isArray(st.selected) || !st.selected.every((x:unknown)=>typeof x==='string') ||

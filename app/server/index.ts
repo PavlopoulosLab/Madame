@@ -202,16 +202,23 @@ const relay = (res: ServerResponse, url: string, srascout: boolean, ip: string) 
 
 const MGNIFY = 'https://www.ebi.ac.uk/metagenomics/api/v1';
 
+// during maintenance the service can answer with a page instead of data
+const notMgnify = () => new ApiError(502, 'MGnify did not answer as expected; try again later.');
+function mgnifyData(a: Answer): any { try { return JSON.parse(a.body.toString())?.data; } catch { throw notMgnify(); } }
+
 async function mgnifyStudy(acc: string, ip: string, gone: AbortSignal) {
   if (!/^[A-Za-z0-9_.-]{4,40}$/.test(acc)) throw new ApiError(400, 'Invalid accession');
   const whole = (a: Answer) => { if (a.rest) throw new ApiError(502, 'The answer of MGnify is too large.'); return a; };
   const s = await upstream(`${MGNIFY}/studies/${encodeURIComponent(acc)}`, false, ip, gone, whole);
   if (s.status === 404) throw new ApiError(404, `${acc} was not found. Check the accession. Very recent MGnify studies can also be missing from the interface that MADAME uses.`);
   if (s.status >= 400) throw new ApiError(502, `MGnify answered ${s.status}`);
-  const study = JSON.parse(s.body.toString()).data;
+  const study = mgnifyData(s);
+  if (!study?.id || !study.attributes) throw notMgnify();
   const d = await upstream(`${MGNIFY}/studies/${study.id}/downloads?page_size=100`, false, ip, gone, whole);
-  const downloads = (JSON.parse(d.body.toString()).data as any[])
-    .filter((x) => x.attributes['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(x.attributes['file-format']?.name || ''))
+  const files = mgnifyData(d);
+  if (!Array.isArray(files)) throw notMgnify();
+  const downloads = files
+    .filter((x) => x?.links?.self && x.attributes?.['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(x.attributes['file-format']?.name || ''))
     .map((x) => ({ label: x.attributes.description?.label, pipeline: x.relationships?.pipeline?.data?.id, file: String(x.links.self).split('/').pop(), url: x.links.self }));
   return {
     accession: study.id, query: acc, name: study.attributes['study-name'], bioproject: study.attributes.bioproject, secondaryAccession: study.attributes['secondary-accession'],
@@ -346,6 +353,8 @@ function start() {
   const server = createServer((req, res) => {
     handle(req, res).catch((e: unknown) => {
       if (res.destroyed) return; // the client has left, or was cut off in the middle of an answer
+      // fetch fails with these when another service cannot be reached, or stops in the middle of its answer
+      if (e instanceof TypeError && /^(fetch failed|terminated)$/.test(e.message)) e = new ApiError(502, 'The other service could not be reached; try again later.');
       const status = e instanceof ApiError ? e.status : 500;
       if (status === 500) console.error(e);
       // internal errors are logged, not echoed (messages can contain file paths)

@@ -2,6 +2,7 @@
 // each against null models, with the interaction matrix drawn in nested order and coloured by module.
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { widest } from '../explore/chart';
 import { hostsOf } from '../../lib/core/virome';
 import { download, toTsv } from '../../lib/io/export';
 import { barberQ } from '../../lib/stats/bipartiteNet';
@@ -37,8 +38,9 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
   const ro = rdeg.map((d, i) => [d, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[1]);
   const co = cdeg.map((d, j) => [d, j]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[1]);
   const cell = Math.max(3, Math.min(12, Math.floor(560 / Math.max(mat.rows.length, 1))));
-  const ml = 10, mt = 120, cw = narrow ? Math.max(14, Math.min(22, (PHONE_W - ml - 60) / co.length)) : 22;
-  const W = ml + co.length * cw + 60, H = mt + ro.length * cell + 10;
+  const names = co.map((j) => `${trunc(mat.cols[j], 22)} (${cdeg[j]})`), long = widest(names); // the names are turned by 55 degrees
+  const ml = 10, mt = Math.max(120, 14 + long * 0.82), cw = narrow ? Math.max(14, Math.min(22, (PHONE_W - ml - 60) / co.length)) : 22;
+  const W = ml + co.length * cw + Math.max(60, 14 + long * 0.58), H = mt + ro.length * cell + 10;
   const generalists = rdeg.filter((d) => d > 1).length;
   return (
     <div className="card">
@@ -53,7 +55,7 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
         {busy && <TaskProgress label="Null models (499 curveball matrices for NODF, 99 for modularity)" progress={nullsTask.progress} />}
         {nullsTask.error && <div className="note" role="alert">{nullsTask.error}</div>}
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Phage–host interaction matrix" className={narrow && W <= PHONE_W ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
-          {co.map((j, k) => <text key={j} transform={`translate(${ml + k * cw + cw / 2 + 3},${mt - 6}) rotate(-55)`} fontSize={11}>{trunc(mat.cols[j], 22)} ({cdeg[j]})</text>)}
+          {co.map((j, k) => <text key={j} transform={`translate(${ml + k * cw + cw / 2 + 3},${mt - 6}) rotate(-55)`} fontSize={11}>{names[k]}</text>)}
           {ro.map((i, y) => co.map((j, x) => {
             if (!mat.M[i][j]) return <rect key={`${i}-${j}`} x={ml + x * cw} y={mt + y * cell} width={cw - 1} height={Math.max(1, cell - 1)} fill="var(--panel-2)" />;
             const same = res.mod.rowModule[i] === res.mod.colModule[j];

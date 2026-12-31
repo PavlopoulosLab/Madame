@@ -307,6 +307,7 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
           <table className="data"><thead><tr><th>ASV</th><th>Taxonomy</th><th>Share here</th><th>Share there</th></tr></thead>
             <tbody>{match.rows.slice(0, 200).map((r) => <tr key={r.id}><td><code>{trunc(r.id, 13)}</code></td><td>{r.taxonomy}</td><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td></tr>)}</tbody></table>
         </div>
+        {match.rows.length > 200 && <p className="small muted">The first 200 of {match.rows.length.toLocaleString('en-US')} shared ASVs are listed.</p>}
       </>)}
       <div className="row">
         <FileButton kind="table" className={'btn' + (match ? '' : ' primary')} onFiles={([f]) => compare(f)}>{match ? 'Choose another table' : 'Choose the other table'}</FileButton>

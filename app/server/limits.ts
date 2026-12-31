@@ -28,6 +28,9 @@ export function uploadBudget(total: number, perAddress: number) {
   };
 }
 
+/** Text without the mark that some Windows programs write first. */
+export const utf8 = (body: Buffer) => body.toString('utf8').replace(/^\ufeff/, '');
+
 const MAX_NESTED = 1_000_000;
 
 /** Reads the JSON of an upload. In memory each {} or [] takes many times its two bytes, so one upload full of them could
@@ -36,7 +39,7 @@ export function parseJson(body: Buffer, message: string): any {
   let nested = 0;
   for (let i = 0; i < body.length; i++) if (body[i] === 0x7b || body[i] === 0x5b) nested++; // { and [
   if (nested > MAX_NESTED) throw new ApiError(413, 'The JSON has more than a million objects and lists.');
-  try { return JSON.parse(body.toString('utf8')); } catch { throw new ApiError(400, message); }
+  try { return JSON.parse(utf8(body)); } catch { throw new ApiError(400, message); }
 }
 
 /** Runs the tasks it is given one after another. */

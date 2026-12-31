@@ -79,7 +79,7 @@ function ContaminationCheck({ ctx }: { ctx: Ctx }) {
     setMockV(role === 'mock' ? [...mockV, v] : mockV.filter((x) => x !== v));
   };
   const noun = rowsNoun(dsAll, proc, flagged.length), found = result.rows.length > 0;
-  const fieldOptions = dsAll.metaFields.map((f) => <option key={f}>{f}</option>);
+  const fieldOptions = dsAll.metaFields.map((f) => <option key={f} value={f}>{f}</option>);
   const example = <button className="btn" onClick={() => { ctx.loadDataset(lowBiomassDataset()); ctx.goto('qc'); }}>Load the low-biomass example</button>;
   if (!dsAll.metaFields.length) return (
     <section className="card">
@@ -105,7 +105,7 @@ function ContaminationCheck({ ctx }: { ctx: Ctx }) {
           <Field label="Score threshold"><NumberField label="Score threshold" min={0.01} max={0.5} step={0.01} value={threshold} onCommit={setThreshold} /></Field>
         </div>
         {field && <div className={values.length > 12 ? 'scroll' : undefined}><div className="fields">{values.map((v) =>
-          <Field key={v} label={`${v || '(empty)'} (${dsAll.samples.filter((s) => (dsAll.metadata[s]?.[field] ?? '') === v).length} samples)`}>
+          <Field key={v} label={`${v || '(empty)'} (${dsAll.samples.filter((s) => (dsAll.metadata[s]?.[field] ?? '') === v).length} ${dsAll.samples.filter((s) => (dsAll.metadata[s]?.[field] ?? '') === v).length === 1 ? 'sample' : 'samples'})`}>
             <select value={negV.includes(v) ? 'neg' : mockV.includes(v) ? 'mock' : 'sample'} onChange={(e) => setRole(v, e.target.value as Role)}>
               <option value="sample">Sample</option><option value="neg">Negative control (blank)</option><option value="mock">Mock community</option>
             </select>
@@ -166,7 +166,7 @@ function LibrarySizes({ proc, types }: { proc: ReturnType<typeof processDataset>
 
 function ScoreHistogram({ rows, threshold, method }: { rows: DecontamRow[]; threshold: number; method: DecontamMethod }) {
   const narrow = useNarrow(), W = narrow ? PHONE_W : WIDE;
-  const scores = rows.map((r) => (method === 'either' || method === 'both' ? Math.min(r.pFreq ?? 1, r.pPrev ?? 1) : r.p)).filter((v): v is number => v !== null);
+  const scores = rows.map((r) => (method === 'either' ? Math.min(r.pFreq ?? 1, r.pPrev ?? 1) : method === 'both' ? Math.max(r.pFreq ?? 1, r.pPrev ?? 1) : r.p)).filter((v): v is number => v !== null);
   const bins = 25, H = 260, m = { l: 40, r: 10, t: 10, b: 48 };
   const counts = new Array(bins).fill(0);
   scores.forEach((s) => counts[Math.min(bins - 1, Math.floor(s * bins))]++);
@@ -280,7 +280,7 @@ function MockPanel({ proc, mocks }: { proc: ReturnType<typeof processDataset>; m
       tools={<Seg value={preset} options={[{ value: 'zymo', label: 'ZymoBIOMICS D6300' }, { value: 'custom', label: 'Own list' }]} onChange={setPreset} />}
       onCsv={() => download('mock_qc.tsv', toTsv(['sample', 'detected', 'expected_taxa', 'unexpected_share', 'bray_curtis_to_expected'], res.map((r) => [r.sample, r.detected, keys.length, r.unexpectedShare, r.bc])))}>
       {preset === 'custom' && <Field label="Expected shares, one taxon per line (Bacillus=0.174)"><textarea rows={8} value={custom} onChange={(e) => setCustom(e.target.value)} /></Field>}
-      <div className="split">
+      {preset === 'zymo' && !proc.unranked && proc.rank !== 'Genus' && res.every((r) => !r.detected) ? <Empty text="The composition of this mock community is known per genus. Choose the genus level above to compare it, or enter your own list." /> : <><div className="split">
         <svg viewBox={`0 0 ${width} ${H}`} className={narrow && width <= PHONE_W ? 'fit-plot' : undefined} width={width} role="img" aria-label="Mock community composition">
           {[0, 0.5, 1].map((t) => <g key={t} className="axis"><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{t * 100}%</text><line className="gridline" x1={m.l} x2={m.l + cols.length * (bw + gap)} y1={y(t)} y2={y(t)} /></g>)}
           {cols.map((c, k) => {
@@ -300,7 +300,7 @@ function MockPanel({ proc, mocks }: { proc: ReturnType<typeof processDataset>; m
           <tbody>{res.map((r) => <tr key={r.sample}><td>{r.sample}</td><td>{r.detected} of {keys.length}</td><td>{r.unexpectedShare > 0.01 ? <b>{fmtPct(r.unexpectedShare)}</b> : fmtPct(r.unexpectedShare)}</td><td>{r.bc.toFixed(3)}</td></tr>)}</tbody>
         </table>
       </div>
-      <div className="legend">{keys.map((k, i) => <span key={k}><i style={{ background: TAXON_COLORS[i % TAXON_COLORS.length] }} />{k}</span>)}<span><i style={{ background: OTHER_COLOR }} />not in the mock</span></div>
+      <div className="legend">{keys.map((k, i) => <span key={k}><i style={{ background: TAXON_COLORS[i % TAXON_COLORS.length] }} />{k}</span>)}<span><i style={{ background: OTHER_COLOR }} />not in the mock</span></div></>}
     </Figure>
   );
 }

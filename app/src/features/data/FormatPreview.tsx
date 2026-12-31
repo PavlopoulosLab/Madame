@@ -21,7 +21,7 @@ const SLOTS: Record<Slot, { topic: string; rule: string; also: string; example?:
     also: 'Lineages from SILVA, Greengenes(2), GTDB, UNITE, PR2 and MetaPhlAn are recognised.' },
   tree: { topic: 'format-tree', rule: 'A rooted Newick tree whose tip labels are the feature IDs of the table.',
     also: 'QIIME 2 rooted-tree export, FastTree or IQ-TREE output. Enables UniFrac and Faith\'s PD.' },
-  viral: { topic: 'format-virome', rule: 'Annotation tables whose first column is the vOTU / contig ID used in the abundance table. Add them one at a time.', example: VIRAL_EXAMPLE,
+  viral: { topic: 'format-virome', rule: 'Annotation tables whose first column is the vOTU / contig ID used in the abundance table. You can add several.', example: VIRAL_EXAMPLE,
     also: 'geNomad *_virus_summary.tsv (shown), CheckV quality_summary.tsv, iPHoP Host_prediction_to_genus, BACPHLIP / PhaTYP lifestyle, vConTACT2 clusters.' },
 };
 

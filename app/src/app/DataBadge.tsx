@@ -4,7 +4,7 @@ import { useEffect, useId } from 'react';
 import type { Ctx } from './context';
 import { usePopover } from './usePopover';
 import { MEASURES, measureOf } from '../lib/core/types';
-import { CommunityStrip } from '../ui';
+import { CommunityStrip, samplesOf } from '../ui';
 
 export function DataBadge({ ctx, source }: { ctx: Ctx; source: string }) {
   const { dsAll, proc, groups, levels, st } = ctx, { open, setOpen, box, button } = usePopover(), id = useId();
@@ -13,9 +13,9 @@ export function DataBadge({ ctx, source }: { ctx: Ctx; source: string }) {
   const n = proc.samples.length, all = dsAll.samples.length;
   return (
     <div className="data-menu" ref={box}>
-      <button ref={button} className="data-badge" title={dsAll.name} aria-label={`Open data: ${dsAll.name}, ${n} samples, ${source}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button ref={button} className="data-badge" title={dsAll.name} aria-label={`Open data: ${dsAll.name}, ${samplesOf(n)}, ${source}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <CommunityStrip proc={proc} groups={groups} levels={levels} />
-        <span><b>{dsAll.name}</b><small>{n} samples, {source}</small></span>
+        <span><b>{dsAll.name}</b><small>{samplesOf(n)}, {source}</small></span>
       </button>
       {open && <div className="session-panel data-panel" id={id} data-panel>
         <h2>{dsAll.name}</h2>

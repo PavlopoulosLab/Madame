@@ -156,7 +156,9 @@ main { overflow-wrap: break-word; } /* a long address or taxon name wraps instea
 .card[data-fold=open] > div.fold { display: contents; } /* the arrow stands beside the section: it is no column of a section in two columns */
 .card.grid2 > .fold { grid-column: 1 / -1; }
 .card[data-fold=closed] > :not(.fold), .card[data-closed]:not([data-fold]) > * { display: none; }
-.fold > button { position: absolute; left: -27px; top: 1px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+/* above the title, whose frame would take the tap on a phone, and below an explanation beside it */
+.card .hint-btn { z-index: 2; }
+.fold > button { position: absolute; z-index: 1; left: -27px; top: 1px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 :is(.page, .subtab) > .card + .card > .fold > button, .subtabs + .card > .fold > button { top: 29px; } /* below the line between two sections */
 .fold > button:hover, .fold h2 button:hover { background: var(--panel-2); color: var(--ink); }
 .fold .chevron { transition: rotate .15s; }
@@ -166,7 +168,7 @@ main { overflow-wrap: break-word; } /* a long address or taxon name wraps instea
 .page > .card[data-fold=closed] + .card, .subtab > .card[data-fold=closed] + .card, .page > .card + .card[data-fold=closed], .subtab > .card + .card[data-fold=closed] { margin-top: 14px; padding-top: 14px; }
 :is(.page, .subtab) > .card[data-fold=closed] + .card > .fold > button { top: 15px; }
 .fold-all { display: flex; gap: 14px; }
-@media print { .fold > button { display: none; } }
+@media print { .fold > button, .topbar { display: none; } } /* paper has no buttons, and the white names of the bar would be lost on it */
 
 .busy-strip { position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; background: rgb(0 0 0 / .12); }
 .busy-strip i { display: block; height: 100%; background: var(--tape); transition: width .2s; }

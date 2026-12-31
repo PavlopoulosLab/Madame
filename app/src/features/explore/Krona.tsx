@@ -16,9 +16,12 @@ const sourceTree = (proc: Processed, groups: Map<string, number[]>, s: Source): 
 export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] }) {
   const { proc, st, levels } = ctx;
   const [focus, setFocus] = useState('');
-  const [left, setLeft] = useState<Source>(pair ? {kind:'sample',key:pair[0]} : { kind: 'group', key: st.groupA || levels[0] });
-  const [right, setRight] = useState<Source>(pair ? {kind:'sample',key:pair[1]} : { kind: 'group', key: st.groupB || levels[1] || levels[0] });
+  const [chosenLeft, setLeft] = useState<Source>(pair ? {kind:'sample',key:pair[0]} : { kind: 'group', key: st.groupA || levels[0] });
+  const [chosenRight, setRight] = useState<Source>(pair ? {kind:'sample',key:pair[1]} : { kind: 'group', key: st.groupB || levels[1] || levels[0] });
   const [single, setSingle] = useState(!!pair && pair[0]===pair[1]);
+  // a group or a sample can be gone after another grouping field, comparison or filter was chosen
+  const shown = (s: Source, level: string): Source => ((s.kind === 'group' ? ctx.groups.has(s.key) : proc.samples.includes(s.key)) ? s : { kind: 'group', key: level });
+  const left = shown(chosenLeft, st.groupA || levels[0]), right = shown(chosenRight, st.groupB || levels[1] || levels[0]);
 
   // colour by phylum (depth 1), stable across both panels
   const phylumColor = useMemo(() => {
@@ -28,8 +31,8 @@ export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] 
     return new Map(order.map((ph, k) => [ph, TAXON_COLORS[k % TAXON_COLORS.length]]));
   }, [proc, ctx.palette]);
 
-  const leftTree = useMemo(() => sourceTree(proc, ctx.groups, left), [proc, ctx.groups, left]);
-  const rightTree = useMemo(() => (single ? null : sourceTree(proc, ctx.groups, right)), [proc, ctx.groups, right, single]);
+  const leftTree = useMemo(() => sourceTree(proc, ctx.groups, left), [proc, ctx.groups, left.kind, left.key]);
+  const rightTree = useMemo(() => (single ? null : sourceTree(proc, ctx.groups, right)), [proc, ctx.groups, right.kind, right.key, single]);
 
   const path = focus ? focus.split('|') : [];
   const title = (s: Source) => (s.kind === 'group' ? levelName(s.key) : s.key);
@@ -56,12 +59,12 @@ export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] 
           </nav>
         )}
         <div className={single ? undefined : 'grid2'}>
-          <div>
+          <div data-panel={title(left)}>
             <div className="figure-tools">{sourceSelect(left, setLeft, 'Left panel')}</div>
             <Sunburst ctx={ctx} tree={leftTree} focus={focus} setFocus={setFocus} color={phylumColor} />
           </div>
           {rightTree && (
-            <div>
+            <div data-panel={title(right)}>
               <div className="figure-tools">{sourceSelect(right, setRight, 'Right panel')}</div>
               <Sunburst ctx={ctx} tree={rightTree} focus={focus} setFocus={setFocus} color={phylumColor} />
             </div>
@@ -120,13 +123,13 @@ function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node;
   const sel = ctx.selected;
   return (
     <svg viewBox={`${-S / 2} ${-S / 2} ${S} ${S}`} className={narrow ? 'fit-plot' : undefined} width={S} style={{ margin: '0 auto' }} role="img" aria-label="Sunburst">
-      {nodes.map((d) => {
+      {nodes.map((d, k) => {
         const a0 = angle(d.x0), a1 = angle(d.x1);
         const mid = (a0 + a1) / 2;
         const rMid = HOLE + (d.depth - f.depth - 0.5) * ring;
         const lab = fitLabel(d.data.name, a0, a1, rMid, ring, narrow ? 11 : 10);
         const isSel = sel.has(d.data.name) && !d.children;
-        const pid = `${uid}-${d.data.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+        const pid = `${uid}-${k}`;
         return (
           <g key={d.data.id}>
             <path d={arc(d) || ''} fill={fill(d)} stroke={isSel ? 'var(--ink)' : 'var(--panel)'} strokeWidth={isSel ? 2 : 0.6} style={{ cursor: 'pointer' }}

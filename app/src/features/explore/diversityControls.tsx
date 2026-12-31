@@ -26,8 +26,8 @@ export function DistancePick({ ctx, value, onChange }: { ctx: Ctx; value: Distan
     <select ref={pick} className="input" value={v} onChange={(e) => { lastPicked = onChange; onChange(e.target.value as Distance); }} onBlur={(e) => { if (e.relatedTarget) lastPicked = null; }} aria-label="Distance"
       title={ctx.div.phylo ? `UniFrac uses the ${ctx.div.phylo.kind === 'phylogeny' ? 'uploaded phylogeny' : 'taxonomy tree (one unit per rank)'} at feature level` : 'Add a Newick tree on the Load data page for UniFrac'}>
       {!opts.includes(v) && <option disabled value={v}>{v} unavailable</option>}
-      <optgroup label="Abundance-based">{opts.filter((d) => !d.includes('UniFrac')).map((d) => <option key={d}>{d}</option>)}</optgroup>
-      {opts.some((d) => d.includes('UniFrac')) && <optgroup label={ctx.div.phylo?.kind === 'phylogeny' ? 'Phylogenetic' : 'Taxonomic tree'}>{opts.filter((d) => d.includes('UniFrac')).map((d) => <option key={d}>{d}</option>)}</optgroup>}
+      <optgroup label="Abundance-based">{opts.filter((d) => !d.includes('UniFrac')).map((d) => <option key={d} value={d}>{d}</option>)}</optgroup>
+      {opts.some((d) => d.includes('UniFrac')) && <optgroup label={ctx.div.phylo?.kind === 'phylogeny' ? 'Phylogenetic' : 'Taxonomic tree'}>{opts.filter((d) => d.includes('UniFrac')).map((d) => <option key={d} value={d}>{d}</option>)}</optgroup>}
     </select>
     {p?.hasPhylogeny && v.includes('UniFrac') && (
       <select className="input" value={ctx.st.tree ?? 'phylogeny'} onChange={(e) => ctx.setSt({ tree: e.target.value as 'phylogeny' | 'taxonomy' })} aria-label="Tree">

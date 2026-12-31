@@ -162,7 +162,7 @@ With an effect:
 
 The rarefied tables keep about 146 OTUs after the prevalence filter, the others about 206. Their sensitivities therefore have different denominators and must not be compared.
 
-This is the most serious finding. In sparse, shallow tables, depth decides how many zeros a group has. The zeros become differences in all four methods. At 2:1 two votes give a false call in two of three tables; the app now warns when mean depth differs by more than 1.5-fold. At 1.5:1 the share is already 12.5%. Three votes reduce the damage but do not remove it. Rarefying all samples to the same depth before the analysis removes it (tested at 4:1). The app does not offer this for these tests: the normalisation "rarefy" changes the plots, while `runDA` reads the unrarefied counts. In the deep stool template the problem is smaller.
+This is the most serious finding. In sparse, shallow tables, depth decides how many zeros a group has. The zeros become differences in all four methods. At 2:1 two votes give a false call in two of three tables; at 1.5:1 the share is already 12.5%. When the app warns is evaluated below (“When does a difference in read depth deserve a warning?”). Three votes reduce the damage but do not remove it. Rarefying all samples to the same depth before the analysis removes it (tested at 4:1). The app does not offer this for these tests: the normalisation "rarefy" changes the plots, while `runDA` reads the unrarefied counts. In the deep stool template the problem is smaller.
 
 ## Repeated samples, batch, and the design route
 
@@ -216,6 +216,88 @@ The limit of the strength was first set to 0.2, from the first tables with up to
 Limits: one batch with two levels and one strength of its effect. A stronger batch can do harm below the limit, a weaker one may do none above it. Shares are rounded to whole samples, so 65:35 and 70:30 are the same with 10 samples per group. All cells: `batch_share.tsv`.
 
 False alarms of the rule itself (fields unrelated to the groups, 1,500 for each of seven kinds of field and seven group sizes from 6 against 6 to 25 against 200): 0 to 1.8%. With four or five samples per subject: 1.0 to 1.6%. The strength and P of 220 associated fields agree with R (`cor.test` on ranks, `chisq.test`) within 1e-14; where P comes from shuffling, within 0.003. Scripts: `field_alarms.ts` and `field_alarms.R`. A study with many fields will therefore see a chance finding now and then.
+
+## When does a difference in read depth deserve a warning?
+
+**Question.** The app warned only when the mean depths of the groups differ by more than 1.5-fold. In the twins example (lean against obese) they differ 1.48-fold with the default filters, log depth is associated with the group (Welch t-test, P = 0.0048; `depth_check.R`), and nothing was said. Without filters the values are 1.47-fold and P = 0.011. An equal-variance t-test gives 0.004 there; the app uses Welch's test, because the groups have 61 and 193 samples. Is another criterion better?
+
+**Design, written before the run.** `depth_criterion.ts` draws tables without any true difference: true depth ratios of 1, 1.1, 1.25, 1.35, 1.5, 1.75 and 2; 10, 25, 50 and 100 samples per group; both templates; 300 tables per cell, 16,800 in all. The depth of each sample is drawn from the depths of the real samples and multiplied by the root of the ratio in one group and divided by it in the other. Within a group the depths therefore vary as in the real tables (SD of log10 depth 0.14 throat, 0.17 stool). The consensus is the one of the app with its default filter and two of four votes. The mean ratio and P (Welch t-test on log10 depth) are taken from the depths that the app sees after its filter.
+
+- A cell is *harmful* when at least 10% of its tables have a consensus call.
+- Criteria: (a) ratio > 1.5, as before; (b) ratio > 1.25; (b2) ratio > 1.35; (c) P < 0.01; (d) ratio > 1.5, or ratio at least 1.2 and P < 0.01; (e) ratio > 1.5 or P < 0.01; (f) ratio at least 1.2 and P < 0.01.
+- *False alarms* are the flagged tables at a true ratio of 1. Acceptable: at most 5% on average over the eight cells and at most 10% in each.
+- *Missed*: tables of harmful cells that are not flagged. A harmful cell counts as covered when at least 80% of its tables are flagged.
+- The criterion is changed only if another one has acceptable false alarms, covers more harmful cells than (a), and lowers the mean share of missed tables by at least 10 points. Among several, the one with the fewest missed tables is taken; within 2 points, the simplest one. Flags in harmless cells with unequal depth are reported but do not decide.
+
+**A check added after the main result, its rule written before its run.** Criteria (d) and (f) ignore ratios below 1.2. Small imbalances could do harm in larger studies. The throat template is therefore run with 275 samples per group at ratios of 1, 1.1, 1.15 and 1.2, 300 tables each. If a harmful cell is flagged in fewer than 80% of its tables with the lowest ratio of 1.2, that ratio is lowered to 1.1, and if this does not suffice it is dropped.
+
+**Result.** Tables with at least one consensus call (two votes), in percent. Standard errors are at most 2.8 points. Bold: harmful cells. Empty: not simulated.
+
+| Template | n per group | 1 | 1.1 | 1.15 | 1.2 | 1.25 | 1.35 | 1.5 | 1.75 | 2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Throat | 10 | 3.0 | 4.0 |  |  | 1.3 | 2.3 | 1.3 | 3.7 | 3.7 |
+| Throat | 25 | 2.3 | 1.7 |  |  | 1.7 | 2.7 | 7.7 | **12.3** | **22.3** |
+| Throat | 50 | 2.7 | 2.7 |  |  | 4.7 | 6.7 | **18.0** | **34.0** | **61.0** |
+| Throat | 100 | 5.7 | 5.7 |  |  | 8.3 | **16.0** | **36.3** | **83.3** | **99.0** |
+| Throat | 275 | 5.0 | 5.7 | **10.3** | **17.3** |  |  |  |  |  |
+| Stool | 10 | 5.3 | 5.0 |  |  | 3.3 | 4.3 | 5.7 | 5.7 | 8.0 |
+| Stool | 25 | 4.3 | 6.3 |  |  | 4.0 | 5.7 | 6.7 | 4.3 | 6.0 |
+| Stool | 50 | 5.3 | 4.3 |  |  | 3.0 | 5.7 | 4.3 | 4.0 | 7.7 |
+| Stool | 100 | 3.0 | 3.0 |  |  | 4.0 | 7.0 | 7.7 | 7.3 | 7.0 |
+
+Judged on the 56 planned cells, of which 9 are harmful, all in the throat template:
+
+| Criterion | False alarms, mean | False alarms, highest cell | Harmful cells covered | Missed tables in harmful cells | Flagged in harmless cells with unequal depth |
+|---|---|---|---|---|---|
+| (a) ratio > 1.5, as before | 0.1 | 0.3 | 6 of 9 | 22.5 | 35.1 |
+| (b) ratio > 1.25 | 3.4 | 13.0 | 9 of 9 | 0.4 | 67.2 |
+| (b2) ratio > 1.35 | 0.9 | 4.0 | 8 of 9 | 6.5 | 52.2 |
+| (c) P < 0.01 | 1.0 | 2.0 | 9 of 9 | 0.0 | 60.4 |
+| (d) ratio > 1.5, or ratio ≥ 1.2 and P < 0.01 | 0.5 | 1.3 | 9 of 9 | 0.0 | 60.7 |
+| (e) ratio > 1.5 or P < 0.01 | 1.1 | 2.0 | 9 of 9 | 0.0 | 63.2 |
+| (f) ratio ≥ 1.2 and P < 0.01 | 0.4 | 1.3 | 9 of 9 | 0.0 | 57.9 |
+| (g) ratio > 1.5, or ratio ≥ 1.1 and P < 0.01 * | 1.0 | 1.7 | 9 of 9 | 0.0 | 63.2 |
+
+All columns but the fourth are percentages. * Added after the check in the larger study.
+
+- The old limit misses harm. With 100 samples per group and a ratio of 1.35, 16% of the tables have a call and 1% were flagged. At a true ratio of 1.5 about half of the tables fall just below the limit by chance.
+- The harm grows with the number of samples, and so does the power of the t-test. This is why P does most of the work, as for an uneven batch.
+- In the larger study, ratios of 1.15 and 1.2 are harmful as well (10.3% and 17.3%; the first is within the standard error, 1.8 points, of the limit). With a lowest ratio of 1.2 only 7% and 48% of these tables are flagged, so by the rule above it was lowered to 1.1, which flags 92% and 100%.
+- With 50 samples per group and a ratio of 1.5 the share is 18.0% (2.2); the 200 other tables above gave 12.5% (2.3).
+- In the deep stool template no cell is harmful, up to a ratio of 2 (at most 8.0%). With 10 samples per group none is harmful in either template.
+
+**Decision.** The planned rule supports a change: (c), (d), (e) and (f) all pass and miss no table, and (c) is the simplest. The app uses (g), which is (c) with two additions that were reasoned after the results. A ratio below 1.1 is not flagged, because very large studies would otherwise name trifles; at 1.1 no cell is harmful, up to 275 samples per group. A ratio above 1.5 is still flagged in small studies, as before, although no cell with 10 samples per group is harmful here. Both additions leave the missed tables and the false alarms of (c) as they are (0.0% and 1.0%).
+
+**The price** is more warnings that would not have been needed: in harmless cells with unequal depth 63% of the tables are flagged, against 35% before. The warning therefore asks for a second look and does not say that a result is wrong. The app also shows the depth of the two groups for every table of read counts, with and without a warning.
+
+When P cannot be computed (every sample of a group has the same depth, as after rarefying each group to a depth of its own, or a group has one subject), a ratio of at least 1.1 alone leads to the warning.
+
+**An independent repeat.** Its cells were fixed before its run, and the criterion was not changed after it. `depth_repeat.ts` draws ten of the cells above again with new seeds (300 tables each, 200 with 275 samples per group). It adds 14 cells of 200 tables that use the throat template with the depths of the twins example. These vary more (SD of log10 depth 0.22), and some cells have groups of 175 and 56 samples, as the twins do.
+
+- Eight of the ten repeated cells fall on the same side of the 10% limit. The other two lie close to it: 100 per group at 1.25 now has 14.0% (8.3% above), 25 per group at 1.75 has 8.7% (12.3% above). The number of nine harmful cells is therefore approximate. The new criterion flags at least 91.5% of the tables in each of the six cells that are harmful in either run.
+- With the depths of the twins, any call and tables flagged by (a) and (g), in percent:
+
+| Samples (deeper, other) | Ratio | Any call | Flagged by (a) | Flagged by (g) |
+|---|---|---|---|---|
+| 50, 50 | 1 | 2.0 | 0.0 | 0.0 |
+| 50, 50 | 1.25 | 8.5 | 12.5 | 34.5 |
+| 50, 50 | 1.35 | 8.0 | 21.0 | 65.0 |
+| 50, 50 | 1.5 | **10.5** | 50.5 | 93.0 |
+| 100, 100 | 1 | 4.5 | 0.0 | 1.0 |
+| 100, 100 | 1.25 | 8.5 | 3.0 | 68.5 |
+| 100, 100 | 1.35 | **15.5** | 18.5 | 92.0 |
+| 100, 100 | 1.5 | **32.0** | 53.5 | 100.0 |
+| 56, 175 | 1 | 2.0 | 0.0 | 1.0 |
+| 56, 175 | 1.25 | **13.5** | 3.0 | 59.0 |
+| 56, 175 | 1.35 | **25.0** | 17.0 | 94.0 |
+| 56, 175 | 1.5 | **36.0** | 53.5 | 100.0 |
+| 175, 56 | 1.25 | 4.5 | 4.5 | 61.5 |
+| 175, 56 | 1.5 | **14.0** | 51.5 | 97.5 |
+
+- The new criterion stays clearly better than the old one: it covers 6 of these 7 harmful cells and misses 9.2% of their tables on average, the old one covers none and misses 64.6%. But it is not complete. When depth varies widely within the groups the t-test has less power, and with a small deeper group 41% of the tables at a ratio of 1.25 stay without a warning although the cell is harmful. No warning does not prove that depth is harmless; this is why the depths are always shown.
+- In the setting closest to the twins (56 deeper samples against 175, ratio 1.5) 36% of the tables without any true difference have a call.
+
+Limits: two 16S templates, and the same spread of depth in both groups. The larger study was simulated with the throat template only. Ratios between 1.1 and 1.15, and studies with more than 275 samples per group, were not tested. All cells: `depth_cells.tsv`; criteria: `depth_criteria.tsv`; the repeat: `depth_repeat.tsv`.
 
 ## ANCOM-BC2 on a subset
 
@@ -312,7 +394,7 @@ From this folder, with `OUT` an empty folder. Simulation 20 to 25 minutes with t
 
 ```bash
 Rscript fit_templates.R OUT
-for f in similarity run check permute export_ancombc batch_share; do
+for f in similarity run check permute export_ancombc batch_share depth_criterion depth_repeat; do
   ../../app/node_modules/.bin/esbuild $f.ts --bundle --platform=node --format=esm --outfile=OUT/$f.mjs
 done
 node OUT/similarity.mjs OUT > similarity.tsv
@@ -320,6 +402,11 @@ for i in 0 1 2; do node OUT/run.mjs OUT OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/check.mjs OUT OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/permute.mjs OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/batch_share.mjs OUT OUT/batch$i.tsv $i 3 200 & done; wait   # one line per table; batch_share.tsv is their summary
+for i in 0 1; do node OUT/depth_criterion.mjs OUT OUT/depth$i.tsv $i 2 300 & done; wait   # one line per table
+node depth_summary.mjs OUT/depth0.tsv OUT/depth1.tsv   # depth_cells.tsv and depth_criteria.tsv
+for i in 0 1 2 3; do node OUT/depth_repeat.mjs OUT OUT/repeat$i.tsv $i 4 & done; wait
+node OUT/depth_repeat.mjs summary OUT/repeat[0-3].tsv > depth_repeat.tsv
+Rscript depth_check.R   # reference values of app/src/test/depth.ts
 node OUT/export_ancombc.mjs OUT OUT
 for i in 0 1 2; do Rscript ancombc.R OUT $i 3 & done; wait
 Rscript ancombc_check.R OUT

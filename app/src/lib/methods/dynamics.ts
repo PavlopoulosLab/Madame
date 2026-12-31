@@ -69,6 +69,7 @@ export function trajectoryClusters(curves: { times: number[]; d: number[] }[], g
   let best = { k: 1, labels: X.map(() => 0), centers: [grid.map((_, q) => X.reduce((s, x) => s + x[q], 0) / Math.max(1, X.length))], sil: NaN };
   for (let k = 2; k <= Math.min(maxK, X.length - 1); k++) {
     const r = kmeans(X, k, 7 + k);
+    if (new Set(r.labels).size < k) continue; // fewer different curves than clusters
     const s = silhouette(X, r.labels);
     if (!(best.sil >= s)) best = { k, labels: r.labels, centers: r.centers, sil: s };
   }

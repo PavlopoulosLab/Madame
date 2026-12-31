@@ -11,6 +11,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, median } from '../../lib/stats/stats';
 import { About, Empty, Field, Figure, RowButton, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import NoGroups from '../compare/NoGroups';
+import { levelName } from '../explore/names';
 import { rowsNoun, usableGroups } from '../compare/wording';
 
 const power = (e: string | number) => '10' + String(e).replace(/[-0-9]/g, (c) => (c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]));
@@ -51,7 +52,7 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
   const matches = search.length > 1 ? dsAll.features.filter((f) => (f + ' ' + (dsAll.taxonomy[f] ?? []).join(' ')).toLowerCase().includes(search.toLowerCase())).slice(0, 12) : [];
 
   const spike = draft.spike ?? [];
-  const numbers = nums.map((f) => <option key={f}>{f}</option>);
+  const numbers = nums.map((f) => <option key={f} value={f}>{f}</option>);
   const example = <button className="btn" onClick={() => { ctx.loadDataset(absoluteExample(exampleDataset())); ctx.goto('absolute'); }}>Load an example with loads</button>;
   const results = st.absolute && ctx.ds.sampleLoad;
   return (
@@ -126,8 +127,8 @@ function LoadByGroup({ ctx }: { ctx: Ctx }) {
             const med = median(g);
             return <g key={lv[k]}>
               {med > 0 && <line x1={cx - bw * 0.25} x2={cx + bw * 0.25} y1={y(Math.log10(med))} y2={y(Math.log10(med))} stroke={col} strokeWidth={3} />}
-              {g.map((v, i) => v > 0 && <circle key={i} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(Math.log10(v))} r={3.5} fill={col} fillOpacity={0.7} onMouseMove={(e) => showTip(e, `${esc(lv[k])}<br>${sci(v)} ${esc(unit)}`)} onMouseLeave={hideTip} />)}
-              <text x={cx} y={H - 10} textAnchor="middle" fontSize={12}>{trunc(lv[k], narrow ? Math.floor(bw / 6.5) : 16)}</text>
+              {g.map((v, i) => v > 0 && <circle key={i} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(Math.log10(v))} r={3.5} fill={col} fillOpacity={0.7} onMouseMove={(e) => showTip(e, `${esc(levelName(lv[k]))}<br>${sci(v)} ${esc(unit)}`)} onMouseLeave={hideTip} />)}
+              <text x={cx} y={H - 10} textAnchor="middle" fontSize={12}>{trunc(levelName(lv[k]), narrow ? Math.floor(bw / 6.5) : 16)}</text>
             </g>;
           })}
         </svg>
@@ -147,11 +148,13 @@ function RelVsAbs({ ctx, load: loadFigure }: { ctx: Ctx; load: ReactNode }) {
     const ok = (j: number) => validLoad(load[j]);
     const A = idxA.filter(ok), B = idxB.filter(ok);
     if (A.length < 2 || B.length < 2) return null;
+    // the same small share of a sample is added on both scales, so that a taxon absent from one group has a finite change
     const mean = (v: number[]) => v.reduce((x, z) => x + z, 0) / Math.max(1, v.length);
+    const tiny = 1e-6 * mean([...A, ...B].map((j) => abs.reduce((s, row) => s + row[j], 0)));
     const rows = proc.taxa.map((t, i) => {
       const ra = A.map((j) => proc.rel[i][j]), rb = B.map((j) => proc.rel[i][j]);
       const aa = A.map((j) => abs[i][j]), ab = B.map((j) => abs[i][j]);
-      const fcR = Math.log2((mean(rb) + 1e-6) / (mean(ra) + 1e-6)), fcA = Math.log2((mean(ab) + 1e-300) / (mean(aa) + 1e-300));
+      const fcR = Math.log2((mean(rb) + 1e-6) / (mean(ra) + 1e-6)), fcA = Math.log2((mean(ab) + tiny) / (mean(aa) + tiny));
       return { t, fcR, fcA, pR: mannWhitney(ra, rb).p, pA: mannWhitney(aa, ab).p };
     });
     const qR = bh(rows.map((r) => r.pR)), qA = bh(rows.map((r) => r.pA));

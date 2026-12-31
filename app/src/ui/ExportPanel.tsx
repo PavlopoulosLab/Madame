@@ -2,7 +2,7 @@
 // Every export asks whether the background should be transparent: the answer is never remembered, and Download stays
 // disabled until it is given. A solid background's colour (white or the theme's) is remembered.
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_EXPORT, download, renderBlob, exportFigure, exportPixels, type Background, type ExportOptions, type ImageFormat } from '../lib/io/export';
+import { DEFAULT_EXPORT, download, renderBlob, exportFigure, exportPixels, type Background, type Charts, type ExportOptions, type ImageFormat } from '../lib/io/export';
 import { Field, Seg } from './controls';
 
 const EXPORT_KEY = 'madame-export';
@@ -11,7 +11,7 @@ function loadExportPrefs(): Omit<ExportOptions, 'name'> {
 }
 
 /** Export dialog: format, resolution, physical width, background, light colours. */
-export function ExportPanel({ getSvg, name, onClose, description }: { description: () => Promise<string>; getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
+export function ExportPanel({ getCharts, name, onClose, description }: { description: () => Promise<string>; getCharts: () => Charts; name: string; onClose: () => void }) {
   const [o, setO] = useState(loadExportPrefs);
   // asked every time: null = not answered yet
   const [transparent, setTransparent] = useState<boolean | null>(null);
@@ -28,21 +28,21 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
     return () => { clearTimeout(timer); document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [onClose]);
   const set = (p: Partial<typeof o>) => { const n = { ...o, ...p }; setO(n); try { localStorage.setItem(EXPORT_KEY, JSON.stringify(n)); } catch { /* ignore */ } };
-  const svg = getSvg();
+  const charts = getCharts(), some = charts.length > 0;
   const raster = o.format === 'png' || o.format === 'jpeg' || o.format === 'webp';
-  const px = svg && raster ? exportPixels(svg, o) : null;
+  const px = some && raster ? exportPixels(charts, o) : null;
   const publication = async (widthMm: number) => {
-    const chart = getSvg();
-    if (!chart) return;
+    const now = getCharts();
+    if (!now.length) return;
     setBusy(true); setErr('');
     try {
       const options = {...o, name, widthMm, lightTheme:true, background:'white' as const, dpi:600};
-      const dims = exportPixels(chart, options);
+      const dims = exportPixels(now, options);
       if (dims.width*dims.height > 64e6 || dims.height > 32767)
         throw Error('This chart is too tall for the raster package. Download the SVG separately.');
       const notes = await description();
-      const svg = await renderBlob(chart,{...options,format:'svg'});
-      const png = await renderBlob(chart,{...options,format:'png'});
+      const svg = await renderBlob(now,{...options,format:'svg'});
+      const png = await renderBlob(now,{...options,format:'png'});
       const {zipSync,strToU8} = await import('fflate');
       const zip = zipSync({
         'figure.svg':new Uint8Array(await svg.arrayBuffer()),
@@ -55,11 +55,11 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
     finally {setBusy(false);}
   };
   const go = async () => {
-    const s = getSvg();
-    if (!s) return;
+    const now = getCharts();
+    if (!now.length) return;
     setBusy(true); setErr('');
     if (transparent === null) return;
-    try { await exportFigure(s, { ...o, background: transparent ? 'transparent' : solid, name: file || name }); onClose(); } catch (e) { setErr((e as Error).message); }
+    try { await exportFigure(now, { ...o, background: transparent ? 'transparent' : solid, name: file || name }); onClose(); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
   return (
@@ -68,7 +68,7 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
       <div className="lbl">For a paper, as a ZIP</div>
       <p className="small muted">Editable SVG, 600 dpi PNG on white, caption and methods text. Check the names in the figure before you share it.</p>
       <div className="row">
-        {[85,180].map((w,i)=><button key={w} className="btn small" disabled={busy || !svg} onClick={()=>publication(w)}>{i+1} {i?'columns':'column'} ({w} mm)</button>)}
+        {[85,180].map((w,i)=><button key={w} className="btn small" disabled={busy || !some} onClick={()=>publication(w)}>{i+1} {i?'columns':'column'} ({w} mm)</button>)}
       </div>
       <hr />
       <div className="export-ask" role="group" aria-label="Transparent background?">
@@ -105,7 +105,7 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
       <Field label="File name"><input type="text" value={file} onChange={(e) => setFile(e.target.value)} /></Field>
       {px && <div className="small muted" style={{ marginBottom: 8 }}>{px.width.toLocaleString('en')} × {px.height.toLocaleString('en')} px</div>}
       {err && <div role="alert" className="note">{err}</div>}
-      <div className="row export-go"><button className="btn primary" disabled={!svg || busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
+      <div className="row export-go"><button className="btn primary" disabled={!some || busy || transparent === null} title={transparent === null ? 'Answer “Transparent background?” first' : undefined} onClick={go}>{busy ? 'Exporting…' : 'Download'}</button><button className="btn" onClick={onClose}>Cancel</button></div>
     </div>
   );
 }

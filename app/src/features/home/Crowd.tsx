@@ -41,7 +41,7 @@ export function Crowd({ ctx }: { ctx: Ctx }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const c = canvas.current; if (!c) return;
-    const o = new ResizeObserver(([e]) => setBox({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
+    const o = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width), h = Math.round(e.contentRect.height); setBox((b) => (b.w === w && b.h === h ? b : { w, h })); });
     o.observe(c); return () => o.disconnect();
   }, []);
   const narrow = box.w < 700, middle = narrow ? 146 : box.w < 1000 ? 346 : 400;

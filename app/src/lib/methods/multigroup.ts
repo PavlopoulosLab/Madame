@@ -54,7 +54,8 @@ export function pairwisePermanova(D: number[][], labels: string[], perms: number
 export function groupByTime(clr: number[][], subjectOf: string[], timeOf: number[], groupOf: string[]) {
   const subjects = [...new Set(subjectOf.filter((s, j) => !isMissing(s) && Number.isFinite(timeOf[j])))];
   const idx = subjects.map((s) => subjectOf.map((x, j) => (x === s && Number.isFinite(timeOf[j]) ? j : -1)).filter((j) => j >= 0)).map((v, k) => ({ s: subjects[k], v }));
-  const grpOfSubject = (v: number[]) => groupOf[v[0]];
+  // a subject whose samples lie in several groups belongs to none of them: its trend cannot be given to one
+  const grpOfSubject = (v: number[]) => { const g = [...new Set(v.map((j) => groupOf[j]).filter((x) => !isMissing(x)))]; return g.length === 1 ? g[0] : ''; };
   const usable = idx.filter((x) => new Set(x.v.map((j) => timeOf[j])).size >= 2 && !isMissing(grpOfSubject(x.v)));
   const levels = [...new Set(usable.map((x) => grpOfSubject(x.v)))];
   const slopeOf = (row: number[], v: number[]) => {

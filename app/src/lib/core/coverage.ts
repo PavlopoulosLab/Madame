@@ -88,12 +88,17 @@ export function parseMappingStats(g: Grid): MappingStats {
   const iR = find(/mapped.*(percent|pct|%)/, /(percent|pct).*mapped/, /mapping_rate/, /alignment_rate/, /overall_alignment/);
   if (iT < 0 && iM < 0 && iR < 0) throw new Error('No total / mapped reads or mapping rate column found.');
   const num = numberReader(g);
+  // the whole column is one or the other: 0.8 beside 95 is 0.8%, not 80%. When all are below 1, the read counts beside them tell.
+  const percent = g.rows.some((r) => {
+    const rate = num(r, iR) ?? 0, total = num(r, iT, true), mapped = num(r, iM, true), share = total && mapped !== undefined ? mapped / total : NaN;
+    return /%\s*$/.test(r[iR] ?? '') || rate > 1 || Math.abs(rate / 100 - share) < Math.abs(rate - share);
+  });
   const out: MappingStats = {};
   for (const r of g.rows) {
     if (!r[iS]) continue;
     const total = num(r, iT, true), mapped = num(r, iM, true);
     let rate = num(r, iR);
-    if (rate !== undefined && rate > 1) rate /= 100;
+    if (rate !== undefined && percent) rate /= 100;
     if (rate === undefined && total && mapped !== undefined) rate = mapped / total;
     out[r[iS].replace(/\.(sorted|bam|flagstat|txt)$/i, '')] = { total, mapped, rate };
   }

@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { categoricalFields, rankLabel } from '../lib/core/process';
 import type { Dataset, Settings } from '../lib/core/types';
 import type { Ctx, SettingsSection, TabId } from './context';
-import { useNarrow } from '../ui';
+import { samplesOf, useNarrow } from '../ui';
 import { Chevron } from './StepPath';
 import { isPlain, workspaceOf } from './navigation';
 import { moduleHasData } from './needs';
@@ -40,12 +40,12 @@ export function SettingsLine({ tab, ctx, design, open }: { tab: TabId; ctx: Ctx;
   const compared = !!st.groupField && !!st.groupA && !!st.groupB && st.groupA !== st.groupB;
   const level = rankLabel(ds, proc);
   // each part gets the mark that follows it: a comma, or the full stop at the end
-  const parts: ((after: string) => ReactNode)[] = [(after) => tape('data', 'the samples', n === all ? `All ${n} samples` : `${n} of ${all} samples`, after)];
+  const parts: ((after: string) => ReactNode)[] = [(after) => tape('data', 'the samples', n === all ? (n === 1 ? '1 sample' : `All ${n} samples`) : `${n} of ${all} samples`, after)];
   if (dsAll.batchCorrection) parts.push((after) => <>corrected for {dsAll.batchCorrection!.field}{after}</>);
   if (ALL_GROUPS.includes(tab)) parts.push((after) => st.groupField ? <>grouped by {tape('compare', 'the groups', st.groupField, after)}</> : tape('compare', 'the groups', categoricalFields(ds).length ? 'choose a field to group by' : 'no groups', after, true));
   else if (!NO_GROUPS.includes(tab)) {
     if (design?.error) parts.push((after) => <>design formula: {tape('compare', 'the design formula', design.error!, after, true)}</>);
-    else if (design) parts.push((after) => <>modelled as {tape('compare', 'the design formula', design.formula, '')} ({design.n} samples){after}</>);
+    else if (design) parts.push((after) => <>modelled as {tape('compare', 'the design formula', design.formula, '')} ({samplesOf(design.n)}){after}</>);
     else if (compared) parts.push((after) => <>comparing {tape('compare', 'the groups', `${st.groupB} with ${st.groupA}`, '')} ({ctx.idxB.length} and {ctx.idxA.length} samples){after}</>);
     else parts.push((after) => tape('compare', 'the groups', categoricalFields(ds).length ? 'choose two groups to compare' : 'no groups to compare', after, true));
   }
@@ -58,7 +58,7 @@ export function SettingsLine({ tab, ctx, design, open }: { tab: TabId; ctx: Ctx;
   if (USES_TOPN.includes(tab)) parts.push((after) => <>showing the {tape('results', 'the number of taxa shown', `top ${st.topN} taxa`, after)}</>);
   const missing = !!design?.error || (!NO_GROUPS.includes(tab) && !(ALL_GROUPS.includes(tab) ? st.groupField : design || compared)); // a choice to make is never folded away
   const fold = narrow && !missing;
-  const short = [`${n} samples`, NO_GROUPS.includes(tab) ? '' : ALL_GROUPS.includes(tab) ? `by ${st.groupField}` : design ? design.formula : `${st.groupB} with ${st.groupA}`, NO_FEATURES.includes(tab) ? '' : level.toLowerCase()].filter(Boolean).join(', ');
+  const short = [samplesOf(n), NO_GROUPS.includes(tab) ? '' : ALL_GROUPS.includes(tab) ? `by ${st.groupField}` : design ? design.formula : `${st.groupB} with ${st.groupA}`, NO_FEATURES.includes(tab) ? '' : level.toLowerCase()].filter(Boolean).join(', ');
   return (
     <section aria-label="Settings of this page">
       {fold && <button type="button" className="settings-fold" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}><span><b>Settings</b> {short}</span><Chevron /></button>}

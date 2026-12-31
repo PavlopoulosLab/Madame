@@ -65,11 +65,16 @@ export function UpSet({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
 export function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const narrow = useNarrow();
   const { st, selected } = ctx;
-  const rows = useMemo(() => {
+  const all = useMemo(() => {
     const hits = da.filter((r) => ctx.methods.some((m) => r.methods[m.id].q < st.alpha) || selected.has(r.taxon));
     const base = hits.length ? hits : [...da].sort((a, b) => a.rra - b.rra).slice(0, 20);
-    return [...base].sort((a, b) => b.consensusEffect - a.consensusEffect).slice(0, 60);
+    return [...base].sort((a, b) => b.consensusEffect - a.consensusEffect);
   }, [da, st.alpha, selected, ctx.methods]);
+  // at most 60 are drawn, chosen by evidence: the first 60 by effect would leave out every taxon that is lower
+  const rows = useMemo(() => {
+    const drawn = new Set([...all].sort((a, b) => Number(selected.has(b.taxon)) - Number(selected.has(a.taxon)) || a.rra - b.rra).slice(0, 60));
+    return all.filter((r) => drawn.has(r));
+  }, [all, selected]);
   const single = ctx.methods.length === 1; // one model: no consensus column
   const cols = [...ctx.methods.map((m) => ({ id: m.id as string, name: m.short, unit: effectUnit(m), q: 'q' })), ...(single ? [] : [{ id: 'consensus', name: 'Consensus', unit: 'median log2FC', q: 'RRA q' }])];
   // a log odds ratio can be many times larger than any fold change, so it does not set the scale
@@ -79,8 +84,8 @@ export function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const W = m.l + cols.length * cw + m.r, H = m.t + rows.length * rh + 40;
   return (
     <Figure title="Every method, taxon by taxon" name="methods_heatmap"
-      subtitle={<>Colour is the log2 fold change of each method; a dot marks FDR below {st.alpha}.{oddsNote(ctx.methods)} <Hint>{single ? 'Rows are ordered by effect.' : 'Rows are taxa found by any method; disagreement between methods is itself a result.'}</Hint></>}
-      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...ctx.methods.flatMap((mm) => [effectColumn(mm), `${mm.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_q', 'call'], rows.map((r) => [r.taxon, ...ctx.methods.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rraQ, r.call])))}>
+      subtitle={<>Colour is the log2 fold change of each method; a dot marks FDR below {st.alpha}.{oddsNote(ctx.methods)} <Hint>{single ? 'Rows are ordered by effect.' : 'Rows are taxa found by any method; disagreement between methods is itself a result.'}</Hint>{all.length > rows.length && ` The ${rows.length} of ${all.length} taxa with the strongest evidence are drawn; the table has all.`}</>}
+      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...ctx.methods.flatMap((mm) => [effectColumn(mm), `${mm.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_q', 'call'], all.map((r) => [r.taxon, ...ctx.methods.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rraQ, hitDirection(r, ctx.methods, st.alpha)])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Methods by taxa heatmap" className={narrow ? 'fit-plot' : W > 1000 ? 'fixed' : ''} style={W > 1000 ? undefined : { maxWidth: W * 1.1 }}>
         {cols.map((c, k) => <text key={c.id} {...(narrow ? { transform: `translate(${m.l + k * cw + cw / 2 + 2},${m.t - 6}) rotate(-55)` } : { x: m.l + k * cw + cw / 2, y: m.t - 10, textAnchor: 'middle' })} fontSize={11} fontWeight={c.id === 'consensus' ? 700 : 500}>{c.name}</text>)}
         {rows.map((r, i) => {

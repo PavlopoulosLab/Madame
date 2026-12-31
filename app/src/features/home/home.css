@@ -29,7 +29,7 @@
 .crowd-say .link-btn { display: inline-block; color: #0b5f58; font-weight: 700; }
 .crowd-plot { position: relative; padding-bottom: 32px; }
 .crowd-plot canvas { display: block; width: 100%; height: clamp(210px, calc(62vh - 225px), 460px); }
-.crowd-bands { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 3px; height: 26px; font-size: 14px; font-weight: 800; line-height: 26px; }
+.crowd-bands { position: absolute; left: 0; right: 0; bottom: 0; display: flex; overflow: hidden; gap: 3px; height: 26px; font-size: 14px; font-weight: 800; line-height: 26px; }
 .crowd-bands span { min-width: 0; padding: 0 8px; background: #d8e5e2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crowd-plot.alike { padding-bottom: 0; }
 .crowd-bands.rings { position: static; flex-wrap: wrap; gap: 0 20px; justify-content: center; height: auto; padding-top: 6px; }

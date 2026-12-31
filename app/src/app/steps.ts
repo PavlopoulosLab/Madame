@@ -25,7 +25,7 @@ export function stepState(id: GroupId, f: StepFacts): StepState {
   switch (id) {
     case 'load':
       if (f.waiting) return { visited, badge: 'warn', note: `${f.waiting} ${f.waiting === 1 ? 'file' : 'files'} chosen, not loaded yet` };
-      return { visited, note: f.example ? 'Example data, not yours' : `${f.samples} samples loaded` };
+      return { visited, note: f.example ? 'Example data, not yours' : `${f.samples} ${f.samples === 1 ? 'sample' : 'samples'} loaded` };
     case 'check': {
       const all = openPoints(f), design = all.filter((p) => p.from === 'design').length, open = all.length - design;
       if (stop) return { visited, badge: 'warn', note: 'No sample left' };

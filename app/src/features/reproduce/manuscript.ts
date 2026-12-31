@@ -1,17 +1,18 @@
 import { MEASURES } from '../../lib/core/types';
 import type { Ctx } from '../../app/context';
 import { methodsFor } from '../../lib/io/methods';
+import { testsRun } from '../explore/diversityRuns';
 import { hitName, requiredVotes } from '../../lib/methods/da';
 import { describeFilters } from '../../lib/core/subset';
 
 // Only describe analyses with results. A visible plot or a selected option alone
 // is not evidence that a differential model ran. Saved figures (their export names)
-// only add the references of the methods they show.
-export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = []) {
+// only add the references of the methods they show. Diversity is described for the whole report, not for one figure, and only the tests that ran.
+export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = [], diversity = true) {
   const {ds, dsAll, proc, st, design, da} = ctx;
   const fitted = includeDA && !!da?.length;
   const methods = ctx.methods.filter(m => fitted && da?.[0].methods[m.id]);
-  const mt = methodsFor(fitted ? ['volcano'] : [], {ds,proc,st}, figures);
+  const mt = methodsFor([...(diversity ? testsRun(ctx) : []), ...(fitted ? ['volcano'] : [])], {ds,proc,st}, figures);
   const filters = describeFilters(st);
   const paragraphs = [
     mt.text,

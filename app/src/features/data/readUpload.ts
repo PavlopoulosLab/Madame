@@ -1,5 +1,6 @@
 // Reads one uploaded file: is it the right kind of file, what does it hold, and what is worth a remark. Runs inside
 // read.worker.ts, so a large table does not freeze the page.
+import { hashTips } from '../../lib/core/marker';
 import { parseNewick } from '../../lib/core/newick';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyConfidence, parseTaxonomyFile, type ParseOptions, type ParsedTable } from '../../lib/core/parse';
 import { FileError, helpOf, readFile, type FileKind } from '../../lib/core/files';
@@ -44,7 +45,7 @@ function parse(slot: Slot, text: string, name: string, orientation: Orientation)
     }
     case 'tree': {
       const tree = parseNewick(text);
-      return { read: { slot, newick: text }, label: `${name} (${tree.tips.length} tips${tree.hasLengths ? '' : ', no branch lengths'})`, issues: [] };
+      return { read: { slot, newick: hashTips(text, tree.tips.map((k) => tree.label[k])) }, label: `${name} (${tree.tips.length} tips${tree.hasLengths ? '' : ', no branch lengths'})`, issues: [] };
     }
     case 'viral': {
       const a = parseViralAnnotation(text, name);
@@ -59,7 +60,10 @@ export async function readUpload(slot: Slot, file: File, orientation: Orientatio
   try {
     const text = await readFile(file, KIND[slot]);
     mayTurn = slot === 'table' && !text.trimStart().startsWith('{'); // BIOM (JSON) says itself what is a sample
-    return parse(slot, text, file.name, orientation);
+    const result = parse(slot, text, file.name, orientation);
+    // letters of another encoding all become the same sign, so two names can become one
+    if (text.includes('\uFFFD')) result.issues.push({ severity: 'warning', file: file.name, text: 'Some letters of this file cannot be read and are shown as \uFFFD, because it is not saved as UTF-8. Save it again as “CSV UTF-8”, or as TSV in UTF-8.', help: helpOf(KIND[slot]) });
+    return result;
   } catch (e) {
     if (e instanceof FileError) return error(e.message, e.help); // the wrong kind of file
     return { ...error(`Could not read this file: ${(e as Error).message}`, helpOf(KIND[slot])), mayTurn };

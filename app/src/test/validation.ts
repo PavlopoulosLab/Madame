@@ -298,6 +298,7 @@ import './statistics';
 import './metaKnha';
 import './references';
 import './pages';
+import './diversity';
 
 // distances that are all equal carry no information: no R, no p, and no say in the omnibus test
 {

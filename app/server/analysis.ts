@@ -9,7 +9,7 @@ import { defaultSettings } from '../src/lib/core/defaults';
 import { categoricalFields, groupsOf, processDataset } from '../src/lib/core/process';
 import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/core/parse';
 import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance, type BasicDistance } from '../src/lib/stats/diversity';
-import { twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/methods/da';
+import { hitDirection, twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/methods/da';
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
 import { MEASURES, RANKS, measured, measureOf, type Dataset, type Measure, type Processed, type Settings } from '../src/lib/core/types';
 import { subsetDataset } from '../src/lib/core/subset';
@@ -239,7 +239,7 @@ export function differential(c: Context) {
   const n = model ? model.d.samples.length : c.idxA.length + c.idxB.length;
   if (!proc.isRelative && 1024 * n * (proc.taxa.length + 32) > MONTE_CARLO_BYTES) throw new ApiError(413, 'The differential analysis needs more memory than the server allows. Filter rare taxa or use a smaller table, or load the file in the web app, which runs on your own computer.');
   const METHODS = model ? designMethods(proc.isRelative,model.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative);
-  const { warnings, disjointFields, unevenFields, confounding } = diagnostics({ ...c, design: model });
+  const { warnings, disjointFields, unevenFields, depth, confounding } = diagnostics({ ...c, design: model });
   const rows = (() => {
     try { return model ? runDesignDA(proc,model.d,model.col,st.alpha) : runDA(proc,c.idxA,c.idxB,st.alpha); }
     catch (e) { throw new ApiError(422,(e as Error).message); }
@@ -251,13 +251,14 @@ export function differential(c: Context) {
     comparison: model?.numeric ? {field, coefficient:model.label} :
       {field, reference:st.groupA, compared:st.groupB, nReference:size(st.groupA), nCompared:size(st.groupB)},
     rank: proc.rank, fdr: st.alpha,
-    designChecks: { warnings, disjointFields, unevenFields: unevenFields.map(({ field, strength, p }) => ({ field, strength: r6(strength), p: r6(p) })), confounding },
+    designChecks: { warnings, disjointFields, unevenFields: unevenFields.map(({ field, strength, p }) => ({ field, strength: r6(strength), p: r6(p) })), confounding,
+      depth: depth && { groups: depth.groups.map((g) => ({ ...g, median: r6(g.median), mean: r6(g.mean) })), ratioOfMeans: r6(depth.ratio), p: depth.p === null ? null : r6(depth.p), test: 'Welch t-test on log10 reads', impact: depth.impact } },
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
-    consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled.' : `at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha} in one direction, more than in the other, with the median effect in the same direction (exploratory)`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
+    consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled; the call is the direction of this method at the FDR threshold.' : `at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha} in one direction, more than in the other, with the median effect in the same direction (exploratory)`, up: rows.filter((r) => hitDirection(r, METHODS, st.alpha) === 'up').map((r) => r.taxon), down: rows.filter((r) => hitDirection(r, METHODS, st.alpha) === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({
       taxon: r.taxon, lineage: r.lineage, meanReference: r6(r.meanA), meanCompared: r6(r.meanB), prevalence: r6(r.prevalence),
       methods: Object.fromEntries(METHODS.map((m) => [m.id, { log2FC: r6(r.methods[m.id].effect), p: r6(r.methods[m.id].p), q: r6(r.methods[m.id].q) }])),
-      consensusLog2FC: r6(r.consensusEffect), nMethodsSignificant: r.nSig, votes: r.votes, rraRho: r6(r.rra), rraQ: r6(r.rraQ), call: r.call,
+      consensusLog2FC: r6(r.consensusEffect), nMethodsSignificant: r.nSig, votes: r.votes, rraRho: r6(r.rra), rraQ: r6(r.rraQ), call: hitDirection(r, METHODS, st.alpha),
     })),
   };
 }

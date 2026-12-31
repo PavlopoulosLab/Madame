@@ -1,8 +1,10 @@
 // The methods paragraph with numbered references, and the publications behind each kind of figure.
 import type { Dataset, Processed, Settings } from '../core/types';
 import { isMissing } from '../core/missing';
-import { rankLabel } from '../core/process';
+import { resolveDesign } from '../core/design';
+import { groupsOf, rankLabel } from '../core/process';
 import { fullRef, type RefKey } from '../references';
+import { PERMANOVA_SEED, permanovaFormula, permutationsFor, type PermTest } from '../stats/permanova';
 
 const MADAME = 'MADAME: a browser-native platform for integrated and reproducible microbiome analysis. Pavlopoulos lab (2026), submitted for publication. https://madame.pavlopouloslab.info/';
 /** the text of one reference; "madame" is the application itself */
@@ -83,8 +85,45 @@ function differentialText({ proc, st }: MethodsContext): string {
     : `Differential analysis compared ${groupB} with ${groupA} (reference). ${ADJUSTED} ${COMBINED}`;
 }
 
-/** Methods paragraph with numbered references. `analyses`: names of the analyses that ran (only the differential one has a
- * sentence). `figures`: export names of saved figures, which add the references of their methods. */
+type Cite = (keys: RefKey[]) => string;
+/** The diversity tests that ran (names in features/explore/diversityRuns), as their pages do them. */
+function diversityText({ ds, proc, st }: MethodsContext, cite: Cite, ran: string[]): string {
+  const field = st.groupField;
+  const levels = field ? [...groupsOf(ds, proc.samples, field)].filter(([l]) => !isMissing(l)) : [];
+  const n = levels.reduce((s, [, idx]) => s + idx.length, 0), tested = levels.length > 1 && levels.length < n;
+  const has = (l: string) => levels.some(([x]) => x === l), pair = has(st.groupA) && has(st.groupB) && st.groupA !== st.groupB;
+  const info = ran.includes('permanovaDesign') ? resolveDesign(ds, proc, st) : null, design = info?.ok ? info.d : null;
+  const phylogeny = !!ds.newick && st.tree !== 'taxonomy', tree = phylogeny || ds.features.some((f) => ds.taxonomy[f]?.some(Boolean));
+  const treeText = phylogeny ? 'the supplied phylogeny' : 'a tree built from the taxonomy';
+  const kept = proc.unranked || ds.kind === 'functions' ? 'features' : 'taxa', rarefied = st.normalisation === 'rarefy' && !proc.isRelative;
+
+  const measures = ['observed richness', 'Shannon entropy', 'the Simpson index (1 − Σp²)', ...(proc.isRelative ? [] : ['the Chao1 estimate']), 'Pielou’s evenness', ...(tree ? [`Faith’s phylogenetic diversity ${ran.includes('alpha') ? cite(['faith']) : ''}`] : [])];
+  const tests = [levels.length > 2 && tested && `across the ${levels.length} groups of ${field} by the Kruskal–Wallis test`, pair && `between ${st.groupB} and ${st.groupA} by the Wilcoxon rank sum test`,
+    levels.length === 2 && !pair && `between the two groups of ${field} by the Kruskal–Wallis test`].filter(Boolean).join(' and ');
+  const alpha = ran.includes('alpha') && tests && `Alpha diversity was measured as ${measures.slice(0, -1).join(', ')} and ${measures[measures.length - 1]}${rarefied ? `, on counts rarefied to ${Math.min(...proc.depth)} reads per sample (seed 42)` : ''}. ${tree ? `Faith’s diversity used ${treeText} and all features${rarefied ? ' and reads' : ''} of the samples, before the filters on ${kept} and the collapse of ranks. ` : ''}The measures were compared ${tests}, without adjustment for their number.`;
+
+  const permanova = ran.includes('permanova') && tested, permdisp = ran.includes('permdisp') && tested;
+  if (!permanova && !permdisp && !design) return alpha || '';
+  const first = permanova || design ? `Community composition was compared by PERMANOVA ${cite(['permanova', 'vegan'])}` : `Differences in dispersion between the groups of ${field} were tested by PERMDISP ${cite(['permdisp'])}`;
+  const dist = st.distance ?? 'Bray–Curtis';
+  const distance = `${dist === 'Bray–Curtis' ? 'Bray–Curtis dissimilarities of relative abundances' : dist === 'Jaccard' ? 'Jaccard distances of presence and absence'
+    : dist === 'Aitchison' ? `Aitchison distances (Euclidean distances of CLR values) ${cite(['aitchison'])}` : `${dist.replace(/^(\w)(\w+)/, (_, a: string, b: string) => a.toLowerCase() + b)} distances on ${treeText} ${cite(dist.startsWith('Generalised') ? ['unifrac', 'gunifrac'] : ['unifrac'])}, from all features before the filters on ${kept} and the collapse of ranks`}${rarefied ? ', without rarefying' : ''}`;
+  const count = (test: PermTest) => permutationsFor(st, test, proc.samples.length), groupPerms = count('groups');
+  const block = design && st.design?.block, covariates = design?.terms.some((t, k) => k > 0 && t.type !== 'block');
+  const models = [
+    permanova && `${field} as grouping variable (${levels.length} groups, ${n} samples) and ${groupPerms} random permutations`,
+    design && `the model ${permanovaFormula(design)} (${covariates ? 'sequential sums of squares, covariates first; ' : ''}${design.samples.length} samples) and ${count('design')} random permutations${block ? ` within the blocks of ${block}` : ''}`,
+  ].filter(Boolean).join(', and with ');
+  const centroids = `with distances to group centroids and ${groupPerms} random permutations`;
+  return [
+    alpha,
+    models ? `${first} on ${distance}, with ${models}. P was (b + 1)/(m + 1) for b of the m permutations reaching the observed pseudo-F (seed ${PERMANOVA_SEED}).` : `${first} on ${distance}, ${centroids}.`,
+    models && permdisp && `Differences in dispersion between the groups of ${field} were tested by PERMDISP ${cite(['permdisp'])} on the same distances, ${centroids}.`,
+  ].filter(Boolean).join(' ');
+}
+
+/** Methods paragraph with numbered references. `analyses`: names of the analyses that ran (the differential one and
+ * the diversity tests have sentences). `figures`: export names of saved figures, which add the references of their methods. */
 export function methodsFor(analyses: string[], c: MethodsContext, figures: string[] = []): { text: string; refs: string[] } {
   const { ds, proc, st } = c;
   const cited: (RefKey | 'madame')[] = [];
@@ -115,6 +154,7 @@ export function methodsFor(analyses: string[], c: MethodsContext, figures: strin
   const figureKeys = [...new Set(figures.flatMap((n) => figureRefs(n, c)))];
   const text = [
     `Microbiome data (${ds.name}) were analysed with MADAME ${cite(['madame'])}.`, batchText && `${batchText} ${cite(['mmuphin', 'combat'])}.`, marker, cnText && `${cnText} ${cite(['rrndb'])}`, filt,
+    diversityText(c, cite, analyses),
     differential && differentialText(c).replace(/\.$/, ` ${cite(differentialRefs(c))}.`),
     figureKeys.length > 0 && `The saved figures use published methods ${cite(figureKeys)}.`,
   ].filter(Boolean).join(' ');

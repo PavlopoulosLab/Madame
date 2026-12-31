@@ -55,8 +55,12 @@ export default function Strains({ ctx }: { ctx: Ctx }) {
 }
 
 function Analysis({ ctx }: { ctx: Ctx }) {
-  const { dsAll } = ctx;
-  const data = dsAll.strains!;
+  const { dsAll, ds } = ctx;
+  // pairs with a sample that is left out of the analysis do not count
+  const data = useMemo(() => {
+    const kept = new Set(ds.samples), out = new Set(dsAll.samples.filter((s) => !kept.has(s))), all = dsAll.strains!;
+    return out.size ? { ...all, species: Object.fromEntries(Object.entries(all.species).map(([s, p]) => [s, p.filter((x) => !out.has(x.a) && !out.has(x.b))] as const).filter(([, p]) => p.length)) } : all;
+  }, [dsAll, ds]);
   const fields = dsAll.metaFields;
   const [subject, setSubject] = useState(fields.find((f) => /^(subject|individual|participant|person|host_?id|patient)/i.test(f)) ?? '');
   const [family, setFamily] = useState(fields.find((f) => /family|household|pair|donor|dyad|cage/i.test(f)) ?? '');
@@ -73,8 +77,8 @@ function Analysis({ ctx }: { ctx: Ctx }) {
     <>
       <RateFigure res={res} pRel={pRel} controls={
         <FigureFields>
-          <Field label="Same person (subject)" hint="Samples of one person: persistence"><select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
-          <Field label="Related people (family, pair)" hint="Family, household or donor pair: different people sharing this value are 'related'"><select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
+          <Field label="Same person (subject)" hint="Samples of one person: persistence"><select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+          <Field label="Related people (family, pair)" hint="Family, household or donor pair: different people sharing this value are 'related'"><select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           {data.measure === 'distance' ? <>
             <Field label="Same-strain threshold" hint={mode === 'auto' ? 'Per species: 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023)' : 'Normalised phylogenetic distance'}>
               <select value={mode} onChange={(e) => setMode(e.target.value as 'auto' | 'fixed')}><option value="auto">set per species</option><option value="fixed">fixed distance</option></select>
@@ -93,7 +97,7 @@ function Analysis({ ctx }: { ctx: Ctx }) {
         <p className="small muted">A sample without a subject ID counts as a person of its own, and one without a family as unrelated to the others.</p>
       </RateFigure>
       <div className="grid2">
-        <PerSpecies res={res} />
+        <PerSpecies res={res} ani={data.measure === 'ani'} />
         <Distances data={data} res={res} subject={subject} family={family} ctx={ctx} />
       </div>
       {offered('transmission') && <TransmissionNetwork ctx={ctx} res={res} subject={subject} family={family} />}
@@ -135,7 +139,10 @@ function RateFigure({ res, pRel, controls, children }: { res: ReturnType<typeof 
   );
 }
 
-function PerSpecies({ res }: { res: ReturnType<typeof strainSharing> }) {
+/** a popANI needs more digits than a distance: 99.999% is not 1 */
+const cutText = (v: number, ani: boolean) => (ani ? `${+(v * 100).toFixed(5)}%` : `${+v.toPrecision(3)}`);
+
+function PerSpecies({ res, ani }: { res: ReturnType<typeof strainSharing>; ani: boolean }) {
   const narrow = useNarrow();
   const rows = res.perSpecies.map((s) => ({ ...s, rel: s.byRel.related.n ? s.byRel.related.shared / s.byRel.related.n : NaN, un: s.byRel.unrelated.n ? s.byRel.unrelated.shared / s.byRel.unrelated.n : NaN, same: s.byRel['same person'].n ? s.byRel['same person'].shared / s.byRel['same person'].n : NaN }))
     .sort((a, b) => (Number.isFinite(b.rel) ? b.rel : -1) - (Number.isFinite(a.rel) ? a.rel : -1));
@@ -147,7 +154,7 @@ function PerSpecies({ res }: { res: ReturnType<typeof strainSharing> }) {
         onCsv={() => download('strain_sharing_species.tsv', toTsv(['species', 'threshold', 'same_person_pairs', 'same_person_shared', 'related_pairs', 'related_shared', 'unrelated_pairs', 'unrelated_shared'], res.perSpecies.map((s) => [s.species, s.threshold, s.byRel['same person'].n, s.byRel['same person'].shared, s.byRel.related.n, s.byRel.related.shared, s.byRel.unrelated.n, s.byRel.unrelated.shared])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain sharing per species" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - 6} textAnchor="middle">{Math.round(t * 100)}%</text></g>)}
-          {rows.map((r, i) => <g key={r.species} transform={`translate(0 ${m.t + i * rowH})`} onMouseMove={(e) => showTip(e, `<b>${esc(r.species)}</b><br>same person ${r.byRel['same person'].shared}/${r.byRel['same person'].n}, related ${r.byRel.related.shared}/${r.byRel.related.n}, unrelated ${r.byRel.unrelated.shared}/${r.byRel.unrelated.n}<br>threshold ${r.threshold.toPrecision(3)}`)} onMouseLeave={hideTip}>
+          {rows.map((r, i) => <g key={r.species} transform={`translate(0 ${m.t + i * rowH})`} onMouseMove={(e) => showTip(e, `<b>${esc(r.species)}</b><br>same person ${r.byRel['same person'].shared}/${r.byRel['same person'].n}, related ${r.byRel.related.shared}/${r.byRel.related.n}, unrelated ${r.byRel.unrelated.shared}/${r.byRel.unrelated.n}<br>threshold ${cutText(r.threshold, ani)}`)} onMouseLeave={hideTip}>
             <text x={m.l - 8} y={rowH * 0.65} textAnchor="end" fontSize={11.5} fontStyle="italic">{narrow ? phoneName(r.species) : trunc(r.species, 32)}</text>
             {([['same', REL_COLOR['same person'], -5], ['rel', REL_COLOR.related, 0], ['un', REL_COLOR.unrelated, 5]] as const).map(([k, c, dy]) => { const v = r[k]; return Number.isFinite(v) ? <circle key={k} cx={x(v)} cy={rowH / 2 + dy} r={4.5} fill={c} /> : null; })}
           </g>)}
@@ -180,12 +187,13 @@ function TransmissionNetwork({ ctx, res, subject, family }: { ctx: Ctx; res: Ret
 function Distances({ ctx, data, res, subject, family }: { ctx: Ctx; data: NonNullable<Ctx['dsAll']['strains']>; res: ReturnType<typeof strainSharing>; subject: string; family: string }) {
   const narrow = useNarrow();
   const species = res.perSpecies.map((s) => s.species);
-  const [sp, setSp] = useState(species[0]);
+  const [chosen, setSp] = useState(species[0]), sp = species.includes(chosen) ? chosen : species[0];
   const pairs = data.species[sp] ?? [];
   const thr = res.perSpecies.find((s) => s.species === sp)?.threshold ?? NaN;
   const vals = pairs.map((p) => p.d);
   if (!vals.length) return null;
-  const lo = Math.min(...vals), hi = Math.max(...vals);
+  // the threshold is drawn too, so the axis reaches it
+  const all = Number.isFinite(thr) ? [...vals, thr] : vals, lo = Math.min(...all), hi = Math.max(...all), ani = data.measure === 'ani';
   const bins = 40, bwid = (hi - lo) / bins || 1;
   const rels = pairs.map((p) => relation(ctx.dsAll, p.a, p.b, subject || undefined, family || undefined));
   const hist = RELS.map((r) => { const h = new Array(bins).fill(0); pairs.forEach((p, i) => { if (rels[i] === r) h[Math.min(bins - 1, Math.floor((p.d - lo) / bwid))]++; }); return h; });
@@ -195,14 +203,14 @@ function Distances({ ctx, data, res, subject, family }: { ctx: Ctx; data: NonNul
   return (
     <div className="card">
       <Figure title="Distance distribution and threshold" name="strain_distances" subtitle={<>{data.measure === 'ani' ? 'popANI' : 'Normalised phylogenetic distance'} between sample pairs for one species; the dashed line is the same-strain threshold. <Hint>A clear gap between close (shared) and distant pairs makes the calls reliable.</Hint></>}
-        tools={<select className="input" aria-label="Species" value={sp} onChange={(e) => setSp(e.target.value)}>{species.map((s) => <option key={s}>{s}</option>)}</select>}>
+        tools={<select className="input" aria-label="Species" value={sp} onChange={(e) => setSp(e.target.value)}>{species.map((s) => <option key={s} value={s}>{s}</option>)}</select>}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain distance histogram" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
           {hist.map((h, k) => h.map((c, i) => { const below = hist.slice(0, k).reduce((s, hh) => s + hh[i], 0); return c ? <rect key={k + '-' + i} x={m.l + i * cw + 0.5} width={cw - 1} y={y(below + c)} height={y(below) - y(below + c)} fill={REL_COLOR[RELS[k]]} /> : null; }))}
           {Number.isFinite(thr) && <line x1={x(thr)} x2={x(thr)} y1={m.t} y2={H - m.b} stroke="var(--amber)" strokeWidth={2} strokeDasharray="5 4" />}
-          {niceTicks(lo, hi, narrow ? 4 : 6).map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={narrow ? 11 : 10.5}>{+t.toPrecision(3)}</text>)}
+          {niceTicks(lo, hi, narrow ? 4 : 6).map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={narrow ? 11 : 10.5}>{cutText(t, ani)}</text>)}
         </svg>
-        <div className="legend">{RELS.map((r) => <span key={r}><i style={{ background: REL_COLOR[r] }} />{r}</span>)}<span><i style={{ background: 'var(--amber)' }} />threshold {Number.isFinite(thr) ? thr.toPrecision(3) : ''}</span></div>
+        <div className="legend">{RELS.map((r) => <span key={r}><i style={{ background: REL_COLOR[r] }} />{r}</span>)}<span><i style={{ background: 'var(--amber)' }} />threshold {Number.isFinite(thr) ? cutText(thr, ani) : ''}</span></div>
       </Figure>
     </div>
   );

@@ -85,9 +85,9 @@ export default function ML({ ctx }: { ctx: Ctx }) {
           <div className="fields snug">
             <Field label="Model"><select value={model} onChange={(e) => change({ model: e.target.value as Model })}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
             <Field label="Abundances"><select value={norm} onChange={(e) => change({ norm: e.target.value as Norm })}><option value="log.std">Log, standardised</option><option value="clr.std">CLR, standardised</option></select></Field>
-            <Field label="Outer folds"><select aria-label="Outer folds" value={folds} onChange={(e) => change({ folds: +e.target.value })}>{[3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
-            <Field label="Repeats"><select aria-label="Repeats" value={repeats} onChange={(e) => change({ repeats: +e.target.value })}>{[1, 3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
-            <Field label="Keep together (block)"><select aria-label="Keep together (block)" value={block} onChange={(e) => change({ block: e.target.value })}><option value="">none</option>{blockFields.map((f) => <option key={f}>{f}</option>)}</select></Field>
+            <Field label="Outer folds"><select aria-label="Outer folds" value={folds} onChange={(e) => change({ folds: +e.target.value })}>{[3, 5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
+            <Field label="Repeats"><select aria-label="Repeats" value={repeats} onChange={(e) => change({ repeats: +e.target.value })}>{[1, 3, 5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
+            <Field label="Keep together (block)"><select aria-label="Keep together (block)" value={block} onChange={(e) => change({ block: e.target.value })}><option value="">none</option>{blockFields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
             <Field label="Random seed"><NumberField label="Random seed" value={seed} step={1} onCommit={(v) => change({ seed: v || 1 })} /></Field>
           </div>
         </details>
@@ -96,7 +96,7 @@ export default function ML({ ctx }: { ctx: Ctx }) {
         {current && <>
           <div className="stats">
             <div className="stat"><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{range(current.cv.auc.auc, current.cv.auc.ci, 2)}] approximate 95% interval, test cases only</span></div>
-            <div className="stat"><b>{Math.min(...current.cv.aucRepeats).toFixed(2)}–{Math.max(...current.cv.aucRepeats).toFixed(2)}</b><span>AUROC range over {repeats} repeats</span></div>
+            <div className="stat"><b>{Math.min(...current.cv.aucRepeats).toFixed(2)}–{Math.max(...current.cv.aucRepeats).toFixed(2)}</b><span>AUROC range over {repeats} {repeats === 1 ? 'repeat' : 'repeats'}</span></div>
             <div className="stat"><b>{current.cv.ap.toFixed(3)}</b><span>average precision (baseline {current.cv.prevalence.toFixed(2)})</span></div>
             <div className="stat"><b>{current.cv.weights.filter((w) => w.robustness >= 0.5).length}</b><span>taxa selected in ≥ 50% of models</span></div>
           </div>
@@ -211,7 +211,7 @@ function Confounders({ conf, ctx }: { conf: ReturnType<typeof confounderScreen>;
       <div className="scroll">
         <table className="data">
           <thead><tr><th>Variable</th><th>Type</th><th>Summary</th><th>p</th></tr></thead>
-          <tbody>{[...conf].sort((a, b) => (a.p || 1) - (b.p || 1)).map((c) => <tr key={c.field}><td><b>{c.field}</b></td><td>{c.type}</td><td className="muted">{c.summary}</td><td style={{ color: c.p < 0.05 ? 'var(--coral-ink)' : undefined, fontWeight: c.p < 0.05 ? 700 : 400 }}>{isNaN(c.p) ? '–' : fmtP(c.p)}</td></tr>)}</tbody>
+          <tbody>{[...conf].sort((a, b) => (Number.isNaN(a.p) ? 2 : a.p) - (Number.isNaN(b.p) ? 2 : b.p)).map((c) => <tr key={c.field}><td><b>{c.field}</b></td><td>{c.type}</td><td className="muted">{c.summary}</td><td style={{ color: c.p < 0.05 ? 'var(--coral-ink)' : undefined, fontWeight: c.p < 0.05 ? 700 : 400 }}>{isNaN(c.p) ? '–' : fmtP(c.p)}</td></tr>)}</tbody>
         </table>
       </div>
       <About title="How the fields are tested"><p>Metadata variables associated with the label can make a classifier learn the confounder instead of the disease (Wirbel et al. 2021; e.g. medication, country, sequencing batch). Numeric: Welch t-test; categorical: χ² test.</p></About>

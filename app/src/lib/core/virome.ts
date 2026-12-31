@@ -102,7 +102,7 @@ export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotat
   } else if (col('virulent') >= 0 && col('temperate') >= 0) {
     tool = 'BACPHLIP';
     const iV = col('virulent'), iTm = col('temperate');
-    for (const r of g.rows) { const v = num(r, iV) ?? 0, t = num(r, iTm) ?? 0; put(r[iId], { lifestyle: t >= 0.5 ? 'temperate' : 'virulent', lifestyleScore: Math.max(v, t) }); }
+    for (const r of g.rows) { const v = num(r, iV) ?? 0, t = num(r, iTm) ?? 0; if (v || t) put(r[iId], { lifestyle: t >= 0.5 ? 'temperate' : 'virulent', lifestyleScore: Math.max(v, t) }); }
   } else if (col('vc') >= 0 && col('vc_status') >= 0) {
     tool = 'vConTACT2';
     const iVC = col('vc'), iSt = col('vc_status');

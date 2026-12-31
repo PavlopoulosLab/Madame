@@ -5,7 +5,7 @@ import type { Ctx } from '../../app/context';
 import { hitDirection, hitName, voteText, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { effectColumn, effectUnit, oddsNote } from './ResultsTable';
-import { sides } from './wording';
+import { hitWord, sides } from './wording';
 import { Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 type View = 'bars' | 'bubble' | 'bump' | 'forest';
@@ -18,14 +18,13 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const [order, setOrder] = useState<Order>('effect');
   const [only, setOnly] = useState<'hits' | 'all' | 'selected'>('hits');
 
+  const matching = useMemo(() => (only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' ? da.filter((x) => hitDirection(x, ctx.methods, st.alpha) !== 'ns') : da), [da, only, ctx.selected, ctx.methods, st.alpha]);
   const rows = useMemo(() => {
-    let r = only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' ? da.filter((x) => hitDirection(x, ctx.methods, st.alpha) !== 'ns') : [...da];
-    if (!r.length) r = [...da];
-    r = [...r].sort((a, b) => a.rra - b.rra).slice(0, top);
+    const r = [...(matching.length ? matching : da)].sort((a, b) => a.rra - b.rra).slice(0, top);
     if (order === 'effect') r.sort((a, b) => b.consensusEffect - a.consensusEffect);
     else if (order === 'name') r.sort((a, b) => a.taxon.localeCompare(b.taxon));
     return r;
-  }, [da, top, order, only, ctx.selected, ctx.methods, st.alpha]);
+  }, [da, matching, top, order]);
   const single = ctx.methods.length === 1;
 
   const subtitle: Record<View, string> = {
@@ -36,7 +35,7 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   };
 
   return (
-    <Figure title="Other plots of the same results" name={`differential_${view}`} subtitle={subtitle[view]}
+    <Figure title="Other plots of the same results" name={`differential_${view}`} subtitle={subtitle[view] + (matching.length ? '' : ` ${only === 'selected' ? 'No taxon is selected' : `There are no ${hitWord(ctx.methods)} hits`}, so all taxa are used.`)}
       tools={<>
         <Seg value={view} options={[{ value: 'bars', label: 'Bars' }, { value: 'bubble', label: 'Bubble' }, { value: 'bump', label: 'Bump' }, { value: 'forest', label: 'Forest' }]} onChange={setView} />
         <select className="input" value={only} onChange={(e) => setOnly(e.target.value as typeof only)} aria-label="Taxa">

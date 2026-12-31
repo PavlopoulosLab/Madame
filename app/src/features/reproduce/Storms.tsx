@@ -4,13 +4,15 @@
 import { checklistKey } from '../../lib/io/checklistKeys';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { detectMarker, describeMarker } from '../../lib/core/marker';
+import { detectMarker } from '../../lib/core/marker';
 import { describeAbsolute } from '../../lib/core/absolute';
 import { describeFilters } from '../../lib/core/subset';
 import { isMissing } from '../../lib/core/missing';
 import { rankLabel } from '../../lib/core/process';
-import { type Dataset } from '../../lib/core/types';
+import { MEASURES, asMeasured, type Dataset } from '../../lib/core/types';
 import { requiredVotes } from '../../lib/methods/da';
+import { detectLongitudinal } from '../../lib/methods/longitudinal';
+import { PERMANOVA_SEED, permutationsFor } from '../../lib/stats/permanova';
 import { download, toTsv } from '../../lib/io/export';
 import { About } from '../../ui';
 import { rowsName } from '../compare/wording';
@@ -36,7 +38,7 @@ const CONTROL_FIELD = /type|control|blank|description/i;
 const CONTROL_VALUE = /blank|(^|[^a-z])ntc([^a-z]|$)|mock(?![-_ ]?(infect|treat|inocul|vaccin))|negative[_ -]?(control|ctrl)|neg[_ -]?(control|ctrl)|kit[_ -]?(control|blank)|water[_ -]?control/i;
 
 function buildItems(ctx: Ctx): Item[] {
-  const { ds, dsAll, st, proc, levels, groups } = ctx;
+  const { ds, dsAll, st, proc, levels, groups, div } = ctx;
   const detected = detectMarker(dsAll);
   const marker = detected !== 'unknown' && looksAmplicon(dsAll) ? detected : 'unknown';
   const kind = dsAll.kind === 'functions' ? 'functional profiles (pathways / gene families)' : dsAll.kind === 'virome' ? 'viral OTUs (virome)' : dsAll.mags ? 'metagenome-assembled genomes' : marker !== 'unknown' ? `${marker} amplicon sequencing` : 'taxonomic profiles (sequencing approach, amplicon or shotgun: to add)';
@@ -44,11 +46,15 @@ function buildItems(ctx: Ctx): Item[] {
   const isCtl = (s: string, f: string) => CONTROL_VALUE.test((dsAll.metadata[s]?.[f] ?? '').trim());
   const ctlFields = dsAll.metaFields.filter((f) => CONTROL_FIELD.test(f) && dsAll.samples.some((s) => isCtl(s, f)));
   const blanks = dsAll.samples.filter((s) => ctlFields.some((f) => isCtl(s, f))).length;
-  const filt = [describeFilters(st), ...describeMarker(st.marker)].filter(Boolean).join('; ');
+  const { subject, time } = detectLongitudinal(dsAll); // only when subjects do repeat: a field such as treatment_time says nothing about it
+  const sampleFilters = [!proc.isRelative && (st.minDepth ? `Samples with fewer than ${st.minDepth} reads removed` : 'Samples without reads removed'), describeFilters(st)].filter(Boolean).join('; ');
+  // the same choice as processDataset: a scale that the values do not allow falls back to relative abundance
+  const scale = st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' && !proc.isRelative ? 'rarefied to even depth'
+    : st.normalisation === 'none' && (!proc.isRelative || asMeasured(proc)) ? (proc.isRelative ? `${MEASURES[proc.measure].plural} as measured` : 'raw counts') : 'relative abundance';
   return [
     { section: 'Abstract', id: '1.1', item: 'Study design, body site / environment, sequencing approach', auto: `${kind}; ${dsAll.samples.length} samples`, hint: 'e.g. cross-sectional case–control study of stool, 16S V4 sequencing' },
     { section: 'Introduction', id: '2.1', item: 'Background and hypothesis', hint: 'What question the microbiome data answer' },
-    { section: 'Methods: participants', id: '3.1', item: 'Study design (cross-sectional, longitudinal, intervention…)', auto: dsAll.metaFields.some((f) => /day|time|week|month|visit/i.test(f)) ? 'Repeated samples per subject present (time field found)' : undefined },
+    { section: 'Methods: participants', id: '3.1', item: 'Study design (cross-sectional, longitudinal, intervention…)', auto: subject && time ? `Repeated samples per subject present (subject: ${subject}, time: ${time})` : undefined },
     { section: 'Methods: participants', id: '3.2', item: 'Eligibility, recruitment, antibiotic and medication exclusions', hint: 'Antibiotics within N months, medication, diet…' },
     { section: 'Methods: participants', id: '3.3', item: 'Groups compared and their sizes', auto: st.design?.enabled && ctx.design ? `Design formula ${ctx.design.d.formula}; ${ctx.design.d.samples.length} samples` : groupSizes ? `${st.groupField}: ${groupSizes}` : undefined },
     { section: 'Methods: participants', id: '3.4', item: 'Confounders recorded and how they were handled', auto: st.design?.enabled && st.design.covariates.length ? `Adjusted for ${st.design.covariates.join(', ')}${st.design.block ? `; blocking on ${st.design.block}` : ''}` : `Metadata available: ${dsAll.metaFields.slice(0, 12).join(', ')}${dsAll.metaFields.length > 12 ? '…' : ''}` },
@@ -60,9 +66,9 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Methods: laboratory', id: '4.6', item: 'Batch effects (runs, extraction batches) and correction', auto: dsAll.batchCorrection ? `Batch correction on “${dsAll.batchCorrection.field}” (MMUPHin-style), protecting ${dsAll.batchCorrection.covariates.join(', ') || 'no variables'}` : undefined },
     { section: 'Methods: bioinformatics', id: '5.1', item: 'Processing pipeline, versions and parameters (denoising/clustering, profiling)', auto: `Input: ${dsAll.source}${dsAll.notes[0] ? ` (${dsAll.notes[0].replace(/[.;]\s*$/, '')})` : ''}`, hint: 'e.g. QIIME 2 2024.10 with DADA2; MetaPhlAn 4.1' },
     { section: 'Methods: bioinformatics', id: '5.2', item: 'Reference database for taxonomy and its version', hint: 'e.g. SILVA 138.1, GTDB r220, UNITE 10' },
-    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `Samples with fewer than ${st.minDepth} reads removed${filt ? `; ${filt}` : ''}; taxa detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${rowsName(ds, proc)} in ${proc.samples.length} samples analysed` },
-    { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${proc.unranked ? 'Features as supplied (no taxonomy)' : `${rankLabel(ds, proc)} level`}; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
-    { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
+    { section: 'Methods: bioinformatics', id: '5.3', item: 'Filtering of samples and features', auto: `${sampleFilters ? `${sampleFilters}; taxa` : 'Taxa'} detected in fewer than ${Math.round(st.minPrevalence * 100)}% of samples removed (detection > ${st.minRelAbundance})${proc.filtered?.lowCount !== undefined ? `; taxa kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples (${proc.filtered.lowCount} removed)` : ''}${proc.filtered?.lowVariance ? `; the ${Math.round((st.varDrop ?? 0) * 100)}% least variable taxa by ${st.varFilter?.toUpperCase()} removed (${proc.filtered.lowVariance} taxa)` : ''}; ${proc.taxa.length} ${rowsName(ds, proc)} in ${proc.samples.length} samples analysed` },
+    { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${proc.unranked ? 'Features as supplied (no taxonomy)' : `${rankLabel(ds, proc)} level`}; ${scale} for composition; CLR for compositional statistics` },
+    { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: `Alpha diversity (Shannon, Simpson, observed${proc.isRelative ? '' : ', Chao1'}${div.phylo ? ', Faith PD' : ''}) with Kruskal–Wallis / Wilcoxon; beta diversity (${st.distance ?? 'Bray–Curtis'}) with PERMANOVA (${permutationsFor(st, st.design?.enabled ? 'design' : 'groups', proc.samples.length)} permutations, seed ${PERMANOVA_SEED}), in MADAME` },
     { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: ctx.methods.length > 1
       ? `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least ${requiredVotes(ctx.methods.length)} of ${ctx.methods.length} methods in the same direction at per-method adjusted P < ${st.alpha}, more than in the opposite direction, and a median effect in that direction`
       : `${ctx.methods.map((m) => m.name).join(', ')}; adjusted P < ${st.alpha}` },

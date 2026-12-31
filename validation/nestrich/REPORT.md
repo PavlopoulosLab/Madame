@@ -32,13 +32,15 @@ The same estimator is chosen for every sample, and estimates and standard errors
 
 ```
 beta rel Δ 2.0e-6, se rel Δ 1.1e-7, ssq_u 8.0007 vs R 8.0007, homogeneity p 0.2221 vs 0.2221
-beta rel Δ 1.1e-6, se rel Δ 7.1e-7, ssq_u 12.9537 vs R 12.9536, homogeneity p 0.0486 vs 0.0486
-beta rel Δ 6.9e-6, se rel Δ 4.6e-6, ssq_u 52.9671 vs R 52.9662, homogeneity p 0.0007 vs 0.0007
+beta rel Δ 1.1e-6, se rel Δ 6.6e-7, ssq_u 12.9537 vs R 12.9536, homogeneity p 0.0486 vs 0.0486
+beta rel Δ 6.9e-6, se rel Δ 5.0e-6, ssq_u 52.9671 vs R 52.9662, homogeneity p 0.0007 vs 0.0007
 beta rel Δ 3.9e-5, se rel Δ 2.3e-6, ssq_u 37.5736 vs R 37.5732, homogeneity p 0.0122 vs 0.0122
-beta rel Δ 1.3e-6, se rel Δ 6.1e-7, ssq_u 6.6875 vs R 6.6875, homogeneity p 0.2176 vs 0.2176
+beta rel Δ 1.3e-6, se rel Δ 4.5e-7, ssq_u 6.6875 vs R 6.6875, homogeneity p 0.2176 vs 0.2176
 ```
 
 The two agree to within R's optimiser tolerance.
+
+**Which standard errors.** They are compared with the square root of the diagonal of `cov`, the covariance matrix (X'WX)⁻¹ that `betta()` returns, and not with the printed `table`. The table of breakaway 4.8 takes the square root of 1/diag(X'WX). This is right only when the columns of the design do not overlap; a group and an intercept always do. In the five data sets the table is 1.36 to 1.52 times too small for the group. MADAME copied the table until December 2026: with the standard errors of that time, comparisons of two groups without a difference were significant at 0.05 in about 18% of 1,000 simulated cases instead of 5%. `app/src/test/bugs_statistics.ts` repeats this check.
 
 **GlobalPatterns** (richness of human-associated vs environmental samples): estimates span 2,400–67,000 taxa, so σ²ᵤ is about 10⁸ while the coefficients are about 10⁴. Here R's L-BFGS-B stops at a lower likelihood than MADAME. Evaluated in R (`betta_check.R`), the log-likelihood is −234.1 at R's solution and −210.6 at MADAME's. A grid over σ²ᵤ confirms MADAME's solution is the maximum. On such badly scaled data, MADAME's estimate is therefore the more reliable one.
 

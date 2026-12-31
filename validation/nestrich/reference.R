@@ -25,5 +25,5 @@ nets <- lapply(webs, function(w) {
   list(web = w, M = B, nodf = unname(nn$statistic["NODF"]), nrows = unname(nn$statistic["N.rows"]), ncols = unname(nn$statistic["N.columns"]),
        Q = mods@likelihood, null_mean = mean(ns$oecosimu$simulated), null_p = ns$oecosimu$pval)
 })
-write_json(list(rich = rich, ind = ind, betta = list(beta = bt$table[, 1], se = bt$table[, 2], ssq_u = bt$ssq_u, global = bt$global, homogeneity = bt$homogeneity), human = human, nets = nets), "reference.json", digits = NA, matrix = "rowmajor", auto_unbox = TRUE)
+write_json(list(rich = rich, ind = ind, betta = list(beta = bt$table[, 1], se = sqrt(diag(bt$cov)), se_table = bt$table[, 2], ssq_u = bt$ssq_u, global = bt$global, homogeneity = bt$homogeneity), human = human, nets = nets), "reference.json", digits = NA, matrix = "rowmajor", auto_unbox = TRUE)
 cat("done\n")

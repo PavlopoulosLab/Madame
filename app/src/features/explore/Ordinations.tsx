@@ -115,6 +115,8 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   const matrix = useMatrix(ctx.div, dist);
   const candidates = ds.metaFields.filter((f) => { const v = new Set(proc.samples.map((s) => ds.metadata[s]?.[f]).filter((x) => !isMissing(x))); return v.size > 1 && v.size < proc.samples.length * 0.8; });
   const [fields, setFields] = useState<string[]>(() => [ctx.st.groupField, ...candidates.filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 2));
+  // the first eight, and always the grouping field and the variables in use
+  const listed = new Set([...candidates.slice(0, 8), ctx.st.groupField, ...fields]), offered = ds.metaFields.filter((f) => listed.has(f));
   const prep = (() => {
     const keep = proc.samples.map((s, j) => j).filter((j) => fields.every((f) => !isMissing(ds.metadata[proc.samples[j]]?.[f])));
     try { return { keep, X: fields.length ? encodeCovariates(keep.map((j) => proc.samples[j]), ds.metadata, fields) : [], names: fields }; } catch (e) { return { keep, X: [], names: fields, error: (e as Error).message }; }
@@ -132,9 +134,9 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card" data-closed>
       <Figure title="Distance-based RDA (constrained ordination)" name={`dbrda_${dist}`}
-        subtitle={<>How much of the differences between samples ({dist}) follow the variables you choose?{r && !undefinedTest && <> They explain <b>{((r.constrained / r.total) * 100).toFixed(1)}%</b> of the total inertia in {prep.keep.length} samples; F = {r.F.toFixed(3)}, {pText(r.p)} ({r.perms} permutations).</>}{prep.keep.length < proc.samples.length && ` ${proc.samples.length - prep.keep.length} samples without a value for these variables are left out.`}</>}
+        subtitle={<>How much of the differences between samples ({dist}) follow the variables you choose?{r && !undefinedTest && <> They explain <b>{((r.constrained / r.total) * 100).toFixed(1)}%</b> of the total inertia in {prep.keep.length} samples; F = {r.F.toFixed(3)}, {pText(r.p)} ({r.perms} permutations).</>}{prep.keep.length < proc.samples.length && ` ${proc.samples.length - prep.keep.length} sample${proc.samples.length - prep.keep.length === 1 ? '' : 's'} without a value for these variables ${proc.samples.length - prep.keep.length === 1 ? 'is' : 'are'} left out.`}</>}
         tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
-        onCsv={r ? () => download(`dbrda_${dist}.tsv`, toTsv(['sample', 'group', 'dbRDA1', 'dbRDA2'], prep.keep.map((j, k) => [proc.samples[j], ctx.sampleGroup(j), r.sites[k][0] ?? 0, r.sites[k][1] ?? 0]))) : undefined}>
+        onCsv={r ? () => download(`dbrda_${dist}.tsv`, toTsv(['sample', 'group', 'dbRDA1', 'dbRDA2', 'dbRDA3'].slice(0, 2 + Math.max(2, Math.min(3, r.eigCon.length))), prep.keep.map((j, k) => [proc.samples[j], ctx.sampleGroup(j), r.sites[k][0] ?? 0, r.sites[k][1] ?? 0, ...(r.eigCon.length > 2 ? [r.sites[k][2] ?? 0] : [])]))) : undefined}>
         <div className="split">
           <div>
             {problem ? <div className="note">{problem}</div> : !fields.length ? <Empty text="Choose at least one variable." />
@@ -149,8 +151,8 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
           </div>
           <div>
             <div role="group" aria-label="Variables">
-              <b>Variables</b> <AllNone onAll={() => setFields(candidates.slice(0, 8))} onNone={() => setFields([])} />
-              {candidates.slice(0, 8).map((f) => <label key={f} className="check-row"><input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))} /> {f}</label>)}
+              <b>Variables</b> <AllNone onAll={() => setFields(offered)} onNone={() => setFields([])} />
+              {offered.map((f) => <label key={f} className="check-row"><input type="checkbox" checked={fields.includes(f)} onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))} /> {f}</label>)}
             </div>
             <p className="small muted">A point is where the variables place a sample, so samples with the same values share one point.</p>
           </div>

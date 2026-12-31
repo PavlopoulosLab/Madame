@@ -16,7 +16,7 @@ export default function RandomForest({ ctx, block }: { ctx: Ctx; block: string }
   const [scope, setScope] = useState<'all' | 'ab'>('all');
   const [scale, setScale] = useState<'rel' | 'clr'>('rel');
   const lv = scope === 'ab' ? [st.groupA, st.groupB].filter((l) => !isMissing(l) && levels.includes(l)) : levels.filter((l) => !isMissing(l) && (groups.get(l)?.length ?? 0) >= 2);
-  const { missing } = usableGroups(ctx.ds, proc.samples, st.groupField);
+  const { missing, small } = usableGroups(ctx.ds, proc.samples, st.groupField);
   const idx = lv.flatMap((l) => groups.get(l) ?? []);
   const M = scale === 'clr' ? proc.clr : proc.rel;
   const labels = idx.map((j) => ctx.sampleGroup(j));
@@ -34,12 +34,12 @@ export default function RandomForest({ ctx, block }: { ctx: Ctx; block: string }
   return (
     <div className="card">
       <h2>{r ? <>A random forest places {fmtPct(1 - r.oobError)} of samples in the right group</> : 'Random forest'}</h2>
-      <p className="lede">{r ? <>Always guessing the largest group is right for {fmtPct(chance)}. </> : null}Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {rowsName(ctx.ds, proc)}. {st.groupField && leftOutText(missing, st.groupField)}</p>
+      <p className="lede">{r ? <>Always guessing the largest group is right for {fmtPct(chance)}. </> : null}Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {rowsName(ctx.ds, proc)}. {st.groupField && leftOutText(missing, st.groupField, scope === 'all' ? small : [])}</p>
       {lv.length < 2 ? <p className="muted">Set a group field with at least two groups of two or more samples.</p> : <>
         <div className="fields">
           {levels.length > 2 && <Field label="Groups"><Seg value={scope} options={[{ value: 'all', label: 'All groups' }, { value: 'ab', label: `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` }]} onChange={setScope} /></Field>}
           <Field label="Abundances"><Seg value={scale} options={[{ value: 'rel', label: 'Relative' }, { value: 'clr', label: 'CLR' }]} onChange={setScale} /></Field>
-          <Field label="Trees"><select value={trees} onChange={(e) => setTrees(+e.target.value)}>{[100, 300, 500, 1000].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Trees"><select value={trees} onChange={(e) => setTrees(+e.target.value)}>{[100, 300, 500, 1000].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
         </div>
         {!r && <Pending task={task} label={`Growing ${trees} trees`} />}
       </>}

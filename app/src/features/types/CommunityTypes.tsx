@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
-import { gammaP } from '../../lib/stats/stats';
+import { chi2Upper } from '../../lib/stats/stats';
 import { widest } from '../explore/chart';
 import { leftText, pText, testedGroups } from '../explore/names';
 import { rowsName } from '../compare/wording';
@@ -46,7 +46,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
     const rs = tab.map((r) => r.reduce((a, b) => a + b, 0)), cs = Array.from({ length: K }, (_, k) => tab.reduce((s, r) => s + r[k], 0));
     let chi = 0; tab.forEach((r, i) => r.forEach((o, k) => { const e = (rs[i] * cs[k]) / n; if (e > 0) chi += (o - e) ** 2 / e; }));
     const df = (lv.length - 1) * (K - 1);
-    return { tab, p: df > 0 ? 1 - gammaP(df / 2, chi / 2) : NaN, df, chi };
+    return { tab, p: df > 0 ? chi2Upper(chi, df) : NaN, df, chi };
   }, [fit, st.groupField, tested, ctx.groups, K]);
   // new metadata brings a new fit, and the button is drawn again: give the focus back to it
   const addButton = useRef<HTMLButtonElement>(null), refocus = useRef(false);

@@ -8,10 +8,10 @@ import { RANKS, type Processed } from '../../lib/core/types';
 import { levelName } from '../explore/names';
 import { Field, RowButton, fmtPct, trunc } from '../../ui';
 
-interface Node { id: string; name: string; depth: number; children: Node[]; taxa: number; value: number; groups: Record<string, number> }
+interface Node { id: string; name: string; /** the label of the taxon on the other pages, at the lowest level */ taxon?: string; depth: number; children: Node[]; taxa: number; value: number; groups: Record<string, number> }
 
 /** Mean relative abundance, overall and per group, of every node: each taxon adds its means to the nodes above it. */
-export function taxonomyTree(proc: Pick<Processed, 'lineage' | 'rel'>, levels: string[], groups: Map<string, number[]>): Node {
+export function taxonomyTree(proc: Pick<Processed, 'lineage' | 'rel' | 'taxa'>, levels: string[], groups: Map<string, number[]>): Node {
   const node = (id: string, name: string, depth: number): Node => ({ id, name, depth, children: [], taxa: 0, value: 0, groups: Object.fromEntries(levels.map((l) => [l, 0])) });
   const root = node('', 'All', -1), nodes = new Map<string, Node>();
   const samplesOf = levels.map((l) => groups.get(l) ?? []);
@@ -27,6 +27,7 @@ export function taxonomyTree(proc: Pick<Processed, 'lineage' | 'rel'>, levels: s
       levels.forEach((l, k) => { n!.groups[l] += means[k]; });
       parent = n;
     });
+    parent.taxon = proc.taxa[i];
   });
   for (const n of [root, ...nodes.values()]) n.children.sort((a, b) => b.value - a.value);
   return root;
@@ -42,6 +43,7 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
   const root = useMemo(() => taxonomyTree(proc, levels, groups), [proc, levels, groups]);
 
   const query = q.trim().toLowerCase();
+  const labelOf = (n: Node) => n.taxon ?? n.name; // two genera called alike have a longer label
   const matches = (n: Node): boolean => !query || n.name.toLowerCase().includes(query) || n.children.some(matches);
   const isOpen = (n: Node) => (query ? matches(n) : open.has(n.id));
   const toggle = (id: string) => { const s = new Set(open); s.has(id) ? s.delete(id) : s.add(id); setOpen(s); };
@@ -82,12 +84,12 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
           <tbody>
             {rows.map((n) => {
               const leaf = !n.children.length;
-              const sel = leaf && selected.has(n.name);
+              const sel = leaf && selected.has(labelOf(n));
               return (
-                <tr key={n.id} className={sel ? 'sel' : ''} onClick={() => (leaf ? ctx.toggle(n.name) : toggle(n.id))}>
+                <tr key={n.id} className={sel ? 'sel' : ''} onClick={() => (leaf ? ctx.toggle(labelOf(n)) : toggle(n.id))}>
                   <td style={{ paddingLeft: 8 + n.depth * 16 }}>
                     <span className="twisty" aria-hidden>{leaf ? '' : isOpen(n) ? '▼' : '▶\uFE0E'}</span>
-                    <RowButton pressed={leaf ? sel : undefined} expanded={leaf ? undefined : isOpen(n)} onClick={() => (leaf ? ctx.toggle(n.name) : toggle(n.id))}>
+                    <RowButton pressed={leaf ? sel : undefined} expanded={leaf ? undefined : isOpen(n)} onClick={() => (leaf ? ctx.toggle(labelOf(n)) : toggle(n.id))}>
                       {query && n.name.toLowerCase().includes(query) ? <mark>{n.name}</mark> : leaf ? n.name : <b>{n.name}</b>}
                     </RowButton>
                   </td>

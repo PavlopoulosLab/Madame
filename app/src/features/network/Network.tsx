@@ -229,7 +229,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
         </div>
         <About>
           <p>Taxa are linked by compositionally aware associations (SparCC, correlations on CLR-transformed abundances, or proportionality ρ), FDR-controlled where a test exists. Modules are found by label propagation on positive edges. Hubs are the most connected taxa. Treat networks as hypotheses: correlation is not interaction.</p>
-          <p>Here: {netAll.tested.toLocaleString('en')} taxon pairs tested; {ASSOC_LABEL[method]}; |association| ≥ {minAbs}{method === 'rho' ? '' : `, FDR < ${alpha}`}; taxa present in ≥ {Math.round(minPrev * 100)}% of samples (CLR recomputed within them).</p>
+          <p>Here: {netAll.tested.toLocaleString('en')} taxon pairs tested; {ASSOC_LABEL[method]}; |association| ≥ {minAbs}{NO_TEST.includes(method) && !usePerm ? ', no test' : `, FDR < ${alpha}`}; taxa present in ≥ {Math.round(minPrev * 100)}% of samples (CLR recomputed within them).</p>
         </About>
       </div>
 

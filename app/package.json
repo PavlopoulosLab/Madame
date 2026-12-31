@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "test:reference": "esbuild src/test/reference.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/reference.mjs && node node_modules/.cache/reference.mjs",
     "references": "esbuild src/test/references.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/references.mjs && node node_modules/.cache/references.mjs --write",
-    "test": "esbuild src/test/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs && esbuild src/test/evidence.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/evidence.mjs && node node_modules/.cache/evidence.mjs",
+    "test": "node src/test/run.mjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --outfile=server-dist/index.mjs",
     "api": "npm run build:server && node server-dist/index.mjs",
     "start": "npm run build:server && node server-dist/index.mjs",

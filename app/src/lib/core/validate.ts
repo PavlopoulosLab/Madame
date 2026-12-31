@@ -4,6 +4,7 @@ import { MEASURES, measureOf } from './types';
 import type { Dataset } from './types';
 import { firstHeader, parseGrid, type ParsedTable } from './parse';
 import { parseNewick } from './newick';
+import { matchTree } from '../stats/phylo';
 import { HEAVY_CELLS, LARGE_CELLS, MAX_FEATURES, cellsOf } from './large';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -100,8 +101,8 @@ export function checkTree(file: string, text: string, features?: string[]): Issu
     const t = parseNewick(text);
     const tipNames = t.tips.map((k) => t.label[k]);
     if (features?.length) {
-      const tips = new Set(tipNames);
-      const hit = features.filter((f) => tips.has(f)).length;
+      // the same rule as when the tree is used: programs write “Blautia obeum” as Blautia_obeum
+      const hit = matchTree(t, { features, counts: features.map(() => []) as number[][] } as Dataset).matched;
       if (!hit) out.push({ severity: 'error', file, text: `No tip label matches a feature ID of the table (tips: ${list(tipNames)}; features: ${list(features)}).`, help: 'format-tree' });
       else if (hit < features.length * 0.8) out.push({ severity: 'warning', file, text: `${hit} of ${features.length} features are tips of the tree; the others are left out of UniFrac and Faith's PD.`, help: 'format-tree' });
     }

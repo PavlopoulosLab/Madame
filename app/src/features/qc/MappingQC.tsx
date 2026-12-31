@@ -7,7 +7,8 @@ import { magsExample } from '../../data/mags';
 import { download, toTsv } from '../../lib/io/export';
 import { mannWhitney, quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Empty, Field, Figure, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow, FileButton } from '../../ui';
+import { levelName } from '../explore/names';
+import { About, Empty, Field, Figure, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow, useRowCap, FileButton } from '../../ui';
 
 const BREADTHS = [0, 0.1, 0.25, 0.5, 0.7, 0.75, 0.9];
 
@@ -82,19 +83,22 @@ function BreadthView({ ctx, lengthNorm }: { ctx: Ctx; lengthNorm: ReactNode }) {
       before[j]++;
       readsAll += c;
       if (!Number.isFinite(b) || b >= thr) after[j]++; else readsDropped += c;
-      if (Number.isFinite(b) && pts.length < 6000) pts.push({ b, c, f: dsAll.features[i], s: dsAll.samples[j] });
+      if (Number.isFinite(b)) pts.push({ b, c, f: dsAll.features[i], s: dsAll.samples[j] });
     }));
-    return { pts, before, after, readsAll, readsDropped };
+    const step = Math.ceil(pts.length / 6000); // more dots than that slow the page down: every second, third … is drawn
+    return { pts: step > 1 ? pts.filter((_, k) => k % step === 0) : pts, all: pts.length, before, after, readsAll, readsDropped };
   }, [dsAll, B, thr]);
   const W = narrow ? PHONE_W : 640, H = narrow ? 300 : 340, m = { l: 58, r: 14, t: 12, b: 44 };
   const maxC = Math.max(1, ...stats.pts.map((p) => p.c));
+  const some = stats.pts.length < stats.all ? ` ${stats.pts.length.toLocaleString('en')} of ${stats.all.toLocaleString('en')} dots are drawn.` : '';
+  const { shown, note: more } = useRowCap(dsAll.samples, { first: 200 });
   const x = lin(0, 1, m.l, W - m.r), y = (c: number) => lin(0, Math.log10(maxC + 1), H - m.b, m.t)(Math.log10(c + 1));
   const lost = stats.before.reduce((a, b) => a + b, 0) - stats.after.reduce((a, b) => a + b, 0);
   const detections = stats.before.reduce((a, b) => a + b, 0);
   return (
     <section className="card">
       <Figure title={thr ? `${lost.toLocaleString('en-US')} of ${detections.toLocaleString('en-US')} detections are removed` : 'Every read counts as a detection'} name="breadth_vs_reads"
-        subtitle={thr ? `These ${fmtPct(lost / Math.max(1, detections))} cover less than ${Math.round(thr * 100)}% of the sequence and hold ${fmtPct(stats.readsDropped / Math.max(1, stats.readsAll))} of the reads. Each dot is a feature in one sample.` : 'Each dot is a feature in one sample. Choose a minimum coverage to remove features whose reads pile up on a small part of the sequence.'}
+        subtitle={thr ? `These ${fmtPct(lost / Math.max(1, detections))} cover less than ${Math.round(thr * 100)}% of the sequence and hold ${fmtPct(stats.readsDropped / Math.max(1, stats.readsAll))} of the reads. Each dot is a feature in one sample.${some}` : `Each dot is a feature in one sample.${some} Choose a minimum coverage to remove features whose reads pile up on a small part of the sequence.`}
         tools={<>
           <select aria-label="Minimum breadth of coverage" value={thr} onChange={(e) => ctx.setSt({ minBreadth: +e.target.value || undefined })}>{BREADTHS.map((b) => <option key={b} value={b}>{b ? `At least ${Math.round(b * 100)}% covered` : 'Any coverage'}</option>)}</select>
           {lengthNorm}
@@ -112,7 +116,8 @@ function BreadthView({ ctx, lengthNorm }: { ctx: Ctx; lengthNorm: ReactNode }) {
           </svg>
           <div className="scroll">
             <table className="data"><thead><tr><th>Sample</th><th>Features detected</th><th>After the filter</th></tr></thead>
-              <tbody>{dsAll.samples.slice(0, 200).map((s, j) => <tr key={s}><td>{s}</td><td>{stats.before[j]}</td><td>{stats.after[j]}</td></tr>)}</tbody></table>
+              <tbody>{shown.map((s, j) => <tr key={s}><td>{s}</td><td>{stats.before[j]}</td><td>{stats.after[j]}</td></tr>)}</tbody></table>
+            {more}
           </div>
         </div>
       </Figure>
@@ -145,7 +150,7 @@ function PerSample({ ctx, title, name, values, pct, note, tools }: { ctx: Ctx; t
             return <g key={l}>
               <line x1={cx - 26} x2={cx + 26} y1={y(med)} y2={y(med)} stroke={col} strokeWidth={2.5} />
               {idx.map((j, t) => <circle key={j} cx={cx + ((t * 37) % 40) - 20} cy={y(v[j])} r={3.2} fill={col} fillOpacity={0.8} onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b><br>${fmt(v[j])}`)} onMouseLeave={hideTip} />)}
-              <text x={cx} y={H - m.b + 18} textAnchor="middle" fontSize={12}>{trunc(l, narrow ? Math.floor(bandW / 6.5) : 16)}</text>
+              <text x={cx} y={H - m.b + 18} textAnchor="middle" fontSize={12}>{trunc(levelName(l), narrow ? Math.floor(bandW / 6.5) : 16)}</text>
             </g>;
           })}
         </svg>
@@ -159,6 +164,6 @@ function AssemblyView({ ctx }: { ctx: Ctx }) {
   const [metric, setMetric] = useState(metrics.includes('N50') ? 'N50' : metrics[0]);
   const matched = ctx.proc.samples.filter((s) => A[s]).length, total = ctx.proc.samples.length;
   return <PerSample ctx={ctx} title={`Assembly ${metric}`} name={`assembly_${metric}`} values={(s) => A[s]?.[metric]}
-    tools={<select aria-label="Assembly statistic" value={metric} onChange={(e) => setMetric(e.target.value)}>{metrics.map((m) => <option key={m}>{m}</option>)}</select>}
+    tools={<select aria-label="Assembly statistic" value={metric} onChange={(e) => setMetric(e.target.value)}>{metrics.map((m) => <option key={m} value={m}>{m}</option>)}</select>}
     note={`From QUAST${matched < total ? `, for ${matched} of ${total} samples` : ''}. Assembly quality often follows sequencing depth and community complexity.`} />;
 }

@@ -29,13 +29,14 @@ const headerHeight = () => parseFloat(getComputedStyle(document.documentElement)
 export default function Help({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState('');
   const [current, setCurrent] = useState(() => topicFromHash(location.hash) || TOPICS[0].id);
-  const list = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLElement>(null), asked = useRef(''), body = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     // a link to a topic waits until the page around it is laid out
     let timer = 0;
     const open = () => {
       const id = topicFromHash(location.hash);
       if (!id) return;
+      asked.current = id;
       setQ('');
       timer = window.setTimeout(() => heading(id)?.scrollIntoView({ block: 'start' }), 250);
     };
@@ -54,7 +55,10 @@ export default function Help({ ctx }: { ctx: Ctx }) {
     const onScroll = () => {
       const top = headerHeight() + 110;
       const read = shown.filter((t) => (heading(t.id)?.getBoundingClientRect().top ?? Infinity) <= top);
-      setCurrent((read[read.length - 1] ?? shown[0])?.id ?? '');
+      // the last topics cannot reach the top of the screen: at the end of the page the one that was asked for is marked
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4, wanted = end && shown.find((t) => t.id === asked.current);
+      const seen = wanted && (heading(wanted.id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight;
+      setCurrent((seen ? wanted : read[read.length - 1] ?? shown[0])?.id ?? '');
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -68,6 +72,8 @@ export default function Help({ ctx }: { ctx: Ctx }) {
   }, [current]);
 
   const go = (id: string) => {
+    asked.current = id;
+    setCurrent(id); // there is nothing to scroll when the page is at its end already
     history.replaceState(null, '', `#help/${id}`);
     const topic = heading(id);
     topic?.scrollIntoView({ block: 'start' });

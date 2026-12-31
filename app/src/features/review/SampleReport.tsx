@@ -11,6 +11,7 @@ import { RANKS } from '../../lib/core/types';
 import { rankLabel } from '../../lib/core/process';
 import { rowsNoun } from '../compare/wording';
 import Krona from '../explore/Krona';
+import { levelName } from '../explore/names';
 
 const ROW = 25;
 
@@ -59,17 +60,17 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
   const scale = Math.max(coord(0), coord(1));
   const in3 = dims === '3d' && !!map && map.explained.length >= 3;
   /** a sample on the map: a click makes it sample A */
-  const dot = (j: number, r: number) => <circle r={j === a || j === other ? r + 2.5 : r} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke={j === a || j === other ? 'var(--ink)' : 'var(--panel)'} strokeWidth={j === a || j === other ? 2 : 1} role="button" aria-label={'Choose ' + p.samples[j]} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => pick(j)} onKeyDown={(e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); pick(j); } }}><title>{[p.samples[j], ctx.sampleGroup(j)].filter(Boolean).join(', ')}</title></circle>;
+  const dot = (j: number, r: number) => <circle r={j === a || j === other ? r + 2.5 : r} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke={j === a || j === other ? 'var(--ink)' : 'var(--panel)'} strokeWidth={j === a || j === other ? 2 : 1} role="button" aria-label={'Choose ' + p.samples[j]} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => pick(j)} onKeyDown={(e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); pick(j); } }}><title>{[p.samples[j], levelName(ctx.sampleGroup(j))].filter(Boolean).join(', ')}</title></circle>;
   const shown = Math.min(limit, rows.length), noun = rowsNoun(ctx.ds, p, 2), unitName = (ctx.ds.rankNames?.[level] ?? RANKS[level]).toLowerCase();
   const onlyA = rows.filter((r) => !r.y).length, onlyB = rows.filter((r) => !r.x).length;
   return (
     <>
       <section className="card">
-        <h2>{A}{ctx.levels.length > 0 && ctx.sampleGroup(a) ? `, ${ctx.sampleGroup(a)}` : ''}</h2>
+        <h2>{A}{ctx.levels.length > 0 && ctx.sampleGroup(a) ? `, ${levelName(ctx.sampleGroup(a))}` : ''}</h2>
         <p className="lede">Sample A against the median of all {n} samples (vertical line). Shares on this page are of the abundance left after the filters.</p>
         <div className="fields">
-          <Field label="Sample A"><select value={A} onChange={(e) => pick(p.samples.indexOf(e.target.value))}>{p.samples.map((s) => <option key={s}>{s}</option>)}</select></Field>
-          {n > 1 && <Field label="Sample B"><select value={B} onChange={(e) => setRight(e.target.value)}>{p.samples.map((s) => <option key={s} disabled={s === A}>{s}</option>)}</select></Field>}
+          <Field label="Sample A"><select value={A} onChange={(e) => pick(p.samples.indexOf(e.target.value))}>{p.samples.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
+          {n > 1 && <Field label="Sample B"><select value={B} onChange={(e) => setRight(e.target.value)}>{p.samples.map((s) => <option key={s} value={s} disabled={s === A}>{s}</option>)}</select></Field>}
           <Field label="Taxonomic level"><select value={level} onChange={(e) => setRank(+e.target.value)}>{RANKS.slice(0, own + 1).map((v, i) => <option key={v} value={i}>{ctx.ds.rankNames?.[i] ?? v}</option>)}</select></Field>
           <div className="row">
             {n > 1 && <button className="btn" onClick={() => pick(other)}>Swap samples</button>}

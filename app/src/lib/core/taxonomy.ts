@@ -8,6 +8,7 @@ const UNINFORMATIVE = /^(uncultured|unidentified|unknown|unclassified|metagenome
 
 export function cleanName(raw: string): string {
   let s = raw.trim().replace(/^"|"$/g, '').trim();
+  s = s.replace(/(\S)\(\d{1,3}(\.\d+)?\)$/, '$1'); // mothur writes the bootstrap support right behind each name; “Blautia (2)” is a name
   s = s.replace(/^\[([^\]]*)\]$/, '$1');
   if (UNINFORMATIVE.test(s)) return '';
   // "_" counts as a letter for \b: SILVA writes uncultured_bacterium and human_gut_metagenome
@@ -22,7 +23,10 @@ export function cleanName(raw: string): string {
 export function parseLineage(str: string): string[] {
   const out = ['', '', '', '', '', '', ''];
   if (!str) return out;
-  let parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => p.length && !/^root$/i.test(p));
+  let parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => !/^root$/i.test(p));
+  // an empty field between two names is a rank without a name; at the ends it comes from an extra separator
+  while (parts.length && !parts[parts.length - 1]) parts.pop();
+  while (parts.length && !parts[0] && (parts.length > 7 || /^(bacteria|archaea|eukaryota|fungi|viruses)$/i.test(parts[1]))) parts.shift();
   // PR2 (18S): Domain;Supergroup;Division;[Subdivision;]Class;Order;Family;Genus;Species without prefixes
   if (!parts.some((x) => /^[a-z]{1,2}__|^D_\d__/i.test(x)) && /^(eukaryota|bacteria|archaea)$/i.test(parts[0] ?? '') && (parts.length === 8 || parts.length === 9)) {
     parts = (parts.length === 8 ? [0, 2, 3, 4, 5, 6, 7] : [0, 2, 4, 5, 6, 7, 8]).map((i) => parts[i]);

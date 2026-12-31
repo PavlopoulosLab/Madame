@@ -20,7 +20,7 @@ import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, t
 import { buildSession, cleanLists, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
 import { download } from '../lib/io/export';
 import { fileMessage, readFile } from '../lib/core/files';
-import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
+import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, hideTip, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
 import { daProgress, useProgress } from '../workers/progressStore';
 import { stopBackground, useTask } from '../workers/useTask';
@@ -77,6 +77,11 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lists, setListsRaw] = useState<SharedList[]>(() => { try { return cleanLists(JSON.parse(localStorage.getItem(LISTS_KEY) || '[]')); } catch { return []; } });
   const setLists = (l: SharedList[]) => { setListsRaw(l); storeLists(l); };
+  useEffect(() => { // lists saved in another tab
+    const take = (e: StorageEvent) => { if (e.key === LISTS_KEY) try { setListsRaw(cleanLists(JSON.parse(e.newValue || '[]'))); } catch { /* not lists */ } };
+    addEventListener('storage', take);
+    return () => removeEventListener('storage', take);
+  }, []);
   // palette and heatmap scales live in a store shared with every figure's colour panel; the app re-renders on change
   const { palette, version: colorVersion } = useSyncExternalStore(colorStore.subscribe, colorStore.get);
   const choosePalette = (raw: string) => colorStore.set({ palette: Object.prototype.hasOwnProperty.call(PALETTES, raw) ? raw : 'madame' });
@@ -101,6 +106,7 @@ export default function App() {
     shownTab.current = tab;
     if (!document.activeElement?.closest('[role=tablist]')) document.getElementById('main')?.focus({ preventScroll: true });
   }, [tab]);
+  useEffect(hideTip, [tab, dsAll]); // the mark under the pointer is gone, and with it the event that hides its tooltip
   // the open part of the settings, and what opened it, so that the keyboard goes back there
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -177,7 +183,7 @@ export default function App() {
       restore({ dataset: j.dataset, settings: st0, selected: j.selected, lists: Array.isArray(j.lists) ? (j.lists as SharedList[]) : [], palette: j.palette, tab: knownTab(j.tab, 'data') });
       restoreFigurePrefs(j);
       saved.current = { ds: j.dataset, st: st0 };
-      setNotice({ kind: 'opened', text: `Opened the session saved on ${new Date(j.created).toLocaleString('en-GB')}: ${j.dataset.name}, with its settings and figure styles.` });
+      setNotice({ kind: 'opened', text: `Opened the session${Number.isNaN(Date.parse(j.created)) ? '' : ` saved on ${new Date(j.created).toLocaleString('en-GB')}`}: ${j.dataset.name}, with its settings and figure styles.` });
     } catch (e) { setNotice({ kind: 'error', text: `Could not open the session ${fileMessage(f, e)}` }); }
   };
 
@@ -202,7 +208,7 @@ export default function App() {
       const link = parseShareHash(location.hash);
       if (!link) { setNotice(old => old?.kind === 'loading' ? null : old); return; }
       setPendingShare(null);
-      const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+      const when = (iso: string) => Number.isNaN(Date.parse(iso)) ? 'on an unknown date' : new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
       setNotice({ kind: 'loading', text: 'Opening shared analysis…' });
       try {
         if (link.kind === 'settings') {
@@ -375,7 +381,7 @@ export default function App() {
   const latest = useRef({ ctx, tab });
   latest.current = { ctx, tab };
   const publication = useRef<Publication>({
-    methods: async (figure) => { const { ctx: c, tab: t } = latest.current; return (await import('../features/reproduce/manuscript')).manuscript(c, t === 'differential', [figure]).text; },
+    methods: async (figure) => { const { ctx: c, tab: t } = latest.current; return (await import('../features/reproduce/manuscript')).manuscript(c, t === 'differential', [figure], false).text; },
     settings: () => latest.current.ctx.st }).current;
   const design: DesignSummary | null = !designInfo ? null : designInfo.ok
     ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label }

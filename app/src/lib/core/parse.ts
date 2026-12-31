@@ -30,18 +30,40 @@ export interface ParsedTable extends Dataset {
   samplesInRows?: boolean;
 }
 
-const HEADER_LINE = /^"?#\s*(OTU|SampleID|Sample ID|Feature|clade|ASV|taxon|id|Pathway|Gene ?Family)/i;
+/** Names above the first column. In a line that starts with # they tell a header from a remark. */
+const FIRST_NAME = /^"?#?\s*(OTU|ASV|samples?|features?|clade|taxon|taxonomy|genus|species|name|classification|id|pathways?|gene ?famil(y|ies)|run|accession|barcode|library|subject|patient|contig|genome|gene)([ _-]?(ids?|names?))?"?$/i;
 const isComment = (line: string) => /^"?#/.test(line);
+const separators = (line: string, d: string) => line.replace(/"[^"]*"/g, '').split(d).length - 1;
 
 // Tab, else comma, else semicolon, from the header line: semicolons are common inside lineages, and commas inside the
 // numbers of semicolon files. A header of one name has no separator (R leaves out the first cell), so the next line decides.
 function detectDelimiter(lines: string[]): string {
-  for (const line of lines.slice(0, 2)) {
-    const bare = line.replace(/"[^"]*"/g, '');
-    const d = ['\t', ',', ';'].find((x) => bare.includes(x));
-    if (d) return d;
+  const [n, next = n] = lines.slice(0, 2).map((line) => ['\t', ',', ';'].map((d) => separators(line, d)));
+  // a header with both, such as “id;age, years;group”: the separator is the one that the next line has as often
+  if (!n[0] && n[1] && n[2] && next[2] === n[2] && (n[2] > n[1] || next[1] !== n[1])) return ';';
+  const at = [n, next].map((c) => c.findIndex(Boolean)).find((k) => k >= 0);
+  return ['\t', ',', ';'][at ?? 2];
+}
+
+/** The line with the column names. It may start with # and stand among remarks (BIOM, MetaPhlAn, KrakenTools); QIIME 2
+ *  writes the types of the columns below it. */
+function headerLine(lines: string[]): number {
+  let first = 0;
+  while (first < lines.length && isComment(lines[first])) first++;
+  const named: number[] = [];
+  const next = lines[first] ?? '';
+  // when the names stand below, every # line is a remark, also “# Samples, filtered twice”
+  if (FIRST_NAME.test(next.split(detectDelimiter([next, lines[first + 1] ?? next]))[0].trim())) return first;
+  for (let k = 0; k < first; k++) {
+    if (/^"?#q2:/i.test(lines[k])) continue;
+    const d = detectDelimiter([lines[k], next]), fits = separators(lines[k], d) === separators(next, d);
+    const isName = FIRST_NAME.test(lines[k].split(d)[0].trim());
+    if (isName && fits) return k;
+    if (isName && separators(lines[k], d)) named.push(k);
+    // another name, above a row with numbers or above three or more cells that tabs separate
+    else if (fits && separators(next, d) && (next.split(d).slice(1).some((v) => isNumber(v.trim())) || (d === '\t' && separators(next, d) > 1))) return k;
   }
-  return ';';
+  return named.pop() ?? first;
 }
 
 /** Text of a cell, without the apostrophe that MADAME's own exports put before names that look like a formula. They
@@ -94,8 +116,7 @@ const width = (cells: string[]) => { let n = cells.length; while (n && !cells[n 
  *  "#q2:types" rows, quoted cells, and R tables without a name above the row names. */
 export function parseGrid(text: string): Grid {
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim().length);
-  let start = 0;
-  while (start < lines.length && isComment(lines[start]) && !HEADER_LINE.test(lines[start])) start++;
+  const start = headerLine(lines);
   if (start >= lines.length) throw new Error('The file looks empty.');
   const d = detectDelimiter(lines.slice(start, start + 2));
   const quoted = new RegExp(` *"([^"]*(?:""[^"]*)*)" *(?=${d}|$)`, 'y');
@@ -143,6 +164,7 @@ function cellHint(v: string): string {
   if (isMissing(v)) return 'Write 0 if the taxon was not detected.';
   if (v.endsWith('%')) return 'Remove the percent signs.';
   if (commaHint(v)) return commaHint(v);
+  if (THOUSANDS_POINT.test(v)) return 'Remove the points that separate thousands.';
   if (/^-\d*\.?\d/.test(v)) return 'Log or CLR transformed tables cannot be used; load the counts or relative abundances.';
   return 'Keep only sample columns with numbers, and name the lineage column taxonomy. Sample metadata go in their own file.';
 }
@@ -160,14 +182,15 @@ function validateCells(g: Grid, columns: number[]) {
   }
 }
 
-/** Semicolon files come from spreadsheets that write 10,5 for 10.5. Changes the numbers in place. */
+/** Semicolon files come from spreadsheets that write 10,5 for 10.5, and 1.234 for 1234. Changes the numbers in place. */
 function convertDecimalCommas(g: Grid, notes: string[]) {
   if (g.delimiter !== ';') return;
-  let commas = false, clear = false, dots = false;
+  let commas = false, clear = false, dots = false, decimals = false;
   for (const r of g.rows) for (let i = 1; i < r.length; i++) {
     if (DECIMAL_COMMA.test(r[i])) { commas = true; if (!THOUSANDS.test(r[i])) clear = true; }
-    else if (/^-?\d+\.\d+$/.test(r[i])) dots = true;
+    else if (/^-?\d*\.\d+(e[+-]?\d+)?$/i.test(r[i])) { dots = true; if (!THOUSANDS_POINT.test(r[i])) decimals = true; }
   }
+  if (!commas && dots && !decimals) throw Error('The numbers contain points that can be read in two ways (1.234 is either 1.234 or 1234). If they separate thousands, remove them. If they are decimal points, save the file with tabs between the columns.');
   if (!commas) return;
   if (!clear || dots) throw twoWays();
   for (const r of g.rows) for (let i = 1; i < r.length; i++) if (DECIMAL_COMMA.test(r[i])) r[i] = r[i].replace(',', '.');
@@ -205,10 +228,13 @@ export function parseAbundanceTable(text: string, name = 'Uploaded table', opts:
 }
 
 function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
+  checkWidths(g);
   if (isFunctionalGrid(g)) return parseFunctional(g, name, opts.maxCells);
   const cm = parseCoverM(g);
   if (cm) return coverMDataset(cm, name);
-  if (g.header.some((h) => /^clade_name$/i.test(h)) || (g.rows[0] && /^k__|\|/.test(g.rows[0][0]) && g.rows.some((r) => r[0].includes('|')))) {
+  // Kraken 2 starts with d__, and MetaPhlAn may start with the share it could not classify
+  const top = g.rows.find((r) => !/^un(classified|known|assigned)$/i.test(r[0]));
+  if (g.header.some((h) => /^clade_name$/i.test(h)) || (top && /^(k|d|sk)__|\|/.test(top[0]) && g.rows.some((r) => r[0].includes('|')))) {
     return parseMetaPhlAn(g, name);
   }
   const ds = emptyDataset(name, 'table');
@@ -216,7 +242,7 @@ function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
   const sampleCols = samples.map((s) => s.col);
   validateCells(g, sampleCols);
   ds.samples = samples.map((s) => s.name);
-  const seen = new Map<string, number>();
+  const seen = new Map<string, number>(), repeated: string[] = [];
   let fracLike = false;
   for (const r of g.rows) {
     const ranks = rankCols && lineageFromRanks(rankCols.map((c) => r[c]));
@@ -228,6 +254,7 @@ function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
     if (seen.has(id)) {
       const k = seen.get(id)!;
       vals.forEach((v, j) => (ds.counts[k][j] += v));
+      repeated.push(id);
       continue;
     }
     seen.set(id, ds.features.length);
@@ -235,11 +262,29 @@ function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
     ds.counts.push(vals);
     ds.taxonomy[id] = ranks ?? (lineageStr ? parseLineage(lineageStr) : ['', '', '', '', '', '', '']);
   }
+  if (repeated.length) ds.notes.push(repeatedNote(repeated));
   dropTotals(ds);
   ds.isRelative = fracLike && ds.counts.length > 0;
   if (ds.isRelative) ds.notes.push('Values are fractional: treated as relative abundances (count models excluded from differential abundance).');
   if (taxCol < 0 && !rankCols && !ds.features.some((f) => looksLikeLineage(f))) ds.notes.push('No taxonomy column found: upload a taxonomy file, or analyses will use feature IDs only.');
   return ds;
+}
+
+const repeatedNote = (names: string[]) => `${names.length} ${names.length === 1 ? 'row has' : 'rows have'} the same name as an earlier row (e.g. ${names[0].slice(0, 60)}); their values were added up.`;
+
+/** Adds up the rows that have the same name, because results are looked up by name. */
+function addRepeated(ds: Dataset) {
+  const at = new Map<string, number>(), counts: number[][] = [], repeated: string[] = [];
+  ds.features.forEach((f, i) => {
+    const k = at.get(f);
+    if (k === undefined) { at.set(f, counts.length); counts.push(ds.counts[i]); return; }
+    ds.counts[i].forEach((v, j) => (counts[k][j] += v));
+    repeated.push(f);
+  });
+  if (!repeated.length) return;
+  ds.features = [...at.keys()];
+  ds.counts = counts;
+  ds.notes.push(repeatedNote(repeated));
 }
 
 /** Which columns are samples. Taxonomy, classifier output and paired fractions are set aside, with a note. */
@@ -312,12 +357,17 @@ function dropTotals(ds: Dataset) {
   }
 }
 
-/** MetaPhlAn merged table (clade_name, optional NCBI_tax_id, samples). Keeps the deepest complete level (species, else genus). */
+/** MetaPhlAn merged table (clade_name, optional NCBI_tax_id, samples), or the read counts of Kraken 2 in the same form.
+ *  Keeps the deepest complete level (species, else genus). */
 export function parseMetaPhlAn(g: Grid, name: string): Dataset {
   const ds = emptyDataset(name, 'MetaPhlAn');
-  ds.isRelative = true;
-  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !/tax_id|NCBI|additional_species/i.test(g.header[i]));
+  // one run with -t rel_ab_w_read_stats writes more numbers beside the abundance
+  const oneRun = g.header.some((h) => /^relative_abundance$/i.test(h));
+  const sampleCols = g.header.map((_, i) => i).filter((i) => i > 0 && !TAX_ID_COL.test(g.header[i]) && !/^(clade_taxid|additional_species)$/i.test(g.header[i])
+    && !(oneRun && /^(coverage|average_genome_length_in_the_clade|estimated_number_of_reads_from_the_clade)$/i.test(g.header[i])));
   validateCells(g,sampleCols);
+  // a percentage is never above 100
+  ds.isRelative = !(g.rows.every((r) => sampleCols.every((i) => Number(r[i]) % 1 === 0)) && g.rows.some((r) => sampleCols.some((i) => Number(r[i]) > 100)));
   ds.samples = sampleCols.map((i) => g.header[i].replace(/_(metaphlan|profile|taxonomic_profile)$/i, ''));
   const leaf = (p: string) => p.split('|').pop() || '';
   const hasSpecies = g.rows.some((r) => /^s__/.test(leaf(r[0])));
@@ -329,7 +379,9 @@ export function parseMetaPhlAn(g: Grid, name: string): Dataset {
     ds.counts.push(sampleCols.map((i) => Number(r[i])));
     ds.taxonomy[path] = parseLineage(path);
   }
-  ds.notes.push(`MetaPhlAn profile: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); values are relative abundances.`);
+  addRepeated(ds);
+  ds.notes.push(ds.isRelative ? `MetaPhlAn profile: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); values are relative abundances.`
+    : `Table with one row per clade: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); the whole numbers above 100 are read as counts.`);
   return ds;
 }
 
@@ -365,6 +417,7 @@ export function parseBiomJson(text: string, name = 'BIOM table', opts: ParseOpti
     ds.metadata[String(c.id)] = md;
   });
   ds.metaFields = [...fields];
+  addRepeated(ds);
   ds.isRelative = ds.counts.some((r) => r.some((v) => v % 1 !== 0));
   return ds;
 }
@@ -374,8 +427,12 @@ export function parseTaxonomyFile(text: string): Record<string, string[]> {
   const g = parseGrid(text);
   checkWidths(g);
   const out: Record<string, string[]> = Object.create(null); // a taxon may be called "constructor"
-  let taxCol = g.header.findIndex((h) => TAX_COL.test(h));
   const rankCols = rankColumns(g.header);
+  // “Taxon, Lineage”: the first of two such names heads the IDs
+  let taxCol = g.header.findIndex((h, i) => i > 0 && TAX_COL.test(h));
+  if (taxCol < 0) taxCol = g.header.findIndex((h) => TAX_COL.test(h));
+  // Greengenes and mothur write no column names: the first line is a taxon too
+  if (taxCol < 0 && g.header.length > 1 && looksLikeLineage(g.header[1])) g.rows.unshift(g.header);
   // MADAME's own taxonomy file: "taxon" heads the IDs, and the ranks follow in their own columns
   if (taxCol === 0 && rankCols.some((c) => c > 0)) taxCol = -1;
   for (const r of g.rows) {
@@ -395,6 +452,8 @@ export function parseMetadata(text: string): { metadata: Record<string, Record<s
   const idCol = Math.max(0, g.header.findIndex((h) => META_ID.test(h)));
   const cols = g.header.map((_, i) => i).filter((i) => i !== idCol && g.header[i]);
   // in other files a comma inside a number is unusual, and the values may be codes, so nothing is changed there
+  const twice = [...new Set(cols.map((i) => g.header[i]).filter((h, k, all) => all.indexOf(h) < k))];
+  if (twice.length) notes.push(`More than one column is called ${twice.join(', ')}; only the last one is used. Give every column a name of its own.`);
   const { decimal, unclear } = commaColumns(g), names = (cs: number[]) => cs.filter((c) => cols.includes(c)).map((c) => g.header[c]).join(', ');
   if (names(decimal)) {
     if (g.delimiter === ';') {
@@ -412,7 +471,7 @@ export function parseMetadata(text: string): { metadata: Record<string, Record<s
     for (const i of cols) md[g.header[i]] = r[i] ?? '';
     metadata[r[idCol]] = md;
   }
-  return { metadata, fields: cols.map((i) => g.header[i]), notes };
+  return { metadata, fields: [...new Set(cols.map((i) => g.header[i]))], notes };
 }
 
 /** Detect file kind by name and content, and parse as an abundance table. */

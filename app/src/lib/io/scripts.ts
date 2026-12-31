@@ -2,7 +2,14 @@
 import { kindOf } from '../core/design';
 import { isMissing, MISSING_WORDS, notRecorded } from '../core/missing';
 import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
+import type { Distance } from '../stats/diversity';
+import { PERMANOVA_SEED, permutationsFor } from '../stats/permanova';
 import { SHEET_MARK, toTsv } from './export';
+
+export const DISTANCE_FILE = 'madame_distance_matrix.tsv';
+/** The lines of a complete distance matrix, with full precision; the first cell names the distance. */
+export const distanceLines = (samples: string[], D: number[][], kind: Distance) =>
+  [toTsv([kind, ...samples], []), ...D.map((r, i) => `${toTsv([samples[i]], [])}\t${r.join('\t')}`)];
 
 /** The processed tables under the names that the scripts read. */
 export const scriptTables = (ds: Dataset, proc: Processed) => {
@@ -91,7 +98,15 @@ counts, rel, clr, meta = counts[keep], rel[keep], clr[keep], meta.loc[keep]
   const fxs = fx.join(' + ');
   // sequential tests: the covariates go first, so that the variable of interest is adjusted for them
   const adonisTerms = [...covariates, g].join(' + ');
-  const permArg = blk ? `how(nperm = 999, blocks = sample_data(ps)$${blk})` : '999';
+  const nperm = permutationsFor(st, dz ? 'design' : 'groups', proc.samples.length), dispersionPerms = permutationsFor(st, 'groups', proc.samples.length);
+  const permArg = blk ? `how(nperm = ${nperm}, blocks = sample_data(ps)$${blk})` : `${nperm}`;
+  // the distance of the Beta diversity page: its name in the scripts, and the line that makes it where it is not there yet
+  const dist = st.distance ?? 'Bray–Curtis';
+  const [dR, lineR, dPy, linePy] = dist === 'Bray–Curtis' ? ['bc', '', 'bc', '']
+    : dist === 'Aitchison' ? ['ait', '', 'ait', 'ait = beta_diversity("euclidean", clr.T.values, ids=clr.columns)\n']
+    : dist === 'Jaccard' ? ['jac', 'jac <- phyloseq::distance(rel, "jaccard", binary = TRUE)\n', 'jac', 'jac = beta_diversity("jaccard", (rel.T.values > 0), ids=rel.columns)\n']
+    : ['uni', `uni <- as.dist(as.matrix(read_madame("${DISTANCE_FILE}"))[sample_names(ps), sample_names(ps)])  # ${dist}, as exported by MADAME\n`,
+      'uni', `uni = read_madame("${DISTANCE_FILE}")  # ${dist}, as exported by MADAME\nuni = DistanceMatrix(uni.loc[counts.columns, counts.columns].to_numpy(copy=True), counts.columns)\n`];
   const ancomRand = blk ? ` rand_formula = "(1 | ${blk})",` : '';
   const maasFixed = `c(${fx.map((v) => `"${v}"`).join(', ')})${blk ? `, random_effects = "${blk}"` : ''}`;
   const lindaF = `~ ${fxs}${blk ? ` + (1 | ${blk})` : ''}`;
@@ -120,9 +135,10 @@ kruskal.test(alpha$Shannon ~ sample_data(ps)$${g})
 rel <- transform_sample_counts(ps, function(x) x / sum(x))
 bc  <- phyloseq::distance(rel, "bray")
 ait <- dist(t(as.matrix(read_madame("madame_clr.tsv"))[, sample_names(ps)]))
-adonis2(bc ~ ${adonisTerms}, data = data.frame(sample_data(ps)), permutations = ${permArg}, by = "terms")
-anova(betadisper(bc, sample_data(ps)$${g}))
-plot_ordination(rel, ordinate(rel, "PCoA", distance = bc), color = "${g}")
+${lineR}# MADAME draws its permutations with its own generator (seed ${PERMANOVA_SEED}). F and R2 are the same here; a p-value differs by the chance of the draws
+adonis2(${dR} ~ ${adonisTerms}, data = data.frame(sample_data(ps)), permutations = ${permArg}, by = "terms")
+permutest(betadisper(${dR}, sample_data(ps)$${g}, type = "centroid"), permutations = ${dispersionPerms})
+plot_ordination(rel, ordinate(rel, "PCoA", distance = ${dR}), color = "${g}")
 
 # Differential abundance with several methods, then compare
 x <- otu_table(ps2); grp <- sample_data(ps2)$${g}
@@ -141,7 +157,7 @@ import numpy as np, pandas as pd
 np.random.seed(11)
 from scipy import stats
 from skbio.diversity import alpha_diversity, beta_diversity
-from skbio.stats.distance import permanova
+from skbio.stats.distance import DistanceMatrix, permanova
 from skbio.stats.ordination import pcoa
 from statsmodels.stats.multitest import multipletests
 
@@ -155,8 +171,9 @@ shannon = alpha_diversity("shannon", counts.T.values.astype(int), ids=counts.col
 print(stats.kruskal(*[shannon[meta["${g}"] == lv] for lv in meta["${g}"].unique()]))
 
 bc = beta_diversity("braycurtis", rel.T.values, ids=counts.columns)
-print(permanova(bc, meta, column="${g}", permutations=999))
-ord_ = pcoa(bc)
+${linePy}# MADAME draws its permutations with its own generator (seed ${PERMANOVA_SEED}), so a p-value differs by the chance of the draws
+print(permanova(${dPy}, meta, column="${g}", permutations=${nperm}))
+ord_ = pcoa(${dPy})
 
 a, b = meta["${g}"] == "${st.groupA}", meta["${g}"] == "${st.groupB}"
 t = stats.ttest_ind(clr.loc[:, b], clr.loc[:, a], axis=1, equal_var=False)

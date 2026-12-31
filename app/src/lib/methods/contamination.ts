@@ -2,7 +2,7 @@
 // and mapping of flagged taxa back to features for removal.
 import type { Dataset, Processed, Rank } from '../core/types';
 import { RANKS } from '../core/types';
-import { chi2Upper, fUpper, lgamma, normCdf } from '../stats/stats';
+import { chi2Upper, ibeta, lgamma } from '../stats/stats';
 import { labelAt } from '../core/taxonomy';
 
 export type DecontamMethod = 'prevalence' | 'frequency' | 'combined' | 'either' | 'both';
@@ -33,11 +33,9 @@ function propTestGreater(x1: number, n1: number, x2: number, n2: number): { p: n
   let stat = 0;
   for (let i = 0; i < 4; i++) stat += (Math.abs(O[i] - E[i]) - yates) ** 2 / E[i];
   const z = Math.sign(delta) * Math.sqrt(stat);
-  return { p: 1 - normCdfExact(z), warn };
+  const tail = chi2Upper(z * z, 1) / 2; // of the normal distribution, exact also where 1 − tail is 1
+  return { p: z >= 0 ? tail : 1 - tail, warn };
 }
-/** Accurate standard-normal CDF (via the chi-square tail) for prop.test p-values. */
-function normCdfExact(z: number) { const t = chi2Upper(z * z, 1) / 2; return z >= 0 ? 1 - t : t; }
-void normCdf;
 
 /** decontam::isContaminantPrevalence (method = "auto"). freq: per-sample abundance; neg: is negative control. */
 export function prevalenceScore(freq: number[], neg: boolean[]): number | null {
@@ -60,7 +58,7 @@ export function frequencyScore(freq: number[], conc: number[]): number | null {
   const SS1 = y1.reduce((a, v) => a + (v - m1) ** 2, 0), SS0 = lf.reduce((a, v) => a + (v - m0) ** 2, 0);
   const dof = freq.filter((f) => f > 0).length - 1;
   if (SS0 <= 0) return null;
-  return 1 - fUpper(SS1 / SS0, dof, dof); // pf(SS1/SS0, dof, dof), lower tail
+  return ibeta(SS1 / (SS0 + SS1), dof / 2, dof / 2); // pf(SS1/SS0, dof, dof): the lower tail itself, so a clear contaminant gets a small number and not 0
 }
 
 /**
@@ -88,7 +86,7 @@ export function decontam(p: Processed, opts: { neg: boolean[]; conc: (number | n
     let pv: number | null = null, isC = false;
     if (opts.method === 'frequency') pv = pFreq;
     else if (opts.method === 'prevalence') pv = pPrev;
-    else if (opts.method === 'combined') pv = pFreq !== null && pPrev !== null ? chi2Upper(-2 * Math.log(pFreq * pPrev), 4) : null;
+    else if (opts.method === 'combined') pv = pFreq !== null && pPrev !== null ? chi2Upper(-2 * (Math.log(pFreq) + Math.log(pPrev)), 4) : null;
     if (opts.method === 'either') isC = (pFreq !== null && pFreq < opts.threshold) || (pPrev !== null && pPrev < opts.threshold);
     else if (opts.method === 'both') isC = pFreq !== null && pPrev !== null && pFreq < opts.threshold && pPrev < opts.threshold;
     else isC = pv !== null && pv < opts.threshold;

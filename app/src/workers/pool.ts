@@ -27,8 +27,11 @@ function spawn(): Slot {
   w.onerror = (e) => {
     const job = slot.job;
     slot.job = null;
-    job?.reject(new Error(e.message || 'Worker error'));
-    replace(slot);
+    // no message: the program of the worker could not be loaded (offline, or replaced by a newer version of MADAME)
+    job?.reject(new Error(e.message || 'The calculation could not start. Reload the page and try again.'));
+    // the next task starts a new one; starting it here would ask for a missing file again and again
+    w.terminate();
+    if (slots.includes(slot)) slots.splice(slots.indexOf(slot), 1);
     pump();
   };
   return slot;

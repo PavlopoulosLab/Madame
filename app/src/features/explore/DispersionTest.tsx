@@ -5,24 +5,25 @@ import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import type { Distance } from '../../lib/stats/diversity';
+import { permutationsFor } from '../../lib/stats/permanova';
 import { maxOf, quantile } from '../../lib/stats/stats';
 import { leftText, pText, subMatrix, testable, testedGroups } from './names';
 import { widest } from './chart';
 import { unadjusted } from './diversityControls';
+import { useRan } from './diversityRuns';
 import { Hint, About, Empty, Figure, Pending, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
-const PERMS = 999;
-
 export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distance: Distance; D: number[][] }) {
   const narrow = useNarrow();
-  const { proc, levels, st } = ctx;
+  const { proc, levels, st } = ctx, perms = permutationsFor(st, 'groups', proc.samples.length);
   // only samples with a value are tested: row i of the result is sample keep[i]
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, ctx.groups]);
   const { keep, labels, levels: grp } = tested, n = keep.length;
-  const task = useTask('permdisp', () => (testable(tested) ? { D: subMatrix(D, keep), labels, groups: grp, perms: PERMS } : null),
-    JSON.stringify([idOf(D), keep, labels, grp, PERMS]), { auto: n <= 2000, cache: true });
+  const task = useTask('permdisp', () => (testable(tested) ? { D: subMatrix(D, keep), labels, groups: grp, perms } : null),
+    JSON.stringify([idOf(D), keep, labels, grp, perms]), { auto: n <= 2000, cache: true });
   const r = task.data;
+  useRan(ctx, 'permdisp', Number.isFinite(r?.pPerm));
 
   const title = 'Dispersion test (PERMDISP)';
   if (!testable(tested)) return <div><h2>{title}</h2><Empty text="This test needs at least two groups, one of them with two or more samples."><button className="btn" onClick={() => ctx.openSettings('compare')}>Change the groups</button></Empty></div>;
@@ -30,7 +31,7 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
     <div>
       <h2>{title}</h2>
       <p className="lede">Do the groups differ in spread? PERMANOVA reacts to spread as well as to location.</p>
-      <Pending task={task} label={`Dispersion test (PERMDISP, ${PERMS} permutations)`} />
+      <Pending task={task} label={`Dispersion test (PERMDISP, ${perms} permutations)`} />
     </div>
   );
   if (Number.isNaN(r.F) || Number.isNaN(r.pPerm)) return <div><h2>{title}</h2><p className="lede">This test cannot be computed: the samples do not differ in their distance to the group centroid.{leftText(tested, st.groupField)}</p></div>;
@@ -51,7 +52,7 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
     <Figure title={title} name={`permdisp_${distance}`}
       subtitle={<>{sig ? <>The groups differ in spread: <b>{r.groups[hi]}</b> is the most variable (mean {r.groupMean[hi].toFixed(3)} vs {r.groupMean[lo].toFixed(3)} for {r.groups[lo]}). A significant PERMANOVA may then reflect this difference in spread rather than (only) a shift in composition. <Hint>It is most misleading when the smaller group is the more dispersed one.</Hint></>
         : <>No evidence that the groups differ in spread, so a significant PERMANOVA can be read as a difference in location. <Hint>Not significant is not proof of equal spread, especially with few samples.</Hint></>}{' '}
-        {grp.length > 2 && `Across all ${grp.length} groups: `}F = {r.F.toFixed(2)} ({r.df1}, {r.df2}), permutation <b>{pText(r.pPerm)}</b>.{unadjusted(ctx)}{leftText(tested, st.groupField)}</>}
+        {grp.length > 2 && `Across all ${grp.length} groups: `}F = {r.F.toPrecision(4)} ({r.df1}, {r.df2}), <b>p = {r.pPerm.toFixed(4)}</b> ({r.perms} permutations).{unadjusted(ctx)}{leftText(tested, st.groupField)}</>}
       onCsv={() => download(`permdisp_${distance}.tsv`, toTsv(['sample', 'group', 'distance_to_centroid'], keep.map((j, i) => [proc.samples[j], labels[i], r.distances[i]])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Distance to group centroid per ${st.groupField || 'group'}`} className={narrow ? 'fit-plot' : undefined} width={W} style={{ minWidth: 0 }}>
         {niceTicks(0, xmax * 1.05, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={mt} y2={H - mb} /><text x={x(t)} y={H - mb + 16} textAnchor="middle">{+t.toFixed(3)}</text></g>)}
@@ -77,13 +78,13 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
       {r.pairwise.length > 1 && (
         <table className="data">
           <thead><tr><th>Pair</th><th>t</th><th>p (t-test)</th><th>p (permutation)</th></tr></thead>
-          <tbody>{r.pairwise.map((p) => <tr key={p.a + '|' + p.b}><td>{trunc(p.a, 16)} vs {trunc(p.b, 16)}</td><td>{p.t.toFixed(2)}</td><td>{fmtP(p.pParam)}</td><td>{fmtP(p.pPerm)}</td></tr>)}</tbody>
+          <tbody>{r.pairwise.map((p) => <tr key={p.a + '|' + p.b}><td>{trunc(p.a, 16)} vs {trunc(p.b, 16)}</td><td>{p.t.toFixed(2)}</td><td>{fmtP(p.pParam)}</td><td>{p.pPerm.toFixed(4)}</td></tr>)}</tbody>
         </table>
       )}
       <p className="small muted">Bar = group mean, box = quartiles.{r.pairwise.length > 1 ? ' Pairwise p-values are not adjusted for multiple comparisons.' : ''}</p>
       <About>
         <p>PERMANOVA is sensitive to differences in spread as well as location; compare dispersions before reading a significant result as a shift in composition.</p>
-        <p>Each sample's distance to its group centroid is measured in the full PCoA space of the {distance} distance (vegan betadisper, centroid). The groups are compared with an ANOVA F and {r.perms} permutations of its residuals; parametric {pText(r.pParam)}.</p>
+        <p>Each sample's distance to its group centroid is measured in the full PCoA space of the {distance} distance (vegan betadisper, centroid). The groups are compared with an ANOVA F and {r.perms} permutations of its residuals; parametric {pText(r.pParam)}. Two groups with at most two samples each are not compared: both samples of a group lie equally far from their centre.</p>
         {(nNeg > 0 || r.zeroed > 0 || r.eig.length === 0) && <p>{nNeg > 0 ? `${distance} is not Euclidean: ${nNeg} negative PCoA eigenvalues (${(r.negInertia * 100).toFixed(1)}% of the inertia) are included, as vegan does, so distances live in a pseudo-Euclidean space.` : ''}{r.zeroed > 0 ? ` ${r.zeroed} sample(s) had a negative squared distance, set to 0.` : ''}{r.eig.length === 0 ? ' Large dataset: distances to centroids computed directly from the distance matrix (the same values as the PCoA route).' : ''}</p>}
         {distance === 'Aitchison' && <p>Aitchison is the Euclidean distance on CLR values (compositionally valid).</p>}
       </About>

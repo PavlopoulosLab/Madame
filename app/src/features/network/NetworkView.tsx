@@ -161,12 +161,15 @@ export default function NetworkView(props: {
     const p = pt.matrixTransform(s.getScreenCTM()!.inverse());
     return { x: p.x, y: p.y };
   };
+  /** this point stays where it is, also when the zoom is at its limit */
+  const zoomAt = (p: Point, by: number) => {
+    const k = Math.max(0.3, Math.min(6, view.k * by));
+    setView({ k, x: p.x - ((p.x - view.x) * k) / view.k, y: p.y - ((p.y - view.y) * k) / view.k });
+  };
   const onWheel = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey) return; // plain wheel scrolls the page
     e.preventDefault();
-    const p = toLocal(e);
-    const k = Math.max(0.3, Math.min(6, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-    setView({ k, x: p.x - ((p.x - view.x) * k) / view.k, y: p.y - ((p.y - view.y) * k) / view.k });
+    zoomAt(toLocal(e), e.deltaY < 0 ? 1.15 : 1 / 1.15);
   };
   const wheel = useRef(onWheel);
   wheel.current = onWheel;
@@ -211,8 +214,8 @@ export default function NetworkView(props: {
       {(busy || (in3 && !pos3)) && <div className="netview-busy small" role="status">Computing layout…</div>}
       <div className="netview-tools" style={size.w < 760 ? { position: 'static', justifyContent: 'flex-end', padding: '6px 0' } : undefined}>
         {!props.positions && <DimsPick value={dims} onChange={(d) => { setDims(d); setView({ k: 1, x: 0, y: 0 }); }} />}
-        <button className="btn small" onClick={() => setView({ k: Math.min(6, view.k * 1.25), x: view.x - (NET_W * 0.125 * view.k), y: view.y - (H * 0.125 * view.k) })} aria-label="Zoom in" title="Zoom in">＋</button>
-        <button className="btn small" onClick={() => setView({ k: Math.max(0.3, view.k / 1.25), x: view.x + (NET_W * 0.1 * view.k), y: view.y + (H * 0.1 * view.k) })} aria-label="Zoom out" title="Zoom out">－</button>
+        <button className="btn small" onClick={() => zoomAt({ x: NET_W / 2, y: H / 2 }, 1.25)} aria-label="Zoom in" title="Zoom in">＋</button>
+        <button className="btn small" onClick={() => zoomAt({ x: NET_W / 2, y: H / 2 }, 1 / 1.25)} aria-label="Zoom out" title="Zoom out">－</button>
         <button className="btn small" onClick={() => { setView({ k: 1, x: 0, y: 0 }); setPos(base); }} title="Reset layout and zoom">Reset</button>
       </div>
       <svg ref={svgRef} viewBox={`0 0 ${NET_W} ${H || NET_H}`} role="img" aria-label={props.title ?? 'Network'}

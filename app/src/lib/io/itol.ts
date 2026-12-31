@@ -58,7 +58,7 @@ export function simpleBar(label: string, color: string, rows: { id: string; valu
 export function heatmap(label: string, fields: string[], rows: { id: string; values: number[] }[], colors: { min: string; mid?: string; max: string }): string {
   return [...head('DATASET_HEATMAP', label, colors.max, [
     `FIELD_LABELS\t${fields.map(itolId).join('\t')}`, `COLOR_MIN\t${colors.min}`, `COLOR_MAX\t${colors.max}`,
-    ...(colors.mid ? ['USE_MID_COLOR\t1', `COLOR_MID\t${colors.mid}`] : []), 'STRIP_WIDTH\t25', 'MARGIN\t10',
+    ...(colors.mid ? ['USE_MID_COLOR\t1', `COLOR_MID\t${colors.mid}`, 'USER_MID_VALUE\t0'] : []), 'STRIP_WIDTH\t25', 'MARGIN\t10',
   ]), 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${r.values.map((v) => (Number.isFinite(v) ? +v.toPrecision(6) : 'X')).join('\t')}`)].join('\n') + '\n';
 }
 

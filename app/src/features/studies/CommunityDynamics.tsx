@@ -2,7 +2,7 @@
 // disturbance, and microbe–microbe interactions from time series (gLV).
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import type { LongStructure } from '../../lib/methods/longitudinal';
+import { baselineOf, type LongStructure } from '../../lib/methods/longitudinal';
 import { fitGLV, stability, trajectoryClusters } from '../../lib/methods/dynamics';
 import { isMissing } from '../../lib/core/missing';
 import { levelName } from '../explore/names';
@@ -13,10 +13,13 @@ import FigureFields from '../network/FigureFields';
 
 function bray(rel: number[][], a: number, b: number) { let num = 0, den = 0; for (const r of rel) { num += Math.abs(r[a] - r[b]); den += r[a] + r[b]; } return den > 0 ? num / den : 0; }
 
+/** A time as the metadata has it: named visits are numbered inside. */
+export const timeName = (L: LongStructure, t: number): string | number => (L.numericTime ? t : L.timeLabels[t]);
+
 function useCurves(ctx: Ctx, L: LongStructure, baseTime: number | null) {
-  return useMemo(() => L.subjects.filter((s) => s.samples.length >= 2).map((s) => {
-    const k0 = baseTime !== null ? s.times.indexOf(baseTime) : 0;
-    const base = s.samples[k0 >= 0 ? k0 : 0];
+  // as in the figures above, a subject without a sample at the chosen baseline takes no part
+  return useMemo(() => L.subjects.filter((s) => s.samples.length >= 2 && baselineOf(s, baseTime) !== null).map((s) => {
+    const base = baselineOf(s, baseTime)!;
     return { s, times: s.times, d: s.samples.map((j) => bray(ctx.proc.rel, base, j)) };
   }), [ctx.proc, L, baseTime]);
 }
@@ -34,7 +37,7 @@ export function TrajectoryClusters({ ctx, L, baseTime }: { ctx: Ctx; L: LongStru
   return (
     <div className="card">
       <Figure title="Trajectory clusters" name="trajectory_clusters" subtitle="Subjects whose community moves away from its baseline in a similar way. Cluster 1 stays closest to it."
-        onCsv={() => download('trajectory_clusters.tsv', toTsv(['subject', 'group', 'cluster', ...grid.map((t) => `d_${t}`)], curves.map((c, i) => [c.s.id, c.s.group, res.labels[i] + 1, ...res.X[i]])))}>
+        onCsv={() => download('trajectory_clusters.tsv', toTsv(['subject', 'group', 'cluster', ...grid.map((t) => `d_${timeName(L, t)}`)], curves.map((c, i) => [c.s.id, c.s.group, res.labels[i] + 1, ...res.X[i]])))}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trajectory clusters" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
             {niceTicks(0, Math.max(0.1, ...res.X.flat())).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
             {grid.map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={11} className="axis">{L.numericTime ? t : L.timeLabels[t]}</text>)}
@@ -57,7 +60,8 @@ export function Stability({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructu
   const times = useMemo(() => [...new Set(curves.flatMap((c) => c.times))].sort((a, b) => a - b), [curves]);
   const [start, setStart] = useState<number | null>(null);
   const [end, setEnd] = useState<number | null>(null);
-  const s0 = start ?? times[1] ?? times[0], e0 = end ?? times[Math.min(times.length - 2, 2)] ?? times[times.length - 1];
+  // a time chosen earlier may not exist in another time field
+  const s0 = times.find((t) => t === start) ?? times[1] ?? times[0], e0 = times.find((t) => t === end) ?? times[Math.min(times.length - 2, 2)] ?? times[times.length - 1];
   const rows = curves.map((c) => ({ c, ...stability(c.times, c.d, s0, e0) })).filter((r) => Number.isFinite(r.recovery));
   const groups = [...new Set(rows.map((r) => r.c.s.group))];
   const by = groups.map((g) => rows.filter((r) => r.c.s.group === g).map((r) => r.recovery));
@@ -111,7 +115,7 @@ export function Interactions({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
     <div className="card">
       <Figure title="Interactions from time series (gLV)" name="glv_interactions" subtitle="Effect of the column taxon on the growth of the row taxon: red promotes, teal inhibits. With relative abundances these are hypotheses, not measured interactions."
         tools={<FigureFields>
-          <Field label="Taxa"><select value={nTaxa} onChange={(e) => setNTaxa(+e.target.value)}>{[8, 12, 16, 20].map((k) => <option key={k}>{k}</option>)}</select></Field>
+          <Field label="Taxa"><select value={nTaxa} onChange={(e) => setNTaxa(+e.target.value)}>{[8, 12, 16, 20].map((k) => <option key={k} value={k}>{k}</option>)}</select></Field>
           <Field label="Ridge λ"><select value={lambda} onChange={(e) => setLambda(+e.target.value)}>{[0.01, 0.1, 1].map((k) => <option key={k} value={k}>{k}</option>)}</select></Field>
         </FigureFields>}
         onCsv={() => download('glv_interactions.tsv', toTsv(['affected', 'growth_rate', ...top.map((i) => proc.taxa[i])], top.map((i, r) => [proc.taxa[i], fit.growth[r], ...fit.A[r]])))}>

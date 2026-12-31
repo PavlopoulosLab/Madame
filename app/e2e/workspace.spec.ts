@@ -95,7 +95,7 @@ test('relative input excludes count models from results and exports',async({page
     settings:{groupField:'group',groupA:'A',groupB:'B',rank:'Genus',minDepth:0,minPrevalence:0,minRelAbundance:0,alpha:.05,normalisation:'relative',topN:10}};
   await page.locator('input[type=file]').first().setInputFiles({name:'relative.madame.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(session))});
   await page.locator('.da-sure > summary').click();
-  await expect(page.getByText(/Count models and R submission are disabled/)).toBeVisible();
+  await expect(page.getByText(/Methods for counts and the R submission are switched off/)).toBeVisible();
   await expect(page.getByLabel('Volcano method').locator('option')).toHaveCount(3);
   await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
   const pending=page.waitForEvent('download');

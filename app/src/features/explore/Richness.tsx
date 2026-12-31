@@ -55,7 +55,7 @@ export default function Richness({ ctx }: { ctx: Ctx }) {
         )}
         {est && <p className="small muted">Filled dots are estimates, lines their 95% intervals, open circles the observed richness.</p>}
         <About>
-          <p>Fits breakaway's rational models of the frequency-count ratios to each sample, falling back to the package's other estimators where they fail. Results match breakaway 4.8 (validated). It uses the raw feature-level counts (no prevalence filter, no rarefying), so singletons inform the estimate. betta compares the groups while accounting for the error of each estimate.</p>
+          <p>Fits breakaway's rational models of the frequency-count ratios to each sample, falling back to the package's other estimators where they fail. Results match breakaway 4.8 (validated). It uses the raw feature-level counts (no prevalence filter, no rarefying), so singletons inform the estimate. betta compares the groups while accounting for the error of each estimate. Its standard errors come from the full covariance matrix, so they can be larger than those in the table that breakaway prints.</p>
           {est && <p>Models used: {[...new Set(est.map((e) => e.model))].map((mo) => `${mo} (${est.filter((e) => e.model === mo).length})`).join(', ')}.</p>}
         </About>
       </Figure>

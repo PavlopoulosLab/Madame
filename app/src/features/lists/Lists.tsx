@@ -161,7 +161,7 @@ function Compare({ ctx, sel, add }: { ctx: Ctx; sel: Ticked[]; add: (n: string, 
         <h2>{shared || 'None'} of {all.length} taxa {shared === 1 ? 'is' : 'are'} in {sel.length === 2 ? 'both' : `all ${sel.length}`} lists</h2>
         <div className={view === 'network' ? 'sub' : 'beside sub'}>
         <Figure title="Overlap" name={`lists_${view}`}
-          subtitle={view === 'upset' ? 'Each bar counts the taxa in exactly the lists marked below it. Click a bar to see them.' : view === 'venn' ? 'Each number counts the taxa in exactly that region. Click it to see them.' : view === 'network' ? 'Lists (squares) linked to their taxa (circles). Shared taxa sit between their lists; the colour shows the group where a taxon is higher.' : 'Jaccard similarity of each pair of lists: shared taxa divided by all their taxa.'}
+          subtitle={view === 'upset' ? `Each bar counts the taxa in exactly the lists marked below it. Click a bar to see them.${combos.length > BARS ? ` The ${BARS} largest of ${combos.length} combinations are drawn; the table has all.` : ''}` : view === 'venn' ? 'Each number counts the taxa in exactly that region. Click it to see them.' : view === 'network' ? 'Lists (squares) linked to their taxa (circles). Shared taxa sit between their lists; the colour shows the group where a taxon is higher.' : 'Jaccard similarity of each pair of lists: shared taxa divided by all their taxa.'}
           tools={<Seg value={view} options={[{ value: 'upset', label: 'UpSet' }, ...(sel.length <= 3 ? [{ value: 'venn' as const, label: 'Venn' }] : []), { value: 'jaccard', label: 'Similarity' }, { value: 'network', label: 'Network' }]} onChange={setView} />}
           onCsv={() => download('list_combinations.tsv', toTsv(['combination', 'n', 'taxa'], combos.map(([k, t]) => [keyLabel(k), t.length, t.join(';')])))}>
           {view === 'upset' && <UpSetChart sel={sel} combos={combos} onPick={pick} />}
@@ -197,9 +197,11 @@ function Compare({ ctx, sel, add }: { ctx: Ctx; sel: Ticked[]; add: (n: string, 
   );
 }
 
+const BARS = 30; // the UpSet chart draws at most this many
+
 function UpSetChart({ sel, combos, onPick }: { sel: Ticked[]; combos: [string, string[]][]; onPick: (k: string) => void }) {
   const narrow = useNarrow();
-  const shown = combos.slice(0, 30);
+  const shown = combos.slice(0, BARS);
   const rowH = 24, barH = 160, sizeW = narrow ? 24 : 50, m = { l: narrow ? 132 : 190, t: 18 };
   const colW = Math.max(narrow ? 13 : 18, Math.min(56, (narrow ? PHONE_W - m.l - 20 : 430) / Math.max(1, shown.length)));
   const W = m.l + shown.length * colW + 20;
@@ -308,7 +310,7 @@ function Membership({ ctx, sel, all }: { ctx: Ctx; sel: Ticked[]; all: string[] 
     <>
       <div className="figure-head">
         <div><h2>Which list is each taxon in?</h2><p className="lede">With its mean abundance and its result in the open data; a dash means that the taxon is not there at the current level.</p></div>
-        <button className="btn small" onClick={() => download('list_membership.csv', toCsv(['taxon', ...sel.map((l) => l.name), 'n_lists', 'mean_rel_abundance', 'call'], rows.map((r) => [r.t, ...sets.map((s) => (s.has(r.t) ? 1 : 0)), r.n, isNaN(r.abund) ? '' : r.abund, r.call?.call ?? ''])))}>Download CSV</button>
+        <button className="btn small" onClick={() => download('list_membership.csv', toCsv(['taxon', ...sel.map((l) => l.name), 'n_lists', 'mean_rel_abundance', 'call'], rows.map((r) => [r.t, ...sets.map((s) => (s.has(r.t) ? 1 : 0)), r.n, isNaN(r.abund) ? '' : r.abund, r.call ? hitDirection(r.call, ctx.methods, ctx.st.alpha) : ''])))}>Download CSV</button>
       </div>
       <div className="scroll">
         <table className="data">

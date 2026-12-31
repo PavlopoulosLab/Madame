@@ -130,7 +130,7 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
         subtitle={<>Is the overall composition associated with an outcome? <Hint><b>ANOSIM</b> asks whether distances between groups rank higher than distances within groups (R near 0: no separation, near 1: complete separation). <b>MiRKAT</b> tests the outcome on each distance, adjusted for covariates, and its <b>omnibus</b> p combines the distances.</Hint></>}
         tools={<>
           <Seg value={outcome} options={[{ value: 'group', label: hasAB ? `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` : 'Groups' }, { value: 'numeric', label: 'Numeric field' }]} onChange={setOutcome} />
-          {outcome === 'numeric' && (numFields.length ? <select value={nf} onChange={(e) => setNumField(e.target.value)} aria-label="Numeric outcome">{numFields.map((f) => <option key={f}>{f}</option>)}</select> : <span className="small muted">The metadata have no numeric field.</span>)}
+          {outcome === 'numeric' && (numFields.length ? <select value={nf} onChange={(e) => setNumField(e.target.value)} aria-label="Numeric outcome">{numFields.map((f) => <option key={f} value={f}>{f}</option>)}</select> : <span className="small muted">The metadata have no numeric field.</span>)}
           {realLv.length > 2 && hasAB && <Seg value={scope} options={[{ value: 'ab', label: 'ANOSIM: 2 groups' }, { value: 'all', label: 'ANOSIM: all groups' }]} onChange={setScope} />}
           <select value={perms} onChange={(e) => setPerms(+e.target.value)} aria-label="Permutations">{[199, 999, 4999, 9999].map((v) => <option key={v} value={v}>{v} permutations</option>)}</select>
         </>}

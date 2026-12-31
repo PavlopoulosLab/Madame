@@ -12,6 +12,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { datasetRef } from '../../lib/io/share';
 import { Figure, fmtPct, lin, niceTicks, trunc, PHONE_W, useNarrow } from '../../ui';
 import { levelName } from '../explore/names';
+import DepthTable from '../compare/DepthByGroup';
 import SampleTable from './SampleTable';
 import { useWaitingFiles } from './uploads';
 import './data.css';
@@ -50,6 +51,7 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
         <h2>{design.level === 'none' && !impossible ? 'Study design: not assessed' : design.level === 'ok' ? 'Study design: no problems found' : `Study design: ${design.points} ${design.points === 1 ? 'point' : 'points'} to read`}</h2>
         <p className="lede">{impossible ? 'The comparison you chose cannot be made, so the rest of the design was not assessed. You can still explore the samples.' : design.level === 'none' ? 'There is no comparison between groups yet, so nothing was checked. You can still explore the samples.' : <>For the comparison {ctx.contrast.title}. The list is made again when you change the groups or the filters. These checks cannot show that there were enough samples, or rule out confounding.</>}</p>
         {design.checks.length > 0 && <Checks ctx={ctx} checks={design.checks} />}
+        {design.depth && <DepthTable depth={design.depth} />}
       </section>
       {out.length > 0 && (
         <section className="card">

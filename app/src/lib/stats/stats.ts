@@ -108,6 +108,10 @@ export function gammaP(a: number, x: number): number {
     for (let n = 0; n < 500; n++) { ap++; del *= x / ap; s += del; if (Math.abs(del) < Math.abs(s) * 1e-14) break; }
     return s * Math.exp(-x + a * Math.log(x) - lgamma(a));
   }
+  return 1 - gammaTail(a, x);
+}
+/** 1 − P(a,x) for x ≥ a + 1, not taken as a difference: a small tail keeps its digits. */
+function gammaTail(a: number, x: number): number {
   let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
   for (let i = 1; i < 500; i++) {
     const an = -i * (i - a); b += 2;
@@ -116,7 +120,7 @@ export function gammaP(a: number, x: number): number {
     d = 1 / d; const del = d * c; h *= del;
     if (Math.abs(del - 1) < 1e-14) break;
   }
-  return 1 - Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
+  return Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
 }
 
 export function normCdf(z: number) {
@@ -126,7 +130,9 @@ export function normCdf(z: number) {
   return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
 }
 export const tTwoSided = (t: number, df: number) => (isFinite(t) && df > 0 ? ibeta(df / (df + t * t), df / 2, 0.5) : NaN);
-export const chi2Upper = (x: number, df: number) => 1 - gammaP(df / 2, x / 2);
+export const chi2Upper = (x: number, df: number) => (x === Infinity ? 0 : x / 2 < df / 2 + 1 ? 1 - gammaP(df / 2, x / 2) : gammaTail(df / 2, x / 2));
+/** Two-sided p of a standard normal z, exact also far in the tail, where 1 − normCdf(z) is 0. */
+export const zTwoSided = (z: number) => chi2Upper(z * z, 1);
 export const fUpper = (f: number, d1: number, d2: number) => ibeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2);
 
 // ---------- tests ----------
@@ -172,7 +178,7 @@ export function mannWhitney(a: number[], b: number[]): TestResult {
   const sigma = Math.sqrt(((n1 * n2) / 12) * (N + 1 - tieTerm / (N * (N - 1))));
   if (sigma === 0) return { stat: U, p: 1, effect: 0 };
   const z = (U - mu - Math.sign(U - mu) * 0.5) / sigma;
-  return { stat: U, p: Math.min(1, 2 * (1 - normCdf(Math.abs(z)))), effect: 1 - U / (n1 * n2) /* P(B > A) */ };
+  return { stat: U, p: zTwoSided(z), effect: 1 - U / (n1 * n2) /* P(B > A) */ };
 }
 
 export function kruskalWallis(groups: number[][]): TestResult {

@@ -2,7 +2,7 @@
 import { Component, type ReactNode } from 'react';
 
 /** A script of the app could not be fetched: the app was updated on the server, or the connection dropped. */
-const isLoadFailure = (e: Error) => /dynamically imported module|importing a module script failed|Worker error/i.test(e.message);
+const isLoadFailure = (e: Error) => /dynamically imported module|importing a module script failed|The calculation could not start/i.test(e.message);
 
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string; onSave?: () => void }, { error: Error | null }> {
   state = { error: null as Error | null };

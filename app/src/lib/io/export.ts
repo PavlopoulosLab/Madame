@@ -30,28 +30,91 @@ function withTheme<T>(light: boolean, fn: () => T): T {
   try { return fn(); } finally { prev === null ? root.removeAttribute('data-theme') : root.setAttribute('data-theme', prev); }
 }
 
-/** Clone an on-screen SVG with computed colours inlined (CSS variables do not survive outside the page). */
-export function serializeSvg(svg: SVGSVGElement, opts: Partial<ExportOptions> = {}): string {
+/** The charts of one figure, in the order of the page. */
+export type Charts = SVGSVGElement[];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HEAD = 24; // room above a panel for its name
+
+/** The charts in the body of a figure: not the icons of buttons, legends and logos. */
+export function chartsOf(body: Element | null): Charts {
+  const all = [...body?.querySelectorAll('svg') ?? []], first = all.slice(0, 1);
+  const charts = all.filter((s) => (s.viewBox.baseVal?.width ?? 0) >= 60 && s.getClientRects().length && !s.closest('button, .legend, .tool-logo') && !s.parentElement?.closest('svg'));
+  return charts.length ? charts : first;
+}
+
+/** The name of a panel: given by the page, or the heading before the chart in the same box. */
+function panelName(svg: SVGSVGElement): string {
+  const own = svg.closest<HTMLElement>('[data-panel]')?.dataset.panel;
+  if (own) return own;
+  for (let el: Element = svg; !el.matches('.figure-body') && el.parentElement; el = el.parentElement) {
+    for (let before = el.previousElementSibling; before; before = before.previousElementSibling) {
+      if (before.matches('h3, h4')) return before.textContent?.trim() ?? '';
+      if (before.querySelector('svg')) return '';
+    }
+  }
+  return '';
+}
+
+/** Where each panel stands in the picture of all of them: as on the page, in the units of the chart that is shrunk most. */
+function layoutOf(charts: Charts) {
+  const at = charts.map((svg) => { const r = svg.getBoundingClientRect(), name = panelName(svg); return { svg, r, name, top: r.top - (name ? HEAD : 0) }; });
+  const k = Math.max(...at.map(({ svg, r }) => svgSize(svg).w / r.width));
+  const x0 = Math.min(...at.map((p) => p.r.left)), y0 = Math.min(...at.map((p) => p.top));
+  return {
+    w: k * (Math.max(...at.map((p) => p.r.right)) - x0), h: k * (Math.max(...at.map((p) => p.r.bottom)) - y0), k,
+    panels: at.map(({ svg, r, name }) => ({ svg, name, x: k * (r.left - x0), y: k * (r.top - y0), w: k * r.width, h: k * r.height })),
+  };
+}
+const sizeOf = (charts: Charts) => (charts.length > 1 ? { x: 0, y: 0, ...layoutOf(charts) } : svgSize(charts[0]));
+
+/** A copy of an on-screen SVG with computed colours inlined (CSS variables do not survive outside the page). */
+function painted(svg: SVGSVGElement): SVGSVGElement {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const src = svg.querySelectorAll('*');
+  const dst = clone.querySelectorAll('*');
+  src.forEach((el, i) => {
+    const cs = getComputedStyle(el);
+    const d = dst[i] as SVGElement;
+    d.setAttribute('style', STYLE_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';'));
+    d.removeAttribute('class');
+    for (const a of [...d.attributes]) if (a.value.includes('var(')) d.removeAttribute(a.name);
+  });
+  const { x, y, w, h } = svgSize(svg);
+  if (!clone.hasAttribute('viewBox')) clone.setAttribute('viewBox',[x,y,w,h].join(' '));
+  clone.removeAttribute('class');
+  clone.removeAttribute('style');
+  return clone;
+}
+
+/** One picture with every panel of the figure at its place, each under its name. */
+function assembled(charts: Charts): SVGSVGElement {
+  const { w, h, k, panels } = layoutOf(charts), out = document.createElementNS(SVG_NS, 'svg');
+  out.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const ink = getComputedStyle(document.body).color;
+  for (const p of panels) {
+    const chart = painted(p.svg);
+    for (const [key, v] of Object.entries({ x: p.x, y: p.y, width: p.w, height: p.h })) chart.setAttribute(key, String(v));
+    out.append(chart);
+    if (!p.name) continue;
+    const name = document.createElementNS(SVG_NS, 'text');
+    name.setAttribute('x', String(p.x)); name.setAttribute('y', String(p.y - 8 * k));
+    name.setAttribute('style', `fill:${ink};font-size:${14 * k}px;font-family:Arial, Helvetica, sans-serif;font-weight:700`);
+    name.textContent = p.name;
+    out.append(name);
+  }
+  return out;
+}
+
+/** The charts of a figure as the text of one SVG file. */
+export function serializeSvg(charts: Charts, opts: Partial<ExportOptions> = {}): string {
   const o = { ...DEFAULT_EXPORT, ...opts };
   return withTheme(o.lightTheme, () => {
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    const src = svg.querySelectorAll('*');
-    const dst = clone.querySelectorAll('*');
-    src.forEach((el, i) => {
-      const cs = getComputedStyle(el);
-      const d = dst[i] as SVGElement;
-      d.setAttribute('style', STYLE_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';'));
-      d.removeAttribute('class');
-      for (const a of [...d.attributes]) if (a.value.includes('var(')) d.removeAttribute(a.name);
-    });
-    const { x, y, w, h } = svgSize(svg);
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const clone = charts.length > 1 ? assembled(charts) : painted(charts[0]);
+    const { x, y, w, h } = sizeOf(charts);
+    clone.setAttribute('xmlns', SVG_NS);
     const mm = o.format === 'svg' && o.widthMm;
-    if (!clone.hasAttribute('viewBox')) clone.setAttribute('viewBox',[x,y,w,h].join(' '));
     clone.setAttribute('width', mm ? mm+'mm' : String(w));
     clone.setAttribute('height', mm ? mm*h/w+'mm' : String(h));
-    clone.removeAttribute('class');
-    clone.removeAttribute('style');
     if (o.background !== 'transparent') {
       const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       bg.setAttribute('x', String(x)); bg.setAttribute('y', String(y));
@@ -76,8 +139,8 @@ export function download(name: string, content: string | Blob, type = 'text/plai
 }
 
 /** Pixel dimensions a raster export will have. */
-export function exportPixels(svg: SVGSVGElement, o: Pick<ExportOptions, 'dpi' | 'widthMm'>) {
-  const { w, h } = svgSize(svg);
+export function exportPixels(charts: Charts, o: Pick<ExportOptions, 'dpi' | 'widthMm'>) {
+  const { w, h } = sizeOf(charts);
   const scale = o.widthMm ? ((o.widthMm / 25.4) * o.dpi) / w : o.dpi / 96;
   return { width: Math.round(w * scale), height: Math.round(h * scale), scale };
 }
@@ -88,6 +151,7 @@ const IN_PDF_FONT = /^[\n\r\t\u0020-\u007e\u00a0-\u00ff€‚ƒ„…†‡ˆ‰
 /** Texts as the PDF writer can draw them. A text with other characters (Greek, arrows, ≥) would come out garbled, so it
  * becomes a sharp picture. An outline would be painted over the letters, so it becomes a text of its own below them. */
 async function textForPdf(svg: SVGSVGElement) {
+  for (const t of svg.querySelectorAll<SVGTextElement>('text')) if (t.querySelector('textPath')) lettersOnCurve(t);
   for (const t of svg.querySelectorAll<SVGTextElement>('text')) {
     if (t.style.display === 'none') continue;
     for (const n of [t, ...t.querySelectorAll('tspan')].flatMap((e) => [...e.childNodes])) if (n.nodeType === Node.TEXT_NODE) n.nodeValue = n.nodeValue!.replace(/\u2212/g, '–').replace(/[\u2000-\u200a\u202f]/g, ' ');
@@ -97,6 +161,22 @@ async function textForPdf(svg: SVGSVGElement) {
       for (const part of [t, ...t.querySelectorAll<SVGElement>('tspan')]) part.style.stroke = 'none';
     }
   }
+}
+
+/** The PDF writer leaves out a text on a curve, so each letter becomes a text of its own at its place. */
+function lettersOnCurve(t: SVGTextElement) {
+  const style = `${t.getAttribute('style') ?? ''};${t.querySelector('textPath')!.getAttribute('style') ?? ''};text-anchor:start`, before = t.getAttribute('transform') ?? '';
+  let at = 0;
+  for (const letter of t.textContent ?? '') { // a letter outside the basic plane counts as two characters
+    const i = at; at += letter.length;
+    if (i >= t.getNumberOfChars() || !letter.trim()) continue;
+    const p = t.getStartPositionOfChar(i), one = document.createElementNS(SVG_NS, 'text');
+    one.setAttribute('style', style);
+    one.setAttribute('transform', `${before} translate(${p.x},${p.y}) rotate(${t.getRotationOfChar(i)})`.trim());
+    one.textContent = letter;
+    t.before(one);
+  }
+  t.remove();
 }
 
 async function pictureOf(t: SVGTextElement): Promise<SVGImageElement> {
@@ -119,10 +199,10 @@ async function pictureOf(t: SVGTextElement): Promise<SVGImageElement> {
   return out;
 }
 
-export async function renderBlob(svg: SVGSVGElement, o: ExportOptions): Promise<Blob> {
-  const text = serializeSvg(svg, o);
+export async function renderBlob(charts: Charts, o: ExportOptions): Promise<Blob> {
+  const text = serializeSvg(charts, o);
   if (o.format === 'svg') return new Blob([text], { type: 'image/svg+xml' });
-  const { w, h } = svgSize(svg);
+  const { w, h } = sizeOf(charts);
   if (o.format === 'pdf') {
     const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
     // page in points; 1 CSS px = 0.75 pt, or the requested physical width
@@ -140,7 +220,7 @@ export async function renderBlob(svg: SVGSVGElement, o: ExportOptions): Promise<
     } finally { holder.remove(); }
     return doc.output('blob');
   }
-  const { width, height } = exportPixels(svg, o);
+  const { width, height } = exportPixels(charts, o);
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('Could not render the figure')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text); });
   const c = document.createElement('canvas');
@@ -153,8 +233,8 @@ export async function renderBlob(svg: SVGSVGElement, o: ExportOptions): Promise<
   return o.format === 'png' ? setPngDpi(blob, o.dpi) : blob;
 }
 
-export async function exportFigure(svg: SVGSVGElement, o: ExportOptions) {
-  const blob = await renderBlob(svg, o);
+export async function exportFigure(charts: Charts, o: ExportOptions) {
+  const blob = await renderBlob(charts, o);
   download(`${o.name}.${o.format === 'jpeg' ? 'jpg' : o.format}`, blob);
 }
 

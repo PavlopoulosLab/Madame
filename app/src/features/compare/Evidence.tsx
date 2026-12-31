@@ -104,11 +104,11 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
     if (task.busy) waiting.current = true;
     else if (waiting.current) { waiting.current = false; if (document.activeElement === document.body) save.current?.focus({ preventScroll: true }); }
   }, [task.busy]);
+  const small = useMemo(() => (!possible ? [] : source === LOADED ? loaded.filter((s) => !ready.some((r) => r.id === s.id)).map((s) => s.name) : source ? studyLevels(data, st, source).small : []), [possible, source, loaded, ready, data, ctx.analysisKey]);
   if (!possible) return null; // the card below says what is missing
 
   const repeats = st.design?.enabled && st.design.block ? null : repeatedSubjects(ds, proc.samples, st.groupField);
   const what = numeric ? `the change with ${st.design!.main || st.groupField}` : contrast.title;
-  const small = useMemo(() => (source === LOADED ? loaded.filter((s) => !ready.some((r) => r.id === s.id)).map((s) => s.name) : source ? studyLevels(data, st, source).small : []), [source, loaded, ready, data, ctx.analysisKey]);
   const others = source === LOADED ? ready.filter((s) => s.a !== st.groupA || s.b !== st.groupB) : [];
   return (
     <section className="card">

@@ -60,7 +60,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
       {lv.length < 2 ? <p className="muted">Choose a field under “Groups from” with at least two groups of two or more samples.</p> : <>
         <div className="fields">
           {lv.length >= 3 && <Field label="Look for indicators of"><Seg value={mode} options={[{ value: 'single', label: 'Single groups' }, { value: 'comb', label: 'Group combinations' }]} onChange={setMode} /></Field>}
-          <Field label="Permutations"><select value={perms} onChange={(e) => setPerms(+e.target.value)}>{[199, 999, 4999, 9999].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Permutations"><select value={perms} onChange={(e) => setPerms(+e.target.value)}>{[199, 999, 4999, 9999].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
           {mode === 'comb' && lv.length >= 3 && <label className="field-check" title="multipatt's default includes the set of all groups; a taxon assigned to it is a generalist and gets no p-value"><input type="checkbox" checked={withAll} onChange={(e) => setWithAll(e.target.checked)} /> Include “all groups”</label>}
         </div>
         {leftOut && <p className="small muted" role="status">{leftOut}</p>}

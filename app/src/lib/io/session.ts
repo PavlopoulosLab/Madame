@@ -74,6 +74,22 @@ export const cleanColors = (all: unknown) => cleanPrefs(all, (one) => {
   return { ...(isText(one.palette) ? { palette: one.palette } : {}), ...(Object.keys(custom).length ? { custom } : {}) };
 });
 
+// optional parts that whole pages are built on, by field: what it holds and the shape its page needs
+const isTable = (x: unknown, rows: number) => Array.isArray(x) && x.length === rows && x.every(Array.isArray);
+const eachObj = (x: unknown) => isObj(x) && Object.values(x).every(isObj);
+const PARTS: [keyof Dataset, string, (x: any, d: Dataset) => boolean][] = [
+  ['rankNames', 'names of the levels', isStrArr],
+  ['omics', 'second table', (x) => Array.isArray(x) && x.every((l) => isObj(l) && isStrArr(l.features) && isStrArr(l.samples) && isTable(l.values, l.features.length))],
+  ['growth', 'growth rates', (x) => isObj(x) && isStrArr(x.samples) && isObj(x.values)],
+  ['mags', 'genome quality', eachObj],
+  ['magFunctions', 'functions of the genomes', (x) => isObj(x) && isStrArr(x.names) && isObj(x.values)],
+  ['assembly', 'assembly statistics', eachObj],
+  ['copyNumbers', 'copy numbers', eachObj],
+  ['resistome', 'resistance genes', (x) => isObj(x) && Array.isArray(x.hits)],
+  ['strains', 'strain comparisons', (x) => isObj(x) && isObj(x.species)],
+  ['batchCorrection', 'batch correction', (x, d) => isObj(x) && isText(x.field) && isStrArr(x.covariates) && isTable(x.original, d.features.length)],
+];
+
 /** Parse and check a session file (throws a readable error). Checks every dataset field the app reads before anything
  *  is loaded, fills safe defaults for missing optional parts, and drops malformed taxon lists. */
 export function parseSession(text: string): SessionFile {
@@ -96,6 +112,7 @@ export function parseSession(text: string): SessionFile {
   if (d.metadata !== undefined && !isObj(d.metadata)) throw damaged('the sample metadata is not a table');
   if (d.metaFields !== undefined && !isStrArr(d.metaFields)) throw damaged('the metadata variables are not a list of names');
   if (d.notes !== undefined && !isStrArr(d.notes)) throw damaged('the notes are not a list of text');
+  for (const [field, name, ok] of PARTS) if (d[field] != null && !ok(d[field], d)) throw damaged(`the part with the ${name} is incomplete`);
   // keep only well-formed lineages and metadata rows (processDataset and the metadata views index them directly)
   const taxonomy: Record<string, string[]> = Object.create(null);
   for (const [k, v] of Object.entries(d.taxonomy ?? {})) if (isStrArr(v)) taxonomy[k] = v;

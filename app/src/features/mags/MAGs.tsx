@@ -81,10 +81,11 @@ function Quality({ ctx }: { ctx: Ctx }) {
   const rows = dsAll.features.map((f) => ({ f, ...M[f], kept: ds.features.includes(f) })).filter((r) => r.completeness !== undefined);
   const novelty = Object.values(M).some((m) => m.novelty) && <Novelty ctx={ctx} />;
   if (!rows.length) return <div className="card"><h2>Genome quality (MIMAG)</h2><Empty text="No quality for these genomes yet. Add the CheckM2 or CheckM report with the box below." />{novelty}</div>;
+  const placed = rows.filter((r) => r.contamination !== undefined), unplaced = rows.length - placed.length;
   const count = (q: string) => rows.filter((r) => r.quality === q).length;
   const W = narrow ? PHONE_W : 520, H = narrow ? 300 : 320, m = { l: 50, r: 14, t: 12, b: 40 };
-  const maxX = Math.max(10, ...rows.map((r) => r.contamination ?? 0)) * 1.05;
-  const x = lin(0, maxX, m.l, W - m.r), y = lin(Math.min(40, ...rows.map((r) => r.completeness ?? 100)), 100, H - m.b, m.t);
+  const maxX = Math.max(10, ...placed.map((r) => r.contamination!)) * 1.05;
+  const x = lin(0, maxX, m.l, W - m.r), y = lin(Math.min(40, ...placed.map((r) => r.completeness!)), 100, H - m.b, m.t);
   return (
     <div className="card split">
       <Figure title="Genome quality (MIMAG)" name="mag_quality"
@@ -94,11 +95,11 @@ function Quality({ ctx }: { ctx: Ctx }) {
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Completeness vs contamination" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           <rect x={x(0)} y={y(100)} width={x(5) - x(0)} height={y(90) - y(100)} fill={QCOL.high} fillOpacity={0.08} />
           <rect x={x(0)} y={y(90)} width={x(10) - x(0)} height={y(50) - y(90)} fill={QCOL.medium} fillOpacity={0.06} />
-          {[0, 5, 10, 15, 20].filter((t) => t <= maxX).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{t}%</text></g>)}
+          {(maxX > 25 ? niceTicks(0, maxX) : [0, 5, 10, 15, 20].filter((t) => t <= maxX)).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{t}%</text></g>)}
           {[50, 60, 70, 80, 90, 100].map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}%</text></g>)}
           <text x={(m.l + W) / 2} y={H - 4} textAnchor="middle" fontSize={11}>contamination</text>
           <text transform={`translate(12,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}>completeness</text>
-          {rows.map((r) => <circle key={r.f} cx={x(r.contamination ?? 0)} cy={y(r.completeness ?? 0)} r={4} fill={QCOL[r.quality ?? 'low']} fillOpacity={r.kept ? 0.85 : 0.25} stroke="var(--panel)"
+          {placed.map((r) => <circle key={r.f} cx={x(r.contamination!)} cy={y(r.completeness ?? 0)} r={4} fill={QCOL[r.quality ?? 'low']} fillOpacity={r.kept ? 0.85 : 0.25} stroke="var(--panel)"
             onMouseMove={(e) => showTip(e, `<b>${esc(r.f)}</b> ${esc([...(r.lineage ?? [])].reverse().find(Boolean) ?? '')}<br>${r.completeness}% complete, ${r.contamination}% contamination<br>${r.size ? `${(r.size / 1e6).toFixed(2)} Mb, ` : ''}${r.quality ?? ''} quality${r.kept ? '' : ', filtered out'}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(r.f)} style={{ cursor: 'pointer' }} />)}
         </svg>
       </Figure>
@@ -107,6 +108,7 @@ function Quality({ ctx }: { ctx: Ctx }) {
             <span><i style={{ background: QCOL.high }} />{count('high')} high quality (&gt; 90% complete, &lt; 5% contamination)</span>
             <span><i style={{ background: QCOL.medium }} />{count('medium')} medium (≥ 50%, &lt; 10%)</span>
             <span><i style={{ background: QCOL.low }} />{count('low')} low</span>
+            {unplaced > 0 && <span>{unplaced} without a contamination value, so without a class and not drawn</span>}
           </div>
           <p className="small muted">MIMAG high quality also requires rRNA and tRNA genes, which are not checked here.</p>
           {novelty}
@@ -114,6 +116,9 @@ function Quality({ ctx }: { ctx: Ctx }) {
     </div>
   );
 }
+
+/** genomes and modules that cannot be tested come after the tested ones */
+const pLast = (p: number) => (Number.isFinite(p) ? p : 2);
 
 function groupTest(ctx: Ctx, v: number[]) {
   const a = ctx.idxA.map((j) => v[j]).filter(Number.isFinite), b = ctx.idxB.map((j) => v[j]).filter(Number.isFinite);
@@ -134,7 +139,7 @@ function Novelty({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <h3>{nNovel} of {ds.features.length} genomes may be new</h3>
-      <p>They have no GTDB species (putative new species or genera). They make up a median {fmtPct(med(ctx.idxA))} of the reads in {st.groupA} and {fmtPct(med(ctx.idxB))} in {st.groupB} (Wilcoxon p = {fmtP(groupTest(ctx, share))}): the part of the community a reference-based profiler would miss.</p>
+      <p>They have no GTDB species (putative new species or genera). They make up a median {ctx.idxA.length && ctx.idxB.length ? <>{fmtPct(med(ctx.idxA))} of the reads in {st.groupA} and {fmtPct(med(ctx.idxB))} in {st.groupB} (Wilcoxon p = {fmtP(groupTest(ctx, share))})</> : <>{fmtPct(med(share.map((_, j) => j)))} of the reads of a sample</>}: the part of the community a reference-based profiler would miss.</p>
     </>
   );
 }
@@ -146,33 +151,35 @@ function Potential({ ctx }: { ctx: Ctx }) {
   const [view, setView] = useState<'community' | 'genomes'>('community');
   const sIdx = useMemo(() => proc.samples.map((s) => ds.samples.indexOf(s)), [ds, proc]);
   const pot = useMemo(() => communityPotential(ds, sIdx)!, [ds, sIdx]);
+  const compared = ctx.idxA.length > 0 && ctx.idxB.length > 0;
   const tests = useMemo(() => {
     const p = pot.values.map((v) => groupTest(ctx, v));
-    const q = bh(p.map((x) => (Number.isFinite(x) ? x : 1)));
+    const q = bh(p); // a module that cannot be tested counts in the family and has no q
     const mean = (v: number[], idx: number[]) => idx.reduce((s, j) => s + v[j], 0) / Math.max(1, idx.length);
-    return pot.names.map((n, t) => ({ n, a: mean(pot.values[t], ctx.idxA), b: mean(pot.values[t], ctx.idxB), p: p[t], q: q[t] })).sort((x, y) => x.p - y.p);
-  }, [pot, ctx.idxA, ctx.idxB]);
+    return pot.names.map((n, t) => ({ n, a: mean(pot.values[t], ctx.idxA), b: mean(pot.values[t], ctx.idxB), all: mean(pot.values[t], pot.values[t].map((_, j) => j)), p: p[t], q: q[t] })).sort((x, y) => (compared ? pLast(x.p) - pLast(y.p) : 0) || y.all - x.all);
+  }, [pot, compared, ctx.idxA, ctx.idxB]);
   const { shown, note: more } = useRowCap(tests, { first: 200 });
   const abund = useMemo(() => new Map(ds.features.map((f, i) => [f, sIdx.reduce((s, j) => s + ds.counts[i][j], 0)])), [ds, sIdx]);
-  const genomes = ds.features.filter((f) => F.values[f]).sort((a, b) => (abund.get(b) ?? 0) - (abund.get(a) ?? 0)).slice(0, 40);
+  const drawn = ds.features.filter((f) => F.values[f]).sort((a, b) => (abund.get(b) ?? 0) - (abund.get(a) ?? 0)), genomes = drawn.slice(0, 40);
   const cell = 17, ml = narrow ? 118 : 290, mt = 160;
   const W = ml + genomes.length * cell + 90, H = mt + F.names.length * cell + 10;
   return (
     <div className="card">
       <Figure title="What the community can do" name={view === 'community' ? 'community_potential' : 'mag_modules'}
         subtitle={view === 'community'
-          ? <>Metabolic modules ranked by the difference between {st.groupA} and {st.groupB} (Wilcoxon, BH). Source: {F.source}.</>
+          ? <>Metabolic modules ranked by {compared ? <>the difference between {st.groupA} and {st.groupB} (Wilcoxon, BH)</> : 'their mean over all samples; choose two groups to compare them'}. Source: {F.source}.</>
           : <>Module completeness in the {genomes.length} most abundant genomes (columns) for each module (rows); darker is more complete.</>}
         tools={<>
           <Seg value={view} options={[{ value: 'community', label: 'Community' }, { value: 'genomes', label: 'Genomes' }]} onChange={setView} />
           <button className="btn small" onClick={() => { const fd = potentialAsFunctions(ctx.dsAll); if (fd) { ctx.loadDataset(fd); ctx.goto('functions'); } }} title="Open the potential as a functional profile: differential abundance, ML and per-genome contributions">Analyse as a functional profile</button>
         </>}
-        onCsv={() => download('community_potential.tsv', toTsv(['module', ...proc.samples], pot.names.map((n, t) => [n, ...pot.values[t]])))}>
+        onCsv={() => view === 'genomes' ? download('mag_modules.tsv', toTsv(['module', ...drawn], F.names.map((n, r) => [n, ...drawn.map((g) => F.values[g][r])])))
+          : download('community_potential.tsv', toTsv(['module', ...proc.samples], pot.names.map((n, t) => [n, ...pot.values[t]])))}>
         {view === 'community' ? (
           <><div className="scroll"><table className="data">
-            <thead><tr><th>Module</th><th>Mean {trunc(st.groupA, 12)}</th><th>Mean {trunc(st.groupB, 12)}</th><th>log2 ratio</th><th>q</th></tr></thead>
+            <thead><tr><th>Module</th>{compared ? <><th>Mean {trunc(st.groupA, 12)}</th><th>Mean {trunc(st.groupB, 12)}</th><th>log2 ratio</th><th>q</th></> : <th>Mean</th>}</tr></thead>
             <tbody>{shown.map((r) => { const l2 = Math.log2((r.b + 1e-9) / (r.a + 1e-9)); return (
-              <tr key={r.n}><td>{trunc(r.n, 52)}</td><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td><td style={{ color: l2 > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{l2.toFixed(2)}</td><td style={{ fontWeight: r.q < st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td></tr>); })}</tbody>
+              <tr key={r.n}><td>{trunc(r.n, 52)}</td>{compared ? <><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td><td style={{ color: l2 > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{l2.toFixed(2)}</td><td style={{ fontWeight: r.q < st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td></> : <td>{fmtPct(r.all)}</td>}</tr>); })}</tbody>
           </table></div>{more}</>
         ) : (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Module completeness per genome" style={{ maxWidth: W }}>
@@ -204,8 +211,8 @@ function Growth({ ctx }: { ctx: Ctx }) {
       const a = ctx.idxA.map((j) => v[j]).filter(Number.isFinite), b = ctx.idxB.map((j) => v[j]).filter(Number.isFinite);
       return { f, v, a: quantile(a, 0.5), b: quantile(b, 0.5), n: a.length + b.length, p: a.length > 2 && b.length > 2 ? mannWhitney(a, b).p : NaN };
     }).filter((r) => r.n >= 4);
-    const q = bh(out.map((r) => (Number.isFinite(r.p) ? r.p : 1)));
-    return out.map((r, k) => ({ ...r, q: q[k] })).sort((x, y) => x.p - y.p);
+    const q = bh(out.map((r) => r.p));
+    return out.map((r, k) => ({ ...r, q: q[k] })).sort((x, y) => pLast(x.p) - pLast(y.p));
   }, [ds, proc, G, ctx.idxA, ctx.idxB]);
   const top = rows.slice(0, 20);
   const all = top.flatMap((r) => [r.a, r.b]).filter(Number.isFinite);
@@ -215,7 +222,7 @@ function Growth({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Which genomes replicate fastest" name="mag_growth"
-        subtitle={<>Median replication rate ({G.source}) per genome, for genomes with estimates in ≥ 4 samples. <Hint>Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</Hint></>}
+        subtitle={<>Median replication rate ({G.source}) per genome, for genomes with estimates in ≥ 4 samples.{rows.length > top.length && ` The ${top.length} with the lowest p of ${rows.length} are drawn.`} <Hint>Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</Hint></>}
         onCsv={() => download('mag_growth.tsv', toTsv(['genome', `median_${st.groupA}`, `median_${st.groupB}`, 'p', 'q'], rows.map((r) => [r.f, r.a, r.b, r.p, r.q])))}>
         {top.length === 0 ? <Empty text="Too few growth estimates in these samples." /> : (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Growth rates per genome" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>

@@ -3,6 +3,7 @@ import type { Ctx } from '../../app/context';
 import { download } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
 import { openPoints } from '../../lib/core/checks';
+import { viewOf } from '../../app/navigation';
 import { manuscript } from './manuscript';
 import { reportStore } from '../../lib/io/report';
 import { analysisScripts, scriptTables } from '../../lib/io/scripts';
@@ -79,14 +80,14 @@ export default function CodeTab({ ctx }: { ctx: Ctx }) {
         </> : <p>No figure is saved yet. On any page, choose “Add to ZIP” above a figure and it appears here.</p>}
         <details className="report-contents">
           <summary>What the ZIP holds, and what it leaves out</summary>
-          <p><b>In it:</b> the session file, the tables, the methods text with references, the settings and their history, the checks, the R and Python scripts{ctx.da ? ', the differential results' : ''}{figures.length > 0 && includeFigures ? ' and the saved figures' : ''}.</p>
+          <p><b>In it:</b> the session file, the tables, the distances between the samples (up to 500 samples), the methods text with references, the settings and their history, the checks, the R and Python scripts{ctx.da ? ', the differential results' : ''}{figures.length > 0 && includeFigures ? ' and the saved figures' : ''}.</p>
           <p><b>Not in it:</b> {[!ctx.da && 'the differential results, because the tests are not finished', proc.isRelative && 'a count table, because your data have no read counts', 'figures you did not add', 'results of the other pages, such as networks or predictions, unless you add their figures', 'the studies of a meta-analysis'].filter(Boolean).join('; ')}. Saved figures belong to the open data: loading other data clears them.</p>
           <p>Review it before you share it. It holds the metadata of all samples, also of those left out.</p>
         </details>
       </section>
       <section className="card">
         <h2>Methods text</h2>
-        <p className="lede">Describes the current settings, with references. {ctx.da ? 'The differential abundance tests are included.' : 'The differential abundance tests are not finished, so they are not described yet.'} Diversity and the analyses of other pages are not described: the <button className="link-btn" onClick={() => ctx.goto('storms')}>reporting checklist</button> has a sentence for diversity.</p>
+        <p className="lede">Describes the current settings, with references. {ctx.da ? 'The differential abundance tests are included.' : 'The differential abundance tests are not finished, so they are not described yet.'} The tests of alpha and beta diversity are described once their pages have shown a result for the current settings: open <button className="link-btn" onClick={() => ctx.goto('diversity')}>{viewOf('diversity').label}</button> and <button className="link-btn" onClick={() => ctx.goto('beta')}>{viewOf('beta').label}</button> first. The analyses of other pages are not described.</p>
         <div>{methods.split('\n').filter((line) => line.trim()).map((line, i) => <p key={i}>{line}</p>)}</div>
         <div className="row">
           <button className="btn" disabled={ctx.daStatus.busy} onClick={() => download('madame_methods.md', mt.markdown, 'text/markdown')}>Download methods (.md)</button>

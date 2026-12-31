@@ -48,7 +48,7 @@ async function loadMarked(page: Page) {
   await page.goto('/#data');
   await choose(page, 'Abundance table', textFile(`${MARK}.tsv`, [['#OTU ID', ...names, 'taxonomy'], ...taxa.map((t, i) => [`${MARK}otu${i}`, ...counts[i], lineage(t)])].map((r) => r.join('\t')).join('\n')));
   await choose(page, 'Sample metadata', textFile(`${MARK}_metadata.tsv`, [`sample\tgroup\tbatch\tsubject\tday\tage`,
-    ...names.map((s, j) => [s, `${MARK}${group[j]}`, `${MARK}b${(j % 2) + 1}`, `${MARK}P${j % 8}`, j < 8 ? 0 : 7, 20 + ((j * 7) % 40)].join('\t'))].join('\n')));
+    ...names.map((s, j) => [s, `${MARK}${group[j]}`, `${MARK}b${(j % 2) + 1}`, `${MARK}P${j % 8}`, j < 8 ? 0 : 7 + (j % 2) * 7, 20 + ((j * 7) % 40)].join('\t'))].join('\n')));
   await page.locator('.load-row').getByRole('button', { name: 'Load data' }).click();
   await expect(page.getByRole('heading', { name: 'Data loaded' })).toBeVisible();
 }

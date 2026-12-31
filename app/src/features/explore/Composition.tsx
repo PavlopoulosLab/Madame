@@ -6,6 +6,7 @@ import { rankLabel } from '../../lib/core/process';
 import { mean } from '../../lib/stats/stats';
 import { levelName } from './names';
 import { rowsName } from '../compare/wording';
+import NoGroups from '../compare/NoGroups';
 import { CompositionScale } from './CompositionScale';
 import { GroupLegend, PAGE_W, tooWide, widest } from './chart';
 import { useTask, idOf } from '../../workers/useTask';
@@ -62,9 +63,10 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
     : levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { label: `${levelName(l)} (n = ${idx.length})`, id: `${l} (n=${idx.length})`, group: l, vals: top.map((i) => mean(idx.map((j) => src[i][j]))), total: mean(idx.map((j) => colTot[j])) }; });
   const ymax = relative ? 1 : columns.reduce((max, c) => Math.max(max, c.total), 1e-300) * 1.02;
   const unit = ctx.st.absolute?.unit || 'absolute';
+  const measured = scale === 'none' && asMeasured(ctx.ds); // values that are not reads
   const label = relative ? 'Relative abundance' : abs ? 'Absolute abundance (' + unit + ')' :
-    scale === 'rarefy' ? 'Rarefied counts' : 'Raw counts';
-  const fmtV = (v: number) => relative ? fmtPct(v) : abs ? v.toExponential(2) + ' ' + esc(unit) : v.toLocaleString('en') + ' reads';
+    scale === 'rarefy' ? 'Rarefied counts' : measured ? `${MEASURES[measureOf(ctx.ds)].label} as measured` : 'Raw counts';
+  const fmtV = (v: number) => relative ? fmtPct(v) : abs ? v.toExponential(2) + ' ' + esc(unit) : v.toLocaleString('en') + (measured ? '' : ' reads');
   const tick = (v: number) => relative ? Math.round(v * 100) + '%' : abs ? v.toExponential(1) : Number(v.toPrecision(3)).toLocaleString('en');
   const perSample = mode === 'samples';
   const names = columns.map((c) => trunc(c.label, 22));
@@ -74,6 +76,15 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const gap = perSample ? 2 : 24;
   const bw = step - gap;
   const W = Math.round(m.l + m.r + columns.length * step);
+  // the names of the groups above the bars, on more than one line when there are many
+  let lx = m.l, line = 0;
+  const heads = perSample ? levels.map((l) => {
+    const w = 34 + widest([trunc(levelName(l), 18)], 12);
+    if (lx > m.l && lx + w - 10 > W) { lx = m.l; line++; }
+    lx += w;
+    return { l, x: lx - w, y: 12 + line * 16 };
+  }) : [];
+  m.t += line * 16;
   const H = Math.round(m.t + 280 + m.b);
   const ph = H - m.t - m.b;
   const anySel = selected.size > 0;
@@ -116,7 +127,7 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
             </g>
           );
         })}
-        {perSample && levels.map((l, k) => <text key={l} x={m.l + levels.slice(0, k).reduce((x, p) => x + 34 + widest([trunc(levelName(p), 18)], 12), 0)} y={12} fontSize={12}><tspan style={{ fill: ctx.groupColor(l) }}>■</tspan> {trunc(levelName(l), 18)}</text>)}
+        {heads.map(({ l, x, y }) => <text key={l} x={x} y={y} fontSize={12}><tspan style={{ fill: ctx.groupColor(l) }}>■</tspan> {trunc(levelName(l), 18)}</text>)}
       </svg>
       <div className="legend">
         {top.map((i, t) => (
@@ -145,7 +156,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const top = useTop(ctx);
   const baseRows = useMemo(() => {
     if (rows === 'selected') return proc.taxa.map((t, i) => [t, i] as const).filter(([t]) => selected.has(t)).map(([, i]) => i);
-    if (rows === 'da' && da) return [...da].sort((a, b) => a.rra - b.rra).slice(0, Math.max(ctx.st.topN, 20)).sort((a, b) => b.consensusEffect - a.consensusEffect).map((r) => r.index);
+    if (rows === 'da') return !da ? [] : [...da].sort((a, b) => a.rra - b.rra).slice(0, Math.max(ctx.st.topN, 20)).sort((a, b) => b.consensusEffect - a.consensusEffect).map((r) => r.index);
     return top;
   }, [rows, selected, da, top, proc]);
   const val = (i: number, j: number) => scale === 'log' ? Math.log10(proc.rel[i][j] + 1e-5) : proc.norm[i][j];
@@ -207,7 +218,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
       </>}>
       {task.busy && <p role="status">Clustering… <button className="btn small" onClick={() => { task.cancel(); setColOrder('group'); setRowOrder('taxonomy'); }}>Cancel</button></p>}
       {task.error && <p className="note" role="alert">{task.error}</p>}
-      {rowIdx.length === 0 ? (
+      {rowIdx.length === 0 && rows === 'da' ? (ctx.daStatus.busy ? <Empty text="The taxa are being tested." /> : ctx.idxA.length > 1 && ctx.idxB.length > 1 ? <Empty text="The taxa have not been tested yet."><button className="btn" onClick={() => ctx.goto('differential')}>Open Differential abundance</button></Empty> : <NoGroups ctx={ctx} what="Finding differential taxa" />) : rowIdx.length === 0 ? (
         <Empty text={selected.size ? 'The current filters leave none of the selected taxa.' : 'No taxon is selected yet. Click taxa in the bars above, or choose them from a list.'}><button className="btn" onClick={() => ctx.openSettings('selected')}>Choose taxa</button></Empty>
       ) : (
         <svg viewBox={`0 0 ${W} ${H}`} className={tooWide(W)} width={W} role="img" aria-label="Heatmap">

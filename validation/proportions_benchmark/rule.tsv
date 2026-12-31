@@ -1,0 +1,393 @@
+condition	rule	measure	value	se	within_5%_plus_2_se
+genus_null	clr_t	tables with a call	0.0420	0.0063	yes
+genus_null	wilcox	tables with a call	0.0430	0.0064	yes
+genus_null	consensus	tables with a call	0.0230	0.0047	yes
+genus_null_n10	clr_t	tables with a call	0.0200	0.0044	yes
+genus_null_n10	wilcox	tables with a call	0.0040	0.0020	yes
+genus_null_n10	consensus	tables with a call	0.0030	0.0017	yes
+genus_null_n25	clr_t	tables with a call	0.0270	0.0051	yes
+genus_null_n25	wilcox	tables with a call	0.0320	0.0056	yes
+genus_null_n25	consensus	tables with a call	0.0170	0.0041	yes
+genus_null_n100	clr_t	tables with a call	0.0240	0.0048	yes
+genus_null_n100	wilcox	tables with a call	0.0280	0.0052	yes
+genus_null_n100	consensus	tables with a call	0.0110	0.0033	yes
+genus_null_88v53	clr_t	tables with a call	0.0490	0.0068	yes
+genus_null_88v53	wilcox	tables with a call	0.0400	0.0062	yes
+genus_null_88v53	consensus	tables with a call	0.0230	0.0047	yes
+genus_null_lod01	clr_t	tables with a call	0.0360	0.0059	yes
+genus_null_lod01	wilcox	tables with a call	0.0360	0.0059	yes
+genus_null_lod01	consensus	tables with a call	0.0210	0.0045	yes
+genus_null_lod10	clr_t	tables with a call	0.0300	0.0054	yes
+genus_null_lod10	wilcox	tables with a call	0.0400	0.0062	yes
+genus_null_lod10	consensus	tables with a call	0.0180	0.0042	yes
+genus_null_prev0	clr_t	tables with a call	0.0310	0.0055	yes
+genus_null_prev0	wilcox	tables with a call	0.0340	0.0057	yes
+genus_null_prev0	consensus	tables with a call	0.0200	0.0044	yes
+genus_null_prev5	clr_t	tables with a call	0.0330	0.0057	yes
+genus_null_prev5	wilcox	tables with a call	0.0370	0.0060	yes
+genus_null_prev5	consensus	tables with a call	0.0200	0.0044	yes
+genus_null_prev20	clr_t	tables with a call	0.0410	0.0063	yes
+genus_null_prev20	wilcox	tables with a call	0.0440	0.0065	yes
+genus_null_prev20	consensus	tables with a call	0.0240	0.0048	yes
+genus_null_full	clr_t	tables with a call	0.0420	0.0063	yes
+genus_null_full	wilcox	tables with a call	0.0440	0.0065	yes
+genus_null_full	consensus	tables with a call	0.0230	0.0047	yes
+genus_null_round4	clr_t	tables with a call	0.0240	0.0048	yes
+genus_null_round4	wilcox	tables with a call	0.0300	0.0054	yes
+genus_null_round4	consensus	tables with a call	0.0150	0.0038	yes
+genus_null_limit2	clr_t	tables with a call	0.0490	0.0068	yes
+genus_null_limit2	wilcox	tables with a call	0.0490	0.0068	yes
+genus_null_limit2	consensus	tables with a call	0.0220	0.0046	yes
+genus_null_limit4	clr_t	tables with a call	0.0740	0.0083	no
+genus_null_limit4	wilcox	tables with a call	0.1200	0.0103	no
+genus_null_limit4	consensus	tables with a call	0.0330	0.0057	yes
+genus_null_batch	clr_t	tables with a call	0.3470	0.0151	no
+genus_null_batch	wilcox	tables with a call	0.6420	0.0152	no
+genus_null_batch	consensus	tables with a call	0.3170	0.0147	no
+genus_null_batch_adjusted	clr_lm	tables with a call	0.0530	0.0071	yes
+genus_base	clr_t	mean FDP	0.0393	0.0051	yes
+genus_base	wilcox	mean FDP	0.1020	0.0088	no
+genus_base	consensus	mean FDP	0.0287	0.0043	yes
+genus_n10	clr_t	mean FDP	0.0222	0.0064	yes
+genus_n10	wilcox	mean FDP	0.0123	0.0047	yes
+genus_n10	consensus	mean FDP	0.0067	0.0035	yes
+genus_n25	clr_t	mean FDP	0.0250	0.0050	yes
+genus_n25	wilcox	mean FDP	0.0498	0.0066	yes
+genus_n25	consensus	mean FDP	0.0194	0.0050	yes
+genus_n100	clr_t	mean FDP	0.0499	0.0052	yes
+genus_n100	wilcox	mean FDP	0.1578	0.0113	no
+genus_n100	consensus	mean FDP	0.0316	0.0041	yes
+genus_88v53	clr_t	mean FDP	0.0525	0.0056	yes
+genus_88v53	wilcox	mean FDP	0.1224	0.0098	no
+genus_88v53	consensus	mean FDP	0.0314	0.0046	yes
+genus_weak	clr_t	mean FDP	0.0468	0.0086	yes
+genus_weak	wilcox	mean FDP	0.0446	0.0073	yes
+genus_weak	consensus	mean FDP	0.0267	0.0067	yes
+genus_strong	clr_t	mean FDP	0.0566	0.0052	yes
+genus_strong	wilcox	mean FDP	0.1934	0.0118	no
+genus_strong	consensus	mean FDP	0.0380	0.0044	yes
+genus_share5	clr_t	mean FDP	0.0418	0.0070	yes
+genus_share5	wilcox	mean FDP	0.0822	0.0093	no
+genus_share5	consensus	mean FDP	0.0210	0.0048	yes
+genus_share20	clr_t	mean FDP	0.0547	0.0045	yes
+genus_share20	wilcox	mean FDP	0.1518	0.0090	no
+genus_share20	consensus	mean FDP	0.0342	0.0038	yes
+genus_up10	clr_t	mean FDP	0.0679	0.0080	no
+genus_up10	wilcox	mean FDP	0.2129	0.0131	no
+genus_up10	consensus	mean FDP	0.0521	0.0072	yes
+genus_up20	clr_t	mean FDP	0.1509	0.0093	no
+genus_up20	wilcox	mean FDP	0.4162	0.0132	no
+genus_up20	consensus	mean FDP	0.1450	0.0094	no
+genus_dominant4	clr_t	mean FDP	0.0927	0.0094	no
+genus_dominant4	wilcox	mean FDP	0.7922	0.0079	no
+genus_dominant4	consensus	mean FDP	0.0658	0.0080	yes
+genus_dominant8	clr_t	mean FDP	0.3145	0.0144	no
+genus_dominant8	wilcox	mean FDP	0.9597	0.0004	no
+genus_dominant8	consensus	mean FDP	0.2079	0.0129	no
+genus_lod01	clr_t	mean FDP	0.0436	0.0055	yes
+genus_lod01	wilcox	mean FDP	0.0996	0.0088	no
+genus_lod01	consensus	mean FDP	0.0312	0.0048	yes
+genus_lod10	clr_t	mean FDP	0.0451	0.0056	yes
+genus_lod10	wilcox	mean FDP	0.1036	0.0091	no
+genus_lod10	consensus	mean FDP	0.0291	0.0047	yes
+genus_prev0	clr_t	mean FDP	0.0520	0.0067	yes
+genus_prev0	wilcox	mean FDP	0.0856	0.0083	no
+genus_prev0	consensus	mean FDP	0.0252	0.0043	yes
+genus_prev5	clr_t	mean FDP	0.0395	0.0052	yes
+genus_prev5	wilcox	mean FDP	0.0909	0.0086	no
+genus_prev5	consensus	mean FDP	0.0257	0.0042	yes
+genus_prev20	clr_t	mean FDP	0.0379	0.0050	yes
+genus_prev20	wilcox	mean FDP	0.1098	0.0091	no
+genus_prev20	consensus	mean FDP	0.0286	0.0043	yes
+genus_full	clr_t	mean FDP	0.0393	0.0051	yes
+genus_full	wilcox	mean FDP	0.1019	0.0088	no
+genus_full	consensus	mean FDP	0.0287	0.0043	yes
+genus_round4	clr_t	mean FDP	0.0616	0.0061	yes
+genus_round4	wilcox	mean FDP	0.1064	0.0093	no
+genus_round4	consensus	mean FDP	0.0363	0.0047	yes
+genus_limit2	clr_t	mean FDP	0.0445	0.0052	yes
+genus_limit2	wilcox	mean FDP	0.1205	0.0093	no
+genus_limit2	consensus	mean FDP	0.0294	0.0042	yes
+genus_limit4	clr_t	mean FDP	0.0946	0.0085	no
+genus_limit4	wilcox	mean FDP	0.1654	0.0106	no
+genus_limit4	consensus	mean FDP	0.0598	0.0068	yes
+genus_batch	clr_t	mean FDP	0.2730	0.0127	no
+genus_batch	wilcox	mean FDP	0.4596	0.0116	no
+genus_batch	consensus	mean FDP	0.2392	0.0124	no
+genus_batch_adjusted	clr_lm	mean FDP	0.0577	0.0074	yes
+species_null	clr_t	tables with a call	0.0370	0.0060	yes
+species_null	wilcox	tables with a call	0.0320	0.0056	yes
+species_null	consensus	tables with a call	0.0220	0.0046	yes
+species_null_n10	clr_t	tables with a call	0.0200	0.0044	yes
+species_null_n10	wilcox	tables with a call	0.0010	0.0010	yes
+species_null_n10	consensus	tables with a call	0.0010	0.0010	yes
+species_null_n100	clr_t	tables with a call	0.0360	0.0059	yes
+species_null_n100	wilcox	tables with a call	0.0510	0.0070	yes
+species_null_n100	consensus	tables with a call	0.0250	0.0049	yes
+species_null_88v53	clr_t	tables with a call	0.0660	0.0079	no
+species_null_88v53	wilcox	tables with a call	0.0300	0.0054	yes
+species_null_88v53	consensus	tables with a call	0.0120	0.0034	yes
+species_null_prev0	clr_t	tables with a call	0.0190	0.0043	yes
+species_null_prev0	wilcox	tables with a call	0.0120	0.0034	yes
+species_null_prev0	consensus	tables with a call	0.0110	0.0033	yes
+species_null_prev5	clr_t	tables with a call	0.0290	0.0053	yes
+species_null_prev5	wilcox	tables with a call	0.0250	0.0049	yes
+species_null_prev5	consensus	tables with a call	0.0210	0.0045	yes
+species_null_prev20	clr_t	tables with a call	0.0460	0.0066	yes
+species_null_prev20	wilcox	tables with a call	0.0400	0.0062	yes
+species_null_prev20	consensus	tables with a call	0.0250	0.0049	yes
+species_null_limit2	clr_t	tables with a call	0.0400	0.0062	yes
+species_null_limit2	wilcox	tables with a call	0.0330	0.0057	yes
+species_null_limit2	consensus	tables with a call	0.0210	0.0045	yes
+species_null_limit4	clr_t	tables with a call	0.0380	0.0060	yes
+species_null_limit4	wilcox	tables with a call	0.0430	0.0064	yes
+species_null_limit4	consensus	tables with a call	0.0230	0.0047	yes
+species_null_batch	clr_t	tables with a call	0.1040	0.0097	no
+species_null_batch	wilcox	tables with a call	0.2110	0.0129	no
+species_null_batch	consensus	tables with a call	0.0820	0.0087	no
+species_null_batch_adjusted	clr_lm	tables with a call	0.0470	0.0067	yes
+species_base	clr_t	mean FDP	0.0321	0.0064	yes
+species_base	wilcox	mean FDP	0.0297	0.0051	yes
+species_base	consensus	mean FDP	0.0269	0.0061	yes
+species_n10	clr_t	mean FDP	0.0200	0.0063	yes
+species_n10	wilcox	mean FDP	0.0000	0.0000	yes
+species_n10	consensus	mean FDP	0.0000	0.0000	yes
+species_n25	clr_t	mean FDP	0.0298	0.0072	yes
+species_n25	wilcox	mean FDP	0.0136	0.0045	yes
+species_n25	consensus	mean FDP	0.0071	0.0035	yes
+species_n100	clr_t	mean FDP	0.0489	0.0067	yes
+species_n100	wilcox	mean FDP	0.0517	0.0054	yes
+species_n100	consensus	mean FDP	0.0339	0.0056	yes
+species_88v53	clr_t	mean FDP	0.0659	0.0096	yes
+species_88v53	wilcox	mean FDP	0.0509	0.0062	yes
+species_88v53	consensus	mean FDP	0.0430	0.0078	yes
+species_weak	clr_t	mean FDP	0.0340	0.0079	yes
+species_weak	wilcox	mean FDP	0.0260	0.0067	yes
+species_weak	consensus	mean FDP	0.0160	0.0054	yes
+species_strong	clr_t	mean FDP	0.0348	0.0056	yes
+species_strong	wilcox	mean FDP	0.0679	0.0065	no
+species_strong	consensus	mean FDP	0.0181	0.0037	yes
+species_share5	clr_t	mean FDP	0.0363	0.0076	yes
+species_share5	wilcox	mean FDP	0.0277	0.0060	yes
+species_share5	consensus	mean FDP	0.0197	0.0057	yes
+species_share20	clr_t	mean FDP	0.0297	0.0054	yes
+species_share20	wilcox	mean FDP	0.0417	0.0046	yes
+species_share20	consensus	mean FDP	0.0214	0.0048	yes
+species_up10	clr_t	mean FDP	0.0437	0.0082	yes
+species_up10	wilcox	mean FDP	0.0650	0.0088	yes
+species_up10	consensus	mean FDP	0.0330	0.0072	yes
+species_up20	clr_t	mean FDP	0.0741	0.0106	no
+species_up20	wilcox	mean FDP	0.2172	0.0144	no
+species_up20	consensus	mean FDP	0.0627	0.0097	yes
+species_dominant4	clr_t	mean FDP	0.0485	0.0077	yes
+species_dominant4	wilcox	mean FDP	0.0434	0.0066	yes
+species_dominant4	consensus	mean FDP	0.0260	0.0060	yes
+species_dominant8	clr_t	mean FDP	0.0542	0.0072	yes
+species_dominant8	wilcox	mean FDP	0.1116	0.0101	no
+species_dominant8	consensus	mean FDP	0.0242	0.0050	yes
+species_prev0	clr_t	mean FDP	0.0184	0.0051	yes
+species_prev0	wilcox	mean FDP	0.0185	0.0045	yes
+species_prev0	consensus	mean FDP	0.0172	0.0051	yes
+species_prev5	clr_t	mean FDP	0.0222	0.0053	yes
+species_prev5	wilcox	mean FDP	0.0269	0.0052	yes
+species_prev5	consensus	mean FDP	0.0212	0.0055	yes
+species_prev20	clr_t	mean FDP	0.0342	0.0065	yes
+species_prev20	wilcox	mean FDP	0.0369	0.0056	yes
+species_prev20	consensus	mean FDP	0.0233	0.0053	yes
+species_limit4	clr_t	mean FDP	0.0271	0.0054	yes
+species_limit4	wilcox	mean FDP	0.0442	0.0064	yes
+species_limit4	consensus	mean FDP	0.0213	0.0049	yes
+species_batch	clr_t	mean FDP	0.0955	0.0116	no
+species_batch	wilcox	mean FDP	0.2148	0.0139	no
+species_batch	consensus	mean FDP	0.0823	0.0110	no
+species_batch_adjusted	clr_lm	mean FDP	0.0427	0.0078	yes
+species_null_n275	clr_t	tables with a call	0.0490	0.0068	yes
+species_null_n275	wilcox	tables with a call	0.0460	0.0066	yes
+species_null_n275	consensus	tables with a call	0.0270	0.0051	yes
+species_n275	clr_t	mean FDP	0.0515	0.0044	yes
+species_n275	wilcox	mean FDP	0.0939	0.0059	no
+species_n275	consensus	mean FDP	0.0375	0.0039	yes
+genus_null_zeros_few	clr_t	tables with a call	0.0450	0.0066	yes
+genus_null_zeros_few	wilcox	tables with a call	0.0430	0.0064	yes
+genus_null_zeros_few	consensus	tables with a call	0.0270	0.0051	yes
+genus_null_zeros_many	clr_t	tables with a call	0.0360	0.0059	yes
+genus_null_zeros_many	wilcox	tables with a call	0.0330	0.0057	yes
+genus_null_zeros_many	consensus	tables with a call	0.0240	0.0048	yes
+genus_zeros_few	clr_t	mean FDP	0.0348	0.0044	yes
+genus_zeros_few	wilcox	mean FDP	0.1012	0.0086	no
+genus_zeros_few	consensus	mean FDP	0.0263	0.0040	yes
+genus_zeros_many	clr_t	mean FDP	0.0509	0.0073	yes
+genus_zeros_many	wilcox	mean FDP	0.1042	0.0095	no
+genus_zeros_many	consensus	mean FDP	0.0305	0.0055	yes
+species_null_zeros_few	clr_t	tables with a call	0.0340	0.0057	yes
+species_null_zeros_few	wilcox	tables with a call	0.0300	0.0054	yes
+species_null_zeros_few	consensus	tables with a call	0.0160	0.0040	yes
+species_null_zeros_many	clr_t	tables with a call	0.0330	0.0057	yes
+species_null_zeros_many	wilcox	tables with a call	0.0230	0.0047	yes
+species_null_zeros_many	consensus	tables with a call	0.0110	0.0033	yes
+species_zeros_few	clr_t	mean FDP	0.0380	0.0052	yes
+species_zeros_few	wilcox	mean FDP	0.0492	0.0050	yes
+species_zeros_few	consensus	mean FDP	0.0282	0.0048	yes
+species_zeros_many	clr_t	mean FDP	0.0360	0.0082	yes
+species_zeros_many	wilcox	mean FDP	0.0417	0.0081	yes
+species_zeros_many	consensus	mean FDP	0.0260	0.0070	yes
+16s_null	clr_t	tables with a call	0.0340	0.0081	yes
+16s_null	wilcox	tables with a call	0.0340	0.0081	yes
+16s_null	consensus	tables with a call	0.0240	0.0069	yes
+16s_null_n10	clr_t	tables with a call	0.0240	0.0069	yes
+16s_null_n10	wilcox	tables with a call	0.0020	0.0020	yes
+16s_null_n10	consensus	tables with a call	0.0020	0.0020	yes
+16s_null_depth	clr_t	tables with a call	0.0800	0.0121	no
+16s_null_depth	wilcox	tables with a call	0.6720	0.0210	no
+16s_null_depth	consensus	tables with a call	0.0760	0.0119	no
+16s_base	clr_t	mean FDP	0.0404	0.0043	yes
+16s_base	wilcox	mean FDP	0.0494	0.0050	yes
+16s_base	consensus	mean FDP	0.0272	0.0039	yes
+16s_n10	clr_t	mean FDP	0.0167	0.0088	yes
+16s_n10	wilcox	mean FDP	0.0050	0.0050	yes
+16s_n10	consensus	mean FDP	0.0050	0.0050	yes
+16s_n25	clr_t	mean FDP	0.0214	0.0075	yes
+16s_n25	wilcox	mean FDP	0.0169	0.0058	yes
+16s_n25	consensus	mean FDP	0.0092	0.0043	yes
+16s_n100	clr_t	mean FDP	0.0531	0.0056	yes
+16s_n100	wilcox	mean FDP	0.0761	0.0085	no
+16s_n100	consensus	mean FDP	0.0322	0.0046	yes
+16s_weak	clr_t	mean FDP	0.0275	0.0106	yes
+16s_weak	wilcox	mean FDP	0.0221	0.0086	yes
+16s_weak	consensus	mean FDP	0.0138	0.0076	yes
+16s_strong	clr_t	mean FDP	0.0748	0.0074	no
+16s_strong	wilcox	mean FDP	0.1190	0.0116	no
+16s_strong	consensus	mean FDP	0.0524	0.0065	yes
+16s_share5	clr_t	mean FDP	0.0400	0.0096	yes
+16s_share5	wilcox	mean FDP	0.0475	0.0095	yes
+16s_share5	consensus	mean FDP	0.0293	0.0083	yes
+16s_share20	clr_t	mean FDP	0.0497	0.0052	yes
+16s_share20	wilcox	mean FDP	0.0721	0.0071	no
+16s_share20	consensus	mean FDP	0.0370	0.0047	yes
+16s_up10	clr_t	mean FDP	0.0628	0.0081	yes
+16s_up10	wilcox	mean FDP	0.1055	0.0130	no
+16s_up10	consensus	mean FDP	0.0617	0.0090	yes
+16s_up20	clr_t	mean FDP	0.1754	0.0118	no
+16s_up20	wilcox	mean FDP	0.3353	0.0183	no
+16s_up20	consensus	mean FDP	0.1998	0.0144	no
+16s_depth	clr_t	mean FDP	0.0744	0.0100	no
+16s_depth	wilcox	mean FDP	0.3773	0.0136	no
+16s_depth	consensus	mean FDP	0.0574	0.0085	yes
+16s_batch_unadjusted	clr_t	mean FDP	0.2727	0.0160	no
+16s_batch_unadjusted	wilcox	mean FDP	0.3609	0.0154	no
+16s_batch_unadjusted	consensus	mean FDP	0.2631	0.0164	no
+16s_batch_adjusted	clr_lm	mean FDP	0.0543	0.0106	yes
+16s_null_batch_unadjusted	clr_t	tables with a call	0.3850	0.0345	no
+16s_null_batch_unadjusted	wilcox	tables with a call	0.5050	0.0354	no
+16s_null_batch_unadjusted	consensus	tables with a call	0.3550	0.0339	no
+16s_null_batch_adjusted	clr_lm	tables with a call	0.0350	0.0130	yes
+16s_ag_null	clr_t	tables with a call	0.0420	0.0090	yes
+16s_ag_null	wilcox	tables with a call	0.0320	0.0079	yes
+16s_ag_null	consensus	tables with a call	0.0220	0.0066	yes
+16s_ag_null_depth	clr_t	tables with a call	0.1050	0.0217	no
+16s_ag_null_depth	wilcox	tables with a call	0.1250	0.0234	no
+16s_ag_null_depth	consensus	tables with a call	0.0700	0.0181	yes
+16s_ag_base	clr_t	mean FDP	0.0413	0.0045	yes
+16s_ag_base	wilcox	mean FDP	0.0719	0.0072	no
+16s_ag_base	consensus	mean FDP	0.0258	0.0039	yes
+16s_ag_n10	clr_t	mean FDP	0.0725	0.0175	yes
+16s_ag_n10	wilcox	mean FDP	0.0175	0.0090	yes
+16s_ag_n10	consensus	mean FDP	0.0100	0.0071	yes
+16s_ag_n25	clr_t	mean FDP	0.0425	0.0107	yes
+16s_ag_n25	wilcox	mean FDP	0.0469	0.0119	yes
+16s_ag_n25	consensus	mean FDP	0.0346	0.0107	yes
+16s_ag_weak	clr_t	mean FDP	0.0300	0.0106	yes
+16s_ag_weak	wilcox	mean FDP	0.0221	0.0078	yes
+16s_ag_weak	consensus	mean FDP	0.0117	0.0063	yes
+16s_ag_share20	clr_t	mean FDP	0.0431	0.0051	yes
+16s_ag_share20	wilcox	mean FDP	0.0787	0.0096	no
+16s_ag_share20	consensus	mean FDP	0.0322	0.0053	yes
+16s_ag_up20	clr_t	mean FDP	0.1135	0.0127	no
+16s_ag_up20	wilcox	mean FDP	0.2672	0.0265	no
+16s_ag_up20	consensus	mean FDP	0.1280	0.0189	no
+16s_ag_depth	clr_t	mean FDP	0.0574	0.0100	yes
+16s_ag_depth	wilcox	mean FDP	0.0822	0.0110	no
+16s_ag_depth	consensus	mean FDP	0.0502	0.0098	yes
+16s_null_depth2	clr_t	tables with a call	0.0600	0.0168	yes
+16s_null_depth2	wilcox	tables with a call	0.1250	0.0234	no
+16s_null_depth2	consensus	tables with a call	0.0450	0.0147	yes
+16s_null_depth15	clr_t	tables with a call	0.0350	0.0130	yes
+16s_null_depth15	wilcox	tables with a call	0.0400	0.0139	yes
+16s_null_depth15	consensus	tables with a call	0.0200	0.0099	yes
+real_genus_4fold	clr_t	mean FDP	0.0474	0.0061	yes
+real_genus_4fold	wilcox	mean FDP	0.0470	0.0056	yes
+real_genus_4fold	consensus	mean FDP	0.0266	0.0049	yes
+real_genus_8fold	clr_t	mean FDP	0.0468	0.0046	yes
+real_genus_8fold	wilcox	mean FDP	0.0527	0.0053	yes
+real_genus_8fold	consensus	mean FDP	0.0247	0.0037	yes
+real_genus_4fold_zeros_kept	clr_t	mean FDP	0.0444	0.0067	yes
+real_genus_4fold_zeros_kept	wilcox	mean FDP	0.0933	0.0087	no
+real_genus_4fold_zeros_kept	consensus	mean FDP	0.0238	0.0050	yes
+real_yu_4fold	clr_t	mean FDP	0.0584	0.0080	yes
+real_yu_4fold	wilcox	mean FDP	0.0392	0.0051	yes
+real_yu_4fold	consensus	mean FDP	0.0339	0.0059	yes
+real_yu_8fold	clr_t	mean FDP	0.0596	0.0057	yes
+real_yu_8fold	wilcox	mean FDP	0.0466	0.0043	yes
+real_yu_8fold	consensus	mean FDP	0.0362	0.0044	yes
+real_yu_4fold_zeros_kept	clr_t	mean FDP	0.0627	0.0084	yes
+real_yu_4fold_zeros_kept	wilcox	mean FDP	0.0530	0.0062	yes
+real_yu_4fold_zeros_kept	consensus	mean FDP	0.0372	0.0062	yes
+real_five_4fold	clr_t	mean FDP	0.0433	0.0041	yes
+real_five_4fold	wilcox	mean FDP	0.0460	0.0038	yes
+real_five_4fold	consensus	mean FDP	0.0310	0.0036	yes
+real_five_8fold	clr_t	mean FDP	0.0446	0.0030	yes
+real_five_8fold	wilcox	mean FDP	0.0452	0.0032	yes
+real_five_8fold	consensus	mean FDP	0.0301	0.0025	yes
+real_five_4fold_zeros_kept	clr_t	mean FDP	0.0476	0.0053	yes
+real_five_4fold_zeros_kept	wilcox	mean FDP	0.0884	0.0061	no
+real_five_4fold_zeros_kept	consensus	mean FDP	0.0350	0.0047	yes
+french_Genus	clr_t	permutations with a call	0.0580	0.0074	yes
+french_Genus	wilcox	permutations with a call	0.0310	0.0055	yes
+french_Genus	consensus	permutations with a call	0.0120	0.0034	yes
+french_Species	clr_t	permutations with a call	0.0580	0.0074	yes
+french_Species	wilcox	permutations with a call	0.0280	0.0052	yes
+french_Species	consensus	permutations with a call	0.0140	0.0037	yes
+five_overall_Genus	clr_t	permutations with a call	0.0410	0.0063	yes
+five_overall_Genus	wilcox	permutations with a call	0.0420	0.0063	yes
+five_overall_Genus	consensus	permutations with a call	0.0210	0.0045	yes
+five_overall_Species	clr_t	permutations with a call	0.0520	0.0070	yes
+five_overall_Species	wilcox	permutations with a call	0.0490	0.0068	yes
+five_overall_Species	consensus	permutations with a call	0.0340	0.0057	yes
+five_within_Genus	clr_t	permutations with a call	0.0630	0.0077	yes
+five_within_Genus	wilcox	permutations with a call	0.0620	0.0076	yes
+five_within_Genus	consensus	permutations with a call	0.0320	0.0056	yes
+five_within_adjusted_Genus	clr_lm	permutations with a call	0.0500	0.0069	yes
+five_within_Species	clr_t	permutations with a call	0.0590	0.0075	yes
+five_within_Species	wilcox	permutations with a call	0.0600	0.0075	yes
+five_within_Species	consensus	permutations with a call	0.0370	0.0060	yes
+five_within_adjusted_Species	clr_lm	permutations with a call	0.0570	0.0073	yes
+FengQ_2015_Genus	clr_t	permutations with a call	0.0480	0.0068	yes
+FengQ_2015_Genus	wilcox	permutations with a call	0.0370	0.0060	yes
+FengQ_2015_Genus	consensus	permutations with a call	0.0240	0.0048	yes
+FengQ_2015_Species	clr_t	permutations with a call	0.0370	0.0060	yes
+FengQ_2015_Species	wilcox	permutations with a call	0.0340	0.0057	yes
+FengQ_2015_Species	consensus	permutations with a call	0.0160	0.0040	yes
+HanniganGD_2017_Genus	clr_t	permutations with a call	0.0400	0.0062	yes
+HanniganGD_2017_Genus	wilcox	permutations with a call	0.0400	0.0062	yes
+HanniganGD_2017_Genus	consensus	permutations with a call	0.0260	0.0050	yes
+HanniganGD_2017_Species	clr_t	permutations with a call	0.0200	0.0044	yes
+HanniganGD_2017_Species	wilcox	permutations with a call	0.0220	0.0046	yes
+HanniganGD_2017_Species	consensus	permutations with a call	0.0110	0.0033	yes
+VogtmannE_2016_Genus	clr_t	permutations with a call	0.0450	0.0066	yes
+VogtmannE_2016_Genus	wilcox	permutations with a call	0.0400	0.0062	yes
+VogtmannE_2016_Genus	consensus	permutations with a call	0.0160	0.0040	yes
+VogtmannE_2016_Species	clr_t	permutations with a call	0.0410	0.0063	yes
+VogtmannE_2016_Species	wilcox	permutations with a call	0.0360	0.0059	yes
+VogtmannE_2016_Species	consensus	permutations with a call	0.0230	0.0047	yes
+YuJ_2015_Genus	clr_t	permutations with a call	0.0450	0.0066	yes
+YuJ_2015_Genus	wilcox	permutations with a call	0.0370	0.0060	yes
+YuJ_2015_Genus	consensus	permutations with a call	0.0230	0.0047	yes
+YuJ_2015_Species	clr_t	permutations with a call	0.0480	0.0068	yes
+YuJ_2015_Species	wilcox	permutations with a call	0.0430	0.0064	yes
+YuJ_2015_Species	consensus	permutations with a call	0.0230	0.0047	yes
+ZellerG_2014_Genus	clr_t	permutations with a call	0.0580	0.0074	yes
+ZellerG_2014_Genus	wilcox	permutations with a call	0.0450	0.0066	yes
+ZellerG_2014_Genus	consensus	permutations with a call	0.0260	0.0050	yes
+ZellerG_2014_Species	clr_t	permutations with a call	0.0590	0.0075	yes
+ZellerG_2014_Species	wilcox	permutations with a call	0.0400	0.0062	yes
+ZellerG_2014_Species	consensus	permutations with a call	0.0260	0.0050	yes

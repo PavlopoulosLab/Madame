@@ -37,12 +37,12 @@ export default function ItolCard({ ctx }: { ctx: Ctx }) {
       newick = prunedNewick(tree, new Set(m.tipRow.keys()));
       const sIdx = proc.samples.map((s) => ds.samples.indexOf(s));
       const tot = sIdx.map((j) => ds.counts.reduce((s, r) => s + (r[j] || 0), 0) || 1);
-      const rankIdx = RANKS.indexOf(st.rank);
+      const rankIdx = RANKS.indexOf(st.rank), named = new Map(proc.lineage.map((p, i) => [p.join('|'), proc.taxa[i]])); // two taxa of one name have longer names in the results
       leaves = [...m.tipRow.entries()].map(([tip, row]) => {
         const f = ds.features[row];
         const lin = ds.taxonomy[f] ?? [];
         const rel = sIdx.map((j, k) => (ds.counts[row][j] || 0) / tot[k]);
-        const taxon = lin.some((x) => x) ? labelAt(lin, rankIdx).label : f;
+        const at = labelAt(lin, rankIdx), taxon = lin.some((x) => x) ? named.get(at.path.join('|')) ?? at.label : f;
         const deepest = [...lin].reverse().find((x) => x) ?? '';
         return {
           id: tree.label[tip], taxon, phylum: lin[1] || lin[0] || 'Unassigned', display: deepest ? `${deepest} (${f.slice(0, 8)})` : undefined,

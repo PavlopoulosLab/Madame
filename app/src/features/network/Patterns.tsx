@@ -6,7 +6,7 @@ import { isMissing } from '../../lib/core/missing';
 import { corTest } from '../../lib/methods/integration';
 import { download, toTsv } from '../../lib/io/export';
 import { bh } from '../../lib/stats/stats';
-import { About, Field, Figure, Seg, esc, fmtP, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { About, Empty, Field, Figure, Seg, esc, fmtP, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { moveFocus } from '../integrate/AddFiles';
 import FigureFields from './FigureFields';
 
@@ -49,7 +49,7 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title={`Correlated with ${trunc(name, 50)}`} name="pattern_search"
-        subtitle={<>{sig.length} of {res.length} taxa tested have q &lt; {st.alpha} ({sig.filter((r) => r.r > 0).length} positive, {sig.filter((r) => r.r < 0).length} negative). The 25 strongest are shown; bold = significant.</>}
+        subtitle={<>{sig.length} of {res.length} taxa tested have q &lt; {st.alpha} ({sig.filter((r) => r.r > 0).length} positive, {sig.filter((r) => r.r < 0).length} negative). {res.length > top.length ? `The ${top.length} strongest are shown; bold` : 'Bold'} = significant.</>}
         tools={<>
         <FigureFields>
           <Field label="Find taxa that follow">
@@ -71,7 +71,7 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
         )}
         </>}
         onCsv={() => download('pattern_search.tsv', toTsv(['taxon', method, 'p', 'q', 'n'], res.map((r) => [proc.taxa[r.i], r.r, r.p, r.q, r.n])))}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Correlation of each taxon with the chosen pattern" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
+        {!res.length ? <Empty text="No taxon can be tested here: a correlation needs at least four samples with a value, and values that differ between them." /> : <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Correlation of each taxon with the chosen pattern" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
           {[-1, -0.5, 0, 0.5, 1].map((v) => <g key={v} className="axis"><line className="gridline" x1={x(v)} x2={x(v)} y1={6} y2={H - 32} /><text x={x(v)} y={H - 18} textAnchor="middle">{v}</text></g>)}
           {top.map((r, k) => (
             <g key={r.i} onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[r.i])}</b><br>${method} r = ${r.r.toFixed(3)}<br>p = ${fmtP(r.p)}, q = ${fmtP(r.q)}, n = ${r.n}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[r.i])} style={{ cursor: 'pointer' }}>
@@ -80,7 +80,7 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
             </g>
           ))}
           <text x={(ml + W) / 2} y={H - 2} textAnchor="middle" fontSize={11}>{method === 'spearman' ? 'Spearman ρ' : 'Pearson r'}</text>
-        </svg>
+        </svg>}
       </Figure>
       <About>
         <p>Finds the taxa that rise and fall with a taxon of interest, with a numeric variable (age, BMI, a metabolite), or with a trend across the groups in an order you set (e.g. healthy, mild, severe). One correlation per taxon, Benjamini–Hochberg across taxa.</p>

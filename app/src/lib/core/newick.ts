@@ -19,7 +19,8 @@ export interface PhyloTree {
 export function parseNewick(text: string): PhyloTree {
   // comments; only up to the last "]", so that many "[" without an end stay cheap
   const end = text.lastIndexOf(']') + 1;
-  const s = (text.slice(0, end).replace(/\[[^\]]*\]/g, '') + text.slice(end)).trim();
+  // a bracket inside a quoted name, such as '[Eubacterium] rectale', is part of the name
+  const s = (text.slice(0, end).replace(/([(,)]\s*)('(?:[^']|'')*(?:'|$)|"(?:[^"]|"")*(?:"|$))|\[[^\]]*\]/g, (_, before?: string, name?: string) => (name ? before! + name : '')) + text.slice(end)).trim();
   if (!s) throw new Error('The tree file is empty.');
   if (s[0] !== '(') throw new Error('Not a Newick tree: it should start with "(".');
   const parent: number[] = [-1], length: number[] = [NaN], label: string[] = [''], children: number[][] = [[]];

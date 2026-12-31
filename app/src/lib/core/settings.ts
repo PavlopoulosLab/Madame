@@ -1,3 +1,6 @@
+import { DISTANCES } from '../stats/diversity';
+import { PERMUTATIONS } from '../stats/permanova';
+import { PHYLO_DISTANCES } from '../stats/phylo';
 import { RANKS, asMeasured, type Dataset, type Settings } from './types';
 import { QUALITY_ORDER } from './virome';
 
@@ -27,6 +30,7 @@ const checks: Record<keyof Settings, Check> = {
   excluded: strings, removedFeatures: strings, filters: list(x => categories(x) || range(x)),
   design: shape({ enabled: bool, main: str, covariates: strings, block: str, standardise: bool, mainAsFactor: bool },
     ['enabled','main','covariates','block','standardise']),
+  distance: choice(...DISTANCES, ...PHYLO_DISTANCES), permutations: x => PERMUTATIONS.includes(x as number),
   magQuality: choice('medium','high'), minBreadth: fraction, lengthNorm: bool,
   viralFilter: shape({ minQuality: choice(...QUALITY_ORDER), minLength: positive, minCompleteness: x => positive(x) && Number(x) <= 100 }),
   marker: shape({ organelles: bool, unassigned: bool, offTarget: bool, minConfidence: fraction, copyNumber: bool }),

@@ -66,7 +66,7 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
         <Field label="Taxa"><select value={kTop} onChange={(e) => setKTop(+e.target.value)}>{[20, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} most prevalent</option>)}</select></Field>
         <Field label="Penalty (λ)"><select value={rule} onChange={(e) => setRule(e.target.value as typeof rule)}><option value="lambda.1se">1-SE: fewest taxa</option><option value="lambda.min">Min: best fit</option></select></Field>
         <Field label="Mixing (α)"><select value={alpha} onChange={(e) => setAlpha(+e.target.value)}>{[[1, 'LASSO 1'], [0.9, '0.9 (default)'], [0.5, '0.5']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-        <Field label="Folds"><select value={nfolds} onChange={(e) => setNfolds(+e.target.value)}>{[5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
+        <Field label="Folds"><select value={nfolds} onChange={(e) => setNfolds(+e.target.value)}>{[5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
         <Field label="Seed"><NumberField label="Seed" value={seed} step={1} onCommit={(v) => setSeed(v || 1)} /></Field>
       </div>
       {!canRun ? <p className="muted">{taxa.length < 3 ? `Needs at least 3 taxa present in these samples (found ${taxa.length}).` : numeric ? (yVaries ? `Needs at least ${Math.max(10, nfolds)} samples with a value of ${outcome}.` : `${outcome} has the same value in every sample.`) : 'Needs two groups with at least 3 samples each (and at least as many samples as folds), or a numeric outcome.'}</p>
@@ -93,7 +93,7 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
       </>}
       {r && <div className="grid2 sub">
         {sig.length > 0 && f && <Scores ctx={ctx} r={{ ...f, foldid: r.foldid }} samples={samples} y={y} numeric={numeric} outcome={outcome} labA={labA} labB={labB} />}
-        <CvCurve r={r} chosen={f?.lambdaIndex ?? r.iChosen} />
+        {r.lambda.every((l) => l > 0) && <CvCurve r={r} chosen={f?.lambdaIndex ?? r.iChosen} />}
       </div>}
       <About>
         <p>Elastic-net {numeric ? 'linear' : 'logistic'} regression of {numeric ? <b>{outcome}</b> : <><b>{labB}</b> vs <b>{labA}</b></>} on all pairwise log-ratios of the {taxa.length} most prevalent {rowsName(ctx.ds, proc)} ({nRatios} ratios; the number grows with the square of the taxa, hence the limit), λ by {usedFolds}-fold cross-validation. Each taxon's weight is the sum of the ratio coefficients it enters, so the signature is one balance (coda4microbiome, Calle et al. 2023). If any value is zero, a pseudocount is added to every value, as coda4microbiome does: +1 read for counts, half the smallest non-zero proportion for relative-abundance input.</p>

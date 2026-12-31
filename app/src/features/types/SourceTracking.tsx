@@ -21,13 +21,16 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
   // a new dataset brings new fields: fall back to the best guess
   useEffect(() => { if (!cats.includes(field)) setField(guess); }, [cats.join('|'), guess]);
   const levels = useMemo(() => [...new Set(proc.samples.map((s) => ds.metadata[s]?.[field] ?? ''))].filter((l) => !isMissing(l)).sort(), [proc, ds, field]);
-  const [srcLv, setSrcLv] = useState<string[]>(() => levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3));
-  const [sinkLv, setSinkLv] = useState<string>(() => levels.find((l) => /^sample$|sink|infant|stool|gut/i.test(l)) ?? levels.find((l) => !srcLv.includes(l)) ?? '');
+  const sourcesOf = () => levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3);
+  // a group is never both: its samples would be explained by themselves
+  const sinkOf = (src: string[]) => { const free = levels.filter((l) => !src.includes(l)); return free.find((l) => /^sample$|sink|infant|stool|gut/i.test(l)) ?? free[0] ?? ''; };
+  const [srcLv, setSrcLv] = useState<string[]>(sourcesOf);
+  const [sinkLv, setSinkLv] = useState<string>(() => sinkOf(srcLv));
   // when the levels change (new field or new data), choose sources and sinks again
   useEffect(() => {
-    const src = levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3);
-    setSrcLv((cur) => (cur.length && cur.every((l) => levels.includes(l)) ? cur : src));
-    setSinkLv((cur) => (cur && levels.includes(cur) ? cur : levels.find((l) => /^sample$|sink|infant|stool|gut/i.test(l)) ?? levels.find((l) => !src.includes(l)) ?? ''));
+    const src = srcLv.length && srcLv.every((l) => levels.includes(l)) ? srcLv : sourcesOf();
+    setSrcLv(src);
+    setSinkLv((cur) => (cur && levels.includes(cur) && !src.includes(cur) ? cur : sinkOf(src)));
   }, [levels.join('|')]);
   const sources = proc.samples.map((s, j) => j).filter((j) => srcLv.includes(ds.metadata[proc.samples[j]]?.[field] ?? ''));
   const sinks = proc.samples.map((s, j) => j).filter((j) => (ds.metadata[proc.samples[j]]?.[field] ?? '') === sinkLv);
@@ -60,18 +63,18 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
         <h2>Choose sources and sinks</h2>
         <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. <Hint label="Example">In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</Hint></p>
         <div className="fields">
-          <Field label="Metadata field"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
+          <Field label="Metadata field"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           <div className="field wide">
             <span className="lbl" id="feast-sources">Sources <AllNone onAll={() => setSrcLv(levels.filter((l) => l !== sinkLv))} onNone={() => setSrcLv([])} /></span>
             <div className="taglist" style={{ minHeight: 36, alignItems: 'center' }} role="group" aria-labelledby="feast-sources">{levels.map((l) => <button key={l} type="button" className={'chip' + (srcLv.includes(l) ? ' on' : '')} aria-pressed={srcLv.includes(l)} disabled={l === sinkLv} title={l === sinkLv ? 'These samples are the sinks' : undefined} onClick={() => setSrcLv(srcLv.includes(l) ? srcLv.filter((x) => x !== l) : [...srcLv, l])}>{l}</button>)}</div>
           </div>
-          <Field label="Sinks"><select value={sinkLv} onChange={(e) => setSinkLv(e.target.value)}><option value="">choose…</option>{levels.filter((l) => !srcLv.includes(l)).map((l) => <option key={l}>{l}</option>)}</select></Field>
+          <Field label="Sinks"><select value={sinkLv} onChange={(e) => setSinkLv(e.target.value)}><option value="">choose…</option>{levels.filter((l) => !srcLv.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}</select></Field>
         </div>
         <div className="row">
-          <RunButton className="btn primary" task={task} disabled={!sources.length || !sinks.length}>Estimate source contributions ({sources.length} source samples, {sinks.length} sinks)</RunButton>
+          <RunButton className="btn primary" task={task} disabled={!sources.length || !sinks.length}>Estimate source contributions ({sources.length} source sample{sources.length === 1 ? '' : 's'}, {sinks.length} sink{sinks.length === 1 ? '' : 's'})</RunButton>
           {example}
         </div>
-        {task.busy && <TaskProgress label={`FEAST for ${sinks.length} sinks`} progress={task.progress} />}
+        {task.busy && <TaskProgress label={`FEAST for ${sinks.length} sink${sinks.length === 1 ? '' : 's'}`} progress={task.progress} />}
         {task.error && <div className="note">{task.error}</div>}
         <About>
           <p>FEAST (Shenhav et al. 2019; port of the R package, which it tracks closely on known mixtures) uses raw counts. Sources and sinks are chosen from a metadata field.</p>

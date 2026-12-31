@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import { diagnostics, clrEvidence } from '../../lib/core/diagnostics';
 import { download, toTsv } from '../../lib/io/export';
+import { DepthLine } from './DepthByGroup';
 import { canTest } from './RunTests';
 import { rowsNoun } from './wording';
 
@@ -28,6 +29,7 @@ export default function DesignChecks({ctx}: {ctx: Ctx}) {
         <button type="button" className="link-btn" onClick={() => ctx.goto('power')}>Were there enough samples?</button>
       </div>
     </details>
+    {review.depth && <DepthLine depth={review.depth} onMore={() => ctx.open({ tab: 'check', section: 'Read depth of the groups' })} />}
   </div>;
 }
 

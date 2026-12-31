@@ -38,6 +38,11 @@ export function alphaDiversity(p: Processed): Record<(typeof ALPHA_METRICS)[numb
 export type BasicDistance = 'Bray–Curtis' | 'Jaccard' | 'Aitchison';
 export type Distance = BasicDistance | PhyloDistance;
 export const DISTANCES: BasicDistance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
+/** So many samples or values that their distances are only computed on request. */
+export const manyDistances = (samples: number, taxa: number) => samples > 500 || samples * taxa > 5_000_000;
+/** Random starts and iterations of the NMDS, beside the start from the PCoA (workers/tasks.ts), and its seed */
+export const nmdsRuns = (n: number) => ({ tries: n > 300 ? 3 : n > 100 ? 10 : 30, iters: n > 300 ? 100 : 200 });
+export const NMDS_SEED = 7;
 
 /** Jaccard on presence/absence: only the taxa present in the second sample of a pair are visited. */
 function jaccard(rel: number[][], n: number): number[][] {
@@ -114,6 +119,17 @@ export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: num
   }
   const coords = Array.from({ length: n }, (_, i) => vecs.map((v, c) => v[i] * Math.sqrt(Math.max(0, vals[c]))));
   return { coords, explained: vals.map((l) => (trace > 0 ? Math.max(0, l) / trace : 0)) };
+}
+
+/** Sums of squared distances, over all samples and within the groups (Anderson 2001). */
+export function groupSquares(D: number[][], labels: string[]): { total: number; within: number; levels: number } {
+  const of = (idx: number[]) => {
+    let s = 0;
+    for (let x = 0; x < idx.length; x++) for (let y = x + 1; y < idx.length; y++) s += D[idx[x]][idx[y]] ** 2;
+    return s / idx.length;
+  };
+  const levels = [...new Set(labels)];
+  return { total: of(labels.map((_, i) => i)), within: levels.reduce((s, l) => s + of(labels.flatMap((x, i) => (x === l ? [i] : []))), 0), levels: levels.length };
 }
 
 /** PERMANOVA (Anderson 2001) with label permutations. NaN where there is nothing to test: fewer than two groups, no

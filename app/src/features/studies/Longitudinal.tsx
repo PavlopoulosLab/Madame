@@ -9,6 +9,7 @@ import {
   controlLimits, detectLongitudinal, distanceToBaseline, firstDistances, groupMeans, metricSeries, structure, taxonDynamics,
   type LongSpec, type LongStructure, type TimePoint,
 } from '../../lib/methods/longitudinal';
+import { fieldTypes } from '../../lib/core/design';
 import { isMissing } from '../../lib/core/missing';
 import { mean } from '../../lib/stats/stats';
 import { tutorialDataset } from '../data/tutorials';
@@ -17,7 +18,7 @@ import NoGroups from '../compare/NoGroups';
 import { levelName } from '../explore/names';
 import { download, toTsv } from '../../lib/io/export';
 import { offered } from '../../app/postponed';
-import { Interactions, Stability, TrajectoryClusters } from './CommunityDynamics';
+import { Interactions, Stability, TrajectoryClusters, timeName } from './CommunityDynamics';
 import { Mark, shapeClip } from '../explore/chart';
 import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 
@@ -41,9 +42,9 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
         {!ok && <p className="lede">Follow each person, animal or site through time: what changed after the start, how fast it recovered, and which taxa moved.</p>}
         {!fields.length ? <NoGroups ctx={ctx} what="Following subjects over time" /> : (
           <div className="fields">
-            <Field label="Subject or individual"><select value={spec.subject} onChange={(e) => setSpec({ ...spec, subject: e.target.value })}><option value="">not chosen</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
-            <Field label="Time"><select value={spec.time} onChange={(e) => setSpec({ ...spec, time: e.target.value, baseline: '' })}><option value="">not chosen</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
-            <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => setSpec({ ...spec, group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f}>{f}</option>)}</select></Field>
+            <Field label="Subject or individual"><select value={spec.subject} onChange={(e) => setSpec({ ...spec, subject: e.target.value })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+            <Field label="Time"><select value={spec.time} onChange={(e) => setSpec({ ...spec, time: e.target.value, baseline: '' })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+            <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => setSpec({ ...spec, group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
             {L && <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => setSpec({ ...spec, baseline: e.target.value })}><option value="">first of each subject</option>{L.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>}
           </div>
         )}
@@ -167,7 +168,7 @@ function TaxaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
     <Figure title="Taxa over time" name={`taxa_over_time_${scale}`}
       subtitle={<>{selected.size ? 'The first six of your selected taxa' : 'The six taxa that change most from baseline'}. To see others, <button type="button" className="link-btn" onClick={() => ctx.openSettings('selected')}>choose taxa</button>.</>}
       tools={<Seg value={scale} options={[{ value: 'clr', label: 'CLR' }, { value: 'rel', label: 'Relative (%)' }, { value: 'change', label: 'Change from baseline (log2)' }]} onChange={setScale} />}
-      onCsv={() => download('taxa_over_time.tsv', toTsv(['taxon', 'subject', 'group', 'time', 'value'], chosen.flatMap((i) => metricSeries(scale === 'rel' ? proc.rel[i].map((v) => v * 100) : proc.clr[i].map((v) => v / Math.LN2), L, scale === 'change' ? 'baseline' : 'value', baseTime).map((p) => [proc.taxa[i], p.subject, p.group, p.time, p.value]))))}>
+      onCsv={() => download('taxa_over_time.tsv', toTsv(['taxon', 'subject', 'group', 'time', 'value'], chosen.flatMap((i) => metricSeries(scale === 'rel' ? proc.rel[i].map((v) => v * 100) : proc.clr[i].map((v) => v / Math.LN2), L, scale === 'change' ? 'baseline' : 'value', baseTime).map((p) => [proc.taxa[i], p.subject, p.group, timeName(L, p.time), p.value]))))}>
       <div className="smallmult" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
         {chosen.map((i) => {
           const metric = scale === 'rel' ? proc.rel[i].map((v) => v * 100) : proc.clr[i].map((v) => v / Math.LN2);
@@ -187,8 +188,8 @@ function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g:
   const pts = metricSeries(a[metric], L, 'value', null);
   return (
     <Figure title="Alpha diversity over time" name={`alpha_over_time_${metric}`} subtitle={depthNote(metric, depth) || undefined}
-      tools={<select className="input" aria-label="Diversity index" value={metric} onChange={(e) => setMetric(e.target.value as AlphaMetric)}>{metrics.map((m) => <option key={m}>{m}</option>)}</select>}
-      onCsv={() => download('alpha_over_time.tsv', toTsv(['subject', 'group', 'time', metric], pts.map((p) => [p.subject, p.group, p.time, p.value])))}>
+      tools={<select className="input" aria-label="Diversity index" value={metric} onChange={(e) => setMetric(e.target.value as AlphaMetric)}>{metrics.map((m) => <option key={m} value={m}>{m}</option>)}</select>}
+      onCsv={() => download('alpha_over_time.tsv', toTsv(['subject', 'group', 'time', metric], pts.map((p) => [p.subject, p.group, timeName(L, p.time), p.value])))}>
       <TimeLines L={L} pts={pts} gcol={gcol} yLabel={metric} />
       <GroupLegend L={L} gcol={gcol} />
     </Figure>
@@ -207,7 +208,7 @@ function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
     <Figure title={mode === 'baseline' ? 'Distance from baseline' : 'Volatility (first distances)'} name={`beta_over_time_${mode}`}
       subtitle={mode === 'baseline' ? 'How far each subject has moved from its own start: up is disturbance, down is recovery.' : <>Distance between consecutive samples of a subject. <Hint>Dashed lines are control limits: mean ± 2 SD (amber) and ± 3 SD (red), as in q2-longitudinal.</Hint></>}
       tools={<><Seg value={mode} options={[{ value: 'baseline', label: 'From baseline' }, { value: 'first', label: 'Volatility' }]} onChange={setMode} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
-      onCsv={() => download(`beta_${mode}.tsv`, toTsv(['subject', 'group', 'time', dist], pts.map((p) => [p.subject, p.group, p.time, p.value])))}>
+      onCsv={() => download(`beta_${mode}.tsv`, toTsv(['subject', 'group', 'time', dist], pts.map((p) => [p.subject, p.group, timeName(L, p.time), p.value])))}>
       <TimeLines L={L} pts={pts} gcol={gcol} yLabel={`${dist} distance`} limits={limits} />
       <GroupLegend L={L} gcol={gcol} />
     </Figure>
@@ -248,7 +249,7 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
     <Figure title="Trajectories in ordination space" name={`trajectories_${dist}`}
       subtitle={<>PCoA ({dist}) of all samples. {show === 'subjects' ? 'Each line follows one subject through time (dot size grows with time).' : 'Group centroid at each time point, connected in time order.'}{coverText(cover)}</>}
       tools={<><Seg value={show} options={[{ value: 'subjects', label: 'Subjects' }, { value: 'means', label: 'Group centroids' }]} onChange={setShow} />{has3 && <DimsPick value={dims} onChange={setDims} />}<CoverPick value={cover} onChange={setCover} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
-      onCsv={() => download('trajectories.tsv', toTsv(['subject', 'group', 'time', 'PCo1', 'PCo2', ...(has3 ? ['PCo3'] : [])], L.subjects.flatMap((s) => s.samples.map((j, k) => [s.id, s.group, s.times[k], ...pc.coords[j]]))))}>
+      onCsv={() => download('trajectories.tsv', toTsv(['subject', 'group', 'time', 'PCo1', 'PCo2', ...(has3 ? ['PCo3'] : [])], L.subjects.flatMap((s) => s.samples.map((j, k) => [s.id, s.group, timeName(L, s.times[k]), ...pc.coords[j]]))))}>
       {in3 ? <>
         <Space3D label="PCoA trajectories in 3D" W={W} H={H} narrow={narrow} pts={pc.coords} axes={pc.explained.slice(0, 3).map((v, d) => `PCo${d + 1} (${(v * 100).toFixed(1)}%)`)} turn={turn} cover={cover} sets={sets}
           under={(at) => <>{markers}{show === 'subjects' && lines(at)}</>}
@@ -281,21 +282,23 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
   return (
     <Figure title="Composition over time" name="composition_over_time"
       subtitle={`Mean relative abundance of the top ${top.length} taxa at each time point. Click a taxon to select it.`}
-      onCsv={() => download('composition_over_time.tsv', toTsv(['group', 'time', ...top.map((i) => proc.taxa[i])], L.groups.flatMap((g) => L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return [g, t, ...top.map((i) => mean(js.map((j) => proc.rel[i][j])))]; }))))}>
+      onCsv={() => download('composition_over_time.tsv', toTsv(['group', 'time', ...top.map((i) => proc.taxa[i])], L.groups.flatMap((g) => L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return [g, timeName(L, t), ...top.map((i) => mean(js.map((j) => proc.rel[i][j])))]; }))))}>
       <div className={L.groups.length > 2 ? 'smallmult' : 'grid2'} style={L.groups.length > 2 ? { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' } : undefined}>
         {L.groups.map((g) => {
-          const rows = L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return top.map((i) => (js.length ? mean(js.map((j) => proc.rel[i][j])) : 0)); });
-          const stack = d3.stack<number[]>().keys(top.map((_, k) => String(k))).value((d, key) => d[Number(key)])(rows);
+          const rows = L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return js.length ? top.map((i) => mean(js.map((j) => proc.rel[i][j]))) : null; });
+          // a time without samples of this group is not 0%: the areas run between the times that have some
+          const known = rows.flatMap((r, k) => (r ? [{ r, px: x(k) }] : [])), drawn = known.length === 1 ? [{ ...known[0], px: Math.max(m.l, known[0].px - 8) }, { ...known[0], px: Math.min(W - m.r, known[0].px + 8) }] : known;
+          const stack = d3.stack<number[]>().keys(top.map((_, k) => String(k))).value((d, key) => d[Number(key)])(drawn.map((d) => d.r));
           const y = lin(0, 1, H - m.b, m.t);
           return (
             <div key={g}>
               <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Composition over time, ${levelName(g)}`} style={{ maxWidth: W * 1.2, minWidth: W < 400 ? 0 : undefined }}>
                 <text x={m.l} y={13} fontSize={12} fontWeight={700}>{levelName(g)}</text>
                 {[0, 0.5, 1].map((t) => <g key={t} className="axis"><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{t * 100}%</text></g>)}
-                <rect x={m.l} y={m.t} width={W - m.l - m.r} height={H - m.t - m.b} fill="var(--panel-2)" />
+                <rect x={drawn[0].px} y={m.t} width={drawn[drawn.length - 1].px - drawn[0].px} height={H - m.t - m.b} fill="var(--panel-2)" />
                 {stack.map((layer, k) => (
-                  <path key={k} d={(d3.area<d3.SeriesPoint<number[]>>().x((_, idx) => x(idx)).y0((d) => y(d[0])).y1((d) => y(d[1])).curve(d3.curveMonotoneX))(layer) ?? ''} fill={taxonColor(k)} fillOpacity={0.9}
-                    onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(levelName(g))}<br>${L.timeLabels.map((t, idx) => `${esc(String(t))}: ${fmtPct(rows[idx][k])}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
+                  <path key={k} d={(d3.area<d3.SeriesPoint<number[]>>().x((_, idx) => drawn[idx].px).y0((d) => y(d[0])).y1((d) => y(d[1])).curve(d3.curveMonotoneX))(layer) ?? ''} fill={taxonColor(k)} fillOpacity={0.9}
+                    onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(levelName(g))}<br>${L.timeLabels.map((t, idx) => `${esc(String(t))}: ${rows[idx] ? fmtPct(rows[idx]![k]) : 'no samples'}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
                 ))}
                 {L.timeLabels.map((t, k) => <text key={t} x={x(k)} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t}</text>)}
               </svg>
@@ -315,15 +318,17 @@ function Dynamics({ ctx, L, baseTime, spec }: { ctx: Ctx; L: LongStructure; base
   const rows = useMemo(() => [...dyn].sort((a, b) => (sort === 'change' ? Math.abs(b.maxChange) - Math.abs(a.maxChange) : sort === 'icc' ? b.icc - a.icc : b.volatility - a.volatility)), [dyn, sort]);
   const table = useRowCap(rows, { keep: (d) => ctx.selected.has(d.taxon) });
   const meanIcc = mean(dyn.map((d) => d.icc));
-  const firstLevel = L.timeLabels[0], secondLevel = L.timeLabels[Math.min(2, L.timeLabels.length - 1)];
+  // two different times: the chosen baseline or the first one, and the second of the others
+  const baseline = L.timeLabels.includes(spec.baseline) ? spec.baseline : L.timeLabels[0], others = L.timeLabels.filter((t) => t !== baseline);
+  const isNumber = fieldTypes(ctx.ds)[spec.time] === 'numeric'; // names, or only two different numbers, have no trend
   const testTrend = () => { ctx.setSt({ design: { enabled: true, main: spec.time, covariates: [], block: spec.subject, standardise: true, mainAsFactor: false } }); ctx.goto('differential'); };
-  const testLevels = () => { ctx.setSt({ groupField: spec.time, groupA: spec.baseline || firstLevel, groupB: secondLevel, design: { enabled: true, main: spec.time, covariates: [], block: spec.subject, standardise: true, mainAsFactor: true } }); ctx.goto('differential'); };
+  const testLevels = () => { ctx.setSt({ groupField: spec.time, groupA: baseline, groupB: others[Math.min(1, others.length - 1)] ?? '', design: { enabled: true, main: spec.time, covariates: [], block: spec.subject, standardise: true, mainAsFactor: true } }); ctx.goto('differential'); };
   return (
     <>
       <div className="figure-head">
         <div>
           <h2>Which taxa change over time?</h2>
-          <p className="lede">On average {fmtPct(meanIcc)} of a taxon's variance lies between subjects{meanIcc > 0.5 ? ': each person mostly keeps their own community, so analyse within-subject change, not raw group differences' : ''}.</p>
+          <p className="lede">On average {fmtPct(Math.max(0, meanIcc))} of a taxon's variance lies between subjects{meanIcc > 0.5 ? ': each person mostly keeps their own community, so analyse within-subject change, not raw group differences' : ''}.</p>
         </div>
         <div className="figure-tools">
           <Seg value={sort} options={[{ value: 'change', label: 'By change' }, { value: 'icc', label: 'By individuality' }, { value: 'volatility', label: 'By volatility' }]} onChange={setSort} />
@@ -331,7 +336,7 @@ function Dynamics({ ctx, L, baseTime, spec }: { ctx: Ctx; L: LongStructure; base
         </div>
       </div>
       <div className="row" style={{ margin: '6px 0 14px' }}>
-        <button className="btn" onClick={testTrend}>Test trend over {spec.time} (within subjects)</button>
+        {isNumber && <button className="btn" onClick={testTrend}>Test trend over {spec.time} (within subjects)</button>}
         <button className="btn" onClick={testLevels}>Compare each {spec.time} with baseline (paired)</button>
       </div>
       <div className="scroll">

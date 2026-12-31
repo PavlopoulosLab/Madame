@@ -14,6 +14,12 @@ import { idOf, useTask } from '../../workers/useTask';
 let nextId = 1;
 const levelsOf = (ds: Study['ds'], f: string) => [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((l) => !isMissing(l)).sort();
 
+/** Two studies can carry one name, for example two countries of the same dataset. Results are grouped by name, so the second becomes "name (2)". */
+const distinct = (names: string[]) => {
+  const seen = new Set<string>();
+  return names.map((name) => { let own = name; for (let n = 2; seen.has(own); n++) own = `${name} (${n})`; seen.add(own); return own; });
+};
+
 export default function Meta({ ctx }: { ctx: Ctx }) {
   const { studies, setStudies, st } = ctx;
   const [kind, setKind] = useState<EffectKind>('linda');
@@ -23,18 +29,19 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
   const [minPrev, setMinPrev] = useState(0.1);
   const [picked, setPicked] = useState<string | null>(null);
 
+  const add = (list: Study[]) => { const names = distinct([...studies, ...list].map((s) => s.name)); setStudies([...studies, ...list.map((s, k) => ({ ...s, name: names[studies.length + k] }))]); };
   const addCurrent = () => {
     const ds = ctx.ds;
-    setStudies([...studies, { id: `s${nextId++}`, name: ds.name.replace(/^Example: /, '').slice(0, 60), ds, field: st.groupField, a: st.groupA, b: st.groupB }]);
+    add([{ id: `s${nextId++}`, name: ds.name.replace(/^Example: /, '').slice(0, 60), ds, field: st.groupField, a: st.groupA, b: st.groupB }]);
   };
   const addExample = () => {
     const list: Study[] = Array.from({ length: COHORT_COUNT }, (_, k) => { const ds = cohortDataset(k); return { id: `s${nextId++}`, name: ds.name.replace(' (simulated)', ''), ds, field: 'diagnosis', a: 'Control', b: 'IBD' }; });
-    setStudies([...studies, ...list]);
+    add(list);
   };
   const update = (id: string, patch: Partial<Study>) => setStudies(studies.map((s) => (s.id === id ? { ...s, ...patch } : s)));
 
   const ready = studies.filter((s) => { const l = levelsOf(s.ds, s.field); return l.includes(s.a) && l.includes(s.b) && s.a !== s.b; });
-  const eff = useMemo(() => ready.map((s) => studyEffects(s, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)), [studies, st, kind]);
+  const eff = useMemo(() => { const names = distinct(ready.map((s) => s.name)); return ready.map((s, k) => studyEffects({ ...s, name: names[k] }, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)); }, [studies, st, kind]);
   const rows = useMemo(() => (eff.length >= 2 ? metaAnalyse(eff, st.rank, method, Math.min(minStudies, eff.length), minPrev, test) : []), [eff, method, test, minStudies, minPrev, st.rank]);
   const sig = rows.filter((r) => r.q < st.alpha);
   // studies without a taxonomy have features, not taxa at a rank
@@ -83,16 +90,16 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
         <div className="scroll">
           <table className="data">
             <thead><tr><th>Study</th><th>Samples</th><th>Compare by</th><th>Reference (A)</th><th>Compared (B)</th><th>n A / n B</th><th>Remove</th></tr></thead>
-            <tbody>{studies.map((s, k) => {
+            <tbody>{studies.map((s) => {
               const fields = categoricalFields(s.ds), lv = levelsOf(s.ds, s.field);
-              const e = eff[ready.indexOf(s)];
+              const k = ready.indexOf(s), e = eff[k]; // the figures colour the studies that are ready
               return (
                 <tr key={s.id}>
-                  <td><span style={{ color: GROUP_COLORS[k % GROUP_COLORS.length] }} aria-hidden>■</span> <input className="list-name" aria-label="Study name" value={s.name} onChange={(ev) => update(s.id, { name: ev.target.value })} /></td>
+                  <td><span style={{ color: k < 0 ? 'var(--muted)' : GROUP_COLORS[k % GROUP_COLORS.length] }} aria-hidden>■</span> <input className="list-name" aria-label="Study name" value={s.name} onChange={(ev) => update(s.id, { name: ev.target.value })} /></td>
                   <td>{s.ds.samples.length}</td>
-                  <td><select className="input" aria-label={`Compare by, ${s.name}`} value={s.field} onChange={(ev) => { const l = levelsOf(s.ds, ev.target.value); update(s.id, { field: ev.target.value, a: l[0] ?? '', b: l[1] ?? '' }); }}>{fields.map((f) => <option key={f}>{f}</option>)}</select></td>
-                  <td><select className="input" aria-label={`Reference (A), ${s.name}`} value={s.a} onChange={(ev) => update(s.id, { a: ev.target.value,b:ev.target.value===s.b?s.a:s.b })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
-                  <td><select className="input" aria-label={`Compared (B), ${s.name}`} value={s.b} onChange={(ev) => update(s.id, { b: ev.target.value,a:ev.target.value===s.a?s.b:s.a })}>{lv.map((l) => <option key={l}>{l}</option>)}</select></td>
+                  <td><select className="input" aria-label={`Compare by, ${s.name}`} value={fields.includes(s.field) ? s.field : ''} onChange={(ev) => { const l = levelsOf(s.ds, ev.target.value); update(s.id, { field: ev.target.value, a: l[0] ?? '', b: l[1] ?? '' }); }}>{!fields.includes(s.field) && <option value="" disabled>choose…</option>}{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></td>
+                  <td><select className="input" aria-label={`Reference (A), ${s.name}`} value={s.a} onChange={(ev) => update(s.id, { a: ev.target.value,b:ev.target.value===s.b?s.a:s.b })}>{lv.map((l) => <option key={l} value={l}>{l}</option>)}</select></td>
+                  <td><select className="input" aria-label={`Compared (B), ${s.name}`} value={s.b} onChange={(ev) => update(s.id, { b: ev.target.value,a:ev.target.value===s.a?s.b:s.a })}>{lv.map((l) => <option key={l} value={l}>{l}</option>)}</select></td>
                   <td>{e ? `${e.nA} / ${e.nB}` : <span className="muted">not ready</span>}</td>
                   <td><button className="link-btn" aria-label={`Remove ${s.name}`} onClick={(e) => { setStudies(studies.filter((x) => x.id !== s.id)); moveFocus(e.currentTarget, 'td .link-btn, .row .btn'); }}>Remove</button></td>
                 </tr>
@@ -107,7 +114,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           <button className="btn" onClick={addExample}>Load 4-cohort IBD example</button>
           {studies.length > 0 && <button className="btn" onClick={(e) => { setStudies([]); moveFocus(e.currentTarget, '.row .btn'); }}>Clear all</button>}
         </div>
-        {ctx.dsAll.metaFields.length > 0 && <p className="small">The current dataset is added with its comparison, {st.groupA} vs {st.groupB}. <button className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
+        {ctx.dsAll.metaFields.length > 0 && <p className="small">The current dataset is added with its comparison, {st.groupB} vs {st.groupA}. <button className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
         <About>
           <p>Load each study on the Load data page (upload, example or MGnify import), choose the groups to compare, then add it here. Studies stay in this browser session.</p>
           <p>Each study is analysed on its own (same rank and filters), taxa are matched across studies by harmonised names, and per-study effects are pooled with a random-effects model (as metafor::rma; the approach of MMUPHin and of cross-cohort meta-analyses such as Wirbel et al. 2019). Heterogeneity (I², τ²) and leave-one-study-out checks show how consistent a signal is.</p>

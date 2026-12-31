@@ -46,7 +46,9 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
     const depth = S.map((j) => p.counts.reduce((s, r) => s + r[j], 0));
     const ld = depth.map((x) => Math.log(Math.max(1, x)));
     const ldm = mean(ld);
-    const Xp = X.map((r, k) => [...r, ld[k] - ldm]);
+    let Xp = X.map((r, k) => [...r, ld[k] - ldm]);
+    // depth adds nothing when it is the same in every sample (a rarefied table) or repeats a covariate: glm drops it, too
+    try { olsBasis(Xp); } catch { Xp = X; }
     for (let i = 0; i < nT; i++) {
       const y: number[] = S.map((j) => (p.counts[i][j] > 0 ? 1 : 0));
       const k = y.reduce((a, b) => a + b, 0);

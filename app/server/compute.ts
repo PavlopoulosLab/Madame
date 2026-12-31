@@ -2,6 +2,7 @@
 // slow or oversized table never holds up the other requests.
 import { checkFile } from '../src/lib/core/files';
 import { ApiError, alpha, beta, buildContext, composition, differential, heatTree, report, summary, toTsvTable, type AnalysisInput, type Context } from './analysis';
+import { utf8 } from './limits';
 
 export interface AnalysisRequest { name: string; contentType: string; query: string; body: Uint8Array }
 export interface AnalysisReply { type: string; text: string; headers: Record<string, string> }
@@ -22,9 +23,9 @@ function parseMultipart(buf: Buffer, contentType: string): Record<string, { valu
     const sep = part.indexOf('\r\n\r\n');
     if (sep !== -1) {
       const head = part.slice(0, sep).toString('utf8');
-      const name = head.match(/name="([^"]*)"/i)?.[1];
+      const name = head.match(/[;\s]name="([^"]*)"/i)?.[1];
       const filename = head.match(/filename="([^"]*)"/i)?.[1];
-      if (name) out[name] = { value: part.slice(sep + 4).toString('utf8'), filename };
+      if (name) out[name] = { value: utf8(part.slice(sep + 4)), filename };
     }
     pos = next;
   }
@@ -53,7 +54,7 @@ function readInput(buf: Buffer, ct: string, query: URLSearchParams): AnalysisInp
     for (const k of SETTING_KEYS) if (f[k]) settings[k] = f[k].value;
     input.settings = settings;
   } else if (buf.length) {
-    const text = buf.toString('utf8');
+    const text = utf8(buf);
     if (/json/i.test(ct) || /^\s*\{/.test(text)) {
       let j: any;
       try { j = JSON.parse(text); } catch { throw new ApiError(400, 'Body is not valid JSON'); }

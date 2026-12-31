@@ -132,6 +132,10 @@ export interface Settings {
   alpha: number; // FDR threshold
   topN: number;
   design?: DesignSettings;
+  /** distance of the ordination, PERMANOVA and dispersion test; Bray–Curtis when not chosen */
+  distance?: import('../stats/diversity').Distance;
+  /** permutations of PERMANOVA and the dispersion test; when not chosen, the app decides (permutationsFor) */
+  permutations?: number;
   /** sample subsetting by metadata (all rules must hold) */
   filters?: SampleFilter[];
   /** samples excluded by hand */

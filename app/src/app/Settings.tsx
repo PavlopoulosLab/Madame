@@ -32,7 +32,7 @@ export default function SettingsDrawer({ ctx, design, section, show, close, choo
   useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.fig-max, .export-panel, dialog[open], .more-panel')) close();
+      if (e.key === 'Escape' && !document.querySelector('.fig-max, .export-panel, dialog[open], .more-panel, .session-panel')) close();
       if (e.key !== 'Tab' || !ref.current?.contains(document.activeElement) || matchMedia(BESIDE).matches) return;
       const f = [...ref.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null);
       const first = f[0], last = f[f.length - 1];
@@ -80,12 +80,16 @@ function DataPanel({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** The choices of a menu with the one in use, also when the filters left no sample of it: a menu without it would show another one as chosen. */
+const withChosen = (all: string[], now: string) => (all.includes(now) ? all : [now, ...all]);
+
 function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null }) {
   const { ds, st, setSt } = ctx;
   const cats = categoricalFields(ds);
   // no groups to choose from: how to get them, and the design formula, which can also test a numeric field
   if (!cats.length && !st.design?.enabled) return <><NoGroups ctx={ctx} inCompare />{ds.metaFields.length > 0 && <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />}</>;
   const allLevels = st.groupField ? [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? ''))].filter((l) => !isMissing(l)).sort() : [];
+  const groupOptions = (now: string) => withChosen(allLevels, now).map((l) => <option key={l} value={l}>{l ? (allLevels.includes(l) ? l : `${l} (no samples)`) : 'none'}</option>);
   return (
     <>
       <p className="small muted" style={{ marginTop: 0 }}>Used by differential abundance, enrichment, prediction and every group colour.</p>
@@ -93,18 +97,19 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
         <select aria-label="Group samples by" value={st.groupField} onChange={(e) => {
           const f = e.target.value;
           const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((l) => !isMissing(l)).sort();
-          setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '' });
+          const d = st.design, follows = d && (!d.main || d.main === st.groupField); // a formula about another field stays
+          setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '',
+            ...(follows && { design: { ...d, main: d.main && f, mainAsFactor: false, block: d.block === f ? '' : d.block, covariates: d.covariates.filter((c) => c !== f) } }) });
         }}>
-          {cats.length === 0 && <option value="">(no metadata)</option>}
-          {cats.map((f) => <option key={f}>{f}</option>)}
+          {withChosen(cats, st.groupField).map((f) => <option key={f} value={f}>{f || (cats.length ? 'choose a field' : '(no metadata)')}</option>)}{/* with a value: the text of an option loses double spaces */}
         </select>
       </Field>
       <div className="row">
         <Field label="Reference (A)">
-          <select aria-label="Reference group" title="Selecting the other group swaps A and B" value={st.groupA} onChange={(e) => setSt({ groupA: e.target.value, groupB: e.target.value === st.groupB ? st.groupA : st.groupB })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+          <select aria-label="Reference group" title="Selecting the other group swaps A and B" value={st.groupA} onChange={(e) => setSt({ groupA: e.target.value, groupB: e.target.value === st.groupB ? st.groupA : st.groupB })}>{groupOptions(st.groupA)}</select>
         </Field>
         <Field label="Compared (B)">
-          <select aria-label="Comparison group" title="Selecting the other group swaps A and B" value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value, groupA: e.target.value === st.groupA ? st.groupB : st.groupA })}>{allLevels.map((l) => <option key={l}>{l}</option>)}</select>
+          <select aria-label="Comparison group" title="Selecting the other group swaps A and B" value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value, groupA: e.target.value === st.groupA ? st.groupB : st.groupA })}>{groupOptions(st.groupB)}</select>
         </Field>
       </div>
       <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />
@@ -192,10 +197,10 @@ function DisplayPanel({ ctx }: { ctx: Ctx }) {
     <>
       <div className="row">
         <Field label="FDR threshold">
-          <select value={st.alpha} onChange={(e) => setSt({ alpha: +e.target.value })}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v}>{v}</option>)}</select>
+          <select value={st.alpha} onChange={(e) => setSt({ alpha: +e.target.value })}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v} value={v}>{v}</option>)}</select>
         </Field>
         <Field label="Top taxa shown">
-          <select value={st.topN} onChange={(e) => setSt({ topN: +e.target.value })}>{[8, 10, 15, 20, 30].map((v) => <option key={v}>{v}</option>)}</select>
+          <select value={st.topN} onChange={(e) => setSt({ topN: +e.target.value })}>{[8, 10, 15, 20, 30].map((v) => <option key={v} value={v}>{v}</option>)}</select>
         </Field>
       </div>
     </>

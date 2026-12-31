@@ -7,7 +7,7 @@ export interface XEdge { source: string; target: string; weight?: number; source
 const clean = (s: string) => s.replace(/[\t\r\n]+/g, ' ').trim();
 
 export function arena3dTsv(edges: XEdge[], defaultLayer = 'Network'): string {
-  const rows = edges.map((e) => [clean(e.source), clean(e.target), (e.weight ?? 1).toPrecision(4).replace(/\.?0+$/, ''), clean(e.sourceLayer ?? defaultLayer), clean(e.targetLayer ?? e.sourceLayer ?? defaultLayer)].join('\t'));
+  const rows = edges.map((e) => [clean(e.source), clean(e.target), +(e.weight ?? 1).toPrecision(4), clean(e.sourceLayer ?? defaultLayer), clean(e.targetLayer ?? e.sourceLayer ?? defaultLayer)].join('\t'));
   return ['SourceNode\tTargetNode\tWeight\tSourceLayer\tTargetLayer', ...rows].join('\n') + '\n';
 }
 

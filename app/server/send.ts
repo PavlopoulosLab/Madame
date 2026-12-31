@@ -32,7 +32,7 @@ function parseEdges(body: any, layered: boolean) {
     const out: Record<string, unknown> = { source: str(e?.source), target: str(e?.target) };
     if (!out.source || !out.target) throw new ApiError(400, 'Every edge needs a source and a target.');
     if (layered) { out.source_layer = str(e?.sourceLayer ?? e?.source_layer ?? 'Network', 100); out.target_layer = str(e?.targetLayer ?? e?.target_layer ?? out.source_layer, 100); }
-    const w = Number(e?.weight);
+    const w = Number(e?.weight ?? NaN); // no weight is not a weight of 0
     if (Number.isFinite(w)) out.weight = w;
     return out;
   });
@@ -68,6 +68,7 @@ export function sendItol(body: any) {
   if (!project) throw new ApiError(400, 'An iTOL project name is required (it must exist in your iTOL account).');
   const files = body?.files;
   if (!Array.isArray(files) || !files.length || files.length > 50) throw new ApiError(400, 'files must list the tree and its annotation files.');
+  if (!files.every((f: any) => f && typeof f === 'object')) throw new ApiError(400, 'Every file needs a name and its content.');
   if (!files.some((f: any) => /\.tree$/.test(String(f?.name)))) throw new ApiError(400, 'One file must be the tree (.tree).');
   const blob = zip(files.map((f: any) => ({ name: str(f.name, 120).replace(/[^\w.-]/g, '_'), content: String(f.content ?? '') })));
   if (blob.size > 20 * 1024 * 1024) throw new ApiError(413, 'The iTOL bundle is larger than 20 MB.');

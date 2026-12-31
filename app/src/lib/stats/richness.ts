@@ -3,7 +3,7 @@
 // least squares (R's nls Gauss–Newton, ported below) with iterative reweighting, and the package's fallback chain
 // (wlrm_untransformed → chao_bunge → poisson_model → wlrm_transformed → chao1 → sample richness).
 // betta() tests richness differences between groups, accounting for each estimate's standard error.
-import { normCdf } from './stats';
+import { zTwoSided } from './stats';
 
 export interface RichnessEstimate { estimate: number; se: number; lower: number; upper: number; model: string; observed: number; warning?: string }
 
@@ -457,11 +457,12 @@ export function betta(chats: number[], ses: number[], X: number[][]): BettaResul
   if (g(0) <= g(Math.log1p(u))) u = 0;
   const fit = gls(u);
   const V = (() => { const k = p; const inv: number[][] = []; for (let j = 0; j < k; j++) { const e = new Array(k).fill(0); e[j] = 1; inv.push(solve(fit.XtWX, e)); } return inv; })();
-  const se = fit.beta.map((_, k) => Math.sqrt(1 / fit.XtWX[k][k]));
-  const pv = fit.beta.map((bk, k) => 2 * (1 - normCdf(Math.abs(bk / se[k]))));
+  // breakaway's table uses 1 / diag(X'WX), which is too small as soon as two columns overlap (a group and the intercept);
+  // its own covariance matrix, (X'WX)⁻¹, is the right one
+  const se = fit.beta.map((_, k) => Math.sqrt(V[k][k]));
+  const pv = fit.beta.map((bk, k) => zTwoSided(bk / se[k]));
   const global = fit.beta.reduce((t, bi, i) => t + bi * fit.beta.reduce((q, bj, j) => q + fit.XtWX[i][j] * bj, 0), 0);
   const Q = y.reduce((t, yi, i) => t + (yi - Xe[i].reduce((q, v, k) => q + v * fit.beta[k], 0)) ** 2 / s[i] ** 2, 0);
-  void V;
   return { beta: fit.beta, se, p: pv, ssqU: u, globalP: 1 - chisqCdf(global, p - 1), homogeneityP: 1 - chisqCdf(Q, n - p) };
 }
 

@@ -17,6 +17,7 @@ import { fileMessage, readFile } from '../../lib/core/files';
 import { Hint, About, Empty, Field, Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { useMatrix } from '../../app/useMatrix';
 import { MatrixStatus, DistancePick } from '../explore/diversityControls';
+import { levelName } from '../explore/names';
 import { AddFiles, FileReport, useFocusResults, moveFocus } from './AddFiles';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
@@ -71,6 +72,17 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
 }
 
 /** `pick`: the choice of the second table, when there is more than one */
+/** Two features can have one name (two peaks of a metabolite): the second is called "name (2)", so that a network does not join them. */
+function distinctNames(names: string[]): string[] {
+  const taken = new Set(names), seen = new Set<string>();
+  return names.map((n) => {
+    let name = n;
+    for (let k = 2; seen.has(name) || (name !== n && taken.has(name)); k++) name = `${n} (${k})`;
+    seen.add(name);
+    return name;
+  });
+}
+
 function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick: ReactNode }) {
   const { proc } = ctx;
   const [transform, setTransform] = useState<Transform>('log');
@@ -83,6 +95,7 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
     const pos = new Map(layer.samples.map((s, j) => [s, j]));
     return proc.samples.map((s, j) => ({ j, l: pos.get(s) })).filter((x): x is { j: number; l: number } => x.l !== undefined);
   }, [proc, layer]);
+  const features = useMemo(() => distinctNames(layer.features), [layer]);
   const taxaIdx = useMemo(() => proc.taxa.map((_, i) => i).sort((a, b) => proc.rel[b].reduce((s, v) => s + v, 0) - proc.rel[a].reduce((s, v) => s + v, 0)).slice(0, topTaxa), [proc, topTaxa]);
   const Xt = useMemo(() => taxaIdx.map((i) => shared.map((x) => proc.clr[i][x.j])), [taxaIdx, shared, proc]); // taxa × samples
   const Yt = useMemo(() => {
@@ -101,8 +114,8 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
       {pick}
       <Field label="Transform the second table"><select value={transform} onChange={(e) => setTransform(e.target.value as Transform)}><option value="log">log10</option><option value="clr">CLR (compositional)</option><option value="none">None, already scaled</option></select></Field>
       <Field label="Correlation"><select value={method} onChange={(e) => setMethod(e.target.value as 'spearman' | 'pearson')}><option value="spearman">Spearman</option><option value="pearson">Pearson</option></select></Field>
-      <Field label={`Most abundant taxa: ${topTaxa}`}><input type="range" min={10} max={Math.max(10, Math.min(150, proc.taxa.length))} step={5} value={topTaxa} onChange={(e) => setTopTaxa(+e.target.value)} /></Field>
-      <Field label="FDR"><select value={fdr} onChange={(e) => setFdr(+e.target.value)}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v}>{v}</option>)}</select></Field>
+      <Field label={`Most abundant taxa: ${taxaIdx.length}`}><input type="range" min={10} max={Math.max(10, Math.min(150, Math.ceil(proc.taxa.length / 5) * 5))} step={5} value={topTaxa} onChange={(e) => setTopTaxa(+e.target.value)} /></Field>
+      <Field label="FDR"><select value={fdr} onChange={(e) => setFdr(+e.target.value)}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
       <Field label={`|r| ≥ ${minR.toFixed(2)}`}><input type="range" min={0} max={0.8} step={0.05} value={minR} onChange={(e) => setMinR(+e.target.value)} /></Field>
     </FigureFields>
   );
@@ -110,7 +123,7 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
   return (
     <>
       <div className="card">
-        {corrTask.data ? <CorrHeatmap ctx={ctx} pairs={pairs} hits={hits} taxon={taxon} features={layer.features} fdr={fdr} method={method} controls={controls} />
+        {corrTask.data ? <CorrHeatmap ctx={ctx} pairs={pairs} hits={hits} taxon={taxon} features={features} fdr={fdr} method={method} controls={controls} />
           : <><h2>Taxon–feature correlations</h2>{controls}<Pending task={corrTask} label={`Correlating ${Xt.length} taxa with ${Yt.length} features`} /></>}
         <div className="grid3" style={{ marginTop: 18 }}>
           <div className="stat"><b>{hits.length}</b><span>associations (FDR &lt; {fdr})</span></div>
@@ -122,9 +135,9 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
           <p>Microbiome: CLR of the processed table ({rankLabel(ctx.ds, proc).toLowerCase()} level, current filters). Second table: {transform === 'log' ? 'log10 (half-min pseudocount)' : transform === 'clr' ? 'CLR' : 'untransformed'}; missing values are skipped pair by pair. P-values as R <code>cor.test</code>{method === 'spearman' ? ' (exact = FALSE)' : ''}, Benjamini–Hochberg over all pairs.</p>
         </About>
       </div>
-      <Bipartite ctx={ctx} hits={hits} taxon={taxon} features={layer.features} layerName={layer.name} />
+      <Bipartite ctx={ctx} hits={hits} taxon={taxon} features={features} layerName={layer.name} />
       <GlobalAgreement ctx={ctx} shared={shared} Yt={Yt} />
-      <Spls ctx={ctx} Xt={Xt} Yt={Yt} taxon={taxon} features={layer.features} shared={shared} />
+      <Spls ctx={ctx} Xt={Xt} Yt={Yt} taxon={taxon} features={features} shared={shared} />
     </>
   );
 }
@@ -157,7 +170,7 @@ function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l
           {shared.map((s, k) => {
             const col = ctx.groupColor(ctx.sampleGroup(s.j));
             const [a, b] = [res.pr.Xs[k], res.pr.rotated[k]];
-            return <g key={k} onMouseMove={(e) => showTip(e, `<b>${esc(ctx.proc.samples[s.j])}</b><br>${esc(ctx.sampleGroup(s.j))}`)} onMouseLeave={hideTip}>
+            return <g key={k} onMouseMove={(e) => showTip(e, `<b>${esc(ctx.proc.samples[s.j])}</b><br>${esc(levelName(ctx.sampleGroup(s.j)))}`)} onMouseLeave={hideTip}>
               <line x1={x(a[0])} y1={y(a[1])} x2={x(b[0])} y2={y(b[1])} stroke={col} strokeOpacity={0.6} />
               <circle cx={x(a[0])} cy={y(a[1])} r={4} fill={col} /><circle cx={x(b[0])} cy={y(b[1])} r={2} fill="var(--panel)" stroke={col} />
             </g>;
@@ -167,7 +180,7 @@ function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l
         <div>
           <div className="stat"><b>r = {res.m.r.toFixed(3)}</b><span>Mantel (Spearman), p = {fmtP(res.m.p)}</span></div>
           <div className="stat" style={{ marginTop: 14 }}><b>r = {res.pr.r.toFixed(3)}</b><span>Procrustes (PROTEST, 3 axes), p = {fmtP(res.pr.p)}</span></div>
-          <div className="legend" style={{ marginTop: 18 }}>{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{l}</span>)}</div>
+          <div className="legend" style={{ marginTop: 18 }}>{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{levelName(l)}</span>)}</div>
         </div>
       </div>
       <About><p>Mantel (Spearman) compares the microbiome {dist} distances with the Euclidean distances of the scaled second table. Procrustes rotates the second table onto the microbiome; 999 permutations each.</p></About>
@@ -177,7 +190,7 @@ function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l
 
 function CorrHeatmap({ ctx, pairs, hits, taxon, features, fdr, method, controls }: { ctx: Ctx; pairs: ReturnType<typeof crossCorrelation>; hits: ReturnType<typeof crossCorrelation>; taxon: (i: number) => string; features: string[]; fdr: number; method: string; controls: ReactNode }) {
   const narrow = useNarrow();
-  const rowsT = [...new Set(hits.map((h) => h.taxon))].slice(0, 30), colsF = [...new Set(hits.map((h) => h.feature))].slice(0, 30);
+  const allT = [...new Set(hits.map((h) => h.taxon))], allF = [...new Set(hits.map((h) => h.feature))], rowsT = allT.slice(0, 30), colsF = allF.slice(0, 30);
   const R = useMemo(() => { const m = new Map(pairs.map((p) => [`${p.taxon},${p.feature}`, p])); return m; }, [pairs]);
   const order = useMemo(() => {
     if (rowsT.length < 2 || colsF.length < 2) return { r: rowsT, c: colsF };
@@ -192,7 +205,7 @@ function CorrHeatmap({ ctx, pairs, hits, taxon, features, fdr, method, controls 
   const W = ml + order.c.length * cell + 90, H = mt + order.r.length * cell + 10;
   return (
       <Figure title="Taxon–feature correlations" name="omics_correlation_heatmap"
-        subtitle={<>{method === 'spearman' ? 'Spearman' : 'Pearson'} r for taxa and features with at least one association; a dot marks FDR &lt; {fdr}. <Hint>Similar rows and columns stand together; click a row to select the taxon.</Hint></>}
+        subtitle={<>{method === 'spearman' ? 'Spearman' : 'Pearson'} r for taxa and features with at least one association; a dot marks FDR &lt; {fdr}.{(allT.length > 30 || allF.length > 30) && ` Drawn are the ${rowsT.length} of ${allT.length} taxa and ${colsF.length} of ${allF.length} features with the lowest p; the table has every pair.`} <Hint>Similar rows and columns stand together; click a row to select the taxon.</Hint></>}
         tools={controls}
         onCsv={() => download('omics_correlations.tsv', toTsv(['taxon', 'feature', 'r', 'p', 'q', 'n'], [...pairs].sort((a, b) => a.p - b.p).map((p) => [taxon(p.taxon), features[p.feature], p.r, p.p, p.q, p.n])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Correlation heatmap" className={W > 1100 ? 'fixed' : ''} width={W > 1100 ? W : undefined} style={{ maxWidth: W * 1.1 }}>
@@ -202,7 +215,7 @@ function CorrHeatmap({ ctx, pairs, hits, taxon, features, fdr, method, controls 
               <text x={ml - 6} y={mt + r * cell + cell * 0.7} textAnchor="end" fontSize={11.5} fontWeight={ctx.selected.has(taxon(t)) ? 700 : 400}>{narrow ? phoneName(taxon(t)) : trunc(taxon(t), 30)}</text>
               {order.c.map((f, c) => { const p = R.get(`${t},${f}`); const v = p?.r ?? 0; return <g key={f}>
                 <rect x={ml + c * cell} y={mt + r * cell} width={cell - 1} height={cell - 1} fill={Number.isFinite(v) ? diverging(v) : 'var(--panel-2)'}
-                  onMouseMove={(e) => showTip(e, `<b>${esc(taxon(t))}</b> × <b>${esc(features[f])}</b><br>r = ${v.toFixed(2)}, q ${fmtP(p?.q ?? NaN)}, n ${p?.n}`)} onMouseLeave={hideTip} />
+                  onMouseMove={(e) => showTip(e, `<b>${esc(taxon(t))}</b> × <b>${esc(features[f])}</b><br>r = ${Number.isFinite(v) ? v.toFixed(2) : '–'}, q ${fmtP(p?.q ?? NaN)}, n ${p?.n}`)} onMouseLeave={hideTip} />
                 {p && p.q < fdr && <circle cx={ml + c * cell + cell / 2 - 0.5} cy={mt + r * cell + cell / 2 - 0.5} r={2} fill="#14211F" pointerEvents="none" />}
               </g>; })}
             </g>
@@ -240,7 +253,7 @@ function Bipartite({ ctx, hits, taxon, features, layerName }: { ctx: Ctx; hits: 
         tools={<LayoutPick value={layout} onChange={setLayout} />}>
         <NetworkView nodes={view.nodes} edges={view.edges} layout={layout} labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('omic:') && ctx.toggle(id)} title="Taxon–feature network" />
         <div className="legend">
-          {[ctx.st.groupB, ctx.st.groupA].map((g) => <span key={g}><i style={{ background: ctx.groupColor(g), borderRadius: '50%' }} />higher in {g}</span>)}
+          {[ctx.st.groupB, ctx.st.groupA].filter(Boolean).map((g) => <span key={g}><i style={{ background: ctx.groupColor(g), borderRadius: '50%' }} />higher in {g}</span>)}
           <span><i style={{ background: 'var(--muted)', borderRadius: '50%' }} />no difference found</span>
           <span><i style={{ background: '#7C3AED' }} />{layerName}</span>
         </div>
@@ -266,6 +279,7 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
   if (!res) return <div className="card"><h2>Taxa and features that vary together</h2><Pending task={task} label="Fitting sparse PLS" /></div>;
   const h = +comp - 1;
   const corr = (a: number[], b: number[]) => { const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let sab = 0, saa = 0, sbb = 0; a.forEach((v, i) => { sab += (v - ma) * (b[i] - mb); saa += (v - ma) ** 2; sbb += (b[i] - mb) ** 2; }); return sab / Math.sqrt(saa * sbb); };
+  const rText = (r: number) => (Number.isFinite(r) ? r.toFixed(2) : '–');
   const lx = res.loadingsX[h].map((v, i) => ({ name: taxon(i), v, kind: 'taxon' })).filter((x) => x.v !== 0);
   const ly = res.loadingsY[h].map((v, i) => ({ name: features[i], v, kind: 'feature' })).filter((x) => x.v !== 0);
   const bars = [...lx, ...ly].sort((a, b) => b.v - a.v);
@@ -281,7 +295,7 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
   return (
     <div className="card">
       <Figure title="Taxa and features that vary together" name="spls"
-        subtitle={<>Sparse PLS picks the {keepX} taxa and {keepY} features that best follow each other (bars, component {comp}). The two tables correlate with r = {corr(res.variatesX[0], res.variatesY[0]).toFixed(2)} on component 1 and {corr(res.variatesX[1], res.variatesY[1]).toFixed(2)} on component 2.</>}
+        subtitle={<>Sparse PLS picks the {Math.min(keepX, Xt.length)} taxa and {Math.min(keepY, Yt.length)} features that best follow each other (bars, component {comp}). The two tables correlate with r = {rText(corr(res.variatesX[0], res.variatesY[0]))} on component 1 and {rText(corr(res.variatesX[1], res.variatesY[1]))} on component 2.</>}
         tools={<>
           <Seg value={comp} options={[{ value: '1', label: 'Component 1' }, { value: '2', label: 'Component 2' }]} onChange={setComp} />
           <select className="input" value={keepX} onChange={(e) => setKeepX(+e.target.value)} aria-label="Taxa kept">{[5, 10, 15, 20, 30].map((v) => <option key={v} value={v}>Keep {v} taxa</option>)}</select>
@@ -304,9 +318,9 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
                 <text x={S / 2} y={S - 4} textAnchor="middle" fontSize={11.5}>{p.title} (1 vs 2)</text>
                 <line className="gridline" x1={px(0)} x2={px(0)} y1={10} y2={S - 26} /><line className="gridline" x1={26} x2={S - 10} y1={py(0)} y2={py(0)} />
                 {shared.map((s, k) => <circle key={k} cx={px(p.v[0][k])} cy={py(p.v[1][k])} r={3.2} fill={ctx.groupColor(ctx.sampleGroup(s.j))} fillOpacity={0.85}
-                  onMouseMove={(e) => showTip(e, `<b>${esc(ctx.proc.samples[s.j])}</b><br>${esc(ctx.sampleGroup(s.j))}`)} onMouseLeave={hideTip} />)}
+                  onMouseMove={(e) => showTip(e, `<b>${esc(ctx.proc.samples[s.j])}</b><br>${esc(levelName(ctx.sampleGroup(s.j)))}`)} onMouseLeave={hideTip} />)}
               </svg>); })}
-            <div className="legend">{[...new Set(shared.map((s) => ctx.sampleGroup(s.j)))].map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{g || 'no value'}</span>)}</div>
+            <div className="legend">{[...new Set(shared.map((s) => ctx.sampleGroup(s.j)))].map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{levelName(g)}</span>)}</div>
           </div>
         </div>
       </Figure>

@@ -27,6 +27,15 @@ const SRASCOUT_PARAMS: Param[] = [
   ['limit', '5', '1–100'], ['offset', '0', 'paging offset'],
 ].map(([name, def, description]) => ({ name, in: 'query', type: 'string', default: def, description }));
 
+// endpoints that take one JSON document instead of files and settings: the name of the file in the code, and a body to start from
+const R_JOB = {
+  taxa: ['Faecalibacterium', 'Blautia', 'Dorea', 'Roseburia'], samples: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'],
+  counts: [[520, 610, 480, 555, 130, 95, 160, 120], [210, 190, 250, 230, 260, 215, 240, 205], [80, 95, 70, 88, 170, 210, 150, 185], [300, 280, 330, 310, 290, 320, 305, 275]],
+  metadata: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`s${i}`, { group: i < 5 ? 'control' : 'case' }])),
+  main: 'group', mainType: 'categorical', reference: 'control', contrast: 'case', methods: ['linda'],
+};
+const JSON_BODIES: Record<string, { file: string; start: string }> = { '/share': { file: 'snapshot.json', start: '' }, '/r/jobs': { file: 'job.json', start: JSON.stringify(R_JOB) } };
+
 function buildEndpoints(): Endpoint[] {
   const out: Endpoint[] = [];
   for (const [path, item] of Object.entries(openapi.paths as Record<string, any>)) {
@@ -39,7 +48,7 @@ function buildEndpoints(): Endpoint[] {
       if (path === '/public/mgnify/{accession}') params = params.map((p) => ({ ...p, default: 'PRJEB1220', description: 'BioProject, SRA study or MGYS accession' }));
       if (path === '/example/{file}') params = params.map((p) => ({ ...p, default: 'metadata' }));
       if (method === 'delete') params = [...params, { name: 'token', in: 'header', type: 'string', required: true, description: 'Delete token returned when the snapshot was created' }];
-      out.push({ id: `${method} ${path}`, method: method.toUpperCase() as Endpoint['method'], path, summary: op.summary, description: op.description, group, params, body: !!op.requestBody && path !== '/share', jsonBody: path === '/share' });
+      out.push({ id: `${method} ${path}`, method: method.toUpperCase() as Endpoint['method'], path, summary: op.summary, description: op.description, group, params, body: !!op.requestBody && !JSON_BODIES[path], jsonBody: !!JSON_BODIES[path] });
     }
   }
   return out;
@@ -104,7 +113,8 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
   };
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [params, setParams] = useState<Record<string, string>>(() => Object.fromEntries(ep.params.map((p) => [p.name, p.default ?? (p.enum && p.required ? p.enum[0] : '')])));
-  const [jsonText, setJsonText] = useState('');
+  const share = ep.path === '/share', bodyFile = JSON_BODIES[ep.path]?.file;
+  const [jsonText, setJsonText] = useState(JSON_BODIES[ep.path]?.start ?? '');
   useEffect(() => {
     const on = (e: Event) => { const d = (e as CustomEvent).detail as { id: string; token: string }; setParams((p) => ({ ...p, ...('id' in p ? { id: d.id } : {}), ...('token' in p ? { token: d.token } : {}) })); };
     window.addEventListener('madame-share-created', on);
@@ -122,6 +132,10 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
   const settingKeys = SETTING_ORDER.filter((k) => SETTINGS_SCHEMA[k] && (!['distance', 'permutations', 'topN'].includes(k) || RELEVANT[ep.path]?.includes(k)));
   const cleanSettings = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== '').map(([k, v]) => [k, NUMERIC(k) ? Number(v) : v]));
 
+  // the settings of the app that this form has and the API can use on its own (absolute abundances need the loads as well)
+  const current = () => Object.fromEntries(settingKeys.map((k) => [k, k === 'distance' ? (ctx.st.distance ?? '').toLowerCase().replace(/[^a-z]/g, '') : String(ctx.st[k as keyof typeof ctx.st] ?? '')]) // 'Bray–Curtis' is braycurtis there
+    .filter(([k, v]) => v !== '' && !(k === 'normalisation' && v === 'absolute') && SETTINGS_SCHEMA[k].enum?.includes(v) !== false));
+
   const path = pathParams.reduce((p, x) => p.replace(`{${x.name}}`, encodeURIComponent(params[x.name] || '')), ep.path);
   const qs = new URLSearchParams(queryParams.filter((p) => params[p.name] && params[p.name] !== 'false' && !(p.name === 'format' && params[p.name] === 'json')).map((p) => [p.name, params[p.name]])).toString();
   const relUrl = `/api/v1${path === '/' ? '' : path}${qs ? '?' + qs : ''}`;
@@ -134,7 +148,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
     if (lang === 'curl') {
       if (ep.method === 'GET') return `curl ${sh(absUrl)}`;
       if (ep.method === 'DELETE') return `curl -X DELETE ${sh(absUrl)} \\\n  -H ${sh(`Authorization: Bearer ${token || '<deleteToken>'}`)}`;
-      if (ep.jsonBody) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d @snapshot.json`;
+      if (ep.jsonBody) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d @${bodyFile}`;
       if (!multipart) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d ${sh(JSON.stringify({ example: true, ...(Object.keys(cleanSettings).length ? { settings: cleanSettings } : {}) }))}`;
       const parts = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => curlFile(k, files[k]!.name));
       const sets = Object.entries(cleanSettings).map(([k, v]) => `--form-string ${sh(`${k}=${v}`)}`);
@@ -148,7 +162,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
       const out = params.format === 'tsv' || ep.path.startsWith('/example') ? 'print(r.text)' : 'print(r.json())';
       if (ep.method === 'GET') return `${base}${pq}r = requests.get(url${pqArg})\nr.raise_for_status()\n${out}`;
       if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg}, headers={"Authorization": ${lit(`Bearer ${token || '<deleteToken>'}`)}})\nr.raise_for_status()\nprint(r.json())`;
-      if (ep.jsonBody) return `import json\n${base}with open("snapshot.json") as f:\n    body = json.load(f)  # {"dataset": {...}, "state": {...}}\nr = requests.post(url, json=body)\nr.raise_for_status()\nprint(r.json())  # keep deleteToken safe`;
+      if (ep.jsonBody) return `import json\n${base}with open("${bodyFile}") as f:\n    body = json.load(f)${share ? '  # {"dataset": {...}, "state": {...}}' : ''}\nr = requests.post(url, json=body)\nr.raise_for_status()\nprint(r.json())${share ? '  # keep deleteToken safe' : ''}`;
       if (!multipart) return `${base}${pq}body = ${JSON.stringify({ example: true, settings: cleanSettings }, null, 4).replace('true', 'True')}\nr = requests.post(url, json=body${pqArg})\nr.raise_for_status()\n${out}`;
       const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `    "${k}": open(${lit(files[k]!.name)}, "rb"),`).join('\n') || '    "table": open("feature-table.tsv", "rb"),';
       return `${base}${pq}files = {\n${f}\n}\ndata = ${JSON.stringify(Object.fromEntries(Object.entries(cleanSettings).map(([k, v]) => [k, String(v)])))}\nr = requests.post(url, files=files, data=data${pqArg})\nr.raise_for_status()\n${out}`;
@@ -158,7 +172,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
     const tail = params.format === 'tsv' || ep.path.startsWith('/example') ? 'resp_body_string()' : 'resp_body_json()';
     if (ep.method === 'GET') return `${base}\nres <- req |> req_perform() |> ${tail}`;
     if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_auth_bearer_token(${lit(token || '<deleteToken>')}) |> req_perform() |> resp_body_json()`;
-    if (ep.jsonBody) return `${base}\nres <- req |>\n  req_body_file("snapshot.json", type = "application/json") |>\n  req_perform() |> resp_body_json()`;
+    if (ep.jsonBody) return `${base}\nres <- req |>\n  req_body_file("${bodyFile}", type = "application/json") |>\n  req_perform() |> resp_body_json()`;
     if (!multipart) {
       const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${typeof v === 'number' ? v : lit(v)}`).join(', ');
       return `${base}\nres <- req |>\n  req_body_json(list(example = TRUE${s ? `, settings = list(${s})` : ''})) |>\n  req_perform() |> ${tail}`;
@@ -197,7 +211,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
       let json: unknown, tsv: string[][] | undefined;
       if (contentType.includes('json')) { try { json = JSON.parse(text); } catch { /* raw */ } }
       else if (contentType.includes('tab-separated')) tsv = text.split('\n').slice(0, 101).map((l) => l.split('\t'));
-      if (ep.jsonBody && r.ok && json && typeof json === 'object' && 'id' in json) window.dispatchEvent(new CustomEvent('madame-share-created', { detail: { id: (json as any).id, token: (json as any).deleteToken } }));
+      if (share && r.ok && json && typeof json === 'object' && 'id' in json) window.dispatchEvent(new CustomEvent('madame-share-created', { detail: { id: (json as any).id, token: (json as any).deleteToken } }));
       setResp({ status: r.status, statusText: r.statusText, ms, size: new Blob([text]).size, headers: [...r.headers.entries()], text, json, tsv, contentType, url: relUrl });
       setView('pretty');
     } catch (e) {
@@ -225,13 +239,13 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
               {ep.jsonBody && (
                 <fieldset className="api-fs">
                   <legend>JSON body</legend>
-                  <p className="note">This endpoint stores the dataset on the server for 30 days by default. Only send data you are allowed to share.</p>
+                  {share && <><p className="note">This endpoint stores the dataset on the server for 30 days by default. Only send data you are allowed to share.</p>
                   <div className="row">
                     <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: { ...ctx.ds, hostOf: undefined } /* as in a shared link */, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
                     {jsonText && <span className="small muted">{prettyBytes(new Blob([jsonText]).size)}</span>}
-                  </div>
+                  </div></>}
                   <textarea className="input api-body" style={{ marginTop: 8 }} rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
-                    placeholder='{"dataset": {...}, "state": {...}}' onChange={(e) => setJsonText(e.target.value)} />
+                    aria-label="JSON body" placeholder={share ? '{"dataset": {...}, "state": {...}}' : '{"taxa": [...], "samples": [...], "counts": [[...]], ...}'} onChange={(e) => setJsonText(e.target.value)} />
                   {jsonText.length > 20000 && <div className="small muted">Only the first part is shown. The full JSON is sent.</div>}
                 </fieldset>
               )}
@@ -266,7 +280,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                           {sch.enum ? (
                             <select value={settings[k] ?? ''} onChange={(e) => setSettings({ ...settings, [k]: e.target.value })}>
                               <option value="">default</option>
-                              {sch.enum.map((o) => <option key={o}>{o}</option>)}
+                              {sch.enum.map((o) => <option key={o} value={o}>{o}</option>)}
                             </select>
                           ) : (
                             <input type={NUMERIC(k) ? 'number' : 'text'} step="any" value={settings[k] ?? ''} placeholder={sch.description?.match(/default ([^)]+)\)/)?.[1] ?? ''}
@@ -278,7 +292,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                     })}
                   </div>
                   <div className="row">
-                    <button className="btn small" onClick={() => setSettings({ rank: ctx.st.rank, groupField: ctx.st.groupField, groupA: ctx.st.groupA, groupB: ctx.st.groupB, alpha: String(ctx.st.alpha), minPrevalence: String(ctx.st.minPrevalence), minDepth: String(ctx.st.minDepth), normalisation: ctx.st.normalisation, ...(settingKeys.includes('topN') ? { topN: String(ctx.st.topN) } : {}) })}>Use the current settings</button>
+                    <button className="btn small" onClick={() => setSettings(current())}>Use the current settings</button>
                     <button className="btn small" onClick={() => setSettings({})}>Reset</button>
                   </div>
                 </fieldset>
@@ -295,7 +309,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                         ) : p.enum ? (
                           <select value={params[p.name] || ''} onChange={(e) => setParams({ ...params, [p.name]: e.target.value })}>
                             {!p.required && <option value="">{p.name === 'format' ? 'json' : 'default'}</option>}
-                            {p.enum.filter((o) => !(p.name === 'format' && o === 'json')).map((o) => <option key={o}>{o}</option>)}
+                            {p.enum.filter((o) => !(p.name === 'format' && o === 'json')).map((o) => <option key={o} value={o}>{o}</option>)}
                           </select>
                         ) : (
                           <input type="text" value={params[p.name] || ''} placeholder={p.description} onChange={(e) => setParams({ ...params, [p.name]: e.target.value })} />

@@ -164,7 +164,9 @@ export function parseConfidence(g: Grid): Record<string, number> | null {
   if (c < 0 || !isNumberColumn(g, c)) return null;
   const num = numberReader(g);
   const out: Record<string, number> = {};
-  for (const r of g.rows) { const v = num(r, c); if (r[0] && v !== undefined) out[r[0]] = v > 1 ? v / 100 : v; }
+  // bootstrap values out of 100: then a 1 in the same column is 1 of 100
+  const percent = g.rows.some((r) => (num(r, c) ?? 0) > 1);
+  for (const r of g.rows) { const v = num(r, c); if (r[0] && v !== undefined) out[r[0]] = percent ? v / 100 : v; }
   return Object.keys(out).length ? out : null;
 }
 
@@ -201,6 +203,12 @@ export function hashKeys<T>(rec: Record<string, T>): Record<string, T> {
   const keys = Object.keys(rec);
   if (!keys.length || !keys.slice(0, 20).every(isSequenceId)) return rec;
   return Object.fromEntries(keys.map((k) => [isSequenceId(k) ? md5(k.toUpperCase().replace(/U/g, 'T')) : k, rec[k]]));
+}
+
+/** A tree whose tips are the sequences themselves (phangorn on a DADA2 table), with the tips named as the features are. */
+export function hashTips(newick: string, tips: string[]): string {
+  if (!tips.length || !tips.every(isSequenceId)) return newick;
+  return newick.replace(/[ACGTUNRYSWKMBDHV]{50,}/gi, (s) => md5(s.toUpperCase().replace(/U/g, 'T')));
 }
 
 export function parseFasta(text: string): Record<string, string> {

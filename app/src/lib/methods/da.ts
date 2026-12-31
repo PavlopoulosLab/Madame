@@ -195,7 +195,9 @@ export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNod
     }
   });
   const arr = [...nodes.entries()];
-  const pv = arr.map(([, n]) => mannWhitney(idxA.map((j) => n.row[j]), idxB.map((j) => n.row[j])).p);
+  // sums of proportions carry rounding noise (a kingdom with every read is 1 or 0.9999999999999999), which must not be ranked
+  const tidy = (v: number) => Math.round(v * 1e12);
+  const pv = arr.map(([, n]) => mannWhitney(idxA.map((j) => tidy(n.row[j])), idxB.map((j) => tidy(n.row[j]))).p);
   const q = bh(pv);
   return arr.map(([id, n], k) => {
     const a = idxA.map((j) => n.row[j]), b = idxB.map((j) => n.row[j]);

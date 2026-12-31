@@ -7,9 +7,11 @@ import { hitDirection } from '../../lib/methods/da';
 import { mean, variance, tTwoSided, bh } from '../../lib/stats/stats';
 import { calibration, predictionInterval } from '../../lib/methods/explorers';
 import type { MetaRow } from '../../lib/methods/meta';
+import { isMissing } from '../../lib/core/missing';
 import NoGroups from '../compare/NoGroups';
 import { canTest } from '../compare/RunTests';
 import { sides } from '../compare/wording';
+import { levelName } from '../explore/names';
 
 const LOOK_UP = { 'NCBI Taxonomy': 'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=', PubMed: 'https://pubmed.ncbi.nlm.nih.gov/?term=', BacDive: 'https://bacdive.dsmz.de/search?search=' };
 
@@ -49,12 +51,12 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
       {i >= 0 && <p className="lede">{p.lineage[i].join(' › ')}</p>}
       <div className="fields">
         <Field label="Search"><input className="input" type="search" value={query} onChange={(e) => { search(e.target.value); choose(''); }} /></Field>
-        <Field label={query ? `Taxon (${hits.length} found)` : 'Taxon'}><select value={name ?? ''} disabled={!hits.length} onChange={(e) => choose(e.target.value)}>{hits.map((t, k) => <option key={k}>{t}</option>)}</select></Field>
+        <Field label={query ? `Taxon (${hits.length} found)` : 'Taxon'}><select value={name ?? ''} disabled={!hits.length} onChange={(e) => choose(e.target.value)}>{hits.map((t, k) => <option key={k} value={t}>{t}</option>)}</select></Field>
         {name && <button className="btn" aria-pressed={selected.has(name)} onClick={() => ctx.toggle(name)}>{selected.has(name) ? 'Remove from selected taxa' : 'Add to selected taxa'}</button>}
       </div>
       {own.length > 0 && <div className="row"><span className="lbl">Your selected taxa</span><div className="taglist">{own.map((t) => <button key={t} className={'chip' + (t === name ? ' on' : '')} aria-pressed={t === name} onClick={() => open(t)}>{t}</button>)}</div></div>}
       {i < 0 ? <Empty text="No taxon left after the filters matches this search."><button className="btn" onClick={() => search('')}>Clear the search</button><button className="btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></Empty> : <>
-        <div className="grid3" style={{ marginTop: 18 }}>{[...ctx.groups].map(([g, idx]) => <div key={g} className="stat"><b>{fmtPct(mean(idx.map((j) => p.rel[i][j])))}</b><span>mean in {g} ({idx.length} samples), present in {fmtPct(idx.filter((j) => p.rel[i][j] > 0).length / idx.length)}</span></div>)}</div>
+        <div className="grid3" style={{ marginTop: 18 }}>{[...ctx.groups].map(([g, idx]) => <div key={g} className="stat"><b>{fmtPct(mean(idx.map((j) => p.rel[i][j])))}</b><span>mean in {isMissing(g) ? `${idx.length} sample${idx.length === 1 ? '' : 's'} without a value` : `${g} (${idx.length} sample${idx.length === 1 ? '' : 's'})`}, present in {fmtPct(idx.filter((j) => p.rel[i][j] > 0).length / idx.length)}</span></div>)}</div>
         <p className="small muted">Look it up in {Object.entries(LOOK_UP).map(([label, url], k, all) => <span key={label}>{k ? (k === all.length - 1 ? ' or ' : ', ') : ''}<a target="_blank" rel="noreferrer" href={url + encodeURIComponent(name)}>{label}</a></span>)}. The site receives the name of the taxon.</p>
       </>}
     </section>
@@ -64,10 +66,10 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
           tools={<select value={time} aria-label="Order samples by" onChange={(e) => setTime(e.target.value)}><option value="">Highest first</option>{ds.metaFields.map((f) => <option key={f} value={f}>Ordered by {f}</option>)}</select>}
           onCsv={() => download('profile.tsv', toTsv(['sample', 'group', time || 'order_field', name], data.map((r) => [r.s, r.group, r.time, r.v])))}>
           <ProfileBars ctx={ctx} name={name} data={data} />
-          {ctx.levels.length > 1 && <div className="legend">{ctx.levels.map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{g}</span>)}</div>}
+          {ctx.levels.length > 1 && <div className="legend">{ctx.levels.map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{levelName(g)}</span>)}</div>}
         </Figure>
         <details><summary>Leave single samples out of the analysis</summary><div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Group</th>{time && <th>{time}</th>}<th>Abundance</th><th data-nosort><span className="sr-only">Action</span></th></tr></thead><tbody>
-          {data.slice(0, 200).map((r) => <tr key={r.s}><td>{r.s}</td><td>{r.group}</td>{time && <td>{r.time}</td>}<td>{fmtPct(r.v)}</td><td><button className="btn small" aria-label={'Leave out ' + r.s} onClick={(e) => {
+          {data.slice(0, 200).map((r) => <tr key={r.s}><td>{r.s}</td><td>{levelName(r.group)}</td>{time && <td>{r.time}</td>}<td>{fmtPct(r.v)}</td><td><button className="btn small" aria-label={'Leave out ' + r.s} onClick={(e) => {
             // this row goes away, so the focus moves to its neighbour first
             const row = e.currentTarget.closest('tr'), next = row?.nextElementSibling ?? row?.previousElementSibling;
             next?.querySelector('button')?.focus();
@@ -111,7 +113,7 @@ function ProfileBars({ ctx, name, data }: { ctx: Ctx; name: string; data: { s: s
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="fixed" width={W} role="img" aria-label={'Sample abundances for ' + name}>
       {[0, .5, 1].map((f) => <g key={f} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(f * top)} y2={y(f * top)} /><text x={m.l - 6} y={y(f * top) + 4} textAnchor="end">{f ? fmtPct(f * top) : '0'}</text></g>)}
-      {data.map((r, j) => <rect key={r.s} x={m.l + j * w} y={y(r.v)} width={w * .92} height={y(0) - y(r.v)} fill={ctx.groupColor(r.group)}><title>{[r.s, r.group, r.time, fmtPct(r.v)].filter(Boolean).join(', ')}</title></rect>)}
+      {data.map((r, j) => <rect key={r.s} x={m.l + j * w} y={y(r.v)} width={w * .92} height={y(0) - y(r.v)} fill={ctx.groupColor(r.group)}><title>{[r.s, levelName(r.group), r.time, fmtPct(r.v)].filter(Boolean).join(', ')}</title></rect>)}
       <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{data.length} samples</text>
     </svg>
   );

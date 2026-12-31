@@ -1,9 +1,9 @@
 // Diversity, in three tabs: within samples, between samples, and links to the metadata.
 import { viewOf } from '../../app/navigation';
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
+import { manyDistances, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
 import { useMatrix } from '../../app/useMatrix';
 import { MatrixStatus, DistancePick, depthNote, treeNote, unadjusted, useAlpha } from './diversityControls';
 import { leftText, levelName, pText, subMatrix, testable, testedGroups } from './names';
@@ -17,11 +17,13 @@ import { categoricalFields, rankLabel } from '../../lib/core/process';
 import { repeatedSubjects, repeatsNote } from '../../lib/core/repeats';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
+import { distanceLines } from '../../lib/io/scripts';
 import { leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
-import type { PermResult } from '../../lib/stats/permanova';
+import { arrangements, autoPermutations, groupings, groupsTable, PERMANOVA_SEED, permanovaRows, PERMUTATIONS, permutationsFor, type PermResult, type PermTest } from '../../lib/stats/permanova';
 import { Hint, About, Empty, Figure, Pending, RowButton, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels, PHONE_W, useFigureStyle, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 import { GroupLegend, Mark, PAGE_W, tooWide, widest } from './chart';
 import DispersionTest from './DispersionTest';
+import { useRan } from './diversityRuns';
 import AssocTests from './AssocTests';
 
 /** Alpha diversity, within samples: how rich and even each sample is. */
@@ -73,7 +75,7 @@ function Distances({ ctx, title, children }: { ctx: Ctx; title: string; children
   const [, redraw] = useState(0);
   const n = proc.samples.length;
   if (n < 3) return <div className="card"><h2>{title}</h2><Empty text="Distances between samples need at least three samples." /></div>;
-  if ((n > 500 || n * proc.taxa.length > 5_000_000) && accepted !== id) return (
+  if (manyDistances(n, proc.taxa.length) && accepted !== id) return (
     <div className="card">
       <h2>{title}</h2>
       <Empty text={<>Pairwise distances for {n} samples require at least {Math.ceil(n ** 2 * 8 / 2**20)} MiB per matrix. Filtering samples first reduces memory use.</>}>
@@ -83,6 +85,27 @@ function Distances({ ctx, title, children }: { ctx: Ctx; title: string; children
   );
   return <>{children}</>;
 }
+
+/** The number of permutations, shared by the PERMANOVA and dispersion tests of all pages. */
+function PermutationPick({ ctx, test }: { ctx: Ctx; test: PermTest }) {
+  const auto = autoPermutations(test, ctx.proc.samples.length);
+  return (
+    <select className="input" value={ctx.st.permutations ?? ''} onChange={(e) => ctx.setSt({ permutations: +e.target.value || undefined })} aria-label="Permutations">
+      <option value="">Automatic: {auto} permutations</option>
+      {PERMUTATIONS.map((v) => <option key={v} value={v}>{v} permutations</option>)}
+    </select>
+  );
+}
+/** Four significant digits, without an exponent for a large value. */
+const sig4 = (x: number) => (Math.abs(x) >= 9999.5 && Number.isFinite(x) ? x.toFixed(0) : x.toPrecision(4));
+const sigPct = (x: number) => (Number.isFinite(x) ? `${sig4(x * 100)}%` : '–');
+/** A permutation p-value with all its digits (at most 1 in 10,000). */
+const permP = (p: number) => (Number.isNaN(p) ? '–' : p.toFixed(4));
+/** "p = 0.0020 = (1 + 1)/(999 + 1)" */
+const permText = (p: number, perms: number) => `p = ${permP(p)} = (${Math.round(p * (perms + 1)) - 1} + 1)/(${perms} + 1)`;
+/** Said where the samples can be arranged in fewer ways than there are permutations; `ways` from lib/stats/permanova */
+const fewWays = (ways: number, perms: number, within = '') => (ways > perms ? '' : ` With these samples only ${ways} different arrangements exist${within}, so p can hardly fall below 1/${ways}; more permutations do not change this.`);
+const saveTable = (name: string, res: PermResult, o: Parameters<typeof permanovaRows>[1]) => { const { header, rows } = permanovaRows(res, o); download(name, toTsv(header, rows)); };
 
 function Alpha({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
@@ -98,6 +121,7 @@ function Alpha({ ctx }: { ctx: Ctx }) {
     const p2 = pair ? mannWhitney(ctx.idxA.map((j) => alpha[m][j]), ctx.idxB.map((j) => alpha[m][j])).p : NaN;
     return [m, { kw: kw.p, pair: p2 }];
   })), [alpha, tested, levels]);
+  useRan(ctx, 'alpha', pair || testable(tested));
 
   const vals = alpha[metric];
   // many groups take the whole width, and the table of tests goes below
@@ -163,11 +187,19 @@ function Alpha({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** The distance of the ordination and the tests is part of the settings, so sessions, links and the archive keep it. */
+function useTestDistance(ctx: Ctx): [Distance, (d: Distance) => void] {
+  const set = useRef(ctx.setSt);
+  set.current = ctx.setSt;
+  return [ctx.st.distance ?? 'Bray–Curtis', useCallback((distance: Distance) => set.current({ distance }), [])];
+}
+
 function Beta({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, levels, groups } = ctx;
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [dist, setDist] = useTestDistance(ctx);
   const matrix = useMatrix(ctx.div, dist);
+  const perms = permutationsFor(ctx.st, 'groups', proc.samples.length);
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
   const [method, setMethod] = useState<'pcoa' | 'nmds'>('pcoa');
   const [cover, setCover] = useState<Cover>('hulls');
@@ -176,7 +208,8 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const D = matrix.data;
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, groups]);
   const pc = useTask('ordination', () => D ? { D, k: 3 } : null, JSON.stringify([idOf(D), 3]), { cache: true });
-  const pmTask = useTask('permanova', () => D && testable(tested) ? { D: subMatrix(D, tested.keep), labels: tested.labels, perms: 999 } : null, JSON.stringify([idOf(D), tested.keep, tested.labels]), { cache: true });
+  const pmTask = useTask('permanova', () => D && testable(tested) ? { D: subMatrix(D, tested.keep), labels: tested.labels, perms } : null, JSON.stringify([idOf(D), tested.keep, tested.labels, perms]), { cache: true });
+  useRan(ctx, 'permanova', Number.isFinite(pmTask.data?.p));
   const nm = useTask('nmds', () => D && method === 'nmds' ? { D, k: dims === '3d' ? 3 : 2 } : null, JSON.stringify([idOf(D), method, dims]), { cache: true });
   // until NMDS has a result (or if it failed) the PCoA is plotted, and everything is labelled as PCoA
   const isN = method === 'nmds' && !!nm.data, name = `${isN ? 'nmds' : 'pcoa'}_${dist}`;
@@ -214,10 +247,11 @@ function Beta({ ctx }: { ctx: Ctx }) {
   return (
     <div className={levels.length > 1 ? 'split' : undefined}>
     <Figure title={isN ? 'Beta diversity (NMDS)' : 'Beta diversity (PCoA)'} name={name}
-      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress{in3 ? ' in three dimensions' : ''} = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : !res.pm ? (pmTask.error || 'PERMANOVA needs at least two groups and more samples than groups.') : Number.isNaN(res.pm.p) || Number.isNaN(res.pm.F) ? 'PERMANOVA cannot be computed: the tested samples all have the same profile.' : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>{all && ` across all ${all} groups (${tested.levels.map((l) => `${l} ${groups.get(l)!.length}`).join(', ')})`}: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, {pText(res.pm.p)}.{all && <> For one pair, see <button type="button" className="link-btn" onClick={() => ctx.goto('groups')}>{viewOf('groups').label}</button>.</>}{notAdjusted}{notAdjusted && ctx.design!.d.terms[0].name === ctx.st.groupField && <> The <button type="button" className="link-btn" onClick={() => ctx.open({ tab: 'drivers', section: 'PERMANOVA for the design' })}>PERMANOVA for the design</button> takes this into account.</>}</>}{leftText(tested, ctx.st.groupField)}{coverText(cover)}</>}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress{in3 ? ' in three dimensions' : ''} = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label={`PERMANOVA (${perms} permutations)`} progress={pmTask.progress} onCancel={pmTask.cancel} compact /> : !res.pm ? (pmTask.error || (testable(tested) && <>PERMANOVA has no result yet. <button type="button" className="link-btn" onClick={pmTask.run}>Start the test</button></>) || 'PERMANOVA needs at least two groups and more samples than groups.') : Number.isNaN(res.pm.p) || Number.isNaN(res.pm.F) ? 'PERMANOVA cannot be computed: the tested samples all have the same profile.' : <>PERMANOVA ({perms} permutations) on <b>{ctx.st.groupField}</b>{all && ` across all ${all} groups (${tested.levels.map((l) => `${l} ${groups.get(l)!.length}`).join(', ')})`}: pseudo-F = {sig4(res.pm.F)}, R² = {sigPct(res.pm.R2)}, {permText(res.pm.p, perms)}.{fewWays(groupings(tested.labels), perms)}{all && <> For one pair, see <button type="button" className="link-btn" onClick={() => ctx.goto('groups')}>{viewOf('groups').label}</button>.</>}{notAdjusted}{notAdjusted && ctx.design!.d.terms[0].name === ctx.st.groupField && <> The <button type="button" className="link-btn" onClick={() => ctx.open({ tab: 'drivers', section: 'PERMANOVA for the design' })}>PERMANOVA for the design</button> takes this into account.</>}</>}{leftText(tested, ctx.st.groupField)}{coverText(cover)}</>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <Seg value={method} options={[{ value: 'pcoa', label: 'PCoA' }, { value: 'nmds', label: 'NMDS' }]} onChange={setMethod} />
+        {testable(tested) && <PermutationPick ctx={ctx} test="groups" />}
         {has3 && <DimsPick value={dims} onChange={setDims} />}
         <CoverPick value={cover} onChange={setCover} />
         {!isN && !in3 && res.pc.explained.length >= 3 && <Seg value={axes} options={[{ value: '12', label: 'Axes 1, 2' }, { value: '13', label: '1, 3' }, { value: '23', label: '2, 3' }]} onChange={setAxes} />}
@@ -242,6 +276,10 @@ function Beta({ ctx }: { ctx: Ctx }) {
           {centres((idx) => ({ x: x(d3.mean(idx, (j) => pts[j][ax]) ?? 0), y: y(d3.mean(idx, (j) => pts[j][ay]) ?? 0) }), frame)}
         </svg>}
         {levels.length > 1 && <GroupLegend ctx={ctx} marks />}
+        <div className="row" role="group" aria-label="Tables with full precision" style={{ marginTop: 8 }}>
+          <button className="btn small" onClick={() => download(`distance_matrix_${dist}.tsv`, new Blob(distanceLines(proc.samples, D, dist).map((l) => l + '\n'), { type: 'text/plain' }))}>Distance matrix (TSV)</button>
+          {res.pm && Number.isFinite(res.pm.p) && <button className="btn small" onClick={() => saveTable(`permanova_${dist}.tsv`, groupsTable(subMatrix(D, tested.keep), tested.labels, ctx.st.groupField, res.pm!, perms), { distance: dist, samples: tested.keep.length })}>PERMANOVA table (TSV)</button>}
+        </div>
     </Figure>
     {levels.length > 1 && <DispersionTest ctx={ctx} D={D} distance={dist} />}
     </div>
@@ -383,30 +421,34 @@ function TreeView({ ctx, proc, dist, setDist, link, setLink, layout, setLayout, 
  * covariates enter before the variable of interest, so its row is adjusted for them (lib/stats/permanova). */
 function DesignPermanova({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [dist, setDist] = useTestDistance(ctx);
   const matrix = useMatrix(ctx.div, dist);
-  const des = ctx.design!;
+  const des = ctx.design!, n = proc.samples.length, perms = permutationsFor(ctx.st, 'design', n);
   const block = des.d.terms.find((t) => t.type === 'block');
   const task = useTask('permanovaDesign', () => {
     const D = matrix.data;
     if (!D) return null;
     const blocks = block ? des.d.samples.map((j) => ds.metadata[proc.samples[j]]?.[block.name] ?? '') : undefined;
-    return { D, design: des.d, perms: proc.samples.length > 300 ? 199 : 999, blocks };
-  }, JSON.stringify([idOf(matrix.data), dist, idOf(des.d), idOf(proc)]), { cache: true });
+    return { D, design: des.d, perms, blocks };
+  }, JSON.stringify([idOf(matrix.data), dist, idOf(des.d), idOf(proc), perms]), { cache: true });
+  useRan(ctx, 'permanovaDesign', !!task.data?.rows.some((r) => Number.isFinite(r.p)));
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} title="PERMANOVA for the design" />;
   const res = task.data;
-  if (!res) return <><h2>PERMANOVA for the design</h2>{task.error && <div className="note">{task.error}</div>}<Pending task={task} label="PERMANOVA for the design" /></>;
+  if (!res) return <><h2>PERMANOVA for the design</h2><div className="row"><PermutationPick ctx={ctx} test="design" /></div><Pending task={task} label="PERMANOVA for the design" /></>;
+  const within = block && des.d.samples.map((j) => ds.metadata[proc.samples[j]]?.[block.name] ?? '');
+  const own = des.d.terms.filter((t) => t !== block).flatMap((t) => t.cols), few = fewWays(arrangements(des.d.X.map((r) => own.map((c) => r[c]).join()), within), res.permutations, block && ` within ${block.name}`);
   const main = res.main, covariates = res.rows.map((r) => r.term).filter((t) => t !== main);
   return (
     <>
       <div className="figure-head">
         <div>
           <h2>PERMANOVA for the design</h2>
-          <p className="lede">{covariates.length ? <>The covariates are fitted before the variable of interest: <code>{res.formula}</code> (sequential sums of squares, as vegan::adonis2 with by = "terms"). So <b>{main}</b> is adjusted for {covariates.join(', ')}. Each covariate is adjusted only for the ones listed before it.</> : <>Sums of squares for <code>{res.formula}</code>, as vegan::adonis2.</>}{block ? <> Permutations within <b>{block.name}</b> (paired / repeated design).</> : ''} {res.permutations} permutations.</p>
+          <p className="lede">{covariates.length ? <>The covariates are fitted before the variable of interest: <code>{res.formula}</code> (sequential sums of squares, as vegan::adonis2 with by = "terms"). So <b>{main}</b> is adjusted for {covariates.join(', ')}. Each covariate is adjusted only for the ones listed before it.</> : <>Sums of squares for <code>{res.formula}</code>, as vegan::adonis2.</>}{block ? <> Permutations within <b>{block.name}</b> (paired / repeated design).</> : ''} {res.permutations} permutations{!ctx.st.permutations && n > 300 && ' (fewer than the usual 999, because there are more than 300 samples; you can choose more)'}{few ? `.${few}` : `, so the smallest possible p is ${1 / (res.permutations + 1)}.`}</p>
         </div>
         <div className="figure-tools">
           <DistancePick ctx={ctx} value={dist} onChange={setDist} />
-          <button className="btn small" onClick={() => download(`permanova_design_${dist}.tsv`, toTsv(['term', 'Df', 'SumOfSqs', 'R2', 'F', 'p'], [...res.rows.map((r) => [r.term, r.df, r.ss, r.r2, r.F, r.p]), ['Residual', res.residual.df, res.residual.ss, res.residual.r2, '', ''], ['Total', res.total.df, res.total.ss, 1, '', '']]))}>TSV</button>
+          <PermutationPick ctx={ctx} test="design" />
+          <button className="btn small" onClick={() => saveTable(`permanova_design_${dist}.tsv`, res, { distance: dist, samples: des.d.samples.length, strata: block?.name })}>TSV</button>
         </div>
       </div>
       <PermTable res={res} adjusted={covariates.length > 0} />
@@ -421,8 +463,8 @@ function PermTable({ res, adjusted }: { res: PermResult; adjusted: boolean }) {
       <table className="data">
         <thead><tr><th>Term</th><th>Df</th><th>Sum of squares</th><th>R²</th><th>F</th><th>p</th></tr></thead>
         <tbody>
-          {rows.map((r) => <tr key={r.term}><td><b>{r.term}</b>{adjusted && r.term === res.main && <span className="muted"> adjusted for the covariates</span>}</td><td>{r.df}</td><td>{r.ss.toFixed(4)}</td><td>{(r.r2 * 100).toFixed(2)}%</td><td>{r.F.toFixed(3)}</td><td style={{ fontWeight: r.p < 0.05 ? 700 : 400 }}>{fmtP(r.p)}</td></tr>)}
-          <tr><td>Residual</td><td>{res.residual.df}</td><td>{res.residual.ss.toFixed(4)}</td><td>{(res.residual.r2 * 100).toFixed(2)}%</td><td /><td /></tr>
+          {rows.map((r) => <tr key={r.term}><td><b>{r.term}</b>{adjusted && r.term === res.main && <span className="muted"> adjusted for the covariates</span>}</td><td>{r.df}</td><td>{r.ss.toFixed(4)}</td><td>{sigPct(r.r2)}</td><td>{sig4(r.F)}</td><td style={{ fontWeight: r.p < 0.05 ? 700 : 400 }}>{permP(r.p)}</td></tr>)}
+          <tr><td>Residual</td><td>{res.residual.df}</td><td>{res.residual.ss.toFixed(4)}</td><td>{sigPct(res.residual.r2)}</td><td /><td /></tr>
           <tr><td>Total</td><td>{res.total.df}</td><td>{res.total.ss.toFixed(4)}</td><td>100%</td><td /><td /></tr>
         </tbody>
       </table>
@@ -438,11 +480,13 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useState<Distance>('Bray–Curtis');
   const matrix = useMatrix(ctx.div, dist);
   // the smallest p-value a permutation test can give is 1 / (permutations + 1)
-  const perms = proc.samples.length > 300 ? 99 : proc.samples.length > 120 ? 199 : 499, floor = 1 / (perms + 1);
+  const n = proc.samples.length, perms = permutationsFor(ctx.st, 'fields', n), floor = 1 / (perms + 1);
+  // many permutations of a large table take long, so they start with a button
+  const auto = !ctx.st.permutations || n * n * perms * ds.metaFields.length < 5e9;
   // one single-term PERMANOVA per metadata field, in a worker with progress
   const task = useTask('varianceExplained', () => !matrix.data ? null : ({
     D: matrix.data, samples: proc.samples, metadata: ds.metadata, fields: ds.metaFields, perms,
-  }), JSON.stringify([idOf(matrix.data), dist, idOf(proc), ds.metaFields]), { cache: true });
+  }), JSON.stringify([idOf(matrix.data), dist, idOf(proc), ds.metaFields, perms]), { auto, cache: true });
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} title="Variance explained by metadata" />;
   const rows = (task.data ?? []).filter((r) => Number.isFinite(r.r2));
   if (task.error) return <><h2>Variance explained by metadata</h2><div className="note" role="alert">{task.error} <button className="btn small" onClick={task.run}>Try again</button></div></>;
@@ -453,9 +497,9 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const x = lin(0, maxR * 1.1, m.l, W - m.r);
   return (
     <Figure title="Variance explained by metadata" name={`variance_explained_${dist}`}
-      subtitle={<>Share of the variation between samples ({dist}) that each variable explains on its own; overlapping effects are counted more than once. <Hint>Single-term PERMANOVA R², as in Falony et al. 2016. The variables are not adjusted for each other. {perms} permutations, so the smallest possible p is {fmtP(floor)}.</Hint></>}
-      tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
-      onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p', 'permutations'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p, perms])))}>
+      subtitle={<>Share of the variation between samples ({dist}) that each variable explains on its own; overlapping effects are counted more than once. <Hint>Single-term PERMANOVA R², as in Falony et al. 2016. The variables are not adjusted for each other. {perms} permutations, so no p can be smaller than {fmtP(floor)}.</Hint></>}
+      tools={<><DistancePick ctx={ctx} value={dist} onChange={setDist} /><PermutationPick ctx={ctx} test="fields" /></>}
+      onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p', 'permutations', 'seed', 'distance'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p, perms, PERMANOVA_SEED, dist])))}>
       {!task.data ? <Pending task={task} label={`Single-variable PERMANOVA for ${ds.metaFields.length} metadata fields`} />
         : rows.length === 0 ? <Empty text={task.data.length ? 'This cannot be computed: the samples all have the same profile.' : 'The metadata have no variable that can be tested.'} /> : (
         <div className="split">
@@ -477,7 +521,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
         <div>
           <table className="data">
             <thead><tr><th>Variable</th><th>Samples</th><th>R²</th><th>p</th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.field}><td title={r.field}>{trunc(r.field, 22)}</td><td>{r.n}</td><td>{(r.r2 * 100).toFixed(1)}%</td><td style={{ fontWeight: r.p < 0.05 ? 700 : 400 }}>{fmtP(r.p)}</td></tr>)}</tbody>
+            <tbody>{rows.map((r) => <tr key={r.field}><td title={r.field}>{trunc(r.field, 22)}</td><td>{r.n}</td><td>{sigPct(r.r2)}</td><td style={{ fontWeight: r.p < 0.05 ? 700 : 400 }}>{permP(r.p)}</td></tr>)}</tbody>
           </table>
           <p className="small muted">Teal bars: p &lt; 0.05 (* below 0.05{floor < 0.01 && ', ** below 0.01'}).{' '}
             {ctx.design?.d.terms.some((t, k) => k > 0 && t.type !== 'block') ? 'The PERMANOVA for the design, below, has the adjusted effects.' : <>For effects adjusted for covariates, <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>{ctx.design ? 'add covariates to the design formula' : 'add a design formula'}</button>.</>}</p>

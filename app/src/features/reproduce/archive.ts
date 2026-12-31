@@ -4,6 +4,12 @@ import type { Ctx } from '../../app/context';
 import { buildSession } from '../../lib/io/session';
 import { reportStore } from '../../lib/io/report';
 import { download } from '../../lib/io/export';
+import { DISTANCE_FILE, distanceLines } from '../../lib/io/scripts';
+import { isMissing } from '../../lib/core/missing';
+import { manyDistances, nmdsRuns, NMDS_SEED } from '../../lib/stats/diversity';
+import { PERMANOVA_SEED, permanovaFormula, permutationsFor } from '../../lib/stats/permanova';
+import { runTask } from '../../workers/pool';
+import { testsRun } from '../explore/diversityRuns';
 import { differentialTsv } from '../compare/ResultsTable';
 
 export async function makeArchive(files: Record<string,string>, manifest: object) {
@@ -19,6 +25,35 @@ export async function makeArchive(files: Record<string,string>, manifest: object
   return zipSync(buffers,{level: 1});
 }
 
+/** How the diversity pages compute what depends on chance, so that every number can be repeated. */
+export function diversityManifest(ctx: Pick<Ctx, 'st' | 'proc' | 'ds' | 'design' | 'groups' | 'div'>) {
+  const { st, proc, ds, design, groups, div } = ctx;
+  const distance = st.distance ?? 'Bray–Curtis', n = proc.samples.length, available = div.distances.includes(distance);
+  const levels = [...groups].filter(([l, idx]) => !isMissing(l) && idx.length), grouped = levels.reduce((s, [, idx]) => s + idx.length, 0);
+  const tested = !!st.groupField && levels.length > 1 && levels.length < grouped;
+  const chosen = st.permutations ? 'user' : 'automatic';
+  const same = { distance, seed: PERMANOVA_SEED, permutationsChosenBy: chosen };
+  const overall = tested ? { ...same, grouping: st.groupField, groups: levels.map(([l]) => l), samples: grouped, permutations: permutationsFor(st, 'groups', n), strata: null } : null;
+  return {
+    resultsSeen: testsRun(ctx), distance, distanceMatrix: !available || n < 3 || manyDistances(n, proc.taxa.length) ? null : DISTANCE_FILE,
+    ...(distance.includes('UniFrac') ? { tree: div.phylo?.kind ?? null } : {}),
+    permanova: available ? overall : null, permdisp: available ? overall : null,
+    permanovaDesign: available && design ? { ...same, formula: permanovaFormula(design.d), samples: design.d.samples.length, permutations: permutationsFor(st, 'design', n), strata: st.design?.block || null } : null,
+    varianceExplained: ds.metaFields.length ? { seed: PERMANOVA_SEED, permutations: permutationsFor(st, 'fields', n), permutationsChosenBy: chosen } : null,
+    pairwisePermanova: tested && levels.length > 2 ? { permutations: permutationsFor(st, 'groups', n), permutationsChosenBy: chosen, seeds: '7 + 31 i + j for the pair of groups i < j, counted from 0 in the order of the samples' } : null,
+    rarefaction: st.normalisation === 'rarefy' && !proc.isRelative ? { seed: 42, depth: Math.min(...proc.depth) } : null,
+    nmds: { seed: NMDS_SEED, randomStarts: nmdsRuns(n).tries, maxIterations: nmdsRuns(n).iters, extraStart: 'PCoA' },
+    pValue: '(b + 1)/(m + 1): b of the m permutations have a pseudo-F of at least F - 1e-8 max(1, F), where F is the observed one (PERMDISP: F - 1.49e-8)',
+    shuffle: {
+      generator: 'mulberry32, one number u in [0, 1) per swap',
+      method: 'Fisher-Yates: for i from the last position to 1 (counted from 0), swap positions i and floor(u (i + 1))',
+      samples: 'in the order of the distance matrix, without those that lack a value',
+      permanova: 'the group labels are shuffled again and again, each time from the last arrangement; PERMDISP does so with the residuals',
+      permanovaDesign: 'each permutation starts from the original order and shuffles one block after the other, in the order of their first samples; row i of the model then gets the sample at position i',
+    },
+  };
+}
+
 export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, includeFigures: boolean) {
   const {dsAll, st, proc, da, palette, lists, selected} = ctx;
   const session = buildSession({ds:dsAll, st, tab:'code', selected, lists, palette, snapshots:ctx.snapshots});
@@ -27,6 +62,7 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
   const excluded = dsAll.samples.filter(s => !retained.has(s)).map(s => ({
     sample:s, reason: !included.has(s) ? 'subset or exclusion' : st.normalisation==='absolute' && !(ctx.ds.sampleLoad?.[s]! > 0) ? 'missing or invalid load' : 'depth or empty after filtering'
   }));
+  const diversity = diversityManifest(ctx);
   const files: Record<string,string> = {
     ...scripts,
     'analysis.madame.json': JSON.stringify(session),
@@ -43,9 +79,16 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
       'Settings history covers at most 100 states since the dataset last changed in this tab.',
       'Pinned figures are snapshots and may reflect earlier settings. Check the figure index.',
       'The session omits external backend state and separate meta-analysis studies.',
+      ...(diversity.distanceMatrix ? [`${DISTANCE_FILE} holds the ${diversity.distance} distances between all samples, with full precision.`]
+        : ['There is no distance matrix, because it was not available or the table is very large. The Beta diversity page can export it.']),
+      'The manifest names the distance, permutations, seeds and shuffling of the diversity tests, whether or not you have opened them (resultsSeen lists those with a result for the current settings). Pages with a distance of their own name it in their tables.',
       'The manifest hashes extracted file bytes, not original upload bytes.'
     ].join('\n')
   };
+  if (diversity.distanceMatrix) {
+    const kind = diversity.distance;
+    files[DISTANCE_FILE] = distanceLines(proc.samples, await runTask('matrix', { src: ctx.div.source(kind), kind }).promise, kind).join('\n');
+  }
   if (da) {
     files['differential.json'] = JSON.stringify(da);
     files['differential_results.tsv'] = differentialTsv(ctx, da);
@@ -68,7 +111,7 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
     design:ctx.design?.d.formula, differentialIncluded:!!da, seeds:{
       rarefaction:st.normalisation === 'rarefy' && !proc.isRelative ? 42 : null,
       aldexLike:da?.[0]?.methods.aldex || da?.[0]?.methods.aldex_glm ? 11 : null
-    }, methods:da?.length ? Object.keys(da[0].methods) : [],
+    }, diversity, methods:da?.length ? Object.keys(da[0].methods) : [],
     serverRun:ctx.rResults?.key === ctx.analysisKey && ctx.rResults.include ? ctx.rResults.ran : null
   });
   download('MADAME-analysis.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));

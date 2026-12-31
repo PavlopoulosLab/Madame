@@ -2,6 +2,8 @@
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import type { Dataset } from '../../lib/core/types';
+import { isMissing } from '../../lib/core/missing';
+import { levelName } from '../explore/names';
 import { download, toTsv } from '../../lib/io/export';
 import { median } from '../../lib/stats/stats';
 import { Figure, PHONE_W, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useNarrow } from '../../ui';
@@ -16,7 +18,7 @@ export default function Proviruses({ ctx }: { ctx: Ctx }) {
   const rows = useMemo(() => ds.samples.map((s, j) => {
     let tot = 0, pro = 0, active = 0;
     ds.features.forEach((f, i) => { const c = ds.counts[i][j]; tot += c; if (v[f]?.provirus) { pro += c; if (act?.[f]?.active) active += c; } });
-    return { s, g: ds.metadata[s]?.[ctx.st.groupField] ?? '', frac: tot ? pro / tot : 0, act: tot ? active / tot : 0 };
+    return { s, g: isMissing(ds.metadata[s]?.[ctx.st.groupField]) ? 'NA' : ds.metadata[s][ctx.st.groupField], frac: tot ? pro / tot : 0, act: tot ? active / tot : 0 };
   }), [ds, v, act, ctx.st.groupField]);
   const nPro = ds.features.filter((f) => v[f]?.provirus).length;
   const levels = ctx.levels.filter((l) => rows.some((r) => r.g === l));
@@ -38,7 +40,7 @@ export default function Proviruses({ ctx }: { ctx: Ctx }) {
                 <line x1={cx - bw * 0.25} x2={cx + bw * 0.25} y1={y(med)} y2={y(med)} stroke={col} strokeWidth={3} />
                 {vals.map((r, i) => <circle key={r.s} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(r.frac)} r={3.5} fill={col} fillOpacity={0.6} onMouseMove={(e) => showTip(e, `<b>${esc(r.s)}</b><br>proviral ${fmtPct(r.frac)}${act ? `, active ${fmtPct(r.act)}` : ''}`)} onMouseLeave={hideTip} />)}
                 {act && vals.map((r, i) => r.act > 0 ? <circle key={'a' + r.s} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(r.act)} r={2.6} fill="var(--ink)" /> : null)}
-                <text x={cx} y={H - 16} textAnchor="middle" fontSize={12}>{trunc(l, 16)}</text>
+                <text x={cx} y={H - 16} textAnchor="middle" fontSize={12}>{trunc(levelName(l), 16)}</text>
               </g>
             );
           })}

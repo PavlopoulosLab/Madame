@@ -57,13 +57,20 @@ export default function RBackend({ ctx }: { ctx: Ctx }) {
       covariates, block, alpha: st.alpha, methods: picked,
     };
     setJob({ id: '', status: 'submitting' });
-    const r = await fetch('./api/v1/r/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json();
-    if (!r.ok) { setJob({ id: '', status: 'error', error: j.error }); return; }
+    const lost = () => { if (timer.current) clearInterval(timer.current); setJob({ id: '', status: 'error', error: 'The MADAME server could not be reached, or it no longer has this job. Try again.' }); };
+    let j: { id: string; status: string; position?: number; error?: string };
+    try {
+      const r = await fetch('./api/v1/r/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      j = await r.json();
+      if (!r.ok) { setJob({ id: '', status: 'error', error: j.error ?? `The server answered ${r.status}.` }); return; }
+    } catch { lost(); return; }
     const key = ctx.analysisKey;
     setJob({ id: j.id, status: j.status, position: j.position });
+    let missed = 0;
     timer.current = window.setInterval(async () => {
-      const s = await (await fetch(`./api/v1/r/jobs/${j.id}`)).json();
+      const s = await fetch(`./api/v1/r/jobs/${j.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (!s?.status) { if (++missed >= 3) lost(); return; } // one lost answer is no reason to give up
+      missed = 0;
       setJob(s);
       if (s.status === 'done' || s.status === 'error') {
         if (timer.current) clearInterval(timer.current);

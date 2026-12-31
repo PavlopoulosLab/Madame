@@ -9,7 +9,7 @@ import { depthNames } from './names';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { PAGE_W, textWidth, thinRim } from './chart';
-import { About, Figure, Seg, diverging, esc, fitName, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc, SubTabs } from '../../ui';
+import { About, DIV_SCALES, Figure, Seg, activeScales, diverging, esc, fitName, fmtP, fmtPct, groupText, hideTip, placeLabels, showTip, trunc, SubTabs } from '../../ui';
 
 export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
@@ -55,6 +55,10 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   const width = d3.scaleSqrt().domain([0, 1]).range([0.6, 14]);
   const nodes = laid.descendants().filter((n) => n.depth > 0);
   const NS = '#94A3B8';
+  // the words and the colours of the names follow the diverging scale that is chosen
+  const scale = activeScales().div, usual = scale === 'madame';
+  const [low, high] = usual ? ['green', 'red'] : DIV_SCALES[scale].label.toLowerCase().split(' ↔ ');
+  const ink = (up: boolean) => (usual ? (up ? 'var(--coral-ink)' : 'var(--teal)') : groupText(diverging(up ? 1 : -1)));
   const col = (s: TreeNodeStat) => (s.id === '__root' || s.q >= st.alpha ? NS : diverging(s.log2fc / lim));
 
   // Names. The leaves come first, in the order significant, then abundant, as far apart as their text needs; the inner
@@ -82,7 +86,7 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   return (
     <div className="card">
       <Figure title="Differential heat tree" name="heat_tree"
-        subtitle={<>Every rank at once, {ranks[0].toLowerCase()} {layout === 'radial' ? 'in the centre' : 'at the top'}: <b style={{ color: 'var(--coral-ink)' }}>red</b> is higher in {st.groupB}, <b style={{ color: 'var(--teal)' }}>green</b> higher in {st.groupA}, grey not significant (Wilcoxon, FDR ≥ {st.alpha}). A larger circle is a more abundant taxon.{left > 0 && ` ${left} names do not fit; point at a circle to read it.`}</>}
+        subtitle={<>Every rank at once, {ranks[0].toLowerCase()} {layout === 'radial' ? 'in the centre' : 'at the top'}: <b style={{ color: ink(true) }}>{high}</b> is higher in {st.groupB}, <b style={{ color: ink(false) }}>{low}</b> higher in {st.groupA}, grey not significant (Wilcoxon, FDR ≥ {st.alpha}). A larger circle is a more abundant taxon.{left > 0 && ` ${left} name${left === 1 ? ' does' : 's do'} not fit; point at a circle to read it.`}</>}
         tools={<>
           <Seg value={layout} options={[{ value: 'radial', label: 'Radial' }, { value: 'tidy', label: 'Tree' }]} onChange={setLayout} />
           <Seg value={labels} options={[{ value: 'sig', label: 'Label hits' }, { value: 'all', label: 'All labels' }, { value: 'none', label: 'No labels' }]} onChange={setLabels} />
@@ -108,7 +112,7 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
             const deg = layout === 'radial' ? (n.x * 180) / Math.PI - 90 : 90;
             const flip = layout === 'radial' && n.x > Math.PI;
             return <text key={'t' + s.id} transform={`translate(${x},${y}) rotate(${deg}) translate(${off},0) rotate(${flip ? 180 : 0})`} textAnchor={flip ? 'end' : 'start'} dy="0.32em" fontSize={12}
-              fontWeight={isSig(s) ? 700 : 400} style={{ ...halo, fill: isSig(s) ? (s.log2fc > 0 ? 'var(--coral-ink)' : s.log2fc < 0 ? 'var(--teal)' : undefined) : undefined }}>{rimName(n)}</text>;
+              fontWeight={isSig(s) ? 700 : 400} style={{ ...halo, fill: isSig(s) ? (s.log2fc ? ink(s.log2fc > 0) : undefined) : undefined }}>{rimName(n)}</text>;
           })}
           {inner.map((l) => <g key={'t' + l.key} style={{ pointerEvents: 'none' }}>
             {l.moved && <line x1={l.px} y1={l.py} x2={l.anchor === 'start' ? l.x - 2 : l.x + 2} y2={l.y - 4} stroke="var(--muted)" strokeWidth={0.8} />}

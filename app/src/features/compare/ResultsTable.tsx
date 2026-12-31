@@ -29,9 +29,9 @@ const oddsNames = (methods: MethodDef[]) => methods.filter((m) => m.inEffect ===
 /** a sentence for figures that draw every method on the log2 fold change scale */
 export const oddsNote = (methods: MethodDef[]) => (oddsNames(methods) && ` ${oddsNames(methods)}: change in the odds of finding the taxon (a log odds ratio), cut off where it exceeds this scale.`);
 
-export const differentialTsv = ({ contrast, methods }: Ctx, da: DARow[]) => toTsv(
+export const differentialTsv = ({ contrast, methods, st }: Ctx, da: DARow[]) => toTsv(
   ['taxon', 'lineage', `mean_${contrast.a}`, `mean_${contrast.b}`, 'prevalence', ...methods.flatMap((m) => [effectColumn(m), `${m.short}_p`, `${m.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_rho', 'RRA_q', 'call'],
-  da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rra, r.rraQ, r.call]));
+  da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rra, r.rraQ, hitDirection(r, methods, st.alpha)]));
 /** the whole table as a file, also in the ZIP of the Methods & exports page */
 export const downloadDifferential = (ctx: Ctx, da: DARow[]) => download(`differential_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, differentialTsv(ctx, da));
 

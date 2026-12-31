@@ -90,12 +90,12 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
   const origin = <>
     <Field label="BugSigDB host">
       <select value={host} onChange={(e) => setHost(e.target.value)}>
-        <option value="any">any</option>{lib?.hosts.filter((h) => h !== 'NA').slice(0, 30).map((h) => <option key={h}>{h}</option>)}
+        <option value="any">any</option>{lib?.hosts.filter((h) => h !== 'NA').slice(0, 30).map((h) => <option key={h} value={h}>{h}</option>)}
       </select>
     </Field>
     <Field label="Body site">
       <select value={site} onChange={(e) => setSite(e.target.value)}>
-        <option value="any">any</option>{lib?.sites.filter((h) => h !== 'NA').sort().map((h) => <option key={h}>{h}</option>)}
+        <option value="any">any</option>{lib?.sites.filter((h) => h !== 'NA').sort().map((h) => <option key={h} value={h}>{h}</option>)}
       </select>
     </Field>
   </>;
@@ -288,9 +288,13 @@ function Replication({ ctx, lib, filter, userKeys, calls, conds, setConds }: {
     setMissed(!hit && near && t ? text.trim() : '');
   };
   const rep = useMemo(() => replication(lib, proc.rank, { ...filter, minSignatures: 1 }, conds, proc.taxa, userKeys, calls), [lib, proc, filter.host, filter.site, conds, userKeys, calls]);
-  const shown = rep.filter((r) => r.call !== 'ns' || r.up + r.down >= 3).sort((a, b) => (b.up - b.down) - (a.up - a.down)).slice(0, 40);
+  // at most 40 are drawn: your hits, then the taxa that most signatures report, in either direction
+  const known = rep.filter((r) => r.call !== 'ns' || r.up + r.down >= 3);
+  const shown = [...known].sort((a, b) => Number(b.call !== 'ns') - Number(a.call !== 'ns') || (b.up + b.down) - (a.up + a.down)).slice(0, 40).sort((a, b) => (b.up - b.down) - (a.up - a.down));
   const judged = rep.filter((r) => r.agrees !== null);
   const agree = judged.filter((r) => r.agrees).length;
+  // the studies say what is higher in the condition: with the condition as the reference, every hit of yours points the other way
+  const other = guessConditions(lib, ctx.contrast.a), reversed = !ctx.contrast.numeric && conds.some((c) => other.includes(c)) && !conds.some((c) => guessConditions(lib, ctx.contrast.b).includes(c));
   const W = narrow ? PHONE_W : 760, rh = 20, m = narrow ? { l: 118, r: 72, t: 46, b: 42 } : { l: 230, r: 110, t: 28, b: 42 };
   const H = m.t + shown.length * rh + m.b;
   const maxC = Math.max(1, ...shown.map((r) => Math.max(r.up, r.down)));
@@ -305,10 +309,11 @@ function Replication({ ctx, lib, filter, userKeys, calls, conds, setConds }: {
           onKeyDown={(e) => { if (e.key === 'Enter') pick(query, true); }} /></Field>
         {conds.length > 0 && <div className="taglist" role="group" aria-label="Chosen conditions">{conds.map((i) => <button key={i} type="button" className="btn small" aria-label={`Remove ${lib.conditions[i]}`} title="Remove" onClick={() => { setConds(conds.filter((c) => c !== i)); box.current?.focus(); }}>{trunc(lib.conditions[i], 40)} <span aria-hidden>×</span></button>)}</div>}
       </div>
+      {reversed && <p className="note" role="status">Your hits say what is higher in {ctx.contrast.b}, but the studies say what is higher in the condition, here your reference {ctx.contrast.a}. Compare {ctx.contrast.a} with {ctx.contrast.b} to read the agreement. <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
       {missed && <p className="small muted" role="status">No other condition with three or more signatures contains “{missed}”.</p>}
       <datalist id="bugsigdb-conditions">{open.map((o) => <option key={o.i} value={o.c}>{o.n} signatures</option>)}</datalist>
       {conds.length > 0 && (shown.length === 0 ? <p className="muted">None of your taxa are reported for these conditions.</p> : <div className="sub">
-        <Figure title="Replication in the literature" name="replication_view" subtitle="Bars count the signatures that report a taxon as decreased or increased. The last column is your own result: ✓ agrees with the majority, ✗ does not."
+        <Figure title="Replication in the literature" name="replication_view" subtitle={`Bars count the signatures that report a taxon as decreased or increased. The last column is your own result: ✓ agrees with the majority, ✗ does not.${known.length > shown.length ? ` ${shown.length} of ${known.length} taxa are drawn, your hits first; the table has all.` : ''}`}
           onCsv={() => download('replication.tsv', toTsv(['taxon', 'reported_up', 'reported_down', 'studies', 'your_call', 'agrees'], rep.map((r) => [r.taxon, r.up, r.down, r.studies, r.call, r.agrees === null ? '' : r.agrees ? 'yes' : 'no'])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Replication view" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
           {niceTicks(-maxC, maxC, 6).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{Math.abs(t)}</text></g>)}

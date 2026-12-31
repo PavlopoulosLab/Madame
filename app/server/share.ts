@@ -10,10 +10,10 @@ import { rateLimiter } from './security';
 
 export const SHARE_DIR = resolve(process.env.MADAME_SHARE_DIR || join(process.cwd(), 'server-data', 'shares'));
 export const SHARE_DAYS = Math.max(1, Math.min(365, Number(process.env.MADAME_SHARE_DAYS) || 30));
-export const SHARE_MAX_BYTES = Number(process.env.MADAME_SHARE_MAX_MB || 20) * 1024 * 1024;
+export const SHARE_MAX_BYTES = (Number(process.env.MADAME_SHARE_MAX_MB) || 20) * 1024 * 1024;
 export const SHARE_ENABLED = (process.env.MADAME_SHARE ?? 'on') !== 'off';
 // storage caps across all snapshots: total size and number of files
-const SHARE_TOTAL_BYTES = Number(process.env.MADAME_SHARE_TOTAL_MB || 1024) * 1024 * 1024;
+const SHARE_TOTAL_BYTES = (Number(process.env.MADAME_SHARE_TOTAL_MB) || 1024) * 1024 * 1024;
 const SHARE_MAX_FILES = Number(process.env.MADAME_SHARE_MAX_FILES) || 2000;
 
 // what one address may store per day, so that nobody fills the storage alone

@@ -9,6 +9,7 @@ import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { hitDirection, hitName, requiredVotes, voteThreshold } from '../../lib/methods/da';
 import { PAGE_W, tooWide } from './chart';
+import { levelName } from './names';
 import { Hint, About, Empty, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
 import LabExports from '../network/LabExports';
 import Activity from './Activity';
@@ -46,9 +47,10 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
   // processed function (or level) label → contributing features of the raw table
   const members = useMemo(() => {
     const m = new Map<string, string[]>();
-    ds.features.forEach((f) => { const l = labelAt(ds.taxonomy[f] ?? [], rankIdx).label; (m.get(l) ?? m.set(l, []).get(l)!).push(f); });
-    return m;
-  }, [ds, rankIdx]);
+    ds.features.forEach((f) => { const l = labelAt(ds.taxonomy[f] ?? [], rankIdx).path.join('|'); (m.get(l) ?? m.set(l, []).get(l)!).push(f); });
+    // matched by the whole path: two levels can have one name, and a name can end with something in brackets
+    return new Map(proc.taxa.map((t, i) => [t, m.get(proc.lineage[i].join('|')) ?? []]));
+  }, [ds, proc, rankIdx]);
   const ranked = useMemo(() => {
     const call = new Map(da?.map((r) => [r.taxon, r]) ?? []);
     return proc.taxa.map((t, i) => { const r = call.get(t); return { t, i, mean: proc.rel[i].reduce((a, b) => a + b, 0) / Math.max(1, proc.samples.length), r, hit: r ? hitDirection(r, ctx.methods, st.alpha) : 'ns' }; })
@@ -76,7 +78,7 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
         {more}
         <p className="small muted">{ds.features.length.toLocaleString('en')} features ({types}), shown at the {rankLabel(ds, proc)} level: {proc.taxa.length.toLocaleString('en')} after filtering.{ds.contrib ? ` ${ds.contrib.taxa.length} taxa contribute to them.` : ''}</p>
       </div>
-      {ds.contrib && cur && <Contributions ctx={ctx} label={cur} features={members.get(cur.replace(/ \([^)]*\)$/, '')) ?? members.get(cur) ?? []} />}
+      {ds.contrib && cur && <Contributions ctx={ctx} label={cur} features={members.get(cur) ?? []} />}
       {ds.contrib && <FunctionTaxonExport ctx={ctx} ranked={ranked} members={members} />}
       {offered('activity') && <Activity ctx={ctx} />}
     </>
@@ -140,14 +142,14 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
             return <g key={j}>{series.map((sr) => {
               const v = val(sr.v, j); const y0 = y(acc), y1 = y(acc + v); acc += v;
               return v > 0 ? <rect key={sr.name} x={m.l + k * bw + 0.5} width={Math.max(1, bw - 1)} y={y1} height={Math.max(0, y0 - y1)} fill={sr.color}
-                onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b> (${esc(ctx.sampleGroup(j))})<br>${esc(sr.name)}: ${mode === 'share' ? fmtPct(v) : v.toPrecision(3)}`)} onMouseLeave={hideTip} /> : null;
+                onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b> (${esc(levelName(ctx.sampleGroup(j)))})<br>${esc(sr.name)}: ${mode === 'share' ? fmtPct(v) : v.toPrecision(3)}`)} onMouseLeave={hideTip} /> : null;
             })}</g>;
           })}
           {levels.map((l) => {
             const idx = order.map((j, k) => ({ j, k })).filter(({ j }) => ctx.sampleGroup(j) === l);
             if (!idx.length) return null;
             const x0 = m.l + idx[0].k * bw, x1 = m.l + (idx[idx.length - 1].k + 1) * bw;
-            return <g key={l}><line x1={x0 + 2} x2={x1 - 2} y1={H - m.b + 6} y2={H - m.b + 6} stroke={ctx.groupColor(l)} strokeWidth={4} /><text x={(x0 + x1) / 2} y={H - m.b + 22} textAnchor="middle" fontSize={12}>{trunc(l, 18)}</text></g>;
+            return <g key={l}><line x1={x0 + 2} x2={x1 - 2} y1={H - m.b + 6} y2={H - m.b + 6} stroke={ctx.groupColor(l)} strokeWidth={4} /><text x={(x0 + x1) / 2} y={H - m.b + 22} textAnchor="middle" fontSize={12}>{trunc(levelName(l), 18)}</text></g>;
           })}
         </svg>
         <div className="legend">{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{trunc(s.name, 28)}</span>)}</div>

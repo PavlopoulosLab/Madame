@@ -1,6 +1,6 @@
 # Validation of MADAME's differential-abundance methods
 
-Generated 2026-11-25 by `make_report.R` from the files in `results/`. Reproduce everything with `./run_all.sh`.
+Generated 2026-12-31 by `make_report.R` from the files in `results/`. Reproduce everything with `./run_all.sh`.
 
 MADAME runs four differential-abundance methods in the browser. Two are textbook tests; two ("ALDEx2-like", "LinDA-like") re-implement published R packages in JavaScript. This report compares each browser method with its reference R implementation on the same count tables, using the same code that runs in the app (`app/src/lib/da.ts`).
 

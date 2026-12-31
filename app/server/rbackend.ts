@@ -16,7 +16,7 @@ const ENABLED = (process.env.MADAME_R ?? 'on') !== 'off';
 const RSCRIPT = process.env.MADAME_RSCRIPT || 'Rscript';
 const SCRIPT = resolve(process.env.MADAME_R_SCRIPT || join(process.cwd(), 'server', 'r', 'run_methods.R'));
 const LIBS = process.env.MADAME_R_LIBS ?? (existsSync(resolve(process.cwd(), '..', 'validation', 'Rlib')) ? resolve(process.cwd(), '..', 'validation', 'Rlib') : '');
-const TIMEOUT_MS = Number(process.env.MADAME_R_TIMEOUT_S || 900) * 1000;
+const TIMEOUT_MS = (Number(process.env.MADAME_R_TIMEOUT_S) || 900) * 1000;
 const KEEP_MS = 60 * 60 * 1000;
 const KEEP_BYTES = 200 * 1024 * 1024; // the answers of all finished jobs together
 const R_MEMORY_MB = Number(process.env.MADAME_R_MEMORY_MB) || 4096; // for the data of one job in R
@@ -129,6 +129,7 @@ interface RStatus { available: boolean; reason?: string; methods: { id: string; 
 
 async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: string; status: string; position: number }> {
   const inp: RJobInput = parseJson(body, 'Body must be JSON.');
+  if (!inp || typeof inp !== 'object') throw new ApiError(400, 'Body must be a JSON object.');
   const { taxa, samples, counts, metadata } = inp;
   if (!Array.isArray(taxa) || !Array.isArray(samples) || !Array.isArray(counts) || counts.length !== taxa.length) throw new ApiError(400, 'taxa, samples and counts (taxa × samples) are required.');
   if (taxa.length * samples.length > MAX_CELLS) throw new ApiError(413, `Table too large for the R backend (${taxa.length} × ${samples.length}).`);
@@ -136,6 +137,11 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   if (inp.covariates != null && !Array.isArray(inp.covariates)) throw new ApiError(400, 'covariates must be a list of variables.');
   if (samples.length < 4) throw new ApiError(422, 'At least 4 samples are needed.');
   if (counts.some((r) => !Array.isArray(r) || r.length !== samples.length || r.some((v) => !(Number.isFinite(v) && v >= 0)))) throw new ApiError(400, 'counts must be non-negative numbers, one row per taxon, one column per sample.');
+  // R gets whole numbers: rounding would turn proportions into zeros
+  if (counts.some((r) => r.some((v) => !Number.isInteger(v)))) throw new ApiError(400, 'counts must be read counts, thus whole numbers. The R methods cannot use proportions; round estimated counts first.');
+  if (inp.mainType !== 'categorical' && inp.mainType !== 'numeric') throw new ApiError(400, 'mainType must be categorical or numeric.');
+  if (inp.alpha != null && !(inp.alpha > 0 && inp.alpha < 1)) throw new ApiError(400, 'alpha must be between 0 and 1.');
+  if (!Array.isArray(inp.methods)) throw new ApiError(400, 'methods must be a list.');
   const methods = [...new Set(inp.methods)].filter((m) => R_METHODS.some((x) => x.id === m)) as MethodId[];
   if (!methods.length) throw new ApiError(400, `methods must include one of ${R_METHODS.map((m) => m.id).join(', ')}`);
   const unavailable = methods.filter((m) => !st.methods.find((x) => x.id === m)?.available);
@@ -143,18 +149,26 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   const vars = [inp.main, ...(inp.covariates ?? []), ...(inp.block ? [inp.block] : [])];
   if (vars.length > 100 || !vars.every((v) => typeof v === 'string')) throw new ApiError(400, 'main, covariates and block must be names of variables, 100 at most.');
   if (new Set(vars).size !== vars.length) throw new ApiError(400, 'main, covariates and block must be different variables.');
-  for (const s of samples) for (const v of vars) if (metadata?.[s]?.[v] === undefined || metadata[s][v] === '') throw new ApiError(422, `Sample ${s} has no value for ${v}; subset samples with complete metadata first.`);
+  // JSON clients may send numbers as numbers
+  const value = (s: string, v: string) => { const x: unknown = metadata?.[s]?.[v]; return typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? String(x) : ''; };
+  const reference = String(inp.reference ?? ''), contrast = String(inp.contrast ?? '');
+  for (const s of samples) for (const v of vars) if (value(s, v) === '') throw new ApiError(422, `Sample ${s} has no value for ${v}; subset samples with complete metadata first.`);
   // ---- safe tokens ----
   const vTok = new Map(vars.map((v, i) => [v, `V${i + 1}`]));
   const levelTok = new Map<string, Map<string, string>>();
-  const isNum = (v: string) => samples.every((s) => metadata[s][v].trim() !== '' && !isNaN(Number(metadata[s][v])));
+  const isNumber = (x: string) => x.trim() !== '' && Number.isFinite(Number(x));
+  const isNum = (v: string) => samples.every((s) => isNumber(value(s, v)));
+  if (inp.mainType === 'numeric') {
+    const text = samples.find((s) => !isNumber(value(s, inp.main)));
+    if (text !== undefined) throw new ApiError(400, `${inp.main} must be a number in every sample when mainType is numeric: sample ${text} has "${value(text, inp.main)}".`);
+  }
   for (const v of vars) {
     const numeric = v === inp.main ? inp.mainType === 'numeric' : v !== inp.block && isNum(v);
-    if (!numeric) levelTok.set(v, new Map([...new Set(samples.map((s) => metadata[s][v]))].sort().map((l, i) => [l, `L${i + 1}`])));
+    if (!numeric) levelTok.set(v, new Map([...new Set(samples.map((s) => value(s, v)))].sort().map((l, i) => [l, `L${i + 1}`])));
   }
   if (inp.mainType === 'categorical') {
     const lt = levelTok.get(inp.main)!;
-    if (!inp.reference || !inp.contrast || !lt.has(inp.reference) || !lt.has(inp.contrast) || inp.reference === inp.contrast) throw new ApiError(400, 'reference and contrast must be two different levels of main present in the samples.');
+    if (!lt.has(reference) || !lt.has(contrast) || reference === contrast) throw new ApiError(400, 'reference and contrast must be two different levels of main present in the samples.');
   }
   const id = randomBytes(12).toString('base64url');
   const dir = join(JOB_DIR, id);
@@ -162,11 +176,11 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   try {
     const sTok = samples.map((_, j) => `S${j + 1}`), fTok = taxa.map((_, i) => `F${i + 1}`);
     await writeFile(join(dir, 'counts.tsv'), [['feature', ...sTok].join('\t'), ...counts.map((r, i) => [fTok[i], ...r.map((v) => Math.round(v))].join('\t'))].join('\n'), { mode: 0o600 });
-    await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(metadata[s][v]) : String(Number(metadata[s][v]))))].join('\t'))].join('\n'), { mode: 0o600 });
+    await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(value(s, v)) : String(Number(value(s, v)))))].join('\t'))].join('\n'), { mode: 0o600 });
     const lt = levelTok.get(inp.main);
     const spec = {
       methods: methods.includes('maaslin3_prev') && !methods.includes('maaslin3') ? [...methods.filter((m) => m !== 'maaslin3_prev'), 'maaslin3'] : methods.filter((m) => m !== 'maaslin3_prev'),
-      main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(inp.reference ?? '') ?? null, contrast: lt?.get(inp.contrast ?? '') ?? null,
+      main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(reference) ?? null, contrast: lt?.get(contrast) ?? null,
       covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
     };
     await writeFile(join(dir, 'spec.json'), JSON.stringify(spec), { mode: 0o600 });
@@ -183,14 +197,14 @@ function pump() {
   const job = queue.shift()!;
   running = job;
   job.status = 'running'; job.started = Date.now();
-  let ended = false;
+  let ended = false, stopped = '';
   const finish = async (failure: string | null, code: number | null = null) => {
     if (ended) return; // 'error' and 'close' can both arrive
     ended = true;
     clearTimeout(timer);
     try {
       if (failure) throw Error(failure);
-      await readResults(job, code);
+      await readResults(job, code, stopped);
     } catch (e) { job.status = 'error'; job.error = (e as Error).message; }
     job.finished = Date.now();
     keepAnswer(job);
@@ -204,7 +218,7 @@ function pump() {
     void finish('R could not be started on this server.');
   };
   let child: ReturnType<typeof spawn> | undefined;
-  const timer = setTimeout(() => { job.log.push(`Timed out after ${TIMEOUT_MS / 1000}s`); child?.kill('SIGKILL'); }, TIMEOUT_MS);
+  const timer = setTimeout(() => { stopped = `Stopped after ${TIMEOUT_MS / 1000} s, the time limit of this server.`; job.log.push(stopped); child?.kill('SIGKILL'); }, TIMEOUT_MS);
   try { child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS, R_MAX_VSIZE: `${R_MEMORY_MB}Mb` } }); }
   catch (e) { return notStarted(e as Error); }
   const onData = (d: Buffer) => { for (const l of d.toString().split('\n')) if (l.trim()) job.log.push(l.trim().slice(0, 300)); if (job.log.length > 200) job.log.splice(0, job.log.length - 200); };
@@ -215,18 +229,18 @@ function pump() {
   child.stderr?.on('data', onData);
 }
 
-async function readResults(job: Job, code: number | null) {
+async function readResults(job: Job, code: number | null, stopped: string) {
   job.results = {}; job.failed = {};
   for (const m of job.methods) {
     const f = join(job.dir, 'results', `${m}.tsv`);
-    if (!existsSync(f)) { job.failed[m] = job.log.filter((l) => l.startsWith(`ERROR ${m === 'maaslin3_prev' ? 'maaslin3' : m}`)).join(' ').replace(/^ERROR \S+ /, '') || 'no result'; continue; }
+    if (!existsSync(f)) { job.failed[m] = job.log.filter((l) => l.startsWith(`ERROR ${m === 'maaslin3_prev' ? 'maaslin3' : m}`)).join(' ').replace(/^ERROR \S+ /, '') || stopped || 'no result'; continue; }
     const rows = (await readFile(f, 'utf8')).trim().split('\n').slice(1).map((l) => l.split('\t'));
     const byF = new Map(rows.map((r) => [r[0], r]));
     const num = (v?: string) => (v === undefined || v === 'NA' || v === '' ? null : Number(v));
     job.results[m] = job.features.map((_, i) => { const r = byF.get(`F${i + 1}`); return { effect: num(r?.[1]), se: num(r?.[2]), p: num(r?.[3]), q: num(r?.[4]), extra: r?.[5] ?? '' }; });
   }
   job.status = Object.keys(job.results).length ? 'done' : 'error';
-  if (job.status === 'error') job.error = code === 0 ? 'No method produced results.' : `R exited with code ${code}.`;
+  if (job.status === 'error') job.error = stopped || (code === 0 ? 'No method produced results.' : code === null ? 'R was stopped by the system, perhaps for lack of memory.' : `R exited with code ${code}.`);
 }
 
 /** Keeps only the written answer of a finished job; the oldest go first when all together take too much memory. */

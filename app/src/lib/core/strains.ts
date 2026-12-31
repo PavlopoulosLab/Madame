@@ -16,10 +16,19 @@ export interface StrainPair { a: string; b: string; d: number }
 export interface StrainData { measure: 'distance' | 'ani'; species: Record<string, StrainPair[]>; sources: string[] }
 export type Relation = 'same person' | 'related' | 'unrelated';
 
+/** Whether a label holds this ID as a whole: S1 is not in S10, nor 1_A in 21_A. */
+export function holdsId(label: string, id: string): boolean {
+  for (let at = label.indexOf(id); id && at >= 0; at = label.indexOf(id, at + 1)) {
+    const before = label[at - 1] ?? '', after = label[at + id.length] ?? '';
+    if (!(/^\d/.test(id) && /\d/.test(before)) && !(/\d$/.test(id) && /\d/.test(after))) return true;
+  }
+  return false;
+}
+
 /** Match a label to a sample ID (exact, else the longest sample ID contained in it). */
 export function matchSample(label: string, samples: string[]): string | undefined {
   if (samples.includes(label)) return label;
-  return samples.filter((s) => label.includes(s)).sort((x, y) => y.length - x.length)[0];
+  return samples.filter((s) => holdsId(label, s)).sort((x, y) => y.length - x.length)[0];
 }
 
 /** Patristic distances between the tips of a tree, normalised by the total branch length. */
@@ -36,6 +45,7 @@ export function treeDistances(newick: string, samples: string[]): StrainPair[] {
   const ancs = tips.map((x) => anc(x.k));
   const out: StrainPair[] = [];
   for (let i = 0; i < tips.length; i++) for (let j = i + 1; j < tips.length; j++) {
+    if (tips[i].s === tips[j].s) continue; // two runs of one sample are no pair of samples
     let lca = tips[j].k; while (lca >= 0 && !ancs[i].has(lca)) lca = t.parent[lca];
     out.push({ a: tips[i].s!, b: tips[j].s!, d: (depth[tips[i].k] + depth[tips[j].k] - 2 * depth[Math.max(0, lca)]) / total });
   }
@@ -62,8 +72,9 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
   const species: StrainData['species'] = Object.assign(Object.create(null), d?.species);
   // copies, so that a file refused halfway leaves the loaded data as they were
   for (const k of Object.keys(species)) species[k] = [...species[k]];
-  const data: StrainData = d ? { ...d, species, sources: [...d.sources, name] } : { measure: kind === 'instrain' ? 'ani' : 'distance', species, sources: [name] };
+  const data: StrainData = d ? { ...d, species, sources: d.sources.includes(name) ? d.sources : [...d.sources, name] } : { measure: kind === 'instrain' ? 'ani' : 'distance', species, sources: [name] };
   let n = 0;
+  const read: StrainData['species'] = Object.create(null);
   if (kind === 'tree') {
     if (data.measure !== 'distance') throw new Error(`${name}: trees give distances, but ANI tables are loaded; load one kind.`);
     data.species[speciesFromFile(name)] = treeDistances(text, samples); n = 1;
@@ -74,10 +85,10 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
     const iG = c(/^(genome|scaffold)$/), i1 = c(/^name1$/), i2 = c(/^name2$/), iA = c(/^popani$/), iP = c(/^percent_(genome_)?compared$/);
     for (const r of g.rows) {
       const a = matchSample(r[i1].replace(/\.(sorted\.)?bam$|\.is$/i, ''), samples), b = matchSample(r[i2].replace(/\.(sorted\.)?bam$|\.is$/i, ''), samples);
-      if (!a || !b) continue;
+      if (!a || !b || a === b) continue;
       const ani = num(r, iA), comp = iP >= 0 ? num(r, iP) : 1;
       if (ani === undefined || comp === undefined || comp < 0.5) continue; // at least half the genome compared
-      (data.species[r[iG] || 'genome'] ??= []).push({ a, b, d: ani > 1 ? ani / 100 : ani }); n++;
+      (read[r[iG] || 'genome'] ??= []).push({ a, b, d: ani > 1 ? ani / 100 : ani });
     }
   } else if (kind === 'pairs') {
     const g = parseGrid(text), num = numberReader(g);
@@ -88,10 +99,19 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
     if (!d) data.measure = isAni ? 'ani' : 'distance';
     for (const r of g.rows) {
       const a = matchSample(r[i1], samples), b = matchSample(r[i2], samples), v = a && b ? num(r, iD) : undefined;
-      if (!a || !b || v === undefined) continue;
-      (data.species[iS >= 0 ? r[iS] : 'all'] ??= []).push({ a, b, d: isAni && v > 1 ? v / 100 : v }); n++;
+      if (!a || !b || a === b || v === undefined) continue;
+      (read[iS >= 0 ? r[iS] : 'all'] ??= []).push({ a, b, d: isAni && v > 1 ? v / 100 : v });
     }
   } else throw new Error(`${name}: not a StrainPhlAn tree (Newick), an inStrain genomeWide_compare.tsv, or a species/sample1/sample2/distance table.`);
+  const pairOf = (p: StrainPair) => [p.a, p.b].sort().join('\t');
+  for (const [sp, all] of Object.entries(read)) {
+    // a full matrix written as a list holds each pair twice, as a, b and as b, a
+    const pairs = [...new Map(all.map((p) => [`${pairOf(p)}\t${p.d}`, p])).values()];
+    n += pairs.length;
+    // a file that is loaded again, for example after a correction, takes the place of its earlier pairs
+    const again = new Set(d?.sources.includes(name) ? pairs.map(pairOf) : []);
+    data.species[sp] = [...(data.species[sp] ?? []).filter((p) => !again.has(pairOf(p))), ...pairs];
+  }
   return { data, kind: kind!, n };
 }
 

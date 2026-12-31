@@ -2,6 +2,7 @@
 // group × time comparison of per-subject trends.
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { permutationsFor } from '../../lib/stats/permanova';
 import { groupByTime, multiGroup } from '../../lib/methods/multigroup';
 import { categoricalFields, rankLabel } from '../../lib/core/process';
 import { isMissing } from '../../lib/core/missing';
@@ -23,19 +24,21 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { ds, proc, st } = ctx;
   const cats = categoricalFields(ds);
-  const [field, setField] = useState(st.groupField || cats[0] || '');
+  const [chosen, setField] = useState(st.groupField);
+  // a sample filter can leave one level of the chosen field: use the field that the menu then shows
+  const field = cats.includes(chosen) ? chosen : cats[0] ?? '';
   const { groups, missing, small } = useMemo(() => usableGroups(ds, proc.samples, field), [ds, proc, field]);
   const row = rankLabel(ds, proc).toLowerCase();
   const res = useMemo(() => (Object.keys(groups).length >= 2 ? multiGroup(proc.clr, proc.rel, groups) : null), [proc, groups]);
   const repeats = useMemo(() => repeatedSubjects(ds, Object.values(groups).flat().map((j) => proc.samples[j]), field), [ds, proc, groups, field]);
   const [showAll, setShowAll] = useState(false);
   const leftOut = leftOutText(missing, field, small);
-  const pick = <div className="fields"><Field label="Groups from"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field></div>;
+  const pick = <div className="fields"><Field label="Groups from"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field></div>;
   if (!cats.length) return <div className="card"><h2>Choose the groups</h2><NoGroups ctx={ctx} /></div>;
   if (!res) return <div className="card"><h2>Choose the groups</h2><p className="lede">Choose a metadata field with at least two groups of two or more samples. {leftOut}</p>{pick}</div>;
   const order = proc.taxa.map((_, i) => i).sort((a, b) => res.pGlobal[a] - res.pGlobal[b]);
   const hits = order.filter((i) => res.qGlobal[i] < st.alpha);
-  const shown = (showAll ? order : hits.length ? hits : order).slice(0, 40);
+  const listed = showAll || !hits.length ? order : hits, shown = listed.slice(0, 40);
   // heatmap of group means, z-scored per taxon (CLR means)
   const z = (i: number) => { const v = res.levels.map((l) => groups[l].reduce((s, j) => s + proc.clr[i][j], 0) / groups[l].length); const m = v.reduce((a, b) => a + b, 0) / v.length; const sd = Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length) || 1; return v.map((x) => (x - m) / sd); };
   const lw = narrow ? 118 : 220, cw = narrow ? Math.max(28, (PHONE_W - lw - 52) / res.levels.length) : Math.max(48, Math.min(96, 260 / res.levels.length)), rh = 19, W = lw + res.levels.length * cw + (narrow ? 52 : 70), flat = res.levels.length <= (narrow ? 2 : 3), top = flat ? 26 : 60, H = top + 4 + shown.length * rh;
@@ -56,7 +59,7 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
           <p>Heatmap: group mean CLR, standardised per taxon. Pair columns of the table: log2 fold change of mean relative abundance; * marks FDR below {st.alpha}.</p>
         </About>
         <div className="beside sub">
-          <Figure title={showAll || !hits.length ? 'Taxa ranked by the global test' : 'Where each taxon is higher or lower'} name="multigroup_heatmap" subtitle={<>Coral is above the taxon's average over the groups, teal below it. <Hint>Colours are scaled for each taxon, so a strong colour does not mean a large difference. The number is the global FDR.</Hint></>}
+          <Figure title={showAll || !hits.length ? 'Taxa ranked by the global test' : 'Where each taxon is higher or lower'} name="multigroup_heatmap" subtitle={<>Coral is above the taxon's average over the groups, teal below it. <Hint>Colours are scaled for each taxon, so a strong colour does not mean a large difference. The number is the global FDR.</Hint>{listed.length > shown.length && ` The ${shown.length} of ${listed.length} taxa with the smallest p are drawn.`}</>}
             tools={hits.length > 0 && <label className="small"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include taxa that do not differ</label>}
             onCsv={() => download('multigroup_tests.tsv', toTsv(['taxon', 'p_global', 'q_global', ...res.levels.map((l) => `mean_${l}`), ...res.pairs.flatMap((p) => [`log2FC_${p.b}_vs_${p.a}`, `q_${p.b}_vs_${p.a}`])], order.map((i) => [proc.taxa[i], res.pGlobal[i], res.qGlobal[i], ...res.means[i], ...res.pairs.flatMap((p) => [p.fc[i], p.q[i]])])))}>
             <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Group means heatmap" className={narrow && W <= PHONE_W ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
@@ -74,7 +77,7 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
           </Figure>
           <div className={res.pairs.length > 2 ? 'beside-end' : undefined}>
             <h3>All pairs</h3>
-            <p className="small muted">log2 fold change between two groups; * marks FDR below {st.alpha}.</p>
+            <p className="small muted">log2 fold change between two groups; * marks FDR below {st.alpha}.{order.length > 300 && ` The 300 taxa with the smallest p of ${order.length} are listed; the TSV has all.`}</p>
             <div className="scroll tall">
               <table className="data"><thead><tr><th>{rankLabel(ds, proc)}</th><th>Global q</th>{res.pairs.map((p) => <th key={p.a + p.b}>{trunc(p.b, 10)} vs {trunc(p.a, 10)}</th>)}</tr></thead>
                 <tbody>{order.slice(0, 300).map((i) => <tr key={i}><td>{trunc(proc.taxa[i], 30)}</td><td>{fmtP(res.qGlobal[i])}</td>{res.pairs.map((p) => <td key={p.a + p.b} style={{ color: p.q[i] < st.alpha ? (p.fc[i] > 0 ? 'var(--coral-ink)' : 'var(--teal)') : undefined }}>{p.fc[i].toFixed(2)}{p.q[i] < st.alpha ? ' *' : ''}</td>)}</tr>)}</tbody></table>
@@ -94,20 +97,21 @@ function PairwisePermanova({ ctx, field, groups }: { ctx: Ctx; field: string; gr
   const [dist, setDist] = useState<BasicDistance>('Bray–Curtis');
   const labels = useMemo(() => { const l = new Array(proc.samples.length).fill(''); Object.entries(groups).forEach(([g, idx]) => idx.forEach((j) => (l[j] = g))); return l; }, [groups, proc]);
   const keep = labels.map((l, j) => (l ? j : -1)).filter((j) => j >= 0);
-  const quick = keep.length <= 200 && Object.keys(groups).length <= 6; // starts by itself; larger studies start with a button
-  const task = useTask('pairwisePermanova', () => { return { src: ctx.div.source(dist), kind: dist, keep, labels: keep.map((j) => labels[j]), perms: 999 }; }, JSON.stringify([idOf(proc), dist, field, labels]), { auto: quick, cache: true });
+  const perms = permutationsFor(ctx.st, 'groups', proc.samples.length);
+  const quick = keep.length <= 200 && Object.keys(groups).length <= 6 && perms <= 999; // starts by itself; larger studies start with a button
+  const task = useTask('pairwisePermanova', () => { return { src: ctx.div.source(dist), kind: dist, keep, labels: keep.map((j) => labels[j]), perms }; }, JSON.stringify([idOf(proc), dist, field, labels, perms]), { auto: quick, cache: true });
   const r = task.data;
   return (
     <div className="card">
       <h2>Do whole communities differ between the groups?</h2>
-      <p className="lede">{r ? <>The groups explain <b>{(r.global.R2 * 100).toFixed(1)}%</b> of the variation between samples, {r.global.p < 0.05 ? 'more than expected by chance' : 'which is no more than expected by chance'} (PERMANOVA: R² = {(r.global.R2 * 100).toFixed(1)}%, F = {r.global.F.toFixed(2)}, p = {fmtP(r.global.p)}).</> : 'PERMANOVA tells how much of the variation between samples the groups explain.'}</p>
+      <p className="lede">{r && !Number.isFinite(r.global.R2) ? 'All samples have the same profile, so there is no variation for the groups to explain.' : r ? <>The groups explain <b>{(r.global.R2 * 100).toFixed(1)}%</b> of the variation between samples, {r.global.p < 0.05 ? 'more than expected by chance' : 'which is no more than expected by chance'} (PERMANOVA: R² = {(r.global.R2 * 100).toPrecision(4)}%, F = {r.global.F.toPrecision(4)}, p = {r.global.p.toFixed(4)}, {perms} permutations).</> : 'PERMANOVA tells how much of the variation between samples the groups explain.'}</p>
       <div className="fields">
-        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{DISTANCES.map((d) => <option key={d}>{d}</option>)}</select></Field>
+        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{DISTANCES.map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
       </div>
       {!r && <Pending task={task} label="Pairwise PERMANOVA" />}
       {r && r.pairs.length > 1 && <table className="data narrow-table"><thead><tr><th>Pair</th><th>R²</th><th>F</th><th>p</th><th>q</th></tr></thead>
-        <tbody>{r.pairs.map((p) => <tr key={p.a + p.b}><td>{p.b} vs {p.a}</td><td>{(p.R2 * 100).toFixed(1)}%</td><td>{p.F.toFixed(2)}</td><td>{fmtP(p.p)}</td><td style={{ fontWeight: p.q < 0.05 ? 700 : 400 }}>{fmtP(p.q)}</td></tr>)}</tbody></table>}
-      <About><p>Global PERMANOVA across all groups, then every pair (999 permutations, FDR across pairs).</p></About>
+        <tbody>{r.pairs.map((p) => <tr key={p.a + p.b}><td>{p.b} vs {p.a}</td><td>{Number.isFinite(p.R2) ? `${(p.R2 * 100).toPrecision(4)}%` : '–'}</td><td>{Number.isFinite(p.F) ? p.F.toPrecision(4) : '–'}</td><td>{Number.isNaN(p.p) ? '–' : p.p.toFixed(4)}</td><td style={{ fontWeight: p.q < 0.05 ? 700 : 400 }}>{fmtP(p.q)}</td></tr>)}</tbody></table>}
+      <About><p>Global PERMANOVA across all groups, then every pair ({perms} permutations, FDR across pairs). The number of permutations is the one chosen on the Beta diversity page.</p></About>
     </div>
   );
 }
@@ -135,13 +139,14 @@ function GroupTime({ ctx, field }: { ctx: Ctx; field: string }) {
       <p className="lede">{enough ? <><b>{hits}</b> of {order.length} {rowsNoun(ds, proc, order.length)} {hits === 1 ? 'follows' : 'follow'} a different trend in at least one group (FDR below {st.alpha}). {res.nSubjects} subjects have two or more time points; groups: {res.levels.join(', ')}.</>
         : 'For studies that sampled the same subjects more than once. Choose the fields that hold the subject and the time.'}</p>
       <div className="fields">
-        <Field label="Subject field"><select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">choose…</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
-        <Field label="Time field (numeric)"><select value={time} onChange={(e) => setTime(e.target.value)}><option value="">choose…</option>{fields.map((f) => <option key={f}>{f}</option>)}</select></Field>
+        <Field label="Subject field"><select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">choose…</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+        <Field label="Time field (numeric)"><select value={time} onChange={(e) => setTime(e.target.value)}><option value="">choose…</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
       </div>
       {enough && (
         <div className="scroll">
           <table className="data"><thead><tr><th>{rankLabel(ds, proc)}</th>{res.levels.map((l) => <th key={l}>Slope, {trunc(l, 12)}</th>)}<th>p</th><th>q</th></tr></thead>
             <tbody>{order.slice(0, 300).map((i) => <tr key={i}><td>{trunc(proc.taxa[i], 30)}</td>{res.rows[i].mean.map((m, k) => <td key={k}>{Number.isFinite(m) ? m.toFixed(3) : '–'}</td>)}<td>{fmtP(res.rows[i].p)}</td><td style={{ fontWeight: res.rows[i].q < st.alpha ? 700 : 400 }}>{fmtP(res.rows[i].q)}</td></tr>)}</tbody></table>
+          {order.length > 300 && <p className="small muted">The 300 taxa with the smallest p of {order.length} are listed; the TSV has all.</p>}
         </div>
       )}
       {res && !enough && <p className="note">Fewer than four subjects have repeated samples with a numeric time.</p>}

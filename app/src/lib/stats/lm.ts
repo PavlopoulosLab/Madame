@@ -77,13 +77,31 @@ export function buildDesign(samples: string[], meta: Record<string, Record<strin
 // ---------------- least squares ----------------
 export interface OLSBasis { n: number; p: number; XtXinv: number[][]; proj: number[][]; df: number; rank: number }
 
+const times = (A: number[][], B: number[][]) => A.map((r) => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
+const turn = (A: number[][]) => A[0].map((_, j) => A.map((r) => r[j]));
+
+/** The design with its measured columns centred (beside an intercept) and scaled: so neither whether it counts as singular
+ * nor the precision of the fit depends on the units of a covariate (reads or million reads, grams or nanograms).
+ * Coefficients of X are T × coefficients of Z. */
+function inStandardUnits(X: number[][]): { Z: number[][]; T: number[][] } {
+  const intercept = X.every((r) => r[0] === 1);
+  const unit = X[0].map((_, k) => {
+    if (X.every((r) => r[k] === 0 || r[k] === 1)) return { mid: 0, sd: 1 };
+    const m = X.reduce((s, r) => s + r[k], 0) / X.length;
+    const sd = Math.sqrt(X.reduce((s, r) => s + (r[k] - m) ** 2, 0) / X.length);
+    return { mid: intercept ? m : 0, sd: sd > 1e-12 * (1 + Math.abs(m)) ? sd : 1 }; // only rounding noise: the column is constant
+  });
+  return {
+    Z: X.map((r) => r.map((v, k) => (v - unit[k].mid) / unit[k].sd)),
+    T: unit.map((_, a) => unit.map((u, b) => (a === b ? 1 / u.sd : a ? 0 : -u.mid / u.sd))),
+  };
+}
+
 /** Precompute (X'X)^-1 and (X'X)^-1 X' once; fitting many responses is then a matrix product. */
 export function olsBasis(X: number[][]): OLSBasis {
-  const n = X.length, p = X[0].length;
-  const XtX = Array.from({ length: p }, (_, a) => Array.from({ length: p }, (_, b) => X.reduce((s, r) => s + r[a] * r[b], 0)));
-  const XtXinv = invertSPD(XtX);
-  const proj = XtXinv.map((row) => X.map((xr) => row.reduce((s, v, k) => s + v * xr[k], 0))); // p × n
-  return { n, p, XtXinv, proj, df: n - p, rank: p };
+  const n = X.length, p = X[0].length, { Z, T } = inStandardUnits(X);
+  const half = times(T, invertSPD(times(turn(Z), Z))); // throws when the design is singular
+  return { n, p, XtXinv: times(half, turn(T)), proj: times(half, turn(Z)), df: n - p, rank: p };
 }
 
 /** Gauss–Jordan inverse with partial pivoting (X'X is small: p × p). Throws on a singular design. */
@@ -104,6 +122,9 @@ export function invertSPD(A: number[][]): number[][] {
 
 export interface OLSFit { beta: number[]; se: number[]; rss: number; sigma2: number }
 export function olsFit(b: OLSBasis, X: number[][], y: number[]): OLSFit {
+  // a response that is the same in every sample has no effects; its rounding noise must not be tested as if it had
+  const first = y[0], size = 1e-12 * (1 + Math.abs(first));
+  if (y.every((v) => Math.abs(v - first) < size)) return { beta: b.proj.map((_, k) => (k ? 0 : first)), se: b.proj.map(() => 0), rss: 0, sigma2: 0 };
   const beta = b.proj.map((row) => row.reduce((s, v, i) => s + v * y[i], 0));
   let rss = 0;
   for (let i = 0; i < y.length; i++) { const f = X[i].reduce((s, v, k) => s + v * beta[k], 0); rss += (y[i] - f) ** 2; }
@@ -114,7 +135,8 @@ export const tP = (est: number, se: number, df: number) => (se > 0 && isFinite(s
 
 // ---------------- logistic regression (IRLS, as glm(family = binomial)) ----------------
 export interface LogitFit { beta: number[]; se: number[]; converged: boolean; iterations: number }
-export function logitFit(X: number[][], y: number[], maxit = 25, eps = 1e-8): LogitFit {
+export function logitFit(design: number[][], y: number[], maxit = 25, eps = 1e-8): LogitFit {
+  const { Z: X, T } = inStandardUnits(design);
   const n = X.length, p = X[0].length;
   // glm's starting values: mustart = (y + 0.5) / 2
   let mu = y.map((v) => (v + 0.5) / 2);
@@ -136,6 +158,7 @@ export function logitFit(X: number[][], y: number[], maxit = 25, eps = 1e-8): Lo
     devOld = d;
   }
   // as summary.glm: standard errors from the weights of the last IRLS solve (cov above), not re-evaluated at the final mu
-  return { beta, se: cov.map((r, k) => Math.sqrt(Math.max(0, r?.[k] ?? Infinity))), converged, iterations: it };
+  const own = cov.length ? times(times(T, cov), turn(T)) : [];
+  return { beta: T.map((r) => r.reduce((s, v, k) => s + v * beta[k], 0)), se: own.map((r, k) => Math.sqrt(Math.max(0, r[k]))), converged, iterations: it };
 }
 export const waldP = (est: number, se: number) => (se > 0 && isFinite(se) && isFinite(est) ? chi2Upper((est / se) ** 2, 1) : 1);

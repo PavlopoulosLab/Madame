@@ -134,7 +134,7 @@ export function Stability({ ctx, samples, options }: { ctx: Ctx; samples: number
       <p className="lede">The network is drawn again from resampled samples. Support is the share of repeats that find an edge again with the same sign.</p>
       {few ? <p className="note info">This check needs at least 10 samples.</p> : (
         <div className="fields">
-          <Field label="Repeats"><select value={runs} onChange={(e) => setRuns(+e.target.value)}>{[25, 50, 100, 200].map((n) => <option key={n}>{n}</option>)}</select></Field>
+          <Field label="Repeats"><select value={runs} onChange={(e) => setRuns(+e.target.value)}>{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
           {result && <Field label="Minimum support"><select ref={support} value={cut} onChange={(e) => setCut(+e.target.value)}>{[0, .5, .75, .9].map((v) => <option key={v} value={v}>{v ? `${v * 100}%` : 'any'}</option>)}</select></Field>}
           {result ? <>
             <button className="btn" onClick={() => download('edge-stability.tsv', toTsv(['source', 'target', 'association', 'same_sign', 'opposite_sign', 'same_module', 'repeats'], edges.map((e) => [e.source, e.target, e.weight, e.same / runs, e.opposite / runs, e.together / runs, runs])))}>Export edges</button>

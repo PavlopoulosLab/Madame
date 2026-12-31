@@ -8,7 +8,7 @@ import { rankLabel } from '../../lib/core/process';
 import { median, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
-import { Hint, About, Field, Figure, Pending, Seg, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow, SubTabs } from '../../ui';
+import { Hint, About, Field, Figure, Pending, Seg, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow, useRowCap, SubTabs } from '../../ui';
 import NoGroups from './NoGroups';
 import { leftOutText, rowsName, rowsNoun, usableGroups } from './wording';
 import './compare.css';
@@ -46,9 +46,12 @@ export default function Power({ ctx }: { ctx: Ctx }) {
   const path = (k: 'med' | 'lo' | 'hi') => curve.map((c, i) => `${i ? 'L' : 'M'}${x(Math.log(c.n)).toFixed(1)},${y(c[k]).toFixed(1)}`).join('');
   const band = `${path('hi')} ${[...curve].reverse().map((c) => `L${x(Math.log(c.n)).toFixed(1)},${y(c.lo).toFixed(1)}`).join('')} Z`;
   const half = nFor(target);
+  const listed = useRowCap(rows, { first: 400, rest: '' });
   const medNow = median(rows.map((r) => r.now).filter(Number.isFinite));
   const leftOut = st.groupField ? leftOutText(usableGroups(ds, proc.samples, st.groupField).missing, st.groupField) : '';
   if (!two) return <div className="card"><h2>Choose two groups first</h2><NoGroups ctx={ctx} what="Estimating the sample size">The spread within the groups decides how many samples are needed. {leftOut}</NoGroups></div>;
+
+  if (!rows.length) return <div className="card"><h2>The sample size cannot be estimated</h2><p className="lede">No {rowsNoun(ds, proc, 1)} varies between the samples of {st.groupA} and {st.groupB}, and the estimate needs that spread. {proc.taxa.length < 2 && 'Shares of a single taxon are always 100%. '}<button type="button" className="link-btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></p></div>;
 
   return (
     <SubTabs name="power" label="What to detect" tabs={[{ id: 'taxa', label: 'Single taxa', content: <>
@@ -89,11 +92,12 @@ export default function Power({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="card" data-closed>
         <h2>Samples needed for each {rowsNoun(ds, proc, 1)}</h2>
-        <p className="lede">A {rowsNoun(ds, proc, 1)} that varies more between samples, or is found in fewer of them, needs more samples. Click a column to sort.</p>
+        <p className="lede">A {rowsNoun(ds, proc, 1)} that varies more between samples, or is found in fewer of them, needs more samples.{listed.shown.length === rows.length && ' Click a column to sort.'}</p>
         <div className="scroll">
-          <table className="data"><thead><tr><th>{rankLabel(ds, proc)}</th><th>Spread (CLR SD)</th><th>Found in</th><th>Power now</th><th>Samples per group for {Math.round(target * 100)}%</th></tr></thead>
-            <tbody>{rows.slice(0, 400).map((r) => <tr key={r.t}><td>{trunc(r.t, 34)}</td><td>{r.sd.toFixed(2)}</td><td>{fmtPct(r.found)}</td><td>{fmtPct(r.now)}</td><td>{Number.isFinite(r.need) ? r.need : '> 2000'}</td></tr>)}</tbody></table>
+          <table className="data" {...listed.nosort}><thead><tr><th>{rankLabel(ds, proc)}</th><th>Spread (CLR SD)</th><th>Found in</th><th>Power now</th><th>Samples per group for {Math.round(target * 100)}%</th></tr></thead>
+            <tbody>{listed.shown.map((r) => <tr key={r.t}><td>{trunc(r.t, 34)}</td><td>{r.sd.toFixed(2)}</td><td>{fmtPct(r.found)}</td><td>{fmtPct(r.now)}</td><td>{Number.isFinite(r.need) ? r.need : '> 2000'}</td></tr>)}</tbody></table>
         </div>
+        {listed.note}
       </div>
     </> }, { id: 'community', label: 'Whole community', content: <BetaPower ctx={ctx} /> }]} />
   );
@@ -116,16 +120,18 @@ function BetaPower({ ctx }: { ctx: Ctx }) {
   // with a true power of 69% at the pilot size, 6 of 10 pilots reached 80% there (validation/power).
   const reached = res?.find((r) => r.power >= 0.8)?.n;
   const n80 = reached && reached <= nMax / 2 ? reached : undefined;
+  const same = !!res && !res.some((r) => Number.isFinite(r.meanR2)); // e.g. Jaccard when every taxon is in every sample
   return (
     <div className="card">
       <h2>Samples needed to see the community difference</h2>
       <p className="lede">{!res ? `Smaller studies are drawn from the ${st.groupA} and ${st.groupB} samples, and each is tested with PERMANOVA.`
+        : same ? `With the ${dist} distance all samples have the same profile, so there is no difference to plan for.`
         : <>{n80 ? <><b>{n80} per group</b> are enough: PERMANOVA then finds the difference in at least 80% of smaller studies drawn from these samples.</> : reached ? <>The curve reaches 80% only at {reached} per group, <b>too close to the {nMax} of this pilot to count on</b>. Plan for more.</> : <>PERMANOVA stays <b>below 80% power</b> at every size up to {nMax} per group.</>} Mean R² at {nMax} per group is {((res[res.length - 1]?.meanR2 ?? 0) * 100).toFixed(1)}%.</>}</p>
       <div className="fields">
-        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{(['Bray–Curtis', 'Jaccard', 'Aitchison'] as BasicDistance[]).map((d) => <option key={d}>{d}</option>)}</select></Field>
+        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{(['Bray–Curtis', 'Jaccard', 'Aitchison'] as BasicDistance[]).map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
       </div>
       {!res && <Pending task={task} label="Drawing and testing smaller studies" />}
-      {res && <div className="beside sub">
+      {res && !same && <div className="beside sub">
         <Figure title="Power of PERMANOVA" name="permanova_power" subtitle="Share of the drawn studies with p of at most 0.05, by samples per group (log scale). The dashed line is 80%."
           onCsv={() => download('permanova_power.tsv', toTsv(['n_per_group', 'power', 'mean_R2'], res.map((r) => [r.n, r.power, r.meanR2])))}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PERMANOVA power curve" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>

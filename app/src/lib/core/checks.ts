@@ -2,7 +2,7 @@
 // the status line of step 2. Each check says what was found and, when something needs attention, what to do.
 import { MEASURES, measureOf } from './types';
 import { fieldTypes, resolveDesign } from './design';
-import { diagnostics, unevenDepth } from './diagnostics';
+import { diagnostics, unevenDepth, type DepthByGroup } from './diagnostics';
 import { isMissing } from './missing';
 import { categoricalFields } from './process';
 import { SUBJECT_ID, repeatedSubjects, repeatsNote } from './repeats';
@@ -95,7 +95,7 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
       detail: `${few(dropped.map((d) => ds.isRelative ? d.sample : `${d.sample} (${num(d.reads)} reads)`))}: ${why}. The full list is below.`, ...fix });
   } else out.push({ id: 'samples', level: 'ok', title: `All ${kept} samples can be analysed`, detail: ds.samples.length < dsAll.samples.length ? `${dsAll.samples.length - ds.samples.length} more were excluded by you.` : 'None was removed by the filters.' });
 
-  if (ds.isRelative) out.push({ id: 'reads', level: 'ok', title: `${MEASURES[measureOf(ds)].label}, not read counts`, detail: 'Read depth cannot be checked. Methods that need counts (ALDEx2, LinDA, rarefaction, richness estimates) are switched off.' });
+  if (ds.isRelative) out.push({ id: 'reads', level: 'ok', title: `${MEASURES[measureOf(ds)].label}, not read counts`, detail: 'Read depth cannot be checked here. If one group was sequenced much more deeply, its rare taxa are found more often, and this can look like a difference. If you know the reads per sample, compare the two groups. Methods that need counts (ALDEx2, LinDA, rarefaction, richness estimates) are switched off.' });
   else if (kept) {
     const lo = proc.depth.reduce((a, b) => Math.min(a, b), Infinity), hi = proc.depth.reduce((a, b) => Math.max(a, b), 0), mid = median(proc.depth);
     const uneven = hi > 10 * lo;
@@ -158,6 +158,8 @@ export const inputChecks = (checks: DataCheck[]) => checks.filter((c) => !ABOUT_
 export interface StudyDesign {
   /** none: there is no comparison, so nothing was assessed; points then say why a chosen one cannot be made. ok: assessed, nothing found. */
   level: 'none' | 'ok' | 'warn'; checks: DataCheck[]; /** how many need a look */ points: number;
+  /** read depth of the compared groups, also when it is even; null without read counts */
+  depth?: DepthByGroup | null;
 }
 const isOpen = (c: DataCheck) => c.level === 'warn' || c.level === 'stop';
 export type OpenPoint = DataCheck & { from: 'input' | 'design'; key: string };
@@ -183,6 +185,6 @@ export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: Data
   const said = (id: DataCheck['id']) => checks.some((c) => c.id === id && c.level !== 'ok' && c.about !== 'names');
   for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.title, detail: p.detail, ...(p.kind === 'spread' ? { goto: 'robustness' as const, action: 'See what changes' } : see) });
   const points = own.filter(isOpen).length;
-  return { level: points ? 'warn' : 'ok', checks: own, points };
+  return { level: points ? 'warn' : 'ok', checks: own, points, depth: review.depth };
 }
 export const worst = (checks: DataCheck[]): CheckLevel => checks.some((c) => c.level === 'stop') ? 'stop' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok';

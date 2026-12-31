@@ -47,7 +47,7 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
   const estimate = useRef<HTMLButtonElement>(null);
   const undo = () => { if (!applied) return; estimate.current?.focus(); const { batchCorrection: _, ...rest } = dsAll; ctx.patchDataset({ ...rest, counts: applied.original, notes: dsAll.notes.filter((n) => !n.startsWith('Batch correction')) }); };
 
-  const offered = dsAll.metaFields.filter((f) => f !== field).slice(0, 12);
+  const offered = dsAll.metaFields.filter((f) => f !== field).filter((f, i) => i < 12 || covs.includes(f) || f === ctx.st.groupField); // a protected variable is always listed
   if (!cats.length) return (
     <section className="card">
       <h2>No batch column</h2>
@@ -61,7 +61,7 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
         <p className="lede">Correct only for genuine technical batches, such as sequencing runs, extraction kits or centres. Never use the variable you want to test as the batch.</p>
         {applied && <div className="note info">The analysis uses the table corrected for {applied.field} ({applied.nAdjusted} features adjusted{applied.covariates.length ? `, protecting ${applied.covariates.join(', ')}` : ''}). <button className="link-btn" onClick={undo}>Undo the correction</button></div>}
         <div className="fields">
-          <Field label="Batch"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{!field && <option value="">Choose a column</option>}{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
+          <Field label="Batch"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{!field && <option value="">Choose a column</option>}{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
         </div>
         <div role="group" aria-label="Protect these variables">
           <span className="lbl">Protect these variables <AllNone onAll={() => setCovs(offered)} onNone={() => setCovs([])} /></span>

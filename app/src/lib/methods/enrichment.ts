@@ -34,6 +34,8 @@ const GENUS_SYN: Record<string, string[]> = {
   erysipelatoclostridium: ['thomasclavelia'],
   thomasclavelia: ['erysipelatoclostridium'],
 };
+/** a taxon can have the name of something every object has, such as constructor */
+const namesIn = (table: Record<string, string[]>, k: string): string[] => (Object.prototype.hasOwnProperty.call(table, k) ? table[k] : []);
 const SPECIES_SYN: Record<string, string[]> = {
   'ruminococcus gnavus': ['mediterraneibacter gnavus'], 'ruminococcus torques': ['mediterraneibacter torques'],
   'eubacterium rectale': ['agathobacter rectalis'], 'eubacterium hallii': ['anaerobutyricum hallii'],
@@ -53,11 +55,11 @@ export function candidateKeys(label: string, rank: string): string[] {
   keys.add(n);
   // "[Ruminococcus] gnavus group" → species "ruminococcus gnavus" (+ current name)
   const brack = raw.match(/^\[(\w+)\]\s+(\w+)/);
-  if (brack) { const sp = `${brack[1]} ${brack[2]}`.toLowerCase(); keys.add(sp); (SPECIES_SYN[sp] || []).forEach((k) => keys.add(k)); }
+  if (brack) { const sp = `${brack[1]} ${brack[2]}`.toLowerCase(); keys.add(sp); namesIn(SPECIES_SYN, sp).forEach((k) => keys.add(k)); }
   // "Escherichia-Shigella" → both genera
   if (/^[A-Z][a-z]+-[A-Z][a-z]+$/.test(raw.trim())) raw.trim().split('-').forEach((g) => keys.add(g.toLowerCase()));
   for (const k of [...keys]) {
-    (rank === 'Phylum' ? PHYLUM_SYN[k] : rank === 'Species' ? SPECIES_SYN[k] : GENUS_SYN[k])?.forEach((x) => keys.add(x));
+    namesIn(rank === 'Phylum' ? PHYLUM_SYN : rank === 'Species' ? SPECIES_SYN : GENUS_SYN, k).forEach((x) => keys.add(x));
   }
   return [...keys];
 }

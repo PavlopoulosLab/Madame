@@ -32,10 +32,12 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
           <Field label="Variable of interest" hint="Groups: the compared group against the reference, adjusted for the covariates. Numbers: effect per SD.">
             <select value={usable(main) ? main : ''} onChange={(e) => {
               const f = e.target.value;
+              // what was set for the variable before does not carry over: its levels, or the new variable as the block
+              const next = { ...d, main: f, mainAsFactor: false, block: d.block === f ? '' : d.block, covariates: d.covariates.filter((c) => c !== f) };
               if (types[f] === 'categorical') {
                 const lv = levels(f).sort();
-                setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '', design: { ...d, main: f, covariates: d.covariates.filter((c) => c !== f) } });
-              } else set({ main: f, covariates: d.covariates.filter((c) => c !== f) });
+                setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '', design: next });
+              } else set(next);
             }}>
               {!usable(main) && <option value="" disabled>Choose a field</option>}
               {catFields.length > 0 && <optgroup label="Groups">{catFields.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>}

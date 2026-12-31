@@ -370,6 +370,7 @@ export function confounderScreen(values: string[][], fields: string[], y: number
     if (nums && new Set(idx.map((i) => v[i])).size > 5) {
       // Welch t-test of the variable between classes (normal approximation)
       const a = idx.filter((i) => y[i] === 0).map((i) => Number(v[i])), b = idx.filter((i) => y[i] === 1).map((i) => Number(v[i]));
+      if (a.length < 2 || b.length < 2) return { field: f, type: 'numeric', p: NaN, summary: a.length && b.length ? 'one value in a class' : 'recorded in one class only' };
       const ma = a.reduce((s, x) => s + x, 0) / a.length, mb = b.reduce((s, x) => s + x, 0) / b.length;
       const va = a.reduce((s, x) => s + (x - ma) ** 2, 0) / Math.max(1, a.length - 1), vb = b.reduce((s, x) => s + (x - mb) ** 2, 0) / Math.max(1, b.length - 1);
       const se2 = va / a.length + vb / b.length || 1;
@@ -382,6 +383,7 @@ export function confounderScreen(values: string[][], fields: string[], y: number
     // χ² test of independence (levels × class)
     let chi = 0;
     const N = idx.length, n1 = idx.filter((i) => y[i] === 1).length;
+    if (!n1 || n1 === N) return { field: f, type: 'categorical', p: NaN, summary: 'recorded in one class only' };
     for (const l of levels) {
       const rowN = idx.filter((i) => v[i] === l).length;
       for (const c of [0, 1]) { const O = idx.filter((i) => v[i] === l && y[i] === c).length, E = (rowN * (c ? n1 : N - n1)) / N; if (E > 0) chi += (O - E) ** 2 / E; }

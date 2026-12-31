@@ -1,7 +1,7 @@
 // Data drawer: subset samples by metadata rules (and see the samples unticked on the Data check page).
 import { useEffect, useMemo, useState } from 'react';
 import type { Dataset, SampleFilter, Settings } from '../../lib/core/types';
-import { isMissing } from '../../lib/core/missing';
+import { isMissing, notRecorded } from '../../lib/core/missing';
 import { describeFilters, keptSamples, sampleMatches } from '../../lib/core/subset';
 import { fieldType } from '../../lib/stats/lm';
 import { AllNone, Field } from '../../ui';
@@ -38,12 +38,12 @@ export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: 
   const levels = (f: string) => {
     const c = new Map<string, number>();
     dsAll.samples.forEach((s) => { const v = dsAll.metadata[s]?.[f] ?? ''; c.set(v, (c.get(v) || 0) + 1); });
-    return [...c.entries()].sort((a, b) => (types[f] === 'numeric' ? Number(a[0]) - Number(b[0]) : a[0].localeCompare(b[0], undefined, { numeric: true })));
+    return [...c.entries()].sort((a, b) => (types[f] === 'numeric' ? Number(notRecorded(a[0])) - Number(notRecorded(b[0])) || Number(a[0]) - Number(b[0]) || 0 : a[0].localeCompare(b[0], undefined, { numeric: true })));
   };
   const addRule = (f: string) => {
     if (!f) return;
     const r: SampleFilter = types[f] === 'numeric' && levels(f).length > 12
-      ? (() => { const v = dsAll.samples.map((s) => Number(dsAll.metadata[s]?.[f])).filter((x) => !isNaN(x)); return { kind: 'range', field: f, min: Math.min(...v), max: Math.max(...v) }; })()
+      ? (() => { const v = dsAll.samples.map((s) => dsAll.metadata[s]?.[f]).filter((x) => !notRecorded(x)).map(Number); return { kind: 'range', field: f, min: Math.min(...v), max: Math.max(...v) }; })()
       : { kind: 'in', field: f, values: levels(f).map(([v]) => v) };
     apply([...filters, r]);
     setOpen(true);

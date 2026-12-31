@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
-import { Hint, Figure, Seg, TAXON_COLORS, esc, fitName, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { Empty, Hint, Figure, Seg, TAXON_COLORS, esc, fitName, fmtPct, hideTip, showTip, trunc } from '../../ui';
 import { ON_TINT, PAGE_W, tint } from './chart';
 import { depthNames, levelName } from './names';
 import { meanAbundance, taxTree, type TaxNode as N } from './taxonomyTree';
@@ -13,7 +13,8 @@ type View = 'treemap' | 'icicle' | 'sankey';
 export default function Hierarchy({ ctx }: { ctx: Ctx }) {
   const { proc, levels } = ctx;
   const [view, setView] = useState<View>('treemap');
-  const [src, setSrc] = useState('__all');
+  const [chosen, setSrc] = useState('__all');
+  const src = levels.includes(chosen) ? chosen : '__all'; // another grouping field has other groups
   const [minPct, setMinPct] = useState(0.005);
   const values = useMemo(() => meanAbundance(proc, src === '__all' ? proc.samples.map((_, j) => j) : ctx.groups.get(src) ?? []), [proc, src, ctx.groups]);
   const multiKingdom = new Set(proc.lineage.map((l) => l[0])).size > 1;
@@ -32,7 +33,7 @@ export default function Hierarchy({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Hierarchy" name={`hierarchy_${view}`}
-      subtitle={view === 'treemap' ? <>The area of a box is the mean relative abundance. <Hint>Boxes are nested by taxonomy and coloured by phylum.</Hint></> : view === 'icicle' ? <>The width of a box is the mean relative abundance. <Hint>Each rank is a row. Colours are phyla.</Hint></> : `Flow of abundance from ${rankNames[0]?.toLowerCase()} to ${rankNames[rankNames.length - 1]?.toLowerCase()} (Pavian-style). Taxa below the cut-off are hidden.`}
+      subtitle={view === 'treemap' ? <>The area of a box is the mean relative abundance. <Hint>Boxes are nested by taxonomy and coloured by phylum.</Hint></> : view === 'icicle' ? <>The width of a box is the mean relative abundance. <Hint>Each rank is a row. Colours are phyla.</Hint></> : rankNames.length < 2 ? 'Flow of abundance between ranks (Pavian-style). Taxa below the cut-off are hidden.' : `Flow of abundance from ${rankNames[0]?.toLowerCase()} to ${rankNames[rankNames.length - 1]?.toLowerCase()} (Pavian-style). Taxa below the cut-off are hidden.`}
       tools={<>
         <Seg value={view} options={[{ value: 'treemap', label: 'Treemap' }, { value: 'icicle', label: 'Icicle' }, { value: 'sankey', label: 'Sankey' }]} onChange={setView} />
         <select className="input" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Samples">
@@ -43,9 +44,10 @@ export default function Hierarchy({ ctx }: { ctx: Ctx }) {
         </select>}
       </>}
       onCsv={() => download(`hierarchy_${src}.tsv`, toTsv(['node', 'depth', 'mean_rel_abundance'], root.descendants().slice(1).map((d) => [d.data.id.replace(/\|/g, ';'), d.depth, d.value || 0])))}>
-      {view === 'treemap' && <Treemap ctx={ctx} root={root} colorOf={colorOf} />}
-      {view === 'icicle' && <Icicle ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} />}
-      {view === 'sankey' && <Sankey ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} minPct={minPct} />}
+      {!root.children && <Empty text="All of these data belong to one kingdom. Choose a lower rank in Settings to see the taxa in it." />}
+      {root.children && view === 'treemap' && <Treemap ctx={ctx} root={root} colorOf={colorOf} />}
+      {root.children && view === 'icicle' && <Icicle ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} />}
+      {root.children && view === 'sankey' && <Sankey ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} minPct={minPct} />}
       <div className="legend">{phyla.slice(0, TAXON_COLORS.length).map((d) => <span key={d.data.id}><i style={{ background: tint(color.get(d.data.id) || '#94A3B8', 0) }} />{d.data.name}</span>)}</div>
     </Figure>
   );
@@ -56,7 +58,7 @@ const tip = (d: d3.HierarchyNode<N>) => `<b>${esc(d.data.name)}</b><br>${esc(d.d
 
 function Treemap({ ctx, root, colorOf }: Props) {
   const W = PAGE_W, H = 520;
-  const t = useMemo(() => d3.treemap<N>().size([W, H]).paddingOuter((d) => (d.depth < 2 ? 2 : 0)).paddingTop((d) => (d.depth === 1 ? 22 : 0)).paddingInner((d) => (d.depth < 2 ? 3 : 1)).round(true)(root.copy()), [root]);
+  const t = useMemo(() => d3.treemap<N>().size([W, H]).paddingOuter((d) => (d.depth < 2 ? 2 : 0)).paddingTop((d) => (d.depth === 1 && d.children ? 22 : 0)).paddingInner((d) => (d.depth < 2 ? 3 : 1)).round(true)(root.copy()), [root]);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width={W} role="img" aria-label="Treemap">
       {t.descendants().filter((d) => d.depth > 0).map((d) => {
@@ -66,7 +68,7 @@ function Treemap({ ctx, root, colorOf }: Props) {
         return (
           <g key={d.data.id} onMouseMove={(e) => showTip(e, tip(d))} onMouseLeave={hideTip} onClick={() => leaf && ctx.toggle(d.data.name)} style={{ cursor: leaf ? 'pointer' : 'default' }}>
             <rect x={d.x0} y={d.y0} width={w} height={h} fill={colorOf(d)} stroke={sel ? 'var(--ink)' : 'none'} strokeWidth={sel ? 2.5 : 0} fillOpacity={d.depth === 1 ? 0.35 : 1} />
-            {d.depth === 1 && w > 50 && <text x={d.x0 + 5} y={d.y0 + 16} fontSize={13} fontWeight={700}>{trunc(d.data.name, Math.floor(w / 8))} {fmtPct(d.value || 0)}</text>}
+            {d.depth === 1 && !leaf && w > 50 && <text x={d.x0 + 5} y={d.y0 + 16} fontSize={13} fontWeight={700}>{trunc(d.data.name, Math.floor(w / 8))} {fmtPct(d.value || 0)}</text>}
             {leaf && w > 54 && h > 19 && <text x={d.x0 + 6} y={d.y0 + 16} fontSize={12} style={{ fill: ON_TINT, pointerEvents: 'none' }}>{fitName(d.data.name, (w - 12) / 12)}</text>}
             {leaf && w > 54 && h > 34 && <text x={d.x0 + 6} y={d.y0 + 31} fontSize={11} style={{ fill: ON_TINT, pointerEvents: 'none' }}>{fmtPct(d.value || 0)}</text>}
           </g>
@@ -99,13 +101,14 @@ function Icicle({ ctx, root, colorOf, ranks }: Props & { ranks: readonly string[
 }
 
 function Sankey({ ctx, root, colorOf, ranks, minPct }: Props & { ranks: readonly string[]; minPct: number }) {
-  const W = PAGE_W, H = 560, nodeW = 12, pad = 6, m = { l: 10, r: 190, t: 24, b: 10 };
+  const W = PAGE_W, nodeW = 12, m = { l: 10, r: 190, t: 24, b: 10 };
   const depthMax = root.height;
   const keep = root.descendants().filter((d) => d.depth > 0 && (d.value || 0) >= minPct);
   const byDepth = d3.group(keep, (d) => d.depth);
   const colX = (dep: number) => m.l + ((dep - 1) * (W - m.l - m.r - nodeW)) / Math.max(1, depthMax - 1);
-  // vertical scale: tallest column fits
-  const usable = H - m.t - m.b;
+  // vertical scale: the tallest column fits, with at least half of the height for the boxes
+  const tallest = d3.max([...byDepth.values()], (ns) => ns.length) ?? 1;
+  const H = Math.max(560, m.t + m.b + tallest * 4), usable = H - m.t - m.b, pad = Math.min(6, usable / 2 / tallest);
   const k = Math.min(...[...byDepth.values()].map((ns) => (usable - pad * (ns.length - 1)) / d3.sum(ns, (d) => d.value || 0)));
   const pos = new Map<string, { x: number; y: number; h: number; out: number; in: number }>();
   for (const [dep, ns] of byDepth) {
@@ -121,6 +124,7 @@ function Sankey({ ctx, root, colorOf, ranks, minPct }: Props & { ranks: readonly
     const x0 = s.x + nodeW, x1 = t.x, xm = (x0 + x1) / 2;
     return { d, h, path: `M${x0},${y0}C${xm},${y0} ${xm},${y1} ${x1},${y1}` };
   });
+  if (!keep.length) return <Empty text={`No taxon reaches ${minPct * 100}%. Choose a lower cut-off.`} />;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width={W} role="img" aria-label="Sankey diagram">
       {ranks.map((r, i) => i < depthMax && <text key={r} x={colX(i + 1) + nodeW / 2} y={14} textAnchor={i ? 'middle' : 'start'} dx={i ? 0 : -nodeW / 2} fontSize={12} style={{ fill: 'var(--muted)' }}>{r}</text>)}

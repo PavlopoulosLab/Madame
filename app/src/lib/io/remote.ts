@@ -22,12 +22,17 @@ function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   });
 }
 
+// without the relay the app itself answers, with HTML; the relay passes a page of MGnify (maintenance) on as plain text
+const jsonOf = (r: Response) => {
+  const ct = r.headers.get('content-type') || '';
+  if (!ct.includes('json')) throw new Error(ct.includes('html') ? 'The API proxy is not available (run MADAME with `npm run dev` or `npm run preview`).' : 'MGnify did not answer as expected; try again later.');
+  return r.json();
+};
+const refusal = async (r: Response) => new Error((await r.json().catch(() => null))?.error ?? `MGnify answered ${r.status}`); // the relay explains its limits
 async function getJson(url: string) {
   const r = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `${r.status} ${r.statusText}`); // the relay explains its limits
-  const ct = r.headers.get('content-type') || '';
-  if (!ct.includes('json')) throw new Error('The API proxy is not available (run MADAME with `npm run dev` or `npm run preview`).');
-  return r.json();
+  if (!r.ok) throw await refusal(r);
+  return jsonOf(r);
 }
 
 export type Filters = Record<string, string>;
@@ -75,9 +80,8 @@ export function mgnifyLookup(acc: string): Promise<MgnifyStudy | null> {
   return cached(`mgnify2:${acc}`, async () => {
     const r = await fetch(`${MGNIFY_API}/studies/${encodeURIComponent(acc)}`, { headers: { Accept: 'application/json' } });
     if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`MGnify: ${r.status}`);
-    if (!(r.headers.get('content-type') || '').includes('json')) throw new Error('The API proxy is not available (run MADAME with `npm run dev`).');
-    const s = (await r.json()).data;
+    if (!r.ok) throw await refusal(r);
+    const s = (await jsonOf(r)).data;
     const dl = await getJson(`${MGNIFY_API}/studies/${s.id}/downloads?page_size=100`);
     const downloads = (dl.data as any[])
       .filter((d) => d.attributes['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(d.attributes['file-format']?.name || ''))
@@ -96,7 +100,7 @@ export function mgnifyLookup(acc: string): Promise<MgnifyStudy | null> {
 
 export async function fetchText(url: string): Promise<string> {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  if (!r.ok) throw await refusal(r);
   return r.text();
 }
 
@@ -105,7 +109,7 @@ export async function mgnifySampleMetadata(mgys: string): Promise<Record<string,
   const pages = async (start: string) => {
     const rows: any[] = [];
     let url: string | null = start;
-    for (let k = 0; url && k < 10; k++) {
+    for (let k = 0; url && k < 100; k++) {
       const j: any = await getJson(url);
       rows.push(...j.data);
       url = j.links?.next ? String(j.links.next).replace(MGNIFY_DIRECT, MGNIFY_API) : null;
@@ -152,7 +156,8 @@ export async function importMgnify(accession: string, mgys: string, studyName: s
   const fields = new Set<string>();
   Object.values(ds.metadata).forEach((md) => Object.keys(md).forEach((k) => fields.add(k)));
   ds.metaFields = [...fields];
-  ds.notes.unshift(`Imported from MGnify ${mgys} (${label}). ${meta ? 'Sample metadata from MGnify; check that the grouping field is what you expect.' : 'MGnify did not send the sample metadata. Load the study again in a minute, or add a metadata table.'}`);
+  const bare = meta ? ds.samples.filter((s) => !meta[s]).length : 0; // samples without metadata, or beyond the first 10,000
+  ds.notes.unshift(`Imported from MGnify ${mgys} (${label}). ${meta ? 'Sample metadata from MGnify; check that the grouping field is what you expect.' + (bare ? ` ${bare} of ${ds.samples.length} samples have no metadata from MGnify, so they are in no group; add a metadata table for them.` : '') : 'MGnify did not send the sample metadata. Load the study again in a minute, or add a metadata table.'}`);
   ds.ref = { kind: 'mgnify', accession, mgys, studyName, tableUrl, label };
   return ds;
 }
