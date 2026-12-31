@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "sideEffects": ["*.css", "./src/main.tsx", "./src/test/*"],
   "scripts": {
     "benchmark:da": "esbuild src/test/benchmarkDA.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/bench-da.mjs && node node_modules/.cache/bench-da.mjs",
     "benchmark:table": "esbuild src/test/benchmarkTable.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/bench-table.mjs && node node_modules/.cache/bench-table.mjs",
@@ -11,6 +12,7 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.server.json && vite build",
     "preview": "vite preview",
     "test:reference": "esbuild src/test/reference.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/reference.mjs && node node_modules/.cache/reference.mjs",
+    "references": "esbuild src/test/references.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/references.mjs && node node_modules/.cache/references.mjs --write",
     "test": "esbuild src/test/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --outfile=server-dist/index.mjs",
     "api": "npm run build:server && node server-dist/index.mjs",

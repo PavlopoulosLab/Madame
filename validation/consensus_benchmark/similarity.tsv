@@ -1,0 +1,29 @@
+template	measure	real	simulated_mean	simulated_2.5%	simulated_97.5%
+smokers	zeros, %	62.90	63.04	62.13	64.07
+smokers	median reads per sample	1990	1982	1831	2100
+smokers	median features per sample	81.00	81.78	79.24	84.00
+smokers	median share of the largest feature, %	17.88	17.13	15.54	19.42
+smokers	median Bray-Curtis dissimilarity	0.6230	0.6290	0.6039	0.6527
+smokers	slope of log variance on log mean	1.732	1.699	1.670	1.733
+smokers	log10 variance at a mean of 10 reads	2.661	2.572	2.528	2.615
+smokers	SD of Spearman correlations between features	0.2179	0.1364	0.1319	0.1410
+smokers	5% quantile of these correlations	-0.2562	-0.2165	-0.2247	-0.2088
+smokers	95% quantile of these correlations	0.4545	0.2323	0.2209	0.2459
+smokers	99% quantile of these correlations	0.6533	0.3291	0.3124	0.3482
+smokers	correlation with real prevalence, by feature	NA	0.9825	0.9788	0.9856
+smokers	correlation with real log10 mean count, by feature	NA	0.9725	0.9645	0.9794
+smokers	correlation with real log10 variance, by feature	NA	0.9544	0.9427	0.9647
+americangut	zeros, %	26.22	28.10	27.16	29.27
+americangut	median reads per sample	2.945e+4	2.963e+4	2.820e+4	3.146e+4
+americangut	median features per sample	106.0	102.0	100.5	103.5
+americangut	median share of the largest feature, %	45.50	28.64	26.35	31.85
+americangut	median Bray-Curtis dissimilarity	0.7536	0.6992	0.6815	0.7139
+americangut	slope of log variance on log mean	2.065	2.006	1.982	2.024
+americangut	log10 variance at a mean of 10 reads	2.720	2.606	2.582	2.641
+americangut	SD of Spearman correlations between features	0.2225	0.1754	0.1601	0.1913
+americangut	5% quantile of these correlations	-0.3014	-0.2313	-0.2575	-0.2090
+americangut	95% quantile of these correlations	0.4259	0.3411	0.3088	0.3704
+americangut	99% quantile of these correlations	0.6011	0.4778	0.4462	0.5069
+americangut	correlation with real prevalence, by feature	NA	0.9404	0.9222	0.9544
+americangut	correlation with real log10 mean count, by feature	NA	0.9918	0.9882	0.9943
+americangut	correlation with real log10 variance, by feature	NA	0.9724	0.9657	0.9775

@@ -27,7 +27,7 @@ import { nmds } from '../lib/stats/nmds';
 import { randomForest } from '../lib/methods/rf';
 import { pairwisePermanova } from '../lib/methods/multigroup';
 import { lefse } from '../lib/methods/lefse';
-import { computeLayout, type Layout, type LEdge, type LNode } from '../features/network/layouts';
+import { computeLayout, layout3D, type Layout, type LEdge, type LNode } from '../features/network/layouts';
 
 type NetOpts = { method: Assoc; minAbs: number; alpha: number; minPrev: number; perm?: number[][] | null };
 
@@ -61,7 +61,7 @@ async function matrix({src, kind}: MatrixInput) {
 
 export const TASKS = {
   matrix,
-  sampleMap: async (a: MatrixInput) => pcoa(await matrix(a), 2),
+  sampleMap: async (a: MatrixInput) => pcoa(await matrix(a), 3),
   ordination: (a: {D: number[][]; k: number}) => pcoa(a.D, a.k),
   clusterSamples: async (a: {D: number[][]; samples: string[]; link: import('../lib/stats/cluster').Linkage}) =>
     (await import('../lib/stats/cluster')).hclust(a.D, a.samples, a.link),
@@ -101,7 +101,7 @@ export const TASKS = {
     const res = subProgress(0, 0.4, () => adjustBatch(a.counts, a.batch, a.covCols));
     const summary = (C: number[][], lo: number, hi: number) => subProgress(lo, hi, () => {
       const D = brayCurtis(C);
-      return { pc: pcoa(D, 2), batch: subProgress(0, 0.5, () => groupPermanova(D, a.batch, 199)), cov: a.covLabel ? subProgress(0.5, 1, () => groupPermanova(D, a.covLabel!, 199)) : null };
+      return { pc: pcoa(D, 3), batch: subProgress(0, 0.5, () => groupPermanova(D, a.batch, 199)), cov: a.covLabel ? subProgress(0.5, 1, () => groupPermanova(D, a.covLabel!, 199)) : null };
     });
     return { ...res, before: summary(a.counts, 0.4, 0.7), after: summary(res.adjusted, 0.7, 1) };
   },
@@ -118,6 +118,7 @@ export const TASKS = {
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
   /** network layouts: d3 or headless cytoscape.js */
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),
+  layout3d: (a: { nodes: LNode[]; edges: LEdge[] }) => layout3D(a.nodes, a.edges),
   /** differential abundance: the design formula when given, else two groups */
   differential: (a: { proc: Processed; alpha: number; idxA?: number[]; idxB?: number[]; design?: { d: Design; col: number } }) =>
     a.design ? runDesignDA(a.proc, a.design.d, a.design.col, a.alpha) : runDA(a.proc, a.idxA!, a.idxB!, a.alpha),
@@ -164,7 +165,7 @@ export const TASKS = {
   },
   /** meta-analysis view: PCoA plus study and condition PERMANOVA */
   metaPermanova: (a: { D: number[][]; study: string[]; condition: string[]; perms: number }) => ({
-    pc: pcoa(a.D, 2),
+    pc: pcoa(a.D, 3),
     study: subProgress(0, 0.5, () => permanova(a.D, a.study, a.perms)),
     cond: subProgress(0.5, 1, () => permanova(a.D, a.condition, a.perms)),
   }),
@@ -205,18 +206,26 @@ export const TASKS = {
       const idx = [...e.idxA, ...e.idxB];
       return { rel: idx.map((j) => Float64Array.from(groups.map((g) => e.proc.rel[g.members[s]!][j]))), y: idx.map((j) => (e.idxB.includes(j) ? 1 : 0)) };
     });
+    // a sample in two studies would be trained on and tested on
+    const profiles = data.map((d) => new Set(d.rel.map((r) => r.join())));
+    const shared = profiles.reduce((n, own, x) => n + [...own].filter((r) => profiles.some((other, b) => b < x && other.has(r))).length, 0);
     const k = eff.length;
-    const auc = Array.from({ length: k }, () => new Array(k).fill(NaN));
+    // DeLong intervals: valid for a transfer and for leave-one-study-out (separate test samples), approximate on the diagonal
+    const fits = Array.from({ length: k }, () => new Array<ReturnType<typeof trainTest>['auc']>(k));
     for (let x = 0; x < k; x++) {
-      auc[x][x] = (await subProgress(x / (k + 1), (x + 0.7) / (k + 1), () => crossValidate(data[x].rel, data[x].y, a.opts))).auc.auc;
-      for (let b = 0; b < k; b++) if (x !== b) auc[x][b] = trainTest(data[x].rel, data[x].y, data[b].rel, data[b].y, a.opts).auc.auc;
+      fits[x][x] = (await subProgress(x / (k + 1), (x + 0.7) / (k + 1), () => crossValidate(data[x].rel, data[x].y, a.opts))).auc;
+      for (let b = 0; b < k; b++) if (x !== b) fits[x][b] = trainTest(data[x].rel, data[x].y, data[b].rel, data[b].y, a.opts).auc;
       reportProgress((x + 1) / (k + 1));
     }
-    const loso = eff.map((_, b) => {
+    const left = eff.map((_, b) => {
       const tr = data.filter((_, s) => s !== b);
-      return trainTest(tr.flatMap((d) => d.rel), tr.flatMap((d) => d.y), data[b].rel, data[b].y, a.opts).auc.auc;
+      return trainTest(tr.flatMap((d) => d.rel), tr.flatMap((d) => d.y), data[b].rel, data[b].y, a.opts).auc;
     });
-    return { names: eff.map((e) => e.study), auc, loso };
+    return {
+      names: eff.map((e) => e.study), n: eff.map((e): [number, number] => [e.nA, e.nB]), features: groups.length, shared,
+      auc: fits.map((r) => r.map((f) => f.auc)), ci: fits.map((r) => r.map((f) => f.ci)),
+      loso: left.map((f) => f.auc), losoCi: left.map((f) => f.ci),
+    };
   },
 };
 

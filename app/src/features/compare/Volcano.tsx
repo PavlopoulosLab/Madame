@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { hitDirection, requiredVotes, voteThreshold, type DARow, type MethodId } from '../../lib/methods/da';
 import { maxOf } from '../../lib/stats/stats';
-import { Figure, esc, fmtP, fmtPct, hideTip, lin, niceTicks, placeLabels, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Hint, Figure, esc, fmtP, fmtPct, hideTip, lin, niceTicks, placeLabels, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { effectUnit } from './ResultsTable';
 import { hitWord, rowsNoun, sides } from './wording';
 
@@ -24,7 +24,7 @@ export default function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const hits = (want?: 'up' | 'down') => new Set(da.filter((r) => { const d = hitDirection(r, ctx.methods, st.alpha); return want ? d === want : d !== 'ns'; }).map((r) => r.taxon));
   const pts = da.map(r => {
     const e = consensus ? r.consensusEffect : r.methods[active].effect;
-    const q = consensus ? voteThreshold(r, ctx.methods) : r.methods[active].q;
+    const q = consensus ? voteThreshold(r, ctx.methods, st.alpha) : r.methods[active].q;
     return { r, e, q, ly: -Math.log10(Math.max(q, 1e-300)), sig: q < st.alpha };
   }).filter(p => Number.isFinite(p.e) && Number.isFinite(p.ly));
   const W = narrow ? PHONE_W : 640, H = narrow ? 360 : 440, m = { l: 52, r: 14, t: 26, b: 46 };
@@ -96,8 +96,7 @@ export default function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         <li><span>All hits</span><span className="count">{hits().size}</span><button className="btn small" aria-label="Select all hits" onClick={() => ctx.setSelected(hits())}>Select</button></li>
       </ul>
       <p className="small muted">Selected taxa are marked in every plot and table.{selected.size > 0 && <> <button type="button" className="link-btn" onClick={() => { ctx.setSelected(new Set()); listRef.current?.focus({ preventScroll: true }); }}>Clear the selection ({selected.size})</button></>}</p>
-      <h3>Reading the plot</h3>
-      <p className="small muted">The height is the {metric}{consensus && ' on the direction'}, on a −log10 scale. Coloured points lie above the dashed line and pass FDR {st.alpha}; grey points do not.{da.length > pts.length && ` ${da.length - pts.length} without a usable result are not drawn.`}</p>
+      <p className="small muted">Coloured points pass FDR {st.alpha}; grey points do not.{da.length > pts.length && (consensus ? ` ${da.length - pts.length} taxa are not drawn, because their methods do not agree on a direction.` : ` ${da.length - pts.length} without a usable result are not drawn.`)} <Hint label="Reading the plot">The height is the {metric}{consensus && ' on the direction'}, on a −log10 scale. Coloured points lie above the dashed line.</Hint></p>
     </aside>
     </div>
   );

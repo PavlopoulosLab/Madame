@@ -1,6 +1,8 @@
 // "Are my data fine?" Plain-language checks of the loaded data and current settings, used by the Data check page and by
 // the status line of step 2. Each check says what was found and, when something needs attention, what to do.
+import { MEASURES, measureOf } from './types';
 import { fieldTypes, resolveDesign } from './design';
+import { diagnostics, unevenDepth } from './diagnostics';
 import { isMissing } from './missing';
 import { categoricalFields } from './process';
 import { SUBJECT_ID, repeatedSubjects, repeatsNote } from './repeats';
@@ -9,12 +11,14 @@ import { median } from '../stats/stats';
 
 export type CheckLevel = 'ok' | 'warn' | 'stop';
 export interface DataCheck {
-  id: 'samples' | 'reads' | 'metadata' | 'groups' | 'repeats' | 'taxonomy' | 'controls';
+  id: 'samples' | 'reads' | 'metadata' | 'groups' | 'repeats' | 'taxonomy' | 'controls' | 'confounding' | 'design';
   level: CheckLevel; title: string; detail: string;
   /** page that deals with it */
-  goto?: 'data' | 'metadata' | 'qc' | 'absolute';
+  goto?: 'data' | 'metadata' | 'qc' | 'absolute' | 'differential';
   /** or the section of Settings that does */
   settings?: 'data' | 'compare' | 'features';
+  /** 'names': the check is about the spelling of the groups, not about their size */
+  about?: 'names';
   /** the button that goes there */
   action?: string;
 }
@@ -88,17 +92,17 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
       detail: `${few(dropped.map((d) => ds.isRelative ? d.sample : `${d.sample} (${num(d.reads)} reads)`))}: ${why}. The full list is below.`, ...fix });
   } else out.push({ id: 'samples', level: 'ok', title: `All ${kept} samples can be analysed`, detail: ds.samples.length < dsAll.samples.length ? `${dsAll.samples.length - ds.samples.length} more were excluded by you.` : 'None was removed by the filters.' });
 
-  if (ds.isRelative) out.push({ id: 'reads', level: 'ok', title: 'Proportions, not read counts', detail: 'Read depth cannot be checked. Methods that need counts (ALDEx2, LinDA, rarefaction, richness estimates) are switched off.' });
+  if (ds.isRelative) out.push({ id: 'reads', level: 'ok', title: `${MEASURES[measureOf(ds)].label}, not read counts`, detail: 'Read depth cannot be checked. Methods that need counts (ALDEx2, LinDA, rarefaction, richness estimates) are switched off.' });
   else if (kept) {
     const lo = proc.depth.reduce((a, b) => Math.min(a, b), Infinity), hi = proc.depth.reduce((a, b) => Math.max(a, b), 0), mid = median(proc.depth);
     const uneven = hi > 10 * lo;
     // the same limit as the study design checks of Differential abundance
     const per = (idx: number[]) => idx.reduce((a, j) => a + proc.depth[j], 0) / idx.length;
-    const a = per(idxA), b = per(idxB), between = !st.design?.enabled && idxA.length > 1 && idxB.length > 1 && Math.max(a, b) > 2 * Math.min(a, b);
+    const a = per(idxA), b = per(idxB), between = !st.design?.enabled && idxA.length > 1 && idxB.length > 1 && unevenDepth(a, b);
     const rarefied = st.normalisation === 'rarefy';
     out.push({ id: 'reads', level: uneven || between ? 'warn' : 'ok', title: `${num(lo)} to ${num(hi)} reads per sample (median ${num(mid)})`,
       detail: uneven ? 'The deepest sample has more than ten times the reads of the shallowest. Compare richness only on rarefied data, and prefer methods made for proportions.'
-        : between ? `${a > b ? st.groupA : st.groupB} has more than twice the reads per sample of ${a > b ? st.groupB : st.groupA} (${num(Math.max(a, b))} against ${num(Math.min(a, b))} on average). Rare taxa are easier to find in the deeper group, so compare richness only on rarefied data.` : 'Depth is reasonably even across the analysed samples.', ...((uneven || between) && !rarefied ? { settings: 'features' as const, action: 'Rarefy in Settings' } : {}) });
+        : between ? `${a > b ? st.groupA : st.groupB} has ${(Math.max(a, b) / Math.min(a, b)).toFixed(1)} times the reads per sample of ${a > b ? st.groupB : st.groupA} (${num(Math.max(a, b))} against ${num(Math.min(a, b))} on average). Rare taxa are easier to find in the deeper group: compare richness only on rarefied data, and expect false differences among rare taxa.` : 'Depth is reasonably even across the analysed samples.', ...((uneven || between) && !rarefied ? { settings: 'features' as const, action: 'Rarefy in Settings' } : {}) });
   }
 
   const control = /\b(blank|ntc|negative[ _-]?control|mock)\b/i;
@@ -130,7 +134,7 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
       const a = idxA.length, b = idxB.length, small = Math.min(a, b), [alike, ...more] = lookAlikes(ds, st.groupField);
       const title = `${st.groupB} (${b}) vs ${st.groupA} (${a}), by ${st.groupField}`;
       if (alike) out.push({ id: 'groups', level: 'warn', title: `“${alike[0][0]}” (${alike[0][1]} ${alike[0][1] === 1 ? 'sample' : 'samples'}) looks like “${alike[alike.length - 1][0]}”`,
-        detail: `MADAME treats them as different groups of ${st.groupField}.${more.length ? ` The same is true of ${few(more.map((names) => names.map(([v]) => `“${v}”`).join(' and ')))}.` : ''} If they mean the same, give them one name.`, goto: 'metadata', action: 'Clean up metadata' });
+        detail: `MADAME treats them as different groups of ${st.groupField}.${more.length ? ` The same is true of ${few(more.map((names) => names.map(([v]) => `“${v}”`).join(' and ')))}.` : ''} If they mean the same, give them one name.`, goto: 'metadata', action: 'Clean up metadata', about: 'names' });
       else if (st.groupA === st.groupB || small < 2) out.push({ id: 'groups', level: 'warn', title: 'Choose two groups with at least two samples each', detail: `${st.groupField ? `Currently ${title}` : 'None are chosen yet'}.`, ...choose });
       else out.push({ id: 'groups', level: small < 6 ? 'warn' : 'ok', title, ...choose, detail: small < 6 ? `The smaller group has only ${small} samples, so only very large differences can be found.` : repeats ? 'Judge the size of the groups by the number of subjects, not samples.' : 'Enough samples in both groups for a first comparison.' });
     }
@@ -142,5 +146,29 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
   if (proc.unranked && !ds.rankNames) out.push({ id: 'taxonomy', level: 'warn', title: 'No taxonomy', detail: 'Rows are analysed as supplied. Add a taxonomy file to summarise by genus or family.', goto: 'data', action: 'Add a taxonomy' });
   if (controls.length) out.push({ id: 'controls', level: 'warn', title: `${controls.length} control ${controls.length === 1 ? 'sample' : 'samples'} among the data`, detail: `${few(controls)}. Use them to find contaminants, then leave them out of the comparisons.`, goto: 'qc', action: 'Check contamination' });
   return out;
+}
+
+/** The checks of the study design are shown apart from those of the input files. */
+const ABOUT_DESIGN: DataCheck['id'][] = ['groups', 'repeats'];
+export const inputChecks = (checks: DataCheck[]) => checks.filter((c) => !ABOUT_DESIGN.includes(c.id));
+
+export interface StudyDesign {
+  /** none: there is no comparison yet, so nothing was assessed. ok: assessed, nothing found. */
+  level: 'none' | 'ok' | 'warn'; checks: DataCheck[]; /** how many need a look */ points: number;
+}
+/** What the chosen comparison can and cannot show, from the same diagnostic as the Differential abundance page. */
+export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: DataCheck[], comparable: boolean): StudyDesign {
+  const own = checks.filter((c) => ABOUT_DESIGN.includes(c.id));
+  if (!comparable) return { level: 'none', checks: own, points: 0 };
+  const review = diagnostics(ctx), see = { goto: 'differential' as const, action: 'See the design checks' };
+  if (review.confounding) {
+    const [title, ...rest] = review.confounding.split(/(?<=\.) /);
+    own.push({ id: 'confounding', level: 'warn', title: title.replace(/\.$/, ''), detail: rest.join(' '), ...see });
+  }
+  // every point of the diagnostic counts, so that this page and Differential abundance agree; some are among the checks above
+  const said = (id: DataCheck['id']) => checks.some((c) => c.id === id && c.level !== 'ok' && c.about !== 'names');
+  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', level: 'warn', title: p.text.split(/(?<=\.) /)[0].replace(/\.$/, ''), detail: p.text.split(/(?<=\.) /).slice(1).join(' '), ...see });
+  const points = own.filter((c) => c.level !== 'ok').length;
+  return { level: points ? 'warn' : 'ok', checks: own, points };
 }
 export const worst = (checks: DataCheck[]): CheckLevel => checks.some((c) => c.level === 'stop') ? 'stop' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok';

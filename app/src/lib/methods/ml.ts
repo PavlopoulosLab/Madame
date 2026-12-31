@@ -14,6 +14,7 @@ export interface ENFit { b0: number; beta: Float64Array }
 /**
  * Minimise −(1/n)·loglik + λ[(1−α)/2·‖β‖² + α‖β‖₁] by IRLS + cyclic coordinate descent (Friedman, Hastie & Tibshirani 2010).
  * X: n × p (rows = samples), y ∈ {0,1}. Warm start from `init`.
+ * A step that raises the objective is halved until it does not: on nearly separable data full steps overshoot and never settle.
  */
 export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alpha: number, init?: ENFit, maxOuter = 100): ENFit {
   const n = X.length, p = X[0]?.length ?? 0;
@@ -21,7 +22,14 @@ export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alp
   let b0 = init ? init.b0 : Math.log((y.reduce((a, b) => a + b, 0) + 1e-9) / (n - y.reduce((a, b) => a + b, 0) + 1e-9));
   const eta = new Float64Array(n);
   const recompute = () => { for (let i = 0; i < n; i++) { let s = b0; const xi = X[i]; for (let j = 0; j < p; j++) if (beta[j] !== 0) s += xi[j] * beta[j]; eta[i] = s; } };
+  const objective = () => {
+    let s = 0, pen = 0;
+    for (let i = 0; i < n; i++) s += Math.max(eta[i], 0) + Math.log1p(Math.exp(-Math.abs(eta[i]))) - y[i] * eta[i];
+    for (let j = 0; j < p; j++) pen += ((1 - alpha) / 2) * beta[j] ** 2 + alpha * Math.abs(beta[j]);
+    return s / n + lambda * pen;
+  };
   recompute();
+  let current = objective();
   const w = new Float64Array(n), z = new Float64Array(n), r = new Float64Array(n);
   for (let outer = 0; outer < maxOuter; outer++) {
     for (let i = 0; i < n; i++) {
@@ -32,6 +40,8 @@ export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alp
       r[i] = z[i] - eta[i]; // working residual
     }
     let maxDelta = 0;
+    const b0Old = b0, betaOld = Float64Array.from(beta);
+    let full = true; // sweep all features, then only the non-zero ones until they settle, then all again
     for (let inner = 0; inner < 1000; inner++) {
       let dMax = 0;
       // intercept
@@ -40,6 +50,7 @@ export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alp
       const d0 = swr / sw;
       if (d0 !== 0) { b0 += d0; for (let i = 0; i < n; i++) r[i] -= d0; dMax = Math.max(dMax, Math.abs(d0) * Math.sqrt(sw / n)); }
       for (let j = 0; j < p; j++) {
+        if (!full && beta[j] === 0) continue;
         let num = 0, den = 0;
         for (let i = 0; i < n; i++) { const x = X[i][j]; num += w[i] * x * r[i]; den += w[i] * x * x; }
         num = num / n + (den / n) * beta[j];
@@ -50,10 +61,20 @@ export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alp
         if (d !== 0) { beta[j] = nb; for (let i = 0; i < n; i++) r[i] -= d * X[i][j]; dMax = Math.max(dMax, v * d * d); }
       }
       maxDelta = dMax;
-      if (dMax < 1e-7) break;
+      if (dMax >= 1e-7) full = false;
+      else if (full) break;
+      else full = true;
     }
     const old = Float64Array.from(eta);
     recompute();
+    let next = objective();
+    for (let half = 0; half < 40 && !(next <= current + 1e-12); half++) {
+      b0 = (b0 + b0Old) / 2;
+      for (let j = 0; j < p; j++) beta[j] = (beta[j] + betaOld[j]) / 2;
+      recompute();
+      next = objective();
+    }
+    current = next;
     let ch = 0;
     for (let i = 0; i < n; i++) ch = Math.max(ch, Math.abs(eta[i] - old[i]));
     if (ch < 1e-6 && maxDelta < 1e-7) break;
@@ -240,7 +261,9 @@ export interface CVResult {
   models: number;
 }
 
-/** Repeated k-fold CV. rel: samples × taxa; y ∈ {0,1}. Progress callback for UI chunking. */
+/** Repeated k-fold CV. rel: samples × taxa; y ∈ {0,1}. Progress callback for UI chunking.
+ * The DeLong interval of `auc` is approximate here: it treats the averaged predictions as if one fixed model had made them.
+ * It describes the sampling of the test cases only, not the variation from the overlapping training sets. */
 export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptions, onProgress?: (done: number, total: number) => void): Promise<CVResult> {
   const rng = mulberry32(o.seed);
   if (!Number.isInteger(o.folds) || o.folds<2 || !Number.isInteger(o.repeats) || o.repeats<1 ||
@@ -292,6 +315,48 @@ export function trainTest(relTrain: Float64Array[], yTrain: number[], relTest: F
   const Xt = applyNorm(project(relTest, m.columns, o.norm), m.np);
   const pred = Xt.map((x) => predictProb(m.fit, x));
   return { pred, auc: aucDeLong(pred, yTest) };
+}
+
+/**
+ * Random forest trained on one dataset and tested on another: bootstrap samples, √p features tried per split (Gini),
+ * trees grown to pure leaves. The score is the share of trees that vote for class 1. Same algorithm and random draws as
+ * randomForest() in rf.ts, which keeps out-of-bag votes only. Taxa are screened on the training samples, as in trainModel.
+ */
+export function forestTrainTest(relTrain: Float64Array[], yTrain: number[], relTest: Float64Array[], yTest: number[], { trees = 500, seed = 123 } = {}) {
+  const columns = trainingFeatures(relTrain), n = yTrain.length, p = columns.length, mtry = Math.max(1, Math.floor(Math.sqrt(p)));
+  const pick = (rows: Float64Array[]) => rows.map((r) => Float64Array.from(columns, (j) => r[j]));
+  const X = pick(relTrain), Xt = pick(relTest), rng = mulberry32(seed);
+  type Tree = number | { f: number; t: number; l: Tree; r: Tree }; // a leaf is its class
+  const gini = (ones: number, m: number) => 1 - ((m - ones) / m) ** 2 - (ones / m) ** 2;
+  const grow = (idx: number[]): Tree => {
+    const m = idx.length, ones = idx.reduce((s, i) => s + yTrain[i], 0), leaf = Number(ones > m - ones);
+    if (!ones || ones === m) return leaf;
+    const tried = new Set<number>();
+    while (tried.size < mtry) tried.add(Math.floor(rng() * p));
+    let best = { gain: 1e-12, f: -1, t: 0 };
+    for (const f of tried) {
+      const o = [...idx].sort((a, b) => X[a][f] - X[b][f]);
+      let left = 0;
+      for (let k = 1; k < m; k++) {
+        left += yTrain[o[k - 1]];
+        const lo = X[o[k - 1]][f], hi = X[o[k]][f];
+        if (lo === hi) continue;
+        const gain = gini(ones, m) - (k / m) * gini(left, k) - ((m - k) / m) * gini(ones - left, m - k);
+        if (gain > best.gain) best = { gain, f, t: (lo + hi) / 2 };
+      }
+    }
+    if (best.f < 0) return leaf;
+    const { f, t } = best;
+    return { f, t, l: grow(idx.filter((i) => X[i][f] <= t)), r: grow(idx.filter((i) => X[i][f] > t)) };
+  };
+  const vote = (tree: Tree, x: Float64Array) => { while (typeof tree !== 'number') tree = x[tree.f] <= tree.t ? tree.l : tree.r; return tree; };
+  const pred = new Array<number>(Xt.length).fill(0), oob = yTrain.map(() => [0, 0]);
+  for (let b = 0; b < trees; b++) {
+    const bag = Array.from({ length: n }, () => Math.floor(rng() * n)), used = new Set(bag), tree = grow(bag);
+    Xt.forEach((x, i) => { pred[i] += vote(tree, x) / trees; });
+    X.forEach((x, i) => { if (!used.has(i)) oob[i][vote(tree, x)]++; });
+  }
+  return { pred, auc: aucDeLong(pred, yTest), oob };
 }
 
 /** Association of each metadata variable with the label (Welch t-test for numeric, χ² test for categorical): a confounder screen, as SIAMCAT's check.confounders. */

@@ -10,7 +10,8 @@ import { parseAnyAbundance, parseTaxonomyConfidence, parseTaxonomyFile } from '.
 import { RANKS, type Dataset } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { quantile } from '../../lib/stats/stats';
-import { About, Empty, Figure, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { About, Empty, Figure, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
 
 const MARKER_TEXT: Record<string, string> = {
   '16S': '16S rRNA gene of bacteria and archaea',
@@ -141,14 +142,14 @@ function Confidence({ ctx, ms, set }: PanelProps) {
   const upload = async (f: File) => {
     setErr('');
     try {
-      const text = await f.text();
+      const text = await readFile(f, 'taxonomy');
       const c = parseTaxonomyConfidence(text);
       if (!c) { setErr('No Confidence column in this file (QIIME 2 taxonomy.tsv from classify-sklearn has one).'); return; }
       const hit = dsAll.features.filter((x) => c[x] !== undefined).length;
       if (!hit) { setErr('No feature ID of this file matches the loaded table.'); return; }
       const tax = parseTaxonomyFile(text);
       ctx.patchDataset({ ...dsAll, taxConfidence: c, taxonomy: { ...dsAll.taxonomy, ...Object.fromEntries(dsAll.features.filter((x) => tax[x]).map((x) => [x, tax[x]])) } });
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) { setErr(fileMessage(f, e)); }
   };
   const hist = useMemo(() => {
     if (!conf) return null;
@@ -159,7 +160,7 @@ function Confidence({ ctx, ms, set }: PanelProps) {
   const thr = ms.minConfidence ?? 0;
   const below = conf ? dsAll.features.filter((f) => conf[f] !== undefined && conf[f] < thr).length : 0;
   const W = narrow ? PHONE_W : 560, H = 210, m = { l: 10, r: 10, t: 18, b: 40 };
-  const file = <label className={'btn' + (conf ? '' : ' primary')}>{conf ? 'Replace taxonomy.tsv' : 'Add taxonomy.tsv'}<input type="file" className="sr-only" accept=".tsv,.txt,.csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} /></label>;
+  const file = <FileButton kind="taxonomy" className={'btn' + (conf ? '' : ' primary')} onFiles={([f]) => upload(f)}>{conf ? 'Replace taxonomy.tsv' : 'Add taxonomy.tsv'}</FileButton>;
   return (
     <section className="card">
       {!conf || !hist ? <>
@@ -279,15 +280,17 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
   const kind = idKind(dsAll);
   const attach = async (f: File) => {
     setErr('');
-    const seqs = hashKeys(parseFasta(await f.text()));
-    const hit = dsAll.features.filter((x) => seqs[x]).length;
-    if (!hit) { setErr('No sequence ID matches a feature of the loaded table.'); return; }
-    ctx.patchDataset({ ...dsAll, sequences: { ...(dsAll.sequences ?? {}), ...seqs } });
+    try {
+      const seqs = hashKeys(parseFasta(await readFile(f, 'fasta')));
+      const hit = dsAll.features.filter((x) => seqs[x]).length;
+      if (!hit) { setErr('No sequence ID matches a feature of the loaded table.'); return; }
+      ctx.patchDataset({ ...dsAll, sequences: { ...(dsAll.sequences ?? {}), ...seqs } });
+    } catch (e) { setErr(fileMessage(f, e)); }
   };
   const compare = async (f: File) => {
     setErr('');
-    try { const other: Dataset = parseAnyAbundance(await f.text(), f.name); setMatch({ ...matchAsvs(dsAll, other), name: f.name }); }
-    catch (e) { setErr((e as Error).message); }
+    try { const other: Dataset = parseAnyAbundance(await readFile(f, 'table'), f.name); setMatch({ ...matchAsvs(dsAll, other), name: f.name }); }
+    catch (e) { setErr(fileMessage(f, e)); }
   };
   const nSeq = dsAll.sequences ? dsAll.features.filter((x) => dsAll.sequences![x]).length : 0;
   return (
@@ -306,9 +309,9 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
         </div>
       </>)}
       <div className="row">
-        <label className={'btn' + (match ? '' : ' primary')}>{match ? 'Choose another table' : 'Choose the other table'}<input type="file" className="sr-only" accept=".tsv,.csv,.txt,.biom,.json" onChange={(e) => { const f = e.target.files?.[0]; if (f) compare(f); e.target.value = ''; }} /></label>
+        <FileButton kind="table" className={'btn' + (match ? '' : ' primary')} onFiles={([f]) => compare(f)}>{match ? 'Choose another table' : 'Choose the other table'}</FileButton>
         {match && match.shared > 0 && <button className="btn" onClick={() => download('shared_asvs.tsv', toTsv(['asv', 'taxonomy', 'share_here', 'share_there'], match.rows.map((r) => [r.id, r.taxonomy, r.a, r.b])))}>Download shared ASVs (TSV)</button>}
-        <label className="btn">Attach sequences (FASTA)<input type="file" className="sr-only" accept=".fasta,.fa,.fna,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} /></label>
+        <FileButton kind="fasta" onFiles={([f]) => attach(f)}>Attach sequences (FASTA)</FileButton>
         {nSeq > 0 && <button className="btn" onClick={() => download('dna-sequences.fasta', toFasta(dsAll.sequences ?? {}, ctx.ds.features))}>Download sequences of kept features</button>}
       </div>
       {err && <p className="note" role="alert">{err}</p>}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { groupsOf, processDataset } from '../../lib/core/process';
 import { isMissing } from '../../lib/core/missing';
 import { idOf, useTask } from '../../workers/useTask';
@@ -9,7 +9,7 @@ import Balances from './Balances';
 import { foldWarning, confounderScreen, prCurve, rocCurve, type CVResult, type MLOptions, type Norm } from '../../lib/methods/ml';
 import { detectLongitudinal } from '../../lib/methods/longitudinal';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Empty, Field, Figure, GROUP_COLORS, NumberField, RunButton, Seg, diverging, esc, fmtP, hideTip, lin, showTip, trunc, TaskProgress, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, GROUP_COLORS, NumberField, RunButton, Seg, diverging, esc, fmtP, hideTip, lin, showTip, trunc, TaskProgress, PHONE_W, phoneName, useNarrow, SubTabs } from '../../ui';
 import NoGroups from './NoGroups';
 import { leftOutText, rowsName, usableGroups } from './wording';
 import './compare.css';
@@ -68,32 +68,30 @@ export default function ML({ ctx }: { ctx: Ctx }) {
   </>;
 
   return (
-    <>
+    <SubTabs name="ml" label="Methods" tabs={[{ id: 'classifier', label: 'Two-group classifier', content: <>
       <div className="card">
         <h2>{current ? <>The taxa predict {ctx.contrast.b} or {ctx.contrast.a} with AUROC {current.cv.auc.auc.toFixed(3)}</> : <>Predict {ctx.contrast.b} or {ctx.contrast.a} from the taxa</>}</h2>
         <p className="lede">{current ? '1 is a perfect prediction and 0.5 is guessing. Every sample was predicted by models that had not seen it.' : `You get a ROC curve, a prediction for each of the ${samples.length} samples, and the taxa that the model relies on.`} {block ? <>Samples of the same <b>{block}</b> are kept in the same fold.</> : 'If subjects were sampled repeatedly, keep their samples together.'}</p>
-        <div className="fields snug">
-          <Field label="Model"><select value={model} onChange={(e) => change({ model: e.target.value as Model })}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
-          <Field label="Abundances"><select value={norm} onChange={(e) => change({ norm: e.target.value as Norm })}><option value="log.std">Log, standardised</option><option value="clr.std">CLR, standardised</option></select></Field>
-          <Field label="Outer folds"><select aria-label="Outer folds" value={folds} onChange={(e) => change({ folds: +e.target.value })}>{[3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
-          <Field label="Repeats"><select aria-label="Repeats" value={repeats} onChange={(e) => change({ repeats: +e.target.value })}>{[1, 3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
-          <Field label="Keep together (block)"><select aria-label="Keep together (block)" value={block} onChange={(e) => change({ block: e.target.value })}><option value="">none</option>{blockFields.map((f) => <option key={f}>{f}</option>)}</select></Field>
-          <Field label="Random seed"><NumberField label="Random seed" value={seed} step={1} onCommit={(v) => change({ seed: v || 1 })} /></Field>
-        </div>
         {leftOut && <p className="note info" role="status">{leftOut}</p>}
         {warning && <p className="note" role="status">{warning}</p>}
         {task.error && <p className="note" role="alert">Training failed: {task.error}</p>}
         <div className="row"><RunButton task={task} disabled={!canRun} className={task.busy || current ? 'btn' : 'btn primary'}>{current ? 'Run again' : 'Train and evaluate'}</RunButton></div>
+        <details className="choices">
+          <summary><b>Model settings</b> <span className="muted">{MODEL_NAME[model]}, {norm === 'clr.std' ? 'CLR' : 'log'} abundances, {folds} folds, repeated {repeats} {repeats === 1 ? 'time' : 'times'}{block && `, ${block} kept together`}</span></summary>
+          <div className="fields snug">
+            <Field label="Model"><select value={model} onChange={(e) => change({ model: e.target.value as Model })}>{(Object.keys(MODEL_NAME) as Model[]).map((m) => <option key={m} value={m}>{MODEL_NAME[m]}</option>)}</select></Field>
+            <Field label="Abundances"><select value={norm} onChange={(e) => change({ norm: e.target.value as Norm })}><option value="log.std">Log, standardised</option><option value="clr.std">CLR, standardised</option></select></Field>
+            <Field label="Outer folds"><select aria-label="Outer folds" value={folds} onChange={(e) => change({ folds: +e.target.value })}>{[3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
+            <Field label="Repeats"><select aria-label="Repeats" value={repeats} onChange={(e) => change({ repeats: +e.target.value })}>{[1, 3, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></Field>
+            <Field label="Keep together (block)"><select aria-label="Keep together (block)" value={block} onChange={(e) => change({ block: e.target.value })}><option value="">none</option>{blockFields.map((f) => <option key={f}>{f}</option>)}</select></Field>
+            <Field label="Random seed"><NumberField label="Random seed" value={seed} step={1} onCommit={(v) => change({ seed: v || 1 })} /></Field>
+          </div>
+        </details>
         {task.busy && <TaskProgress label={`Training models (${done} of ${total})`} progress={task.progress} />}
         {ran && ran !== key && !current && !task.busy && <p className="small muted">The choices above changed since the last run. Run it again to update the result.</p>}
-        <About>
-          <p>Follows SIAMCAT (Wirbel et al. 2021): log-standardised abundances, penalised logistic regression, λ tuned by inner cross-validation, repeated outer cross-validation with normalisation fitted only on training folds (no information leaks from test samples). For repeated samples of the same subject, set a blocking field so they never split across folds.</p>
-          <p>This run: {samples.length} samples ({idxB.length} {ctx.contrast.b}, {idxA.length} {ctx.contrast.a}), {feats.length} candidate {rowsName(ds, proc)} (0.1% screen fitted in each training fold before scaling), and {folds * repeats} outer models, each tuned by up to 5-fold inner CV over 30 λ values.</p>
-          <p>This logistic model keeps sample restrictions, minimum depth and explicit exclusions. It bypasses workspace prevalence, detection, count and variance screens so validation samples cannot select features. The DeLong interval is approximate because training sets overlap.</p>
-        </About>
         {current && <>
           <div className="stats">
-            <div className="stat"><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{current.cv.auc.ci[0].toFixed(2)}–{current.cv.auc.ci[1].toFixed(2)}] (approximate DeLong)</span></div>
+            <div className="stat"><b>{current.cv.auc.auc.toFixed(3)}</b><span>AUROC [{current.cv.auc.ci[0].toFixed(2)}–{current.cv.auc.ci[1].toFixed(2)}] approximate 95% interval, test cases only</span></div>
             <div className="stat"><b>{Math.min(...current.cv.aucRepeats).toFixed(2)}–{Math.max(...current.cv.aucRepeats).toFixed(2)}</b><span>AUROC range over {repeats} repeats</span></div>
             <div className="stat"><b>{current.cv.ap.toFixed(3)}</b><span>average precision (baseline {current.cv.prevalence.toFixed(2)})</span></div>
             <div className="stat"><b>{current.cv.weights.filter((w) => w.robustness >= 0.5).length}</b><span>taxa selected in ≥ 50% of models</span></div>
@@ -105,13 +103,18 @@ export default function ML({ ctx }: { ctx: Ctx }) {
             <Reporting ctx={ctx} cur={current} model={model} conf={conf} />
           </div>
         </>}
+        <About>
+          <p>Follows SIAMCAT (Wirbel et al. 2021): log-standardised abundances, penalised logistic regression, λ tuned by inner cross-validation, repeated outer cross-validation with normalisation fitted only on training folds (no information leaks from test samples). For repeated samples of the same subject, set a blocking field so they never split across folds.</p>
+          <p>This run: {samples.length} samples ({idxB.length} {ctx.contrast.b}, {idxA.length} {ctx.contrast.a}), {feats.length} candidate {rowsName(ds, proc)} (0.1% screen fitted in each training fold before scaling), and {folds * repeats} outer models, each tuned by up to 5-fold inner CV over 30 λ values.</p>
+          <p>This logistic model keeps sample restrictions, minimum depth and explicit exclusions. It bypasses workspace prevalence, detection, count and variance screens so validation samples cannot select features. </p>
+          <p>The interval of the AUROC is approximate. It is the DeLong interval of the averaged predictions, so it describes the sampling of the test cases only. It leaves out the uncertainty from the overlapping training sets and says nothing about other populations. Test the model on other studies for that.</p>
+        </About>
       </div>
       {current && <div className="card"><Weights ctx={{...ctx,proc}} cv={current.cv} feats={current.feats} model={model} /></div>}
       {conf.length > 0 && <div className="card"><Confounders conf={conf} ctx={ctx} /></div>}
-      <RandomForest ctx={ctx} block={block} />
-      <Balances ctx={ctx} />
       {ctx.studies.length >= 2 && <div className="card"><CrossStudy key={JSON.stringify([idOf(ctx.studies),model,norm])} ctx={ctx} model={model} norm={norm} /></div>}
-    </>
+    </> }, { id: 'forest', label: 'Random forest', content: <RandomForest ctx={ctx} block={block} /> },
+      { id: 'ratio', label: 'Log-ratio signature', content: <Balances ctx={ctx} /> }]} />
   );
 }
 
@@ -124,7 +127,7 @@ function Curves({ cv, y }: { cv: CVResult; y: number[] }) {
   const main = kind === 'roc' ? rocCurve(cv.pred, y) : prCurve(cv.pred, y).pts;
   return (
     <Figure title={kind === 'roc' ? 'ROC curve' : 'Precision–recall curve'} name={`ml_${kind}`}
-      subtitle={kind === 'roc' ? `Thick line: predictions averaged over repeats. Thin lines: each repeat. AUROC ${cv.auc.auc.toFixed(3)}.` : `Average precision ${cv.ap.toFixed(3)}. The dashed line is a random classifier (class prevalence).`}
+      subtitle={kind === 'roc' ? <>AUROC {cv.auc.auc.toFixed(3)}. <Hint>Thick line: predictions averaged over repeats. Thin lines: each repeat.</Hint></> : <>Average precision {cv.ap.toFixed(3)}. <Hint>The dashed line is a random classifier (class prevalence).</Hint></>}
       tools={<Seg value={kind} options={[{ value: 'roc', label: 'ROC' }, { value: 'pr', label: 'PR' }]} onChange={setKind} />}>
       <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label="Performance curve" className="small-plot" style={{ maxWidth: 440 }}>
         {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={yy(0)} y2={yy(1)} /><line className="gridline" x1={x(0)} x2={x(1)} y1={yy(t)} y2={yy(t)} /><text x={x(t)} y={S - m + 14} textAnchor="middle">{t}</text><text x={m - 4} y={yy(t) + 3} textAnchor="end">{t}</text></g>)}
@@ -187,7 +190,7 @@ function Weights({ ctx, cv, feats, model }: { ctx: Ctx; cv: CVResult; feats: num
     </Figure>
     <aside>
       <h3>Reading the weights</h3>
-      <p className="small muted">Bars show the median relative weight across the {cv.models} cross-validation models ({MODEL_NAME[model]}). Robustness is the share of models in which the taxon has a non-zero weight; prefer taxa used in at least half of them.</p>
+      <p className="small muted">Prefer taxa used in at least half of the models. <Hint>Bars show the median relative weight across the {cv.models} cross-validation models ({MODEL_NAME[model]}). Robustness is the share of models in which the taxon has a non-zero weight.</Hint></p>
       <button className="btn small" onClick={() => ctx.setSelected(new Set(top.filter((w) => w.robustness >= 0.5).map((w) => ctx.proc.taxa[feats[w.feature]])))}>Select robust features</button>
     </aside>
     </div>
@@ -218,6 +221,17 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
   const task = useTask('crossStudy', () => ({ studies: ctx.studies, settings: ctx.st, rank: ctx.st.rank, opts }), JSON.stringify([idOf(ctx.studies), ctx.st, opts]), { auto: false, cache: true });
   const out = task.data;
   const c = 76, m = { l: 170, t: 92 };
+  // DeLong gives an interval without width when the groups are separated completely: that is no estimate of the uncertainty
+  const flat = (ci: [number, number]) => ci[0] === ci[1];
+  const range = (ci: [number, number]) => (flat(ci) ? 'none (complete separation)' : `${ci[0].toFixed(3)}–${ci[1].toFixed(3)}`);
+  const tip = (train: string, b: number, auc: number, ci: [number, number], within = false) => out && {
+    onMouseMove: (e: MouseEvent) => showTip(e, `<b>AUROC ${auc.toFixed(3)}</b>, ${within ? 'approximate ' : ''}95% interval ${range(ci)}<br>${within ? 'cross-validation within' : `trained on ${esc(train)}<br>tested on`} ${esc(out.names[b])} (${out.n[b][1]} vs ${out.n[b][0]} samples)`),
+    onMouseLeave: hideTip,
+  };
+  const tsv = () => out && download('ml_cross_study.tsv', toTsv(['scheme', 'training_study', 'test_study', 'n_test_group_a', 'n_test_group_b', 'auroc', 'ci_low', 'ci_high', 'interval'], [
+    ...out.auc.flatMap((row, a) => row.map((v, b) => [a === b ? 'within_study_cv' : 'transfer', out.names[a], out.names[b], ...out.n[b], v, ...(flat(out.ci[a][b]) ? [NaN, NaN] : out.ci[a][b]), a === b ? 'approximate DeLong 95%' : 'DeLong 95%'])),
+    ...out.loso.map((v, b) => ['leave_one_study_out', 'all others', out.names[b], ...out.n[b], v, ...(flat(out.losoCi[b]) ? [NaN, NaN] : out.losoCi[b]), 'DeLong 95%']),
+  ]));
   return (
     <>
       <h2>Does the prediction hold in other studies?</h2>
@@ -225,21 +239,29 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
       <div className="row"><RunButton task={task}>{out ? 'Run again' : 'Test across studies'}</RunButton></div>
       {task.busy && <TaskProgress label="Cross-study validation" progress={task.progress} />}
       {task.error && <p className="note" role="alert">Cross-study validation failed: {task.error}</p>}
-      {out && <div className="sub"><Figure title="AUROC across studies" name="ml_cross_study" subtitle="Rows: training study. Columns: test study. The outlined diagonal is cross-validation within a study.">
+      {!!out?.shared && <p className="note" role="alert">{out.shared} {out.shared === 1 ? 'sample has' : 'samples have'} the same profile in two studies. Models are then tested on samples they were trained on, and the AUROC is too high. Remove the repeated study or samples.</p>}
+      {out && <div className="sub"><Figure title="AUROC across studies" name="ml_cross_study" subtitle="Rows: training study. Columns: test study. The outlined diagonal is cross-validation within a study. Point at a value for its 95% interval." onCsv={tsv}>
         <svg viewBox={`0 0 ${m.l + out.names.length * c + 80} ${m.t + (out.names.length + 1.4) * c * 0.5 + 20}`} role="img" aria-label="Cross-study AUROC matrix" style={{ maxWidth: m.l + out.names.length * c + 80 }}>
           {out.names.map((n, k) => <text key={n} transform={`translate(${m.l + k * c + c / 2},${m.t - 8}) rotate(-30)`} fontSize={11}>{trunc(n, 20)}</text>)}
           <text x={m.l - 8} y={m.t - 30} textAnchor="end" fontSize={11} style={{ fill: 'var(--muted)' }}>train ↓ / test →</text>
           {out.auc.map((row, a) => (
             <g key={a}>
               <text x={m.l - 8} y={m.t + a * c * 0.5 + c * 0.32} textAnchor="end" fontSize={11}><tspan style={{ fill: GROUP_COLORS[a % GROUP_COLORS.length] }}>■ </tspan>{trunc(out.names[a], 20)}</text>
-              {row.map((v, b) => <g key={b}><rect x={m.l + b * c} y={m.t + a * c * 0.5} width={c - 3} height={c * 0.5 - 3} rx={4} fill={diverging((v - 0.5) * 2)} stroke={a === b ? 'var(--ink)' : 'none'} /><text x={m.l + b * c + c / 2 - 1} y={m.t + a * c * 0.5 + c * 0.32} textAnchor="middle" fontSize={12} fontWeight={700} style={{ fill: Math.abs(v - 0.5) > 0.3 ? '#fff' : '#0F172A' }}>{v.toFixed(2)}</text></g>)}
+              {row.map((v, b) => <g key={b} {...tip(out.names[a], b, v, out.ci[a][b], a === b)}><rect x={m.l + b * c} y={m.t + a * c * 0.5} width={c - 3} height={c * 0.5 - 3} rx={4} fill={diverging((v - 0.5) * 2)} stroke={a === b ? 'var(--ink)' : 'none'} /><text x={m.l + b * c + c / 2 - 1} y={m.t + a * c * 0.5 + c * 0.32} textAnchor="middle" fontSize={12} fontWeight={700} style={{ fill: Math.abs(v - 0.5) > 0.3 ? '#fff' : '#0F172A' }}>{v.toFixed(2)}</text></g>)}
             </g>
           ))}
           <text x={m.l - 8} y={m.t + out.names.length * c * 0.5 + c * 0.42} textAnchor="end" fontSize={11} fontWeight={700}>leave-one-study-out</text>
-          {out.loso.map((v, b) => <g key={b}><rect x={m.l + b * c} y={m.t + out.names.length * c * 0.5 + 8} width={c - 3} height={c * 0.5 - 3} rx={4} fill={diverging((v - 0.5) * 2)} /><text x={m.l + b * c + c / 2 - 1} y={m.t + out.names.length * c * 0.5 + 8 + c * 0.32} textAnchor="middle" fontSize={12} fontWeight={700} style={{ fill: Math.abs(v - 0.5) > 0.3 ? '#fff' : '#0F172A' }}>{v.toFixed(2)}</text></g>)}
+          {out.loso.map((v, b) => <g key={b} {...tip('all other studies', b, v, out.losoCi[b])}><rect x={m.l + b * c} y={m.t + out.names.length * c * 0.5 + 8} width={c - 3} height={c * 0.5 - 3} rx={4} fill={diverging((v - 0.5) * 2)} /><text x={m.l + b * c + c / 2 - 1} y={m.t + out.names.length * c * 0.5 + 8 + c * 0.32} textAnchor="middle" fontSize={12} fontWeight={700} style={{ fill: Math.abs(v - 0.5) > 0.3 ? '#fff' : '#0F172A' }}>{v.toFixed(2)}</text></g>)}
         </svg>
-      </Figure></div>}
-      <About><p>Train on one study (rows), test on another (columns), using the intersection of measured taxa in every study of the Meta-analysis workspace. Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Performance depends on the shared feature panel. Poor transfer may reflect cohort differences (Pasolli 2016; Wirbel 2019).</p></About>
+      </Figure>
+      <h3>Each study predicted by all the others</h3>
+      <div className="scroll"><table className="data">
+        <thead><tr><th>Left-out study</th><th>Samples</th><th>AUROC</th><th>95% interval</th></tr></thead>
+        <tbody>{out.names.map((n, b) => <tr key={b}><td><b>{n}</b></td><td>{out.n[b][0] + out.n[b][1]}</td><td>{out.loso[b].toFixed(3)}</td><td>{range(out.losoCi[b])}</td></tr>)}</tbody>
+      </table></div></div>}
+      <About><p>Train on one study (rows), test on another (columns), using the intersection of measured taxa in every study of the Meta-analysis workspace. Diagonal = within-study cross-validation. Last row = leave-one-study-out (train on all others). Performance depends on the shared feature panel. Poor transfer may reflect cohort differences (Pasolli 2016; Wirbel 2019).</p>
+        <p>The shared taxa are those found in every study, including the test study. This uses its abundances but never its groups. Screening, scaling and tuning use the training studies only.</p>
+        <p>Intervals are 95% DeLong intervals. In a transfer and in leave-one-study-out the test samples are separate from training, so the interval describes how well that trained model does in the population of the test study. On the diagonal it is approximate: it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets. When the two groups are separated completely, the method gives no interval.</p></About>
     </>
   );
 }
@@ -247,7 +269,7 @@ function CrossStudy({ ctx, model, norm }: { ctx: Ctx; model: Model; norm: Norm }
 function Reporting({ ctx, cur, model, conf }: { ctx: Ctx; cur: { cv: CVResult; feats: number[]; samples: number[]; y: number[]; opts: MLOptions }; model: Model; conf: ReturnType<typeof confounderScreen> }) {
   const o = cur.opts;
   const nB = cur.y.filter((v) => v === 1).length;
-  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} candidate ${rowsName(ctx.ds, ctx.proc)} before training-fold screening for maximum relative abundance ≥ 0.1%. Workspace prevalence, detection, count and variance filters were bypassed. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by up to 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (approximate internal 95% CI ${cur.cv.auc.ci[0].toFixed(3)}–${cur.cv.auc.ci[1].toFixed(3)}, DeLong), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No screened metadata variable reached unadjusted P < 0.05. Confounding remains possible.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021).`;
+  const text = `Data: ${cur.samples.length} samples (${nB} ${ctx.contrast.b}, ${cur.samples.length - nB} ${ctx.contrast.a}), ${cur.feats.length} candidate ${rowsName(ctx.ds, ctx.proc)} before training-fold screening for maximum relative abundance ≥ 0.1%. Workspace prevalence, detection, count and variance filters were bypassed. Optimisation: features were ${o.norm === 'log.std' ? 'log10-transformed (pseudocount 1e-5) and standardised' : 'CLR-transformed and standardised'} using parameters estimated on the training folds only; ${MODEL_NAME[model]} logistic regression (coordinate descent as in glmnet) with λ chosen from a 30-value path by up to 5-fold inner cross-validation maximising AUROC. Evaluation: ${o.repeats}× repeated ${o.folds}-fold stratified cross-validation${o.blocks ? ' with all samples of a subject kept in the same fold' : ''}; out-of-fold predictions were averaged over repeats. AUROC ${cur.cv.auc.auc.toFixed(3)} (approximate 95% interval ${cur.cv.auc.ci[0].toFixed(3)}–${cur.cv.auc.ci[1].toFixed(3)}, DeLong method on the averaged predictions; it describes the sampling of the test cases only and leaves out the uncertainty from overlapping training sets), average precision ${cur.cv.ap.toFixed(3)} (prevalence ${cur.cv.prevalence.toFixed(2)}). ${conf.filter((c) => c.p < 0.05).length ? `Metadata associated with the label: ${conf.filter((c) => c.p < 0.05).map((c) => c.field).join(', ')}.` : 'No screened metadata variable reached unadjusted P < 0.05. Confounding remains possible.'} Implementation follows SIAMCAT (Wirbel et al. 2021); reporting follows the DOME recommendations (Walsh et al. 2021). Performance in other populations needs testing on other studies.`;
   return (
     <div>
       <h2>Text for your paper</h2>

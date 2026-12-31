@@ -1,7 +1,7 @@
 # Reference: indicspecies::multipatt(func = "IndVal.g") on real data. Run from validation/: Rscript indval/indval_ref.R
 # Writes, per configuration, indval/<cfg>_input.tsv (relative abundances, taxa × samples), <cfg>_groups.tsv and
 # <cfg>_ref.tsv (every taxon × combination: A, B, stat; plus the best combination and its permutation p).
-.libPaths(c("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/Rlib", .libPaths()))
+.libPaths(c(normalizePath("Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(indicspecies); library(microbiome) })
 NPERM <- as.integer(Sys.getenv("NPERM", "9999"))
 rel_of <- function(x) sweep(x, 2, colSums(x), "/")

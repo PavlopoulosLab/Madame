@@ -6,6 +6,7 @@ import type { Sections } from './useSections';
 
 const VIEW_LABEL: Partial<Record<TabId, string>> = {
   composition: 'Bars, heatmap and hierarchy', krona: 'Krona sunburst', core: 'Core microbiome', patterns: 'Pattern search',
+  diversity: 'Alpha diversity', beta: 'Beta diversity', drivers: 'Metadata associations',
   differential: 'Results', heattree: 'Heat tree and cladogram',
 };
 
@@ -14,7 +15,7 @@ export function ViewTabs({ tab, goto }: { tab: TabId; goto: (t: TabId) => void }
   if (views.length < 2 || views[0].id === 'data') return null; // Load has its own source tabs
   return (
     <div className="view-tabs pagenav" role="tablist" aria-label="Views" onKeyDown={navigateTabs}>
-      {views.map((v) => <button key={v.id} role="tab" tabIndex={tab === v.id ? 0 : -1} aria-selected={tab === v.id} className={tab === v.id ? 'on' : ''} title={v.blurb} onClick={() => goto(v.id)}>{VIEW_LABEL[v.id] ?? v.label}</button>)}
+      {views.map((v) => <button key={v.id} role="tab" tabIndex={tab === v.id ? 0 : -1} aria-selected={tab === v.id} className={tab === v.id ? 'on' : ''} title={v.blurb} aria-description={v.blurb} onClick={() => goto(v.id)}>{VIEW_LABEL[v.id] ?? v.label}</button>)}
     </div>
   );
 }

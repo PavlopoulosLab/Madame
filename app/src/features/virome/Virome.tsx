@@ -5,11 +5,13 @@ import type { Ctx } from '../../app/context';
 import { viromeExample } from '../../data/virome';
 import { QUALITY_ORDER, hostLevelDataset, hostsOf, temperateFraction, type CheckVQuality } from '../../lib/core/virome';
 import HostRange from './HostRange';
+import Proviruses, { hasProviruses } from './Proviruses';
+import { offered } from '../../app/postponed';
 import { download, toTsv } from '../../lib/io/export';
 import { corTest } from '../../lib/methods/integration';
 import { hitDirection } from '../../lib/methods/da';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
-import { About, Empty, Field, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
 import { useFocusResults } from '../integrate/AddFiles';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
@@ -112,6 +114,7 @@ function ViromeView({ ctx }: { ctx: Ctx }) {
       </div>}
       {stats.hasHost && <VirusHostNetwork ctx={ctx} />}
       {stats.hasHost && <HostRange ctx={ctx} />}
+      {!offered('crispr') && hasProviruses(dsAll) && <Proviruses ctx={ctx} />}
       <VotuTable ctx={ctx} />
     </>
   );
@@ -179,7 +182,7 @@ function LifestyleView({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Temperate phage fraction" name="virome_lifestyle"
-        subtitle={<>Abundance-weighted share of temperate (lysogenic) vOTUs among those with a lifestyle call. More of them means more prophage-derived or lysogenic phages (e.g. induction during inflammation). Wilcoxon {st.groupB} vs {st.groupA}: p = {fmtP(test?.p ?? NaN)}.</>}
+        subtitle={<>Abundance-weighted share of temperate (lysogenic) vOTUs among those with a lifestyle call. Wilcoxon {st.groupB} vs {st.groupA}: p = {fmtP(test?.p ?? NaN)}. <Hint>More of them means more prophage-derived or lysogenic phages (e.g. induction during inflammation).</Hint></>}
         onCsv={() => download('temperate_fraction.tsv', toTsv(['sample', 'group', 'temperate_fraction'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), frac[j]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Temperate fraction by group" className={narrow && W <= PHONE_W ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
           {niceTicks(0, 1).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{Math.round(t * 100)}%</text></g>)}
@@ -293,7 +296,7 @@ function VirusHostNetwork({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Virus–host network" name="virus_host_network"
-        subtitle={<>vOTUs (circles, coloured by viral family, sized by abundance, ringed in the colour of the group they are higher in) linked to their predicted host genus (squares). Amber dashed edges = temperate phages.</>}
+        subtitle={<>vOTUs (circles) linked to their predicted host genus (squares). <Hint label="Colours and lines">Circles are coloured by viral family, sized by abundance and ringed in the colour of the group they are higher in. Amber dashed edges = temperate phages.</Hint></>}
         tools={<LayoutPick value={layout} onChange={setLayout} />}>
         <NetworkView nodes={net.nodes} edges={net.edges} layout={layout} labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('host:') && ctx.toggle(id)} title="Virus–host network" />
         <div className="legend">{net.fams.slice(0, 12).map((fm, k) => <span key={fm}><i style={{ background: TAXON_COLORS[k % TAXON_COLORS.length] }} />{fm}</span>)}</div>

@@ -5,7 +5,7 @@ import { neutralModel, neutralRun, rarefyTo, rhyper } from '../../app/src/lib/me
 import { rarefy } from '../../app/src/lib/core/process';
 import { mulberry32 } from '../../app/src/lib/stats/stats';
 
-const D = '/Users/gpavlopoulos/Documents/GitHub/Madame/validation/data/', O = '/Users/gpavlopoulos/Documents/GitHub/Madame/validation/neutral_model/';
+const D = 'data/', O = 'neutral_model/'; // run from validation/
 function read(name: string) {
   const L = readFileSync(D + name + '_counts.tsv', 'utf8').trim().split('\n').map((l) => l.split('\t'));
   const samples = L[0].slice(1), taxa = L.slice(1).map((r) => r[0]), counts = L.slice(1).map((r) => r.slice(1).map(Number));

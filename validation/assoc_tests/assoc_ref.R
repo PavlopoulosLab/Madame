@@ -2,7 +2,7 @@
 # (method = "permutation", omnibus = "permutation") on the distance matrices written by `node assoc_run.mjs dist`.
 # For each test it also writes the exact permutations R used (same seed, same sample() calls), so the app code can be
 # run on identical permutations, plus a larger run with another seed for the Monte-Carlo comparison.
-.libPaths(c("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/Rlib", .libPaths()))
+.libPaths(c(normalizePath("../Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(vegan); library(MiRKAT); library(jsonlite) })
 rd <- function(f) as.matrix(read.delim(f, row.names = 1, check.names = FALSE))
 KS <- c(braycurtis = "Bray–Curtis", jaccard = "Jaccard", aitchison = "Aitchison")

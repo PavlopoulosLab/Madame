@@ -8,29 +8,33 @@ import { leftOutNote } from '../../lib/core/numbers';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
 import { Bgcs, Complementarity } from './Bgcs';
+import { offered } from '../../app/postponed';
 import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
-import { About, Empty, Figure, Seg, esc, fmtP, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { Hint, About, Empty, Figure, Seg, esc, fmtP, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 const QCOL = { high: '#0F766E', medium: '#F59E0B', low: '#FB7185' } as const;
 
 export default function MAGs({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
-  const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
   const [log, setLog] = useState<string[]>([]);
   const [notes, setNotes] = useState<string[]>([]); // columns that were not used
   const upload = async (files: File[]) => {
-    setErr(''); setLog([]); setNotes([]);
+    setLog([]); setNotes([]);
+    const wrong: string[] = [];
     const parsed: MagFile[] = [], left: string[] = [];
     for (const f of files) {
       try {
-        const m = parseMagFile(await f.text(), f.name, dsAll.samples);
+        const m = parseMagFile(await readFile(f, 'grid'), f.name, dsAll.samples);
         parsed.push(m);
         if ('leftOut' in m && m.leftOut.length) left.push(`${f.name}: ${leftOutNote(m.leftOut)}`);
-      } catch (e) { setErr(`${f.name}: ${(e as Error).message}`); }
+      } catch (e) { wrong.push(fileMessage(f, e)); }
     }
+    setErrs(wrong);
     if (!parsed.length) return;
     const { ds, matched } = applyMags(dsAll, parsed);
-    if (!matched) { setErr('No genome ID in these files matches a feature of the loaded table (names are compared without FASTA extensions).'); return; }
+    if (!matched) { setErrs([...wrong, 'No genome ID in these files matches a feature of the loaded table (names are compared without FASTA extensions).']); return; }
     ctx.patchDataset(ds);
     ctx.setSt({ rank: 'Species' });
     setLog(parsed.map((p) => `${p.tool} (${p.kind})`));
@@ -41,16 +45,16 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
   useFocusResults(ready);
   return (
     <>
-      <FileReport read={log} problems={err ? [...notes, err] : notes} />
+      <FileReport read={log} problems={[...notes, ...errs]} />
       {has && <Quality ctx={ctx} />}
       {dsAll.magFunctions && <Potential ctx={ctx} />}
       {dsAll.growth && <Growth ctx={ctx} />}
-      {dsAll.magFunctions && <Complementarity ctx={ctx} />}
-      {has && <Bgcs ctx={ctx} />}
+      {offered('exchange') && dsAll.magFunctions && <Complementarity ctx={ctx} />}
+      {offered('bgc') && has && <Bgcs ctx={ctx} />}
       <div className="card">
         <h2>{ready ? 'Add more genome files' : 'Add your genome files'}</h2>
         {!ready && <p className="lede">Load the abundance table of your genomes on the <button className="link-btn" onClick={() => ctx.goto('data')}>Load data page</button> first. Then add their quality, taxonomy, functions or growth rates here.</p>}
-        <AddFiles title="Choose or drop genome files" accept=".tsv,.csv,.txt" onFiles={upload}
+        <AddFiles kind="grid" title="Choose or drop genome files" onFiles={upload}
           formats="CheckM2 or CheckM, GTDB-Tk, dRep, DRAM product.tsv, CoPTR or iRep. Several at once.">
           <button className="btn" onClick={() => ctx.loadDataset(magsExample())}>Load the MAG example</button>
         </AddFiles>
@@ -211,7 +215,7 @@ function Growth({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Which genomes replicate fastest" name="mag_growth"
-        subtitle={<>Median replication rate ({G.source}) per genome, for genomes with estimates in ≥ 4 samples; Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</>}
+        subtitle={<>Median replication rate ({G.source}) per genome, for genomes with estimates in ≥ 4 samples. <Hint>Wilcoxon with BH. A higher rate means faster replication at sampling time, independent of abundance.</Hint></>}
         onCsv={() => download('mag_growth.tsv', toTsv(['genome', `median_${st.groupA}`, `median_${st.groupB}`, 'p', 'q'], rows.map((r) => [r.f, r.a, r.b, r.p, r.q])))}>
         {top.length === 0 ? <Empty text="Too few growth estimates in these samples." /> : (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Growth rates per genome" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>

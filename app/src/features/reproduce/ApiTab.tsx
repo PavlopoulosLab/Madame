@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { openapi } from '../../../server/openapi';
 import { buildState } from '../../lib/io/share';
-import { About, Field, Seg } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { About, Field, FileButton, Seg } from '../../ui';
 import { curlFile, lit, sh } from './quote';
 
 // ---------- spec → endpoint list ----------
@@ -97,6 +98,10 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
   const [open, setOpen] = useState(!!defaultOpen);
   const [useExample, setUseExample] = useState(true);
   const [files, setFiles] = useState<Record<'table' | 'taxonomy' | 'metadata', File | null>>({ table: null, taxonomy: null, metadata: null });
+  const [refused, setRefused] = useState(''); // why the last chosen file cannot be sent
+  const choose = async (k: 'table' | 'taxonomy' | 'metadata', file: File) => {
+    try { await readFile(file, k); setFiles((f) => ({ ...f, [k]: file })); setRefused(''); } catch (e) { setRefused(fileMessage(file, e)); }
+  };
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [params, setParams] = useState<Record<string, string>>(() => Object.fromEntries(ep.params.map((p) => [p.name, p.default ?? (p.enum && p.required ? p.enum[0] : '')])));
   const [jsonText, setJsonText] = useState('');
@@ -222,7 +227,7 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                   <legend>JSON body</legend>
                   <p className="note">This endpoint stores the dataset on the server for 30 days by default. Only send data you are allowed to share.</p>
                   <div className="row">
-                    <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: ctx.ds, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
+                    <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: { ...ctx.ds, hostOf: undefined } /* as in a shared link */, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
                     {jsonText && <span className="small muted">{prettyBytes(new Blob([jsonText]).size)}</span>}
                   </div>
                   <textarea className="input api-body" style={{ marginTop: 8 }} rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
@@ -238,10 +243,11 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
                     <div className="api-files">
                       {(['table', 'taxonomy', 'metadata'] as const).map((k) => (
                         <div key={k} className="row">
-                          <label className="btn small">Choose {k}<input type="file" className="sr-only" onChange={(e) => setFiles({ ...files, [k]: e.target.files?.[0] ?? null })} /></label>
+                          <FileButton kind={k} className="btn small" onFiles={([file]) => choose(k, file)}>Choose {k}</FileButton>
                           <span className="small muted">{files[k] ? `${files[k]!.name} (${prettyBytes(files[k]!.size)})` : k === 'table' ? 'Required' : 'Optional'}</span>
                         </div>
                       ))}
+                      {refused && <p className="note" role="alert">{refused}</p>}
                       <span className="small muted">The files are sent to this MADAME server, analysed in memory and not stored. The limit is 25 MB per request.</span>
                     </div>
                   )}

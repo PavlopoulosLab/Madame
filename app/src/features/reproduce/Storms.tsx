@@ -1,6 +1,7 @@
 // STORMS reporting checklist (Strengthening The Organization and Reporting of Microbiome Studies; Mirzayi et al. 2021,
 // Nat Med). Items MADAME knows are filled from the data and settings; the others (study design, sampling, laboratory
 // work) are typed in and remembered for this dataset. Export as Markdown or TSV for the supplement.
+import { checklistKey } from '../../lib/io/checklistKeys';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { detectMarker, describeMarker } from '../../lib/core/marker';
@@ -63,10 +64,10 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Methods: bioinformatics', id: '5.4', item: 'Taxonomic level analysed and normalisation', auto: `${proc.unranked ? 'Features as supplied (no taxonomy)' : `${rankLabel(ds, proc)} level`}; ${st.normalisation === 'absolute' && st.absolute ? describeAbsolute(st.absolute) : st.normalisation === 'clr' ? 'centred log-ratio' : st.normalisation === 'rarefy' ? 'rarefied to even depth' : st.normalisation === 'none' ? 'raw counts' : 'relative abundance'} for composition; CLR for compositional statistics` },
     { section: 'Methods: statistics', id: '6.1', item: 'Diversity metrics and tests', auto: 'Alpha diversity (Shannon, Simpson, observed, Chao1, Faith PD) with Kruskal–Wallis / Wilcoxon; beta diversity (Bray–Curtis, Jaccard, Aitchison, UniFrac) with PERMANOVA (999 permutations), in MADAME' },
     { section: 'Methods: statistics', id: '6.2', item: 'Differential abundance methods and multiple-testing correction', auto: ctx.methods.length > 1
-      ? `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least ${requiredVotes(ctx.methods.length)} of ${ctx.methods.length} methods in the same direction at per-method adjusted P < ${st.alpha}`
+      ? `${ctx.methods.map((m) => m.name).join(', ')}; exploratory agreement requires at least ${requiredVotes(ctx.methods.length)} of ${ctx.methods.length} methods in the same direction at per-method adjusted P < ${st.alpha}, more than in the opposite direction, and a median effect in that direction`
       : `${ctx.methods.map((m) => m.name).join(', ')}; adjusted P < ${st.alpha}` },
     { section: 'Methods: statistics', id: '6.3', item: 'Handling of repeated measures / non-independence', auto: st.design?.block ? `Blocking factor ${st.design.block} in the design formula` : undefined, hint: 'Subject as block or random effect, or one sample per subject' },
-    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'The Sample size page estimates the power' },
+    { section: 'Methods: statistics', id: '6.4', item: 'Sample size justification / power', hint: 'The Power and sample size page estimates the power' },
     { section: 'Results', id: '7.1', item: 'Number of samples and reads after each filtering step', auto: `${dsAll.samples.length} samples loaded, ${ds.samples.length} after sample filters, ${proc.samples.length} after the depth cut-off; ${dsAll.features.length} features → ${proc.taxa.length} taxa` },
     { section: 'Results', id: '7.2', item: 'Effect sizes with confidence intervals, not only p-values', hint: 'Fold changes and intervals are in the differential-abundance table (TSV)' },
     { section: 'Discussion', id: '8.1', item: 'Limitations (compositionality, confounding, causality)', hint: 'Relative data; observational design; database coverage' },
@@ -79,7 +80,9 @@ export default function Storms({ ctx }: { ctx: Ctx }) {
   const items = useMemo(() => buildItems(ctx), [ctx]);
   // name plus a fingerprint, so two studies uploaded under the same file name do not share notes
   const { dsAll } = ctx;
-  const key = `madame-storms:${dsAll.name}|${dsAll.samples.length}x${dsAll.features.length}|${dsAll.samples.slice(0, 3).join(',')}`;
+  const key = useMemo(() => {
+    return checklistKey(`${dsAll.name}|${dsAll.samples.length}x${dsAll.features.length}|${dsAll.samples.slice(0, 3).join(',')}`);
+  }, [dsAll]);
   const [notes, setNotes] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } });
   useEffect(() => { try { setNotes(JSON.parse(localStorage.getItem(key) || '{}')); } catch { setNotes({}); } }, [key]);
   const put = (id: string, v: string) => { const n = { ...notes, [id]: v }; setNotes(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };

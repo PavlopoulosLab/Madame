@@ -9,9 +9,10 @@ import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { hitDirection, hitName, requiredVotes, voteThreshold } from '../../lib/methods/da';
 import { PAGE_W, tooWide } from './chart';
-import { About, Empty, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
+import { Hint, About, Empty, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
 import LabExports from '../network/LabExports';
 import Activity from './Activity';
+import { offered } from '../../app/postponed';
 import { hitSide } from '../compare/wording';
 
 export default function Functions({ ctx }: { ctx: Ctx }) {
@@ -32,7 +33,7 @@ export default function Functions({ ctx }: { ctx: Ctx }) {
           <p>EC numbers also collapse to their enzyme classes.</p>
         </About>
       </div>
-      <Activity ctx={ctx} />
+      {offered('activity') && <Activity ctx={ctx} />}
       </>
     );
   }
@@ -77,7 +78,7 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
       </div>
       {ds.contrib && cur && <Contributions ctx={ctx} label={cur} features={members.get(cur.replace(/ \([^)]*\)$/, '')) ?? members.get(cur) ?? []} />}
       {ds.contrib && <FunctionTaxonExport ctx={ctx} ranked={ranked} members={members} />}
-      <Activity ctx={ctx} />
+      {offered('activity') && <Activity ctx={ctx} />}
     </>
   );
 }
@@ -122,7 +123,7 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
   const { shown, note: more } = useRowCap(shift, { first: 15 });
   // the test of the function itself: the FDR at which enough methods agree, or the FDR of the only method
   const tested = ctx.da?.find((r) => r.taxon === label), n = ctx.methods.length, votes = requiredVotes(n);
-  const fdr = !tested ? NaN : n === 1 ? tested.methods[ctx.methods[0].id].q : voteThreshold(tested, ctx.methods);
+  const fdr = !tested ? NaN : n === 1 ? tested.methods[ctx.methods[0].id].q : voteThreshold(tested, ctx.methods, ctx.st.alpha);
   const verdict = !tested ? '' : ` Test of the function itself (${ctx.contrast.title}): ${n === 1 ? `FDR ${fmtP(fdr)} (${ctx.methods[0].name}).`
     : Number.isFinite(fdr) ? `${votes === n ? '' : 'at least '}${votes} of ${n} methods find the same direction at FDR ${fmtP(fdr)}.` : `fewer than ${votes} of ${n} methods agree on a direction.`}`;
 
@@ -163,7 +164,7 @@ function Contributions({ ctx, label, features }: { ctx: Ctx; label: string; feat
               </tr>))}</tbody>
           </table></div>
           {more}
-          <p className="small muted">Δ = difference of the group means of each taxon's contribution; the shares say how much of the total change each taxon accounts for (a function can rise because one taxon expands while others shrink).{verdict}</p>
+          <p className="small muted">{verdict} <Hint>Δ = difference of the group means of each taxon's contribution; the shares say how much of the total change each taxon accounts for (a function can rise because one taxon expands while others shrink).</Hint></p>
         </>
       )}
     </div>
@@ -193,7 +194,7 @@ function FunctionTaxonExport({ ctx, ranked, members }: { ctx: Ctx; ranked: { t: 
   return (
     <div className="card">
       <h2>Function–taxon network</h2>
-      <p className="lede">{net.n} {net.sig ? 'differential' : 'most abundant'} functions, each linked to the taxa that contribute at least 2% of it. The weight of a link is that share.</p>
+      <p className="lede">{net.n} {net.sig ? 'differential' : 'most abundant'} functions, each linked to the taxa that contribute to it. <Hint>A link needs a share of at least 2%. The weight of a link is that share.</Hint></p>
       <LabExports name="madame_function_taxon" edges={net.edges} layered groupings={{ functions: net.groups }} note="Arena3D: functions and taxa in two layers. NORMA: one annotation group per function (its contributors)." />
     </div>
   );

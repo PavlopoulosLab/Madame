@@ -2,7 +2,7 @@
 import { maxOf } from '../../lib/stats/stats';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { hitDirection, hitName, type DARow, type MethodId } from '../../lib/methods/da';
+import { hitDirection, hitName, voteText, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { effectColumn, effectUnit, oddsNote } from './ResultsTable';
 import { sides } from './wording';
@@ -49,7 +49,7 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
           <option value="effect">Order: effect</option><option value="significance">Order: significance</option><option value="name">Order: name</option>
         </select>
       </>}
-      onCsv={() => download(`differential_${view}.tsv`, toTsv(['taxon', 'consensus_log2FC', 'n_methods', ...ctx.methods.flatMap((m) => [effectColumn(m), `${m.short}_q`])], rows.map((r) => [r.taxon, r.consensusEffect, r.nSig, ...ctx.methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].q])])))}>
+      onCsv={() => download(`differential_${view}.tsv`, toTsv(['taxon', 'median_log2FC', 'methods_agreeing', ...ctx.methods.flatMap((m) => [effectColumn(m), `${m.short}_q`])], rows.map((r) => [r.taxon, r.consensusEffect, r.nSig, ...ctx.methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].q])])))}>
       {view === 'bars' && <Bars ctx={ctx} rows={rows} />}
       {view === 'bubble' && <Bubble ctx={ctx} rows={rows} />}
       {view === 'bump' && <Bump ctx={ctx} rows={rows} da={da} />}
@@ -83,7 +83,7 @@ function Bars({ ctx, rows }: { ctx: Ctx; rows: DARow[] }) {
         const y = m.t + i * rh;
         const e = r.consensusEffect;
         return (
-          <g key={r.taxon} onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>log2FC ${e.toFixed(2)}, ${r.nSig}/${ctx.methods.length} methods`)} onMouseLeave={hideTip}>
+          <g key={r.taxon} onMouseMove={(ev) => showTip(ev, `<b>${esc(r.taxon)}</b><br>log2FC ${e.toFixed(2)}, ${voteText(r, ctx.methods.length)} methods`)} onMouseLeave={hideTip}>
             <TaxonLabel ctx={ctx} r={r} x={m.l - 6} y={y + rh * 0.7} />
             <rect x={Math.min(x(0), x(e))} y={y + 2} width={Math.abs(x(e) - x(0))} height={rh - 4} rx={3} fill={e > 0 ? 'var(--coral)' : 'var(--teal)'} opacity={0.3 + (0.7 * r.nSig) / ctx.methods.length} />
             {ctx.methods.length > 1 && <text x={x(e) + (e > 0 ? 4 : -4)} y={y + rh * 0.7} fontSize={11} textAnchor={e > 0 ? 'start' : 'end'} style={{ fill: 'var(--muted)' }}>{r.nSig}/{ctx.methods.length}</text>}

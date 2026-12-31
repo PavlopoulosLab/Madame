@@ -1,10 +1,12 @@
+import { checklistKey, hideNamesInKeys } from '../lib/io/checklistKeys';
 // Statistics: tests without an answer, samples without a value, adjusted designs, taxon names across studies.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { makeExample } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
-import { dataChecks } from '../lib/core/checks';
+import { TUTORIALS, tutorialDataset } from '../features/data/tutorials';
+import { dataChecks, inputChecks, studyDesign } from '../lib/core/checks';
 import { defaultSettings } from '../lib/core/defaults';
 import { diagnostics } from '../lib/core/diagnostics';
 import { resolveDesign } from '../lib/core/design';
@@ -264,7 +266,9 @@ for (const [id, ds] of Object.entries(real)) for (const rank of RANKS) {
 {
   const st: Settings = { ...defaultSettings(real.crc_zeller), rank: 'Genus' };
   const cohorts: Study[] = ['FengQ_2015', 'YuJ_2015', 'VogtmannE_2016'].map((id) => ({ id, name: id, ds: subsetDataset(real.crc_multistudy, { filters: [{ kind: 'in', field: 'study', values: [id] }] }), field: 'study_condition', a: 'control', b: 'CRC' }));
-  const eff = [{ id: 'z', name: 'Zeller', ds: real.crc_zeller, field: 'Group', a: 'Control', b: 'CRC' }, ...cohorts].map((s) => studyEffects(s, st, 'clr'));
+  // NCBI writes a species that does not belong to its genus as "[Ruminococcus] torques"; some profiles keep that as the genus
+  const torques = '[Ruminococcus] torques [h:1608]', zeller = { ...real.crc_zeller, taxonomy: { ...real.crc_zeller.taxonomy, [torques]: real.crc_zeller.taxonomy[torques].map((x: string, r: number) => (r === 5 ? '[Ruminococcus]' : x)) } };
+  const eff = [{ id: 'z', name: 'Zeller', ds: zeller, field: 'Group', a: 'Control', b: 'CRC' }, ...cohorts].map((s) => studyEffects(s, st, 'clr'));
   const groups = harmonise(eff, 'Genus');
   for (const name of ['Bacteroides', 'Ruminococcus', 'Clostridium']) assert.ok(groups.find((g) => g.name === name)?.members.every((m) => m !== null), name);
   assert.ok(groups.some((g) => /^\[Ruminococcus\]/.test(g.name)));
@@ -278,3 +282,42 @@ for (const [id, ds] of Object.entries(real)) for (const rank of RANKS) {
   assert.deepEqual([absolute.nA, absolute.nB], [eff[1].nA, eff[1].nB]);
 }
 console.log('Untestable comparisons, missing values, designs and names across studies passed');
+
+// Check data and Differential abundance say the same about the design of every example, and the verdict follows the groups
+{
+  const verdict = (ds: Dataset, over: Partial<Settings> = {}) => {
+    const st = { ...defaultSettings(ds), ...over }, proc = processDataset(ds, st), g = groupsOf(ds, proc.samples, st.groupField);
+    const c = { dsAll: ds, ds, proc, st, idxA: g.get(st.groupA) ?? [], idxB: g.get(st.groupB) ?? [], design: null }, checks = dataChecks(c);
+    const comparable = c.idxA.length > 1 && c.idxB.length > 1 && st.groupA !== st.groupB, review = diagnostics(c);
+    const design = studyDesign(c, checks, comparable);
+    if (comparable) assert.equal(design.level === 'warn', review.points.length > 0 || !!review.confounding, ds.name);
+    assert.ok(!inputChecks(checks).some((x) => x.id === 'groups' || x.id === 'repeats'));
+    return design;
+  };
+  // a warning about the spelling of the groups does not hide that a group is small
+  const names = [...'1111', ...'22222222', ...'aaa', ...'AAA', '', ''].map((g, i) => [`x${i}`, { g }] as const), one = names.map(() => 5);
+  const odd = { ...tutorialDataset('ibd'), name: 'odd', samples: names.map(([s]) => s), features: ['t1', 't2'], counts: [one.map((v, i) => v + i), one.map((v, i) => v + (i * 7) % 5)], taxonomy: {}, metadata: Object.fromEntries(names), metaFields: ['g'], isRelative: false } as unknown as Dataset;
+  const oddDesign = verdict(odd, { groupField: 'g', groupA: '1', groupB: '2', minPrevalence: 0, minDepth: 0, minRelAbundance: 0 });
+  assert.ok(oddDesign.checks.some((c) => /fewer than six/.test(c.title + c.detail)), JSON.stringify(oddDesign));
+  for (const e of PUBLIC_EXAMPLES) verdict(await loadPublicExample(e.id));
+  for (const t of TUTORIALS) verdict(tutorialDataset(t.id));
+  const ibd = tutorialDataset('ibd');
+  assert.equal(verdict(ibd).checks.find((c) => c.id === 'confounding')?.title, 'The groups share no value of subtype');
+  assert.equal(verdict(ibd, { groupField: '', groupA: '', groupB: '' }).level, 'none');
+  assert.equal(verdict(await loadPublicExample('crc_zeller')).level, 'ok');
+}
+
+// values that differ only in the last digit cannot be split apart: the forest must stop there, not recurse for ever
+{
+  const a = 0.005, b = 0.005000000000000001;
+  assert.doesNotThrow(() => randomForest([[a], [a], [a], [b], [b], [b]], ['x', 'x', 'x', 'y', 'y', 'y'], { trees: 20 }));
+}
+
+// keys of the reporting checklist hold no names, and notes kept under old keys survive
+{
+  const old = 'madame-storms:patients.tsv|40x300|Anna_K,Bob_L,Carl_M', store: Record<string, unknown> = { [old]: '{"1.1":"note"}', other: 'a|b' };
+  const api = { getItem: (k: string) => (store[k] as string) ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  hideNamesInKeys(new Proxy(store, { get: (t, k) => (k in api ? api[k as keyof typeof api] : t[k as string]) }) as never);
+  assert.deepEqual(store, { [checklistKey('patients.tsv|40x300|Anna_K,Bob_L,Carl_M')]: '{"1.1":"note"}', other: 'a|b' });
+  assert.ok(!Object.keys(store).some((k) => /Anna|patients/.test(k)));
+}

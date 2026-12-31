@@ -4,7 +4,7 @@
 import { useId, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { importMgnify, mgnifyLookup, mgnifyStudyLink, ncbiLink, searchMgnify, srascoutSearchLink, type MgnifyHit, type MgnifyPage, type MgnifyStudy } from '../../lib/io/remote';
-import { About, Empty, Field, trunc } from '../../ui';
+import { About, Empty, Field, trunc, whileLoading } from '../../ui';
 
 const BIOMES: { label: string; id: string }[] = [
   { label: 'Any biome', id: '' },
@@ -60,7 +60,7 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   };
   const load = async (st: MgnifyStudy, url: string, label: string) => {
     setImporting((m) => ({ ...m, [st.accession]: 'loading' }));
-    try { ctx.loadDataset(await importMgnify(st.accession, st.accession, st.name, url, label)); ctx.goto('check'); }
+    try { await whileLoading(`Downloading ${st.accession} from MGnify…`, async () => { ctx.loadDataset(await importMgnify(st.accession, st.accession, st.name, url, label)); ctx.goto('check'); }); }
     catch (e) { setImporting((m) => ({ ...m, [st.accession]: (e as Error).message })); }
   };
 

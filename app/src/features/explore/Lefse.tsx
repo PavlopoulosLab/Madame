@@ -1,14 +1,14 @@
 // LEfSe LDA effect sizes: the bar chart LEfSe users expect, next to the cladogram.
 import { useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { LDA_BLOCKS, LDA_MAX } from '../../lib/methods/lefse';
+import { LDA_BLOCKS, LDA_MAX, drawSize } from '../../lib/methods/lefse';
 import { idOf, useTask } from '../../workers/useTask';
 import { download, toTsv } from '../../lib/io/export';
 import { hitName } from '../../lib/methods/da';
 import NoGroups from '../compare/NoGroups';
 import { depthNames } from './names';
 import { PAGE_W, widest } from './chart';
-import { About, Empty, Figure, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 export default function Lefse({ ctx }: { ctx: Ctx }) {
@@ -20,7 +20,7 @@ export default function Lefse({ ctx }: { ctx: Ctx }) {
   const task = useTask('lefse', () => (ok ? { paths: proc.lineage, rel: proc.rel, idxA: ctx.idxA, idxB: ctx.idxB, alpha } : null),
     JSON.stringify([idOf(proc), ctx.idxA, ctx.idxB, alpha]));
   const rows = task.data ?? [];
-  const nSingle = rows.filter((r) => !r.joint).length;
+  const nSingle = rows.filter((r) => !r.joint).length, nDrawn = drawSize(ctx.idxA.length + ctx.idxB.length);
   const shown = rows.filter((r) => r.lda >= thr).sort((a, b) => (a.higher === b.higher ? b.lda - a.lda : a.higher === 'A' ? -1 : 1));
   const names = depthNames(ctx);
   const rankName = (r: number) => names[r] ?? '';
@@ -37,7 +37,7 @@ export default function Lefse({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="LEfSe LDA scores" name="lefse_lda"
-        subtitle={<>{task.data ? <>{shown.length} of {rows.length} significant clades, at every rank down to {names[names.length - 1].toLowerCase()}, have an LDA score (log10) of at least {thr}. </> : <>Clades at every rank that differ between {st.groupA} and {st.groupB}. </>}LEfSe does not correct for multiple testing (Kruskal–Wallis p &lt; {alpha}); for FDR-controlled calls use the {ctx.methods.length === 1 ? `${hitName(ctx.methods)} results` : 'consensus'} on the Differential abundance page.</>}
+        subtitle={<>{task.data ? <>{shown.length} of {rows.length} significant clades, at every rank down to {names[names.length - 1].toLowerCase()}, have an LDA score (log10) of at least {thr}. </> : <>Clades at every rank that differ between {st.groupA} and {st.groupB}. </>}LEfSe does not correct for multiple testing. <Hint>Clades pass Kruskal–Wallis p &lt; {alpha}. For FDR-controlled calls use the {ctx.methods.length === 1 ? `${hitName(ctx.methods)} results` : 'consensus'} on the Differential abundance page.</Hint></>}
         tools={<>
           <select value={thr} onChange={(e) => setThr(+e.target.value)} aria-label="Lowest LDA score">{[2, 2.5, 3, 3.5, 4].map((v) => <option key={v} value={v}>LDA score at least {v}</option>)}</select>
           <select value={alpha} onChange={(e) => setAlpha(+e.target.value)} aria-label="Kruskal–Wallis threshold">{[0.01, 0.05, 0.1].map((v) => <option key={v} value={v}>Kruskal–Wallis p &lt; {v}</option>)}</select>
@@ -70,8 +70,10 @@ export default function Lefse({ ctx }: { ctx: Ctx }) {
         )}
       </Figure>
       <About>
-        <p>LEfSe (Segata et al. 2011) tests every clade with Kruskal–Wallis, with no multiple-testing correction. The effect sizes are LDA scores on abundances scaled to 10<sup>6</sup>, averaged over 30 bootstraps.</p>
-        {rows.length > LDA_MAX && <p>With more than {LDA_MAX} significant clades the discriminant is fitted in blocks of {LDA_MAX} clades ranked by p{nSingle > 0 && <>, and past {LDA_MAX * LDA_BLOCKS} clades the other {nSingle} are scored one clade at a time (mean group difference; marked † in the tooltip, LDA_fit in the TSV)</>}.</p>}
+        <p>LEfSe (Segata et al. 2011) tests every clade with Kruskal–Wallis, with no multiple-testing correction. The effect sizes are LDA scores on abundances scaled to 10<sup>6</sup>, averaged over 30 random draws of two thirds of the samples, as in the original program. MADAME compares two groups and has no subclasses.</p>
+        <p>The draws are random but use a fixed seed, so a rerun gives the same scores. With other draws a score usually changes by less than 0.1.</p>
+        {rows.length > LDA_MAX && nDrawn > LDA_MAX && <p>With more than {LDA_MAX} significant clades and more than {LDA_MAX} samples per draw, the discriminant is fitted in blocks of {LDA_MAX} clades ranked by p.</p>}
+        {nSingle > 0 && <p>Past {LDA_MAX * LDA_BLOCKS} significant clades, the other {nSingle} are scored one at a time from the mean group difference (marked † in the tooltip, LDA_fit in the TSV).</p>}
       </About>
     </div>
   );

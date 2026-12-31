@@ -6,7 +6,7 @@ import { idOf } from '../../workers/useTask';
 import { ZYMO_D6300, lowBiomassDataset } from '../../data/lowbiomass';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
-import { About, AllNone, Empty, Field, Figure, NumberField, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, AllNone, Empty, Field, Figure, NumberField, OTHER_COLOR, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { rowsNoun } from '../compare/wording';
 
 type Role = 'sample' | 'neg' | 'mock';
@@ -241,7 +241,7 @@ function ContaminantTable({ rows, overrides, setOverrides, method, blanks }: { r
   return (
     <>
       <h2>Decide taxon by taxon</h2>
-      <p className="lede">Tick or untick a taxon to overrule the call, for example to keep a known resident that also occurs in blanks. “Share” is the part of the reads in one sample{blanks && ' or blank'}, averaged over all of them. “Found” is the part of the samples{blanks && ' or blanks'} that have the taxon.</p>
+      <p className="lede">Tick or untick a taxon to overrule the call, for example to keep a known resident that also occurs in blanks. <Hint label="What the columns mean">“Share” is the part of the reads in one sample{blanks && ' or blank'}, averaged over all of them. “Found” is the part of the samples{blanks && ' or blanks'} that have the taxon.</Hint></p>
       <div className="fields"><button className="btn" onClick={() => download('decontam_scores.tsv', toTsv(['taxon', 'mean_share_samples', 'mean_share_blanks', 'prev_n', 'prev_blanks', 'prev_samples', 'p_freq', 'p_prev', 'p', 'contaminant', 'flagged_after_overrides'], rows.map((r) => [r.taxon, r.freqSamples, blanks ? r.freqNeg : 'NA', r.prev, blanks ? r.prevNeg : 'NA', r.prevSamples, r.pFreq ?? 'NA', r.pPrev ?? 'NA', r.p ?? 'NA', String(r.contaminant), String(overrides[r.taxon] ?? r.contaminant)])))}>Download the scores (TSV)</button></div>
       <div className="scroll">
         <table className="data">

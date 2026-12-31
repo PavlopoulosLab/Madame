@@ -1,5 +1,6 @@
 // Checks of uploaded files before they are loaded: is this the kind of file the slot expects, is it shaped the way
 // MADAME reads it, and do its IDs match the other files? Each check returns plain-language issues with a fix.
+import { MEASURES, measureOf } from './types';
 import type { Dataset } from './types';
 import { firstHeader, parseGrid, type ParsedTable } from './parse';
 import { parseNewick } from './newick';
@@ -41,7 +42,7 @@ export function checkTable(text: string, file: string, ds: ParsedTable): Issue[]
   const cells = cellsOf(ds);
   if (cells > LARGE_CELLS || ds.features.length > MAX_FEATURES * 2) add('warning', `This is a very large table (${ds.features.length.toLocaleString('en')} features × ${ds.samples.length.toLocaleString('en')} samples, ${(cells / 1e6).toFixed(0)} million cells). Everything runs in your browser, so MADAME will remove rare features (seen in one sample, or beyond the ${MAX_FEATURES.toLocaleString('en')} most abundant) on loading, and the dataset note records the share of reads they held; untick “Reduce” below to keep them all.`, 'format-table');
   else if (cells > HEAVY_CELLS) add('info', `Large table (${(cells / 1e6).toFixed(1)} million cells): the first analyses may take some seconds, and permutation tests run in the background.`);
-  if (ds.isRelative) add('info', 'Relative abundances detected. Count-based differential tests and rarefaction are disabled.');
+  if (ds.isRelative) add('info', `The values are ${MEASURES[measureOf(ds)].plural}, not read counts, so tests and scales that need read counts are switched off.`);
   if (!out.some((i) => i.severity !== 'info')) add('info', `Read ${ds.features.length.toLocaleString('en')} features × ${ds.samples.length} samples.`);
   return out;
 }
@@ -109,18 +110,4 @@ export function checkTree(file: string, text: string, features?: string[]): Issu
     out.push({ severity: 'error', file, text: `This is not a valid Newick tree: ${(e as Error).message}`, help: 'format-tree' });
   }
   return out;
-}
-
-/** Quick sniff for files dropped in the wrong slot (binary, FASTQ, FASTA, HTML, spreadsheets). */
-export function sniff(text: string, file: string, slot: string): Issue | null {
-  const t = text.slice(0, 4000).trimStart();
-  const e = (s: string, help?: string): Issue => ({ severity: 'error', file, text: s, help });
-  if (/\.(xlsx?|ods)$/i.test(file) || t.startsWith('PK\u0003\u0004')) return e('Spreadsheets cannot be read directly. Save the sheet as tab-separated text (TSV) or CSV.', 'format-table');
-  if (/\.(fastq|fq)(\.gz)?$/i.test(file) || /^@\S+\n[ACGTN]+\n\+/i.test(t)) return e('This is a FASTQ file of raw reads. MADAME starts from processed tables: run QIIME 2, DADA2, MetaPhlAn or Kraken first.', 'faq-size');
-  if (/^[\u0089\uFFFD]HDF/.test(t)) return e('This is BIOM 2 (HDF5). Convert it with `biom convert -i table.biom -o table.json --to-json`, or export TSV.', 'format-table');
-  if (/\.gz$/i.test(file) || t.startsWith('\u001f\u008b')) return e('Compressed files are not read. Decompress it first (gunzip).');
-  if (t.startsWith('<') && /<html|<!doctype/i.test(t)) return e('This is a web page (HTML), not a data file. Download the raw file instead.');
-  if (t.startsWith('>') && slot !== 'fasta') return e('This is a FASTA sequence file. Attach sequences on Data › Marker genes.', 'format-marker');
-  if (slot === 'tree' && !t.startsWith('(')) return e('A Newick tree starts with “(”.', 'format-tree');
-  return null;
 }

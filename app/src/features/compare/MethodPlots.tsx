@@ -1,10 +1,10 @@
 // Where the methods agree and where they do not: overlaps between them (UpSet), and every method next to every taxon.
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
-import { hitDirection, type DARow, type MethodId } from '../../lib/methods/da';
+import { hitDirection, voteText, type DARow, type MethodId } from '../../lib/methods/da';
 import { maxOf } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, Figure, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { effectColumn, effectUnit, oddsNote } from './ResultsTable';
 
 export function UpSet({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
@@ -79,8 +79,8 @@ export function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const W = m.l + cols.length * cw + m.r, H = m.t + rows.length * rh + 40;
   return (
     <Figure title="Every method, taxon by taxon" name="methods_heatmap"
-      subtitle={`Colour is the log2 fold change of each method; a dot marks FDR below ${st.alpha}. ${single ? 'Rows are ordered by effect.' : 'Rows are taxa found by any method; disagreement between methods is itself a result.'}${oddsNote(ctx.methods)}`}
-      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...ctx.methods.flatMap((mm) => [effectColumn(mm), `${mm.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_q', 'call'], rows.map((r) => [r.taxon, ...ctx.methods.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.nSig, r.rraQ, r.call])))}>
+      subtitle={<>Colour is the log2 fold change of each method; a dot marks FDR below {st.alpha}.{oddsNote(ctx.methods)} <Hint>{single ? 'Rows are ordered by effect.' : 'Rows are taxa found by any method; disagreement between methods is itself a result.'}</Hint></>}
+      onCsv={() => download('methods_x_taxa.tsv', toTsv(['taxon', ...ctx.methods.flatMap((mm) => [effectColumn(mm), `${mm.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_q', 'call'], rows.map((r) => [r.taxon, ...ctx.methods.flatMap((mm) => [r.methods[mm.id].effect, r.methods[mm.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rraQ, r.call])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Methods by taxa heatmap" className={narrow ? 'fit-plot' : W > 1000 ? 'fixed' : ''} style={W > 1000 ? undefined : { maxWidth: W * 1.1 }}>
         {cols.map((c, k) => <text key={c.id} {...(narrow ? { transform: `translate(${m.l + k * cw + cw / 2 + 2},${m.t - 6}) rotate(-55)` } : { x: m.l + k * cw + cw / 2, y: m.t - 10, textAnchor: 'middle' })} fontSize={11} fontWeight={c.id === 'consensus' ? 700 : 500}>{c.name}</text>)}
         {rows.map((r, i) => {
@@ -101,7 +101,7 @@ export function MethodsHeatmap({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
                   </g>
                 );
               })}
-              <text x={m.l + cols.length * cw + (narrow ? 8 : 14)} y={yy + rh * 0.75} fontSize={11} style={{ fill: 'var(--muted)' }}>{single ? '' : `${r.nSig}/${ctx.methods.length}${call === 'ns' ? '' : narrow ? ' ' : ', '}`}{call === 'ns' ? '' : (call === 'up' ? '↑ ' : '↓ ') + (narrow ? '' : trunc(ctx.contrast.b, 10))}</text>
+              <text x={m.l + cols.length * cw + (narrow ? 8 : 14)} y={yy + rh * 0.75} fontSize={11} style={{ fill: 'var(--muted)' }}>{single ? '' : `${voteText(r, ctx.methods.length)}${call === 'ns' ? '' : narrow ? ' ' : ', '}`}{call === 'ns' ? '' : (call === 'up' ? '↑ ' : '↓ ') + (narrow ? '' : trunc(ctx.contrast.b, 10))}</text>
             </g>
           );
         })}

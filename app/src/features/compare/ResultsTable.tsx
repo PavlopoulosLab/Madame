@@ -1,9 +1,9 @@
 // Every taxon with every method: sorted on all rows, drawn 300 at a time.
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { hitDirection, hitName, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
+import { disputed, hitDirection, hitName, voteText, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
-import { RowButton, fmtP, fmtPct, trunc } from '../../ui';
+import { Hint, RowButton, fmtP, fmtPct, trunc } from '../../ui';
 import { rowsNoun } from './wording';
 
 type SortKey = 'taxon' | 'consensusEffect' | 'rra' | 'nSig' | 'meanA' | 'meanB' | MethodId;
@@ -30,8 +30,8 @@ const oddsNames = (methods: MethodDef[]) => methods.filter((m) => m.inEffect ===
 export const oddsNote = (methods: MethodDef[]) => (oddsNames(methods) && ` ${oddsNames(methods)}: change in the odds of finding the taxon (a log odds ratio), cut off where it exceeds this scale.`);
 
 export const differentialTsv = ({ contrast, methods }: Ctx, da: DARow[]) => toTsv(
-  ['taxon', 'lineage', `mean_${contrast.a}`, `mean_${contrast.b}`, 'prevalence', ...methods.flatMap((m) => [effectColumn(m), `${m.short}_p`, `${m.short}_q`]), 'consensus_log2FC', 'n_methods_sig', 'RRA_rho', 'RRA_q', 'call'],
-  da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.nSig, r.rra, r.rraQ, r.call]));
+  ['taxon', 'lineage', `mean_${contrast.a}`, `mean_${contrast.b}`, 'prevalence', ...methods.flatMap((m) => [effectColumn(m), `${m.short}_p`, `${m.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_rho', 'RRA_q', 'call'],
+  da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rra, r.rraQ, r.call]));
 /** the whole table as a file, also in the ZIP of the Methods & exports page */
 export const downloadDifferential = (ctx: Ctx, da: DARow[]) => download(`differential_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, differentialTsv(ctx, da));
 
@@ -58,7 +58,7 @@ export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   return (
     <>
       <div className="figure-head">
-        <div><h2>All results</h2><p className="lede">{ctx.contrast.numeric ? 'Mean share at low and at high values' : 'Mean share in each group'}, {change}, and the FDR (q) of {single ? 'the test' : 'each method'}, in bold below {st.alpha}. {differs}{!single && ' RRA q ranks the taxa over all methods. It does not decide the result, so a hit can have a high value.'} Click a column to sort, or a name to select it everywhere.</p></div>
+        <div><h2>All results</h2><p className="lede">{ctx.contrast.numeric ? 'Mean share at low and at high values' : 'Mean share in each group'}, {change}, and the FDR (q) of {single ? 'the test' : 'each method'}, in bold below {st.alpha}. {differs}{' '}<Hint>{!single && 'RRA q ranks the taxa over all methods. It does not decide the result, so a hit can have a high value. '}Click a column to sort, or a name to select it everywhere.</Hint></p></div>
         <div className="figure-tools">
           <label className="small"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> {hitName(methods)} hits only</label>
           <button className="btn small" onClick={() => downloadDifferential(ctx, da)}>Download TSV</button>
@@ -73,8 +73,8 @@ export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
               return (
                 <tr key={r.taxon} className={on ? 'sel' : ''} onClick={() => ctx.toggle(r.taxon)} style={{ cursor: 'pointer' }}>
                   <td title={r.lineage.join(' › ')}><RowButton pressed={on} onClick={() => ctx.toggle(r.taxon)}><b>{trunc(r.taxon, 36)}</b></RowButton></td>
-                  <td>{call !== 'ns' && <span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span>}</td>
-                  {!single && <td>{r.nSig}/{methods.length}</td>}
+                  <td>{call !== 'ns' && <span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}</td>
+                  {!single && <td>{voteText(r, methods.length)}</td>}
                   <td>{fmtPct(r.meanA)}</td><td>{fmtPct(r.meanB)}</td>
                   <td style={{ color: r.consensusEffect > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.consensusEffect.toFixed(2)}</td>
                   {methods.map((m) => <td key={m.id} style={{ fontWeight: r.methods[m.id].q < st.alpha ? 700 : 400 }}>{fmtP(r.methods[m.id].q)}</td>)}

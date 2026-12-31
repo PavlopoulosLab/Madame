@@ -11,7 +11,7 @@ import { parseAnyAbundance, parseMetadata, parseTaxonomyFile } from '../src/lib/
 import { ALPHA_METRICS, DISTANCES, alphaDiversity, dispersion, distanceMatrix, pcoa, permanova, type Distance, type BasicDistance } from '../src/lib/stats/diversity';
 import { twoGroupMethods, requiredVotes, runDA, treeStats } from '../src/lib/methods/da';
 import { kruskalWallis, mannWhitney, mean } from '../src/lib/stats/stats';
-import { RANKS, type Dataset, type Processed, type Settings } from '../src/lib/core/types';
+import { MEASURES, RANKS, measured, measureOf, type Dataset, type Measure, type Processed, type Settings } from '../src/lib/core/types';
 import { subsetDataset } from '../src/lib/core/subset';
 import { isMissing } from '../src/lib/core/missing';
 import { TableTooLargeError } from '../src/lib/core/large';
@@ -25,6 +25,8 @@ export interface AnalysisInput {
   table?: string;
   tableName?: string;
   relativeInput?: boolean;
+  /** what the numbers of the table are; found from the values when left out */
+  measure?: Measure;
   taxonomy?: string;
   metadata?: string;
   example?: boolean;
@@ -59,6 +61,12 @@ export function loadDataset(input: AnalysisInput): Dataset {
   const { table, taxonomy, metadata } = input;
   const ds: Dataset = readable('table', () => parseAnyAbundance(table, input.tableName || 'table', { maxCells: MAX_CELLS }));
   if (input.relativeInput === true) ds.isRelative = true;
+  if (input.measure !== undefined) {
+    if (!Object.keys(MEASURES).includes(input.measure)) throw new ApiError(400, `measure must be one of ${Object.keys(MEASURES).join(', ')}.`);
+    if (input.measure === 'counts' && input.relativeInput === true) throw new ApiError(400, 'relativeInput true and measure "counts" contradict each other. Send only one of them.');
+    if (input.measure === 'counts' && ds.isRelative) throw new ApiError(400, 'measure "counts" needs whole numbers, and this table has fractions.');
+    Object.assign(ds, measured(ds, input.measure));
+  }
   if (!ds.samples.length || !ds.features.length) throw new ApiError(422, 'The table has no samples or no features.');
   if (taxonomy) {
     const tax = readable('taxonomy file', () => parseTaxonomyFile(taxonomy));
@@ -117,7 +125,7 @@ export function buildContext(input: AnalysisInput): Context {
     if (raw.groupA === undefined) st.groupA = levels.find(x => x !== raw.groupB) ?? '';
     if (raw.groupB === undefined) st.groupB = levels.find(x => x !== st.groupA) ?? '';
   }
-  try { checkSettings(st, ds.isRelative); } catch(e) { throw new ApiError(400,(e as Error).message); }
+  try { checkSettings(st, ds); } catch(e) { throw new ApiError(400,(e as Error).message); }
   if (!RANKS.includes(st.rank)) throw new ApiError(400, `rank must be one of ${RANKS.join(', ')}`);
   if (st.groupField && !ds.metaFields.includes(st.groupField)) throw new ApiError(400, `groupField "${st.groupField}" is not in the metadata (fields: ${ds.metaFields.join(', ') || 'none'})`);
   const distance = (raw.distance as string) || 'Bray–Curtis';
@@ -138,7 +146,7 @@ export function summary(c: Context) {
   const imported = c.imported ?? ds.samples;
   const kept = new Set(proc.samples);
   return {
-    dataset: ds.name, source: ds.source, isRelative: ds.isRelative, notes: ds.notes,
+    dataset: ds.name, source: ds.source, isRelative: ds.isRelative, measure: measureOf(ds), notes: ds.notes,
     samples: { imported: imported.length, kept: proc.samples.length, dropped: imported.filter(s=>!kept.has(s)) },
     features: ds.features.length,
     taxa: { rank: proc.rank, kept: proc.taxa.length, filteredOut: proc.dropped.taxa },
@@ -245,11 +253,11 @@ export function differential(c: Context) {
     rank: proc.rank, fdr: st.alpha,
     designChecks: { warnings, disjointFields, confounding },
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
-    consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled.' : `exploratory agreement by at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha}, same direction`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
+    consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled.' : `at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha} in one direction, more than in the other, with the median effect in the same direction (exploratory)`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({
       taxon: r.taxon, lineage: r.lineage, meanReference: r6(r.meanA), meanCompared: r6(r.meanB), prevalence: r6(r.prevalence),
       methods: Object.fromEntries(METHODS.map((m) => [m.id, { log2FC: r6(r.methods[m.id].effect), p: r6(r.methods[m.id].p), q: r6(r.methods[m.id].q) }])),
-      consensusLog2FC: r6(r.consensusEffect), nMethodsSignificant: r.nSig, rraRho: r6(r.rra), rraQ: r6(r.rraQ), call: r.call,
+      consensusLog2FC: r6(r.consensusEffect), nMethodsSignificant: r.nSig, votes: r.votes, rraRho: r6(r.rra), rraQ: r6(r.rraQ), call: r.call,
     })),
   };
 }

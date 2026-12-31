@@ -178,7 +178,7 @@ export function hostSubtypes(d: CrisprData): Map<string, Set<string>> {
   return m;
 }
 
-export const subtypeClass = (t: string) => (/^(I|III|IV)(-|$)/.test(t) ? 'Class 1' : /^(II|V|VI)(-|$)/.test(t) ? 'Class 2' : 'unknown');
+export const subtypeClass = (t: string) => (/^(I|III|IV|VII)(-|$)/.test(t) ? 'Class 1' : /^(II|V|VI)(-|$)/.test(t) ? 'Class 2' : 'unknown');
 
 /** Match spacers to viral sequences with ≤ maxMm mismatches; best (fewest mismatches) hit per spacer and virus. */
 export function matchSpacers(arrays: { id: string; host: string; spacers: string[] }[], viruses: Record<string, string>, maxMm: number, minLen = 20): SpacerMatch[] {

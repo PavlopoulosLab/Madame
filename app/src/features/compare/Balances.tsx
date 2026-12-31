@@ -1,6 +1,6 @@
 // Log-ratio signature (coda4microbiome, Calle et al. 2023, Bioinformatics): penalised regression on all pairwise
 // log-ratios, collapsed into one balance of "numerator" taxa against "denominator" taxa. Complements the elastic net
-// and random forest above: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
+// and random forest beside it: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
@@ -9,7 +9,7 @@ import { topPrevalent } from '../../lib/methods/balances';
 import { fieldType } from '../../lib/stats/lm';
 import { maxOf, minOf } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Field, Figure, NumberField, Pending, Seg, diverging, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Field, Figure, NumberField, Pending, Seg, diverging, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { rowsName } from './wording';
 
 const MEASURE: Record<string, string> = { auc: 'AUC', deviance: 'binomial deviance', mse: 'mean squared error' };
@@ -87,7 +87,7 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
               <div className="stat"><b>{cv!.toFixed(3)}</b><span>cross-validated {good}, from out-of-fold predictions at the chosen λ</span></div>
               <div className="stat"><b>{f.apparent.toFixed(3)}</b><span>{r.family === 'binomial' ? 'apparent AUC' : 'apparent R²'}, on the samples that chose the signature (optimistic)</span></div>
             </div>
-            <p className="small muted">{f.ratios.length} log-ratios were selected. The taxa predict together; each alone need not differ. With few samples the selection changes with the folds: change the seed to check.</p>
+            <p className="small muted">{f.ratios.length} log-ratios were selected. <Hint>The taxa predict together; each alone need not differ. With few samples the selection changes with the folds: change the seed to check.</Hint></p>
           </aside>
         </div>
       </>}
@@ -167,7 +167,7 @@ function Scores({ ctx, r, samples, y, numeric, outcome, labA, labB }: { ctx: Ctx
   }
   return (
     <Figure title="Balance score per sample" name="logratio_scores" onCsv={csv}
-      subtitle={<>The log-ratio of numerator to denominator taxa in each sample{numeric ? ', against the outcome' : '; the line is the group median'}. In-sample scores; the TSV also has each sample's out-of-fold prediction.</>}>
+      subtitle={<>The log-ratio of numerator to denominator taxa in each sample{numeric ? ', against the outcome' : ''}. <Hint>{!numeric && 'The line is the group median. '}In-sample scores; the TSV also has each sample's out-of-fold prediction.</Hint></>}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Balance score of each sample" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>{body}</svg>
     </Figure>
   );

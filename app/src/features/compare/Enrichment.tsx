@@ -12,7 +12,7 @@ import { effectUnit } from './ResultsTable';
 import RunTests from './RunTests';
 import { hitWord } from './wording';
 import './compare.css';
-import { About, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, SubTabs } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 type RankBy = 'consensus' | MethodId;
@@ -86,11 +86,24 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
   const nSig = results.filter((r) => r.q < st.alpha).length, nOra = results.filter((r) => r.ora && Math.min(r.ora.up.q, r.ora.down.q) < st.alpha).length;
   const ranker = ctx.methods.find((m) => m.id === rankBy); // undefined for the consensus
   const ranking = ranker?.name ?? 'consensus', unit = ranker ? effectUnit(ranker) : 'log2FC';
+  // which signatures count, for the sets and for the comparison with published studies
+  const origin = <>
+    <Field label="BugSigDB host">
+      <select value={host} onChange={(e) => setHost(e.target.value)}>
+        <option value="any">any</option>{lib?.hosts.filter((h) => h !== 'NA').slice(0, 30).map((h) => <option key={h}>{h}</option>)}
+      </select>
+    </Field>
+    <Field label="Body site">
+      <select value={site} onChange={(e) => setSite(e.target.value)}>
+        <option value="any">any</option>{lib?.sites.filter((h) => h !== 'NA').sort().map((h) => <option key={h}>{h}</option>)}
+      </select>
+    </Field>
+  </>;
   return (
-    <>
+    <SubTabs name="enrichment" label="Questions" tabs={[{ id: 'sets', label: 'Taxon sets', content: <>
       <div className="card">
         <h2>{!results.length ? 'Which known groups of microbes shift?' : nSig ? `${nSig} of ${results.length} taxon sets ${nSig === 1 ? 'shifts' : 'shift'} ${across}` : `None of ${results.length} taxon sets shifts clearly ${across}`}</h2>
-        <p className="lede">A taxon set is a known group of microbes: a published disease signature (BugSigDB) or a shared trait such as oxygen tolerance. {results.length > 0 && !nSig ? `No set shifts as a whole (KS test, FDR ${st.alpha}); the plot shows those with the smallest p-values.${nOra ? ` But ${nOra} ${nOra === 1 ? 'set holds' : 'sets hold'} more of your hits than expected by chance (over-representation, ORA in the table).` : ''}` : 'A set shifts when most of its members rise, or most fall.'}</p>
+        <p className="lede">{results.length > 0 && !nSig ? `No set shifts as a whole (KS test, FDR ${st.alpha}); the plot shows those with the smallest p-values.${nOra ? ` But ${nOra} ${nOra === 1 ? 'set holds' : 'sets hold'} more of your hits than expected by chance (over-representation, ORA in the table).` : ''}` : 'A set shifts when most of its members rise, or most fall.'} <Hint>A taxon set is a known group of microbes: a published disease signature (BugSigDB) or a shared trait such as oxygen tolerance.</Hint></p>
         {err && <p className="note" role="alert">Could not load the libraries: {err}</p>}
         <div className="fields snug">
           <Field label="Rank taxa by">
@@ -98,16 +111,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
               {!single && <option value="consensus">Consensus log2FC</option>}{ctx.methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </Field>
-          <Field label="BugSigDB host">
-            <select value={host} onChange={(e) => setHost(e.target.value)}>
-              <option value="any">any</option>{lib?.hosts.filter((h) => h !== 'NA').slice(0, 30).map((h) => <option key={h}>{h}</option>)}
-            </select>
-          </Field>
-          <Field label="Body site">
-            <select value={site} onChange={(e) => setSite(e.target.value)}>
-              <option value="any">any</option>{lib?.sites.filter((h) => h !== 'NA').sort().map((h) => <option key={h}>{h}</option>)}
-            </select>
-          </Field>
+          {origin}
           <Field label="Taxon reported by at least" hint="A condition set holds the taxa found in this many signatures of the condition"><select value={minSig} onChange={(e) => setMinSig(+e.target.value)}>{[1, 2, 3, 5].map((v) => <option key={v} value={v}>{v} {v === 1 ? 'signature' : 'signatures'}</option>)}</select></Field>
           <Field label="Smallest set in your data"><select value={minSize} onChange={(e) => setMinSize(+e.target.value)}>{[3, 5, 10].map((v) => <option key={v} value={v}>{v} taxa</option>)}</select></Field>
         </div>
@@ -133,15 +137,13 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
         </About>
       </div>
       {results.length > 0 && <div className="card"><ResultsTable ctx={ctx} unit={unit} results={results} onPick={setPicked} picked={pickedRes?.set.id} /></div>}
-
-      {lib && calls && rankOk && known && (
+    </> }, lib && calls && rankOk && known && { id: 'studies', label: 'Published studies', content: <>
         <div className="card">
+          <div className="fields snug">{origin}</div>
           <Replication ctx={ctx} lib={lib} filter={filter} userKeys={userKeys} calls={calls} conds={conds} setConds={setConds} />
         </div>
-      )}
-      {lib && calls && rankOk && known && <div className="card"><Signatures ctx={ctx} lib={lib} filter={filter} userKeys={userKeys} calls={calls} /></div>}
-      {tlib && proc.rank === 'Genus' && <div className="card"><TraitProfile ctx={ctx} tlib={tlib} userKeys={userKeys} /></div>}
-    </>
+      <div className="card"><Signatures ctx={ctx} lib={lib} filter={filter} userKeys={userKeys} calls={calls} /></div>
+    </> }, tlib && proc.rank === 'Genus' && { id: 'traits', label: 'Community traits', content: <div className="card"><TraitProfile ctx={ctx} tlib={tlib} userKeys={userKeys} /></div> }]} />
   );
 }
 
@@ -187,6 +189,7 @@ function DotPlot({ ctx, unit, results, picked, onPick }: { ctx: Ctx; unit: strin
 
 function Barcode({ ctx, unit, res, effects }: { ctx: Ctx; unit: string; res: SetResult; effects: number[] }) {
   const narrow = useNarrow();
+  const [open, setOpen] = useState(false);
   const rs = useMemo(() => runningScore(effects, res.members), [effects, res]);
   const n = effects.length;
   const W = narrow ? PHONE_W : 420, m = { l: 34, r: 8, t: 20 }, curveH = 150, barY = m.t + curveH + 10, barH = 26, effY = barY + barH + 8, effH = 50;
@@ -215,7 +218,8 @@ function Barcode({ ctx, unit, res, effects }: { ctx: Ctx; unit: string; res: Set
         {rs.order.map((i, k) => <rect key={k} x={x(k) - 0.5} width={Math.max(1, (W - m.l - m.r) / n)} y={Math.min(ey(0), ey(effects[i]))} height={Math.abs(ey(effects[i]) - ey(0))} fill={effects[i] >= 0 ? 'var(--coral)' : 'var(--teal)'} opacity={0.45} />)}
         <text x={m.l} y={H - 8} fontSize={11} style={{ fill: 'var(--muted)' }}>all {n} taxa ranked by {unit}</text>
       </svg>
-      <div className="taglist">{res.members.slice(0, 40).map((i) => { const t = ctx.proc.taxa[i], on = ctx.selected.has(t); return <button key={i} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => ctx.toggle(t)}>{t}</button>; })}</div>
+      <div className="taglist">{(open ? res.members : res.members.slice(0, 12)).map((i) => { const t = ctx.proc.taxa[i], on = ctx.selected.has(t); return <button key={i} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => ctx.toggle(t)}>{t}</button>; })}
+        {res.members.length > 12 && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show fewer' : `Show all ${res.members.length} members`}</button>}</div>
     </Figure>
   );
 }
@@ -223,6 +227,7 @@ function Barcode({ ctx, unit, res, effects }: { ctx: Ctx; unit: string; res: Set
 function ResultsTable({ ctx, unit, results, onPick, picked }: { ctx: Ctx; unit: string; results: SetResult[]; onPick: (id: string) => void; picked?: string }) {
   const [group, setGroup] = useState<'all' | 'bsdb' | 'trait'>('all');
   const rows = results.filter((r) => group === 'all' || (group === 'trait' ? r.set.group.startsWith('Trait') : !r.set.group.startsWith('Trait')));
+  const cap = useRowCap(rows, { first: 10, keep: (r) => r.set.id === picked, rest: 'The TSV above has all of them.' });
   const labSets = useMemo(() => {
     const sig = rows.filter((r) => r.q < ctx.st.alpha);
     return {
@@ -234,13 +239,13 @@ function ResultsTable({ ctx, unit, results, onPick, picked }: { ctx: Ctx; unit: 
   return (
     <>
       <div className="figure-head">
-        <div><h2>All tested sets</h2><p className="lede">KS tests the shift of the whole set along the ranking. ORA tests over-representation among your {hitWord(ctx.methods)} hits, up or down (one-sided Fisher; hits in brackets).</p></div>
+        <div><h2>All tested sets</h2><p className="lede">Two tests per set, KS and ORA. <Hint>KS tests the shift of the whole set along the ranking. ORA tests over-representation among your {hitWord(ctx.methods)} hits, up or down (one-sided Fisher; hits in brackets).</Hint></p></div>
         <div className="figure-tools"><Seg value={group} options={[{ value: 'all', label: 'All' }, { value: 'bsdb', label: 'BugSigDB' }, { value: 'trait', label: 'Traits' }]} onChange={setGroup} /></div>
       </div>
       <div className="scroll">
-        <table className="data">
+        <table className="data" {...cap.nosort}>
           <thead><tr><th>Set</th><th>Library</th><th>Taxa</th><th>Median {unit}</th><th>KS p</th><th>FDR</th><th>ORA ↑ FDR</th><th>ORA ↓ FDR</th></tr></thead>
-          <tbody>{rows.map((r) => (
+          <tbody>{cap.shown.map((r) => (
             <tr key={r.set.id} className={r.set.id === picked ? 'sel' : ''} onClick={() => onPick(r.set.id)} style={{ cursor: 'pointer' }}>
               <td title={r.set.info}><RowButton pressed={r.set.id === picked} onClick={() => onPick(r.set.id)}><b>{trunc(r.set.name, 40)}</b></RowButton></td><td className="muted">{r.set.group}</td><td>{r.size}</td>
               <td style={{ color: r.medianEffect >= 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.medianEffect.toFixed(2)}</td>
@@ -250,6 +255,7 @@ function ResultsTable({ ctx, unit, results, onPick, picked }: { ctx: Ctx; unit: 
           ))}</tbody>
         </table>
       </div>
+      {cap.note}
       {labSets.n > 0 ? <>
         <h3>Send significant sets to a network viewer</h3>
         <LabExports name="madame_enrichment" edges={labSets.edges} layered groupings={{ sets: labSets.groups }}
@@ -334,17 +340,17 @@ function Replication({ ctx, lib, filter, userKeys, calls, conds, setConds }: {
 function Signatures({ ctx, lib, filter, userKeys, calls }: { ctx: Ctx; lib: BugSigLib; filter: SigFilter; userKeys: string[][]; calls: ('up' | 'down' | 'ns')[] }) {
   const { proc } = ctx;
   const matches = useMemo(() => signatureMatches(lib, proc.rank, filter, proc.taxa, userKeys, calls), [lib, proc, filter.host, filter.site, userKeys, calls]);
-  const top = matches.slice(0, 25);
+  const top = matches.slice(0, 25), cap = useRowCap(top, { first: 10 });
   return (
     <>
       <div className="figure-head">
-        <div><h2>Most similar published signatures</h2><p className="lede">BugSigDB signatures whose taxa move in the same direction as your {hitWord(ctx.methods)} hits. Concordant: reported increased and up in your {ctx.contrast.b}, or decreased and down.{top.length > 0 && !matches.some((m) => m.q < 0.05) && ' None passes FDR 0.05, so read them as hints.'}</p></div>
+        <div><h2>Most similar published signatures</h2><p className="lede">BugSigDB signatures whose taxa move in the same direction as your {hitWord(ctx.methods)} hits.{top.length > 0 && !matches.some((m) => m.q < 0.05) && ' None passes FDR 0.05, so read them as hints.'} <Hint>Concordant: reported increased and up in your {ctx.contrast.b}, or decreased and down.</Hint></p></div>
         {top.length > 0 && <button className="btn small" onClick={() => download('signature_matches.tsv', toTsv(['bsdb_id', 'condition', 'body_site', 'host', 'direction', 'group1', 'group0', 'year', 'pmid', 'concordant', 'discordant', 'p', 'FDR'], matches.map((m) => [m.sig[0], lib.conditions[m.sig[1]], lib.sites[m.sig[2]], lib.hosts[m.sig[3]], m.sig[4] > 0 ? 'increased' : 'decreased', m.sig[7], m.sig[6], m.sig[8], m.sig[5], m.concordant.join(';'), m.discordant.join(';'), m.p, m.q])))}>Download TSV</button>}
       </div>
       {top.length === 0 ? <p className="muted">No signature shares a taxon with your hits.</p> : <div className="scroll">
-        <table className="data">
+        <table className="data" {...cap.nosort}>
           <thead><tr><th>Condition</th><th>Compared groups</th><th>Site</th><th>Reported</th><th>Concordant</th><th>Discordant</th><th>FDR</th><th>Source</th></tr></thead>
-          <tbody>{top.map((m) => {
+          <tbody>{cap.shown.map((m) => {
             const study = m.sig[0].split('/')[0];
             return (
               <tr key={m.sig[0]}>
@@ -361,6 +367,7 @@ function Signatures({ ctx, lib, filter, userKeys, calls }: { ctx: Ctx; lib: BugS
           })}</tbody>
         </table>
       </div>}
+      {cap.note}
       <About><p>One-sided Fisher on the concordant overlap, BH over {matches.length.toLocaleString('en')} signatures. The table lists the first {top.length}; the TSV has all.</p></About>
     </>
   );
@@ -383,7 +390,7 @@ function TraitProfile({ ctx, tlib, userKeys }: { ctx: Ctx; tlib: TraitLib; userK
   const x = lin(0, 1, m.l, W - m.r);
   return (
     <Figure title="Traits of the whole community" name={`traits_${trait}`}
-      subtitle={<>Share of each group's mean abundance carried by genera with each trait value (Madin et al. 2020). Grey: genera without a confident call (fewer than 70% of their species agree).</>}
+      subtitle={<>Share of each group's mean abundance carried by genera with each trait value. <Hint>Traits from Madin et al. 2020. Grey: genera without a confident call (fewer than 70% of their species agree).</Hint></>}
       tools={<Seg value={trait} options={traitsList.map((t) => ({ value: t, label: t === 'gram' ? 'Gram stain' : t[0].toUpperCase() + t.slice(1) }))} onChange={setTrait} />}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trait profile" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
         {rows.map((r, k) => {

@@ -1,5 +1,6 @@
 // Random forest classification (Breiman 2001), as in randomForest/MicrobiomeAnalyst: bootstrap samples, √p features
-// tried per split (Gini), trees grown to pure leaves. Reports the out-of-bag (OOB) error overall and per class, the
+// tried per split (Gini), trees grown until a leaf is pure or none of the features tried can split it. Checked against
+// scikit-learn in validation/random_forest. Reports the out-of-bag (OOB) error overall and per class, the
 // OOB confusion matrix, Gini importance for every feature and permutation importance (mean decrease in OOB accuracy)
 // for the 30 features with the highest Gini importance.
 import { mulberry32 } from '../stats/stats';
@@ -51,7 +52,12 @@ function growTree(X: Float64Array[], ranked: Ranked[], y: Int32Array, nCls: numb
         if (r1 !== r0) {
           const nr = n - nl;
           const g = parent - (nl / n) * imp(left, nl) - (nr / n) * imp(right, nr);
-          if (g > best.gain) best = { gain: g, f, t: (values[r0] + values[r1]) / 2 };
+          if (g > best.gain) {
+            // between two neighbouring floating-point numbers the midpoint rounds to one of them; at the upper one
+            // the split would separate nothing and the node would be split for ever
+            const mid = (values[r0] + values[r1]) / 2;
+            best = { gain: g, f, t: mid < values[r1] ? mid : values[r0] };
+          }
           r0 = r1;
         }
         left[yi]++; right[yi]--;
@@ -75,9 +81,11 @@ function predict(tree: Node[], x: Float64Array, permF = -1, permV = 0): number {
 }
 
 export interface RFResult { classes: string[]; trees: number; mtry: number; oobError: number; classError: number[]; confusion: number[][]; gini: number[]; mda: { f: number; mda: number }[]; votes: number[][] }
+export interface RFOptions { trees?: number; mtry?: number; seed?: number; minLeaf?: number; blocks?: string[]; /** false: every tree sees all samples once (used to check single trees) */ bootstrap?: boolean }
+export interface Forest { classes: string[]; mtry: number; trees: { tree: Node[]; oob: number[] }[]; gini: Float64Array; votes: number[][] }
 
-/** X: samples × features; labels: class per sample. */
-export function randomForest(X: number[][], labels: string[], opts: { trees?: number; mtry?: number; seed?: number; minLeaf?: number; blocks?: string[] } = {}): RFResult {
+/** Grows the trees and collects the out-of-bag votes. rng is left where the trees stopped. */
+export function growForest(X: number[][], labels: string[], opts: RFOptions = {}, rng: () => number = mulberry32(opts.seed ?? 123)): Forest {
   const classes = [...new Set(labels)].sort();
   const y = Int32Array.from(labels.map((l) => classes.indexOf(l)));
   const n = X.length, p = X[0]?.length ?? 0, nCls = classes.length;
@@ -98,14 +106,13 @@ export function randomForest(X: number[][], labels: string[], opts: { trees?: nu
   const ranked = Array.from({ length: p }, (_, f) => rankFeature(Xf, f));
   // the largest possible bag draws the largest block every time
   const buf = new Int32Array(bags.length * bags.reduce((m, b) => Math.max(m, b.length), 0));
-  const rng = mulberry32(opts.seed ?? 123);
   const gini = new Float64Array(p);
   const votes = Array.from({ length: n }, () => new Array(nCls).fill(0));
   const forest: { tree: Node[]; oob: number[] }[] = [];
   for (let t = 0; t < trees; t++) {
     const inBag = new Uint8Array(n), rows: number[] = [];
     for (let k=0; k<bags.length; k++) {
-      const unit = bags[Math.floor(rng()*bags.length)];
+      const unit = opts.bootstrap === false ? bags[k] : bags[Math.floor(rng()*bags.length)];
       for (const i of unit) { rows.push(i); inBag[i]=1; }
     }
     const tree = growTree(Xf, ranked, y, nCls, rows, mtry, rng, gini, opts.minLeaf ?? 1, buf);
@@ -114,6 +121,24 @@ export function randomForest(X: number[][], labels: string[], opts: { trees?: nu
     forest.push({ tree, oob });
     if (t % 10 === 0) reportProgress((0.8 * t) / trees);
   }
+  return { classes, mtry, trees: forest, gini, votes };
+}
+
+/** Votes of a grown forest for new samples: one row per sample, one count per class. */
+export function forestVotes(forest: Forest, X: number[][]): number[][] {
+  return X.map((r) => {
+    const x = Float64Array.from(r), v = new Array(forest.classes.length).fill(0);
+    for (const { tree } of forest.trees) v[predict(tree, x)]++;
+    return v;
+  });
+}
+
+/** X: samples × features; labels: class per sample. */
+export function randomForest(X: number[][], labels: string[], opts: Omit<RFOptions, 'bootstrap'> = {}): RFResult {
+  const rng = mulberry32(opts.seed ?? 123);
+  const { classes, mtry, trees: forest, gini, votes } = growForest(X, labels, opts, rng);
+  const y = labels.map((l) => classes.indexOf(l)), nCls = classes.length, trees = forest.length;
+  const Xf = X.map((r) => Float64Array.from(r));
   const pred = votes.map((v) => (v.some((x) => x > 0) ? v.indexOf(Math.max(...v)) : -1));
   const confusion = classes.map(() => new Array(nCls).fill(0));
   pred.forEach((p0, i) => { if (p0 >= 0) confusion[y[i]][p0]++; });

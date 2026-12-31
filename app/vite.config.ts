@@ -11,11 +11,11 @@ const proxy = {
 // /api goes to the MADAME API server (`npm run api`, port 8787) during development.
 const api = { '/api': { target: 'http://localhost:8787', changeOrigin: true } };
 
-// The date on the About page: the last commit of the app, or the day of the build where there is no repository (Docker).
+// The date and time on the About page: the last commit of the app, or the build where there is no repository (Docker).
 const updated = () => {
   let date = '';
-  try { date = execFileSync('git', ['log', '-1', '--format=%cs', '--', '.'], { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
-  return date || new Date().toISOString().slice(0, 10);
+  try { date = execFileSync('git', ['log', '-1', '--format=%cI', '--', '.'], { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
+  return new Date(date || Date.now()).toISOString();
 };
 
 // module workers: the compute worker lazily imports cytoscape, so it is code-split like the app

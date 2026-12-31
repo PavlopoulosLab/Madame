@@ -2,9 +2,10 @@
 import { useState } from 'react';
 import type { Ctx, TabId } from '../../app/context';
 import { viewOf } from '../../app/navigation';
-import { About } from '../../ui';
+import { About, whileLoading } from '../../ui';
 import { PUBLIC_EXAMPLES, loadPublicExample } from '../../lib/io/publicExamples';
 import { TUTORIALS, tutorialDataset } from './tutorials';
+import { offered } from '../../app/postponed';
 
 /** Published studies: open on the data check like any other data, or go straight to the page they suit best. */
 export function PublishedStudies({ ctx }: { ctx: Ctx }) {
@@ -12,7 +13,7 @@ export function PublishedStudies({ ctx }: { ctx: Ctx }) {
   const [err, setErr] = useState('');
   const load = async (id: string, open: TabId) => {
     setBusy(id + open); setErr('');
-    try { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open); }
+    try { await whileLoading('Loading the study…', async () => { ctx.loadDataset(await loadPublicExample(id)); ctx.goto(open); }); }
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(null); }
   };
@@ -37,7 +38,7 @@ export function PublishedStudies({ ctx }: { ctx: Ctx }) {
           );
         })}
       </div>
-      <About title="Where these data come from">The data come from R packages that redistribute them: phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin and DirichletMultinomial.</About>
+      <About title="Where these data come from">The data come from R packages that redistribute them: phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial and MicrobiomeStat.</About>
     </>
   );
 }
@@ -47,7 +48,7 @@ export function Tutorials({ ctx }: { ctx: Ctx }) {
     <>
       <p className="lede">Simulated data, <b>not measurements</b>. Each set has a clear signal for one kind of analysis. Taxon names are real; use a published study for anything you report.</p>
       <div className="study-cards">
-        {TUTORIALS.map((t) => (
+        {TUTORIALS.filter((t) => offered(t.id)).map((t) => (
           <div key={t.id} className="result">
             <h4>{t.title}</h4>
             <p>{t.what}</p>

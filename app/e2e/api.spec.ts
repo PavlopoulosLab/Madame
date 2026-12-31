@@ -49,7 +49,7 @@ test('differential results flag potential confounding in JSON and TSV', async ({
     if (!suffix) {
       const {designChecks} = await response.json();
       expect(designChecks.disjointFields).toEqual(['batch']);
-      expect(designChecks.confounding).toContain('batch effects cannot be separated');
+      expect(designChecks.confounding).toMatch(/share no value of batch\..*does not by itself show a batch effect.*cannot be separated/);
     }
   }
   const balanced = await request.post(endpoint+'differential',{data:{...data,metadata:data.metadata.replace('s2\tA\t1','s2\tA\t2').replace('s3\tB\t2','s3\tB\t1')}});

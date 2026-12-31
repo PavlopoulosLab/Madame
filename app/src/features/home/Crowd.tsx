@@ -140,7 +140,7 @@ export function Crowd({ ctx }: { ctx: Ctx }) {
   const testable = Math.min(...sizes) > 1;
   const SCENES: { id: Scene; ask: string; off?: string; say: string; open?: string; tab: TabId }[] = [
     { id: 'there', ask: 'Who is there?', say: `${n === 1 ? 'The column is the only sample' : `Each column is ${some}`}. Each mark is 1/${parts} of its sample, coloured by taxon.`, open: 'Explore the composition', tab: 'composition' },
-    { id: 'alike', ask: 'Which samples are alike?', off: n < 3 ? 'Needs at least three samples' : undefined, open: 'Explore the diversity', tab: 'diversity',
+    { id: 'alike', ask: 'Which samples are alike?', off: n < 3 ? 'Needs at least three samples' : undefined, open: 'Compare the samples', tab: 'beta',
       say: `Each colony is ${some}${bands.length > 1 ? ', ringed in the colour of its group' : ''}. ${same ? 'They all have the same composition.' : `Samples close together tend to have similar communities (PCoA of Bray–Curtis distances, ${coords ? Math.round(100 * shown) : 100}% of the variation).`}` },
     { id: 'changes', ask: 'What differs?', off: comparable ? undefined : 'Needs two groups of samples', open: testable ? 'Test the differences' : undefined, tab: 'differential',
       say: `Mean share of ${top.length === 1 ? 'the only taxon' : `the ${top.length} most abundant taxa`} in ${st.groupA} and in ${st.groupB}. ${testable ? 'Which of these differences hold up?' : 'A test needs at least two samples per group.'}` },

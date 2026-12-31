@@ -8,7 +8,8 @@ import { parseAnyAbundance } from '../../lib/core/parse';
 import { download, toTsv } from '../../lib/io/export';
 import { mulberry32 } from '../../lib/stats/stats';
 import { PAGE_W, widest } from './chart';
-import { About, Figure, esc, fmtP, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { About, Figure, esc, fmtP, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
 
 /** A demonstration RNA table: DNA × log-normal activity, with a few features more active in group B. Labelled as simulated. */
 function simulateRna(ctx: Ctx): ActivityData {
@@ -31,19 +32,19 @@ export default function Activity({ ctx }: { ctx: Ctx }) {
   const upload = async (f: File) => {
     setErr('');
     try {
-      const rna = parseAnyAbundance(await f.text(), f.name);
+      const rna = parseAnyAbundance(await readFile(f, 'table'), f.name);
       const m = matchActivity(dsAll, rna);
       if (!m.nSamples) { setErr('No sample name of the RNA table matches the loaded (DNA) table.'); return; }
       if (!m.nFeatures) { setErr('No feature ID of the RNA table matches the loaded (DNA) table.'); return; }
       ctx.patchDataset({ ...dsAll, activity: { source: m.source, samples: m.samples, features: m.features, counts: m.counts, rnaTotals: m.rnaTotals } });
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) { setErr(fileMessage(f, e)); }
   };
   return (
     <div className="card">
       <h2>Activity: RNA / DNA</h2>
       <p className="lede">DNA says who <i>could</i> do something; transcripts say who is doing it. Add an RNA table for the same samples to compare the two in {ctx.st.groupA || 'group A'} and {ctx.st.groupB || 'group B'}.</p>
       <div className="row">
-        <label className="btn">Add the RNA table<input type="file" className="sr-only" accept=".tsv,.csv,.txt,.biom,.json" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} /></label>
+        <FileButton kind="table" onFiles={([f]) => upload(f)}>Add the RNA table</FileButton>
         <button ref={demo} className="btn" onClick={() => ctx.patchDataset({ ...dsAll, activity: simulateRna(ctx) })} title="Simulated RNA, to see what the view shows">Try with simulated RNA</button>
         {dsAll.activity && <button className="btn" onClick={() => { demo.current?.focus({ preventScroll: true }); ctx.patchDataset({ ...dsAll, activity: undefined }); }}>Remove RNA</button>}
       </div>

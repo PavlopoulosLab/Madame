@@ -7,7 +7,8 @@ import { corTest } from '../../lib/methods/integration';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney } from '../../lib/stats/stats';
 import { moveFocus } from '../integrate/AddFiles';
-import { About, Empty, Figure, Seg, TAXON_COLORS, contrast, esc, fmtP, hideTip, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { About, Empty, Figure, Seg, TAXON_COLORS, contrast, esc, fmtP, hideTip, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
 
 const nameOf = (ctx: Ctx, g: string) => `${[...(ctx.dsAll.mags?.[g]?.lineage ?? ctx.dsAll.taxonomy[g] ?? [])].reverse().find(Boolean) ?? ''} ${g}`.trim();
 
@@ -15,19 +16,20 @@ export function Bgcs({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const [err, setErr] = useState('');
   const upload = async (files: File[]) => {
-    setErr('');
+    const wrong: string[] = [], say = (...more: string[]) => setErr([...wrong, ...more].join(' '));
     const all: Bgc[] = [];
-    for (const f of files) { try { all.push(...parseBgcFile(await f.text(), f.name)); } catch (e) { setErr(`${f.name}: ${(e as Error).message}`); } }
+    for (const f of files) { try { all.push(...parseBgcFile(await readFile(f, 'bgc'), f.name)); } catch (e) { wrong.push(fileMessage(f, e)); } }
+    say();
     if (!all.length) return;
     const m = matchBgcs(dsAll, all);
-    if (!m.matched) { setErr(`No genome name matches a feature of the table (first names in the files: ${m.unmatched.slice(0, 3).join(', ')}). Name antiSMASH JSON files after the genome, or add a "genome" column.`); return; }
+    if (!m.matched) { say(`No genome name matches a feature of the table (first names in the files: ${m.unmatched.slice(0, 3).join(', ')}). Name antiSMASH JSON files after the genome, or add a "genome" column.`); return; }
     // real results replace the made-up example BGCs entirely; earlier real uploads are kept except for re-uploaded genomes
     const upGenomes = new Set(m.bgcs.map((b) => b.genome));
     ctx.patchDataset({ ...dsAll, bgcs: [...(dsAll.bgcs ?? []).filter((b) => !b.example && !upGenomes.has(b.genome)), ...m.bgcs] });
-    if (m.unmatched.length) setErr(`${m.unmatched.length} genome name(s) did not match the table: ${m.unmatched.slice(0, 4).join(', ')}${m.unmatched.length > 4 ? '…' : ''}`);
+    if (m.unmatched.length) say(`${m.unmatched.length} genome name(s) did not match the table: ${m.unmatched.slice(0, 4).join(', ')}${m.unmatched.length > 4 ? '…' : ''}`);
   };
   const add = (
-    <label className="btn">Add antiSMASH or GECCO results<input type="file" className="sr-only" multiple accept=".json,.tsv,.txt,.csv" onChange={(e) => { if (e.target.files?.length) upload([...e.target.files]); e.target.value = ''; }} /></label>
+    <FileButton kind="bgc" multiple onFiles={upload}>Add antiSMASH or GECCO results</FileButton>
   );
   return (
     <div className="card">

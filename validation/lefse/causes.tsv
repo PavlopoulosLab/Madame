@@ -1,0 +1,31 @@
+data	step	draws	noise	median_diff	max_abs_diff
+crc_zeller	ridge	two thirds of each class	no	0.005	1.218
+crc_zeller	MASS	two thirds of each class	no	-0.001	0.313
+crc_zeller	MASS	pooled with replacement	no	0.006	0.294
+crc_zeller	ridge	pooled with replacement	yes	0.004	1.218
+crc_zeller	MASS	pooled with replacement	yes	0.000	0.019
+smokers	ridge	two thirds of each class	no	0.002	0.759
+smokers	MASS	two thirds of each class	no	0.002	0.752
+smokers	MASS	pooled with replacement	no	0.008	0.688
+smokers	ridge	pooled with replacement	yes	0.004	0.551
+smokers	MASS	pooled with replacement	yes	-0.002	0.025
+dietswap	ridge	two thirds of each class	no	0.039	0.538
+dietswap	MASS	two thirds of each class	no	-0.005	0.173
+dietswap	MASS	pooled with replacement	no	0.002	0.023
+dietswap	ridge	pooled with replacement	yes	0.118	0.524
+dietswap	MASS	pooled with replacement	yes	-0.000	0.036
+dietswap_5v5	ridge	two thirds of each class	no	0.296	0.590
+dietswap_5v5	MASS	two thirds of each class	no	0.006	0.125
+dietswap_5v5	MASS	pooled with replacement	no	0.003	0.018
+dietswap_5v5	ridge	pooled with replacement	yes	0.326	0.575
+dietswap_5v5	MASS	pooled with replacement	yes	0.004	0.012
+sim_known	ridge	two thirds of each class	no	0.001	0.267
+sim_known	MASS	two thirds of each class	no	0.001	0.222
+sim_known	MASS	pooled with replacement	no	0.000	0.014
+sim_known	ridge	pooled with replacement	yes	0.002	0.178
+sim_known	MASS	pooled with replacement	yes	0.000	0.014
+sim_constant	ridge	two thirds of each class	no	0.067	0.583
+sim_constant	MASS	two thirds of each class	no	-0.004	0.884
+sim_constant	MASS	pooled with replacement	no	-0.000	0.884
+sim_constant	ridge	pooled with replacement	yes	0.160	0.592
+sim_constant	MASS	pooled with replacement	yes	-0.003	0.017

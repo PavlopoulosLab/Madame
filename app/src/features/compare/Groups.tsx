@@ -9,7 +9,7 @@ import { repeatedSubjects, repeatsNote } from '../../lib/core/repeats';
 import type { BasicDistance } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
-import { About, Field, Figure, Pending, diverging, esc, fmtP, hideTip, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Field, Figure, Pending, diverging, esc, fmtP, hideTip, showTip, trunc, PHONE_W, phoneName, useNarrow, SubTabs } from '../../ui';
 import IndicatorSpecies from './IndicatorSpecies';
 import NoGroups from './NoGroups';
 import { leftOutText, rowsNoun, usableGroups } from './wording';
@@ -42,19 +42,21 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
   const n = proc.taxa.length;
   return (
     <>
-      <div className="card">
-        <h2>{hits.length || 'None'} of {n} {rowsNoun(ds, proc, n)} {hits.length === 1 ? 'differs' : 'differ'} between {between(res.levels, field)}</h2>
-        <p className="lede">The global test (FDR below {st.alpha}) finds taxa that differ in any group; the pairs then show which groups differ. Groups: {res.levels.map((l) => `${l} (${groups[l].length})`).join(', ')}.</p>
-        {repeats && <p className="note">{repeatsNote(repeats)} <button type="button" className="link-btn" onClick={() => ctx.openSettings('data')}>Choose the samples to keep</button></p>}
+      <div className="group-choice">
         {pick}
+        {repeats && <p className="note">{repeatsNote(repeats)} <button type="button" className="link-btn" onClick={() => ctx.openSettings('data')}>Choose the samples to keep</button></p>}
         {leftOut && <p className="note info" role="status">{leftOut}</p>}
+      </div>
+      <SubTabs name="groups" label="Questions" tabs={[{ id: 'taxa', label: 'Which taxa differ', content: <div className="card">
+        <h2>{hits.length || 'None'} of {n} {rowsNoun(ds, proc, n)} {hits.length === 1 ? 'differs' : 'differ'} between {between(res.levels, field)}</h2>
+        <p className="lede">Groups: {res.levels.map((l) => `${l} (${groups[l].length})`).join(', ')}. <Hint>The global test (FDR below {st.alpha}) finds taxa that differ in any group; the pairs then show which groups differ.</Hint></p>
         {res.levels.length === 2 && <p>These are only two groups. <button type="button" className="link-btn" onClick={() => ctx.goto('differential')}>Differential abundance</button> compares two groups with several methods.</p>}
         <About>
           <p>A global test per {row} across all groups (Kruskal–Wallis on CLR values, FDR across taxa), then every pair of groups (Wilcoxon, FDR within each pair). Use it for more than two groups, such as several diets, disease stages or sites; for adjusted models <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>use a design formula</button>.</p>
           <p>Heatmap: group mean CLR, standardised per taxon. Pair columns of the table: log2 fold change of mean relative abundance; * marks FDR below {st.alpha}.</p>
         </About>
         <div className="beside sub">
-          <Figure title={showAll || !hits.length ? 'Taxa ranked by the global test' : 'Where each taxon is higher or lower'} name="multigroup_heatmap" subtitle="Coral is above the taxon's average over the groups, teal below it. Colours are scaled for each taxon, so a strong colour does not mean a large difference. The number is the global FDR."
+          <Figure title={showAll || !hits.length ? 'Taxa ranked by the global test' : 'Where each taxon is higher or lower'} name="multigroup_heatmap" subtitle={<>Coral is above the taxon's average over the groups, teal below it. <Hint>Colours are scaled for each taxon, so a strong colour does not mean a large difference. The number is the global FDR.</Hint></>}
             tools={hits.length > 0 && <label className="small"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include taxa that do not differ</label>}
             onCsv={() => download('multigroup_tests.tsv', toTsv(['taxon', 'p_global', 'q_global', ...res.levels.map((l) => `mean_${l}`), ...res.pairs.flatMap((p) => [`log2FC_${p.b}_vs_${p.a}`, `q_${p.b}_vs_${p.a}`])], order.map((i) => [proc.taxa[i], res.pGlobal[i], res.qGlobal[i], ...res.means[i], ...res.pairs.flatMap((p) => [p.fc[i], p.q[i]])])))}>
             <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Group means heatmap" className={narrow && W <= PHONE_W ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
@@ -79,10 +81,10 @@ export default function Groups({ ctx }: { ctx: Ctx }) {
             </div>
           </div>
         </div>
-      </div>
-      <PairwisePermanova ctx={ctx} field={field} groups={groups} />
-      <IndicatorSpecies ctx={ctx} field={field} />
-      <GroupTime ctx={ctx} field={field} />
+      </div> },
+        { id: 'markers', label: 'Indicator taxa', content: <IndicatorSpecies ctx={ctx} field={field} /> },
+        { id: 'communities', label: 'Whole communities', content: <PairwisePermanova ctx={ctx} field={field} groups={groups} /> },
+        { id: 'time', label: 'Over time', content: <GroupTime ctx={ctx} field={field} /> }]} />
     </>
   );
 }

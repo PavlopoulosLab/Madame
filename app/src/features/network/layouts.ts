@@ -81,6 +81,42 @@ export function layoutD3(nodes: LNode[], edges: LEdge[], layout: D3Layout, W: nu
   return fitPositions(pos, W, H);
 }
 
+export type Pos3 = Map<string, [number, number, number]>;
+
+/** A force layout in three dimensions, for the 3D view: springs along the edges, repulsion between all nodes and a pull to
+ * the middle, as in the 2D one. Fits the cube from -1 to 1. The start is a spiral on a sphere, so it always ends the same. */
+export function layout3D(nodes: LNode[], edges: LEdge[]): Pos3 {
+  const n = nodes.length, id = new Map(nodes.map((v, i) => [v.id, i]));
+  const links = edges.flatMap((e) => { const a = id.get(e.source), b = id.get(e.target); return a === undefined || b === undefined || a === b ? [] : [[a, b]]; });
+  const degree = new Float64Array(n);
+  for (const [a, b] of links) { degree[a]++; degree[b]++; }
+  const p = new Float64Array(3 * n), v = new Float64Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const h = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - h * h), a = i * 2.399963;
+    p[3 * i] = 150 * r * Math.cos(a); p[3 * i + 1] = 150 * h; p[3 * i + 2] = 150 * r * Math.sin(a);
+  }
+  const steps = n > 600 ? 120 : 260;
+  for (let t = 0; t < steps; t++) {
+    const heat = 1 - t / steps;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = p[3 * i] - p[3 * j], dy = p[3 * i + 1] - p[3 * j + 1], dz = p[3 * i + 2] - p[3 * j + 2];
+      const f = (170 * heat) / Math.max(30, dx * dx + dy * dy + dz * dz);
+      v[3 * i] += dx * f; v[3 * i + 1] += dy * f; v[3 * i + 2] += dz * f;
+      v[3 * j] -= dx * f; v[3 * j + 1] -= dy * f; v[3 * j + 2] -= dz * f;
+    }
+    for (const [a, b] of links) {
+      const d = [0, 1, 2].map((k) => p[3 * b + k] - p[3 * a + k]), len = Math.hypot(...d) || 1;
+      // a hub moves less than a node with one edge
+      const f = ((len - 60) / len) * heat * 0.6 / Math.min(degree[a], degree[b]), w = degree[a] / (degree[a] + degree[b]);
+      for (let k = 0; k < 3; k++) { v[3 * b + k] -= d[k] * f * w; v[3 * a + k] += d[k] * f * (1 - w); }
+    }
+    for (let k = 0; k < 3 * n; k++) { v[k] = (v[k] - p[k] * 0.05 * heat) * 0.6; p[k] += v[k]; }
+  }
+  const mid = [0, 1, 2].map((k) => nodes.reduce((s, _, i) => s + p[3 * i + k], 0) / Math.max(1, n));
+  const far = Math.max(1e-9, ...nodes.map((_, i) => Math.hypot(p[3 * i] - mid[0], p[3 * i + 1] - mid[1], p[3 * i + 2] - mid[2])));
+  return new Map(nodes.map((v, i) => [v.id, [0, 1, 2].map((k) => (p[3 * i + k] - mid[k]) / far) as [number, number, number]]));
+}
+
 // ---------- cytoscape (lazy) ----------
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cyLoad: Promise<any> | null = null;

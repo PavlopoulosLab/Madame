@@ -1,7 +1,25 @@
 export const RANKS = ['Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species'] as const;
 export type Rank = (typeof RANKS)[number];
 
-/** A raw dataset as imported: features × samples counts (or relative abundances). */
+/** What the values of a table are. Sequencing reads; shares of a sample; signal of an array or an instrument; cells, copies or mass per amount of sample. */
+export type Measure = 'counts' | 'proportions' | 'intensities' | 'absolute';
+export const MEASURES: Record<Measure, { label: string; plural: string; what: string }> = {
+  counts: { label: 'Read counts', plural: 'read counts', what: 'Whole numbers of sequencing reads (16S, ITS, Kraken/Bracken, mapped reads)' },
+  proportions: { label: 'Proportions or percentages', plural: 'proportions', what: 'Shares of each sample (MetaPhlAn, relative abundance)' },
+  intensities: { label: 'Signal intensities', plural: 'signal intensities', what: 'Microarrays such as HITChip or PhyloChip, mass spectrometry' },
+  absolute: { label: 'Absolute abundances', plural: 'absolute abundances', what: 'Cells, gene copies or mass per gram or millilitre' },
+};
+type Values = Pick<Dataset, 'isRelative' | 'measure'>;
+export const measureOf = (d: Values): Measure => (d.measure && (d.measure === 'counts') === !d.isRelative ? d.measure : d.isRelative ? 'proportions' : 'counts');
+/** The values have a meaning of their own next to the shares, so they can be shown as measured. */
+export const asMeasured = (d: Values) => measureOf(d) === 'intensities' || measureOf(d) === 'absolute';
+/** The table with its values declared as one kind. Only read counts allow the methods that model counts. */
+export function measured<T extends Values & { notes: string[] }>(d: T, measure: Measure): T {
+  if (measure === measureOf(d)) return d;
+  return { ...d, measure, isRelative: measure !== 'counts', notes: [...d.notes, `Values are ${MEASURES[measure].plural}, as stated by the user.`] };
+}
+
+/** A dataset as imported: a table of features × samples with its taxonomy and metadata */
 export interface Dataset {
   name: string;
   source: string;
@@ -14,8 +32,10 @@ export interface Dataset {
   /** sample id → field → value */
   metadata: Record<string, Record<string, string>>;
   metaFields: string[];
-  /** true when values are proportions/percentages (MetaPhlAn), not integer counts */
+  /** true when the values are not read counts, so tests and scales that need counts are off */
   isRelative: boolean;
+  /** what the values are; when missing, proportions if isRelative, else read counts */
+  measure?: Measure;
   notes: string[];
   /** 'functions' for pathway / gene-family / KO / EC profiles (HUMAnN, PICRUSt2); taxa otherwise */
   kind?: 'taxa' | 'functions' | 'virome';
@@ -159,4 +179,5 @@ export interface Processed {
   /** taxa removed by the low-count and low-variance filters (undefined = the filter did not run) */
   filtered?: { lowCount?: number; lowVariance?: number };
   isRelative: boolean;
+  measure: Measure;
 }

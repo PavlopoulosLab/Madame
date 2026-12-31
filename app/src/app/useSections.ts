@@ -1,8 +1,10 @@
 // The sections of the open page, read from the first heading of each card after rendering, so that every page gets a
 // contents list (in the rail, or as a menu on phones) without listing its sections by hand.
 import { useEffect, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { fold } from './Folds';
 
-export interface Sections { items: { el: HTMLElement; label: string }[]; current: number; jump: (i: number) => void }
+export interface Sections { items: { el: HTMLElement; label: string }[]; current: number; jump: (i: number) => void; /** the whole cards, which can be folded */ cards: Sections['items'] }
 const MIN_SECTIONS = 3;
 
 export function useSections(body: RefObject<HTMLElement | null>, tab: string): Sections {
@@ -17,11 +19,11 @@ export function useSections(body: RefObject<HTMLElement | null>, tab: string): S
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const next: Sections['items'] = [];
-        for (const card of Array.from(root.children) as HTMLElement[]) {
-          if (!card.classList.contains('card')) continue;
+        for (const card of root.querySelectorAll<HTMLElement>('.card')) {
+          if (card.parentElement!.closest('.card') || card.closest('[hidden]')) continue; // not the closed tabs inside a page
           // a card is one section, unless parts of it are marked as sections of their own
           for (const el of [card, ...card.querySelectorAll<HTMLElement>('[data-section]')]) {
-            const label = el.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim();
+            const label = [...el.querySelectorAll('h2')].find((h) => !h.closest('.fold'))?.textContent?.replace(/\s+/g, ' ').trim();
             if (label) next.push({ el, label });
           }
         }
@@ -30,10 +32,10 @@ export function useSections(body: RefObject<HTMLElement | null>, tab: string): S
     };
     scan();
     const mo = new MutationObserver((records) => {
-      if (records.some((r) => r.target === root || (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('h2') ||
+      if (records.some((r) => r.type === 'attributes' || r.target === root || (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('h2') ||
         [...r.addedNodes, ...r.removedNodes].some((n) => n instanceof Element && (n.matches('h2') || n.querySelector('h2'))))) scan();
     });
-    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden'] });
     return () => { mo.disconnect(); cancelAnimationFrame(raf); };
   }, [body, tab]);
 
@@ -53,10 +55,11 @@ export function useSections(body: RefObject<HTMLElement | null>, tab: string): S
   }, [items]);
 
   const jump = (i: number) => {
-    const el = items[i].el;
+    const el = items[i].el, card = el.closest<HTMLElement>('.card');
+    if (card) flushSync(() => { fold(card, false); });
     el.scrollIntoView({ block: 'start' });
     el.tabIndex = -1;
     el.focus({ preventScroll: true });
   };
-  return { items: items.length >= MIN_SECTIONS ? items : [], current, jump };
+  return { items: items.length >= MIN_SECTIONS ? items : [], current, jump, cards: items.filter((it) => it.el.classList.contains('card') && !it.el.querySelector(':scope > details > summary > h2')) }; // some fold by themselves
 }

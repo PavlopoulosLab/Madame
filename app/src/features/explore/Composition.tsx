@@ -1,3 +1,4 @@
+import { MEASURES, asMeasured, measureOf } from '../../lib/core/types';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
@@ -136,7 +137,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const [log, setLog] = useState(false);
   const scale = ctx.st.normalisation === 'relative' && log ? 'log' : ctx.st.normalisation;
   const label = { clr: 'Centred log-ratio (CLR)', log: 'log10(relative abundance + 0.00001)',
-    relative: 'Relative abundance (proportion)', none: 'Raw counts', rarefy: 'Rarefied counts',
+    relative: 'Relative abundance (proportion)', none: asMeasured(ctx.ds) ? `${MEASURES[measureOf(ctx.ds)].label} as measured` : 'Raw counts', rarefy: 'Rarefied counts',
     absolute: 'Absolute abundance (' + (ctx.st.absolute?.unit || 'absolute') + ')' }[scale];
   const [rows, setRows] = useState<'top' | 'selected' | 'da'>('top');
   const [rowOrder, setRowOrder] = useState<RowOrder>('taxonomy');

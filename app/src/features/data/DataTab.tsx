@@ -13,7 +13,7 @@ export { tutorialDataset } from './tutorials';
 type Source = 'files' | 'real' | 'tutorial' | 'public';
 const SOURCES: { id: Source; label: string; sub: string }[] = [
   { id: 'files', label: 'Your files', sub: 'Tables from your own pipeline' },
-  { id: 'real', label: 'Published studies', sub: 'Six real datasets, ready to open' },
+  { id: 'real', label: 'Published studies', sub: 'Seven real datasets, ready to open' },
   { id: 'tutorial', label: 'Tutorials', sub: 'Simulated data to learn with' },
   { id: 'public', label: 'Search MGnify', sub: 'Studies analysed by EMBL-EBI' },
 ];

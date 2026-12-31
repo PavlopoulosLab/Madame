@@ -1,0 +1,7 @@
+data	clades	draw_size	max_rel_diff_per_round	max_score_diff	median_score_diff	old_max_score_diff	old_median_score_diff
+crc_zeller	55	94	1.8e-9	3.0e-11	0.0	1.2	0.00090
+smokers	34	45	9.8e-13	3.1e-14	0.0	0.56	0.00052
+dietswap	61	25	2.0e-13	2.7e-15	0.0	0.53	0.15
+dietswap_5v5	33	6	6.8e-14	4.4e-16	0.0	0.54	0.39
+sim_known	33	40	5.8e-13	1.7e-14	0.0	0.18	0.00075
+sim_constant	27	10	7.5e-14	6.7e-15	0.0	0.60	0.19

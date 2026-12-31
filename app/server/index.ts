@@ -13,7 +13,7 @@ import { SHARE_DAYS, SHARE_DIR, SHARE_ENABLED, SHARE_MAX_BYTES, closeShareFolder
 import { createRJob, getRJob, prepareJobFolder, rStatus } from './rbackend';
 import { clientIp, limitSending, limited, rateLimiter, setSecurityHeaders } from './security';
 import { sendArena3d, sendItol, sendNorma } from './send';
-import { STATIC_DIR, serveStatic } from './static';
+import { STATIC_DIR, serveStatic, warmUp } from './static';
 
 const PORT = Number(process.env.PORT) || 8787;
 // listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 in a container that only the proxy can reach)
@@ -206,7 +206,7 @@ async function mgnifyStudy(acc: string, ip: string, gone: AbortSignal) {
   if (!/^[A-Za-z0-9_.-]{4,40}$/.test(acc)) throw new ApiError(400, 'Invalid accession');
   const whole = (a: Answer) => { if (a.rest) throw new ApiError(502, 'The answer of MGnify is too large.'); return a; };
   const s = await upstream(`${MGNIFY}/studies/${encodeURIComponent(acc)}`, false, ip, gone, whole);
-  if (s.status === 404) throw new ApiError(404, `${acc} is not in MGnify (not processed yet, or a different accession).`);
+  if (s.status === 404) throw new ApiError(404, `${acc} was not found. Check the accession. Very recent MGnify studies can also be missing from the interface that MADAME uses.`);
   if (s.status >= 400) throw new ApiError(502, `MGnify answered ${s.status}`);
   const study = JSON.parse(s.body.toString()).data;
   const d = await upstream(`${MGNIFY}/studies/${study.id}/downloads?page_size=100`, false, ip, gone, whole);
@@ -361,6 +361,7 @@ function start() {
   server.listen(PORT, HOST, () => {
     console.log(`MADAME API on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/api/v1  (static app from ${STATIC_DIR}; listening on ${HOST})`);
     console.log(`Snapshot links stored in ${SHARE_DIR}, expiring after ${SHARE_DAYS} days`);
+    warmUp().catch(() => { /* no built app: the server still offers its API */ });
     // only now, so that a second copy started by mistake on a busy port leaves the running server's jobs alone
     prepareJobFolder().catch((e) => console.error('The R job folder could not be prepared; R jobs are off.', e));
   });

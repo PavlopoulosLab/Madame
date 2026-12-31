@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
-import { Figure, Seg, TAXON_COLORS, esc, fitName, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { Hint, Figure, Seg, TAXON_COLORS, esc, fitName, fmtPct, hideTip, showTip, trunc } from '../../ui';
 import { ON_TINT, PAGE_W, tint } from './chart';
 import { depthNames, levelName } from './names';
 import { meanAbundance, taxTree, type TaxNode as N } from './taxonomyTree';
@@ -32,7 +32,7 @@ export default function Hierarchy({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Hierarchy" name={`hierarchy_${view}`}
-      subtitle={view === 'treemap' ? 'The area of a box is the mean relative abundance. Boxes are nested by taxonomy and coloured by phylum.' : view === 'icicle' ? 'Each rank is a row, and the width of a box is the mean relative abundance. Colours are phyla.' : `Flow of abundance from ${rankNames[0]?.toLowerCase()} to ${rankNames[rankNames.length - 1]?.toLowerCase()} (Pavian-style). Taxa below the cut-off are hidden.`}
+      subtitle={view === 'treemap' ? <>The area of a box is the mean relative abundance. <Hint>Boxes are nested by taxonomy and coloured by phylum.</Hint></> : view === 'icicle' ? <>The width of a box is the mean relative abundance. <Hint>Each rank is a row. Colours are phyla.</Hint></> : `Flow of abundance from ${rankNames[0]?.toLowerCase()} to ${rankNames[rankNames.length - 1]?.toLowerCase()} (Pavian-style). Taxa below the cut-off are hidden.`}
       tools={<>
         <Seg value={view} options={[{ value: 'treemap', label: 'Treemap' }, { value: 'icicle', label: 'Icicle' }, { value: 'sankey', label: 'Sankey' }]} onChange={setView} />
         <select className="input" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Samples">

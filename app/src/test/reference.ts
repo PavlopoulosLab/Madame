@@ -3,6 +3,7 @@
 // and only values that do not depend on random draws. Run from app/: npm run test:reference
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { consensusRows, type MethodDef, type MethodResult } from '../lib/methods/da';
 import { parseNewick } from '../lib/core/newick';
 import { parseAbundanceTable } from '../lib/core/parse';
 import type { Processed } from '../lib/core/types';
@@ -92,5 +93,13 @@ for (const [what, mine, theirs] of [['loadings X', model.loadingsX, omics.spls_l
     const b = column(theirs, h), sign = Math.sign(a.reduce((s, v, i) => s + v * b[i], 0)) || 1;
     same(`sPLS ${what}, component ${h + 1}`, a.map((v) => sign * v), b, 1e-6);
   });
+}
+// ---------- robust rank aggregation, with ties and missing p-values, against base R ----------
+for (const [i, c] of (json('rank_aggregation/reference.json') as { p: (number | null)[][]; rho: number[]; q: number[] }[]).entries()) {
+  const defs: MethodDef[] = c.p[0].map((_, m) => ({ id: `m${m}`, name: '', short: '', desc: '' })), taxa = c.p.map((_, t) => `t${t}`);
+  const res = Object.fromEntries(defs.map((d, m) => [d.id, c.p.map((r): MethodResult => ({ effect: 1, p: r[m] ?? NaN, q: r[m] ?? NaN }))]));
+  const proc = { taxa, samples: ['a'], lineage: taxa.map((t) => [t]), rel: taxa.map(() => [1]) } as unknown as Processed, none = taxa.map(() => 0);
+  const rows = consensusRows(proc, defs, res, 0.05, none, none);
+  same(`rank aggregation, case ${i + 1}`, rows.map((r) => [r.rra, r.rraQ]), c.rho.map((r, k) => [r, c.q[k]]), 1e-9);
 }
 console.log(`${checked} comparisons with R agree`);

@@ -1,32 +1,78 @@
 # MADAME scientific reliability review
 
-## What the simulations show
+Updated 2026-12-31. This page is about the calls of the differential-abundance consensus: how often they are wrong, and when.
 
-In a strong single-feature perturbation, increasing the required support from two to three of four methods reduced the mean fraction of calls outside the imposed truth from 17.70% to 5.46%. Every rule detected the large signal in these simulations. In the perfectly confounded batch scenario even four votes gave calls in every run. Do not select a threshold after looking at a study. Agreement is an exploratory summary and carries no general FDR guarantee.
+## Three kinds of evidence
 
-| Scenario | Runs with any call, ≥2 | ≥3 | All four | Mean FDP, ≥2 | ≥3 | All four |
+| Question | Evidence | Where |
+|---|---|---|
+| Does the code compute what the published method computes? | Numerical agreement with reference software on the same tables | [two-group methods](REPORT.md), [design formulas](design/REPORT.md), and one folder per module |
+| Are the calls right as often as they claim? | Statistical calibration: simulated tables that resemble real ones, and real tables with permuted labels | [consensus benchmark](consensus_benchmark/REPORT.md) |
+| Do findings hold in other people? | Generalisation to independent data | [cross-cohort validation](cross_cohort/REPORT.md) |
+
+One does not replace another. A method can match its reference to the last digit and still give too many false calls. A calibrated method can find real differences that do not repeat in the next cohort.
+
+## The rule
+
+Four methods vote on count tables with two groups: CLR with Welch's t test, Wilcoxon, ALDEx2-like and LinDA-like, each at FDR 0.05. A taxon is called when at least two methods find it in the same direction, more methods find that direction than the opposite one, and the median effect has the same direction. In general the number needed is half of the methods, and at least two. The consensus is an exploratory summary. It carries no formal FDR guarantee: three of the four methods use CLR values, so their votes are not independent.
+
+## Calibration under realistic conditions
+
+The [benchmark](consensus_benchmark/REPORT.md) makes 9,400 analyses of simulated tables with 138 to 222 taxa. Abundance, spread, zeros, depth and correlation come from two real 16S data sets (throat of smokers and nonsmokers; stool, American Gut). Base case: 50 samples per group, 10% of the taxa changed 4-fold, half up and half down. "Any call" is the share of tables with a call when nothing differs. FDR is the mean false discovery proportion. Percentages, with Monte Carlo standard errors.
+
+| Condition | Measure | ≥ 2 votes | ≥ 3 votes | 4 votes |
+|---|---|---|---|---|
+| Real throat table, labels permuted | any call | 2.2 (0.7) | 1.0 (0.4) | 0.2 (0.2) |
+| Real stool table, labels permuted | any call | 6.4 (1.1) | 3.2 (0.8) | 1.4 (0.5) |
+| No effect, throat | any call | 3.8 (0.9) | 1.6 (0.6) | 0.0 (0.0) |
+| No effect, stool | any call | 3.4 (0.8) | 2.2 (0.7) | 0.8 (0.4) |
+| Base case, throat | FDR | 3.9 (0.4) | 2.7 (0.4) | 0.1 (0.1) |
+|  | sensitivity | 21.2 (0.5) | 18.0 (0.4) | 5.9 (0.2) |
+| Base case, stool | FDR | 4.1 (0.4) | 2.0 (0.4) | 0.3 (0.1) |
+|  | sensitivity | 24.8 (0.7) | 17.3 (0.5) | 6.5 (0.3) |
+| 8-fold change, throat | FDR | 8.3 (0.9) | 6.4 (0.8) | 0.5 (0.3) |
+| 20% changed, all up, throat | FDR | 21.6 (1.4) | 22.5 (1.6) | 6.9 (1.6) |
+| No effect, depth 2:1, throat | any call | 66.5 (3.4) | 11.0 (2.2) | 0.5 (0.5) |
+| No effect, depth 4:1, throat | any call | 100.0 (0.0) | 86.2 (1.5) | 3.2 (0.8) |
+| the same, rarefied first | any call | 3.0 (1.2) | 1.0 (0.7) | 0.0 (0.0) |
+| No effect, depth 4:1, stool | any call | 14.0 (2.5) | 5.5 (1.6) | 2.0 (1.0) |
+| No effect, 4 samples per subject treated as independent | any call | 95.0 (1.5) | 91.5 (2.0) | 49.5 (3.5) |
+| No effect, batch 75:25, ignored | any call | 48.0 (3.5) | 42.0 (3.5) | 10.0 (2.1) |
+| No effect, batch 75:25, in the design | any call | 3.0 (1.2) | 0.0 (0.0) | 0.0 (0.0) |
+
+What this means in practice:
+
+1. **Equal depth, independent samples, no batch.** Two votes have a false discovery proportion of 1% to 6%, except for very strong changes (8.3%). Three votes stay within the limit in all these scenarios.
+2. **The consensus is not more powerful than one good method.** Two votes behave almost like CLR with a t test alone. The gain is protection from the excess false calls of LinDA-like or Wilcoxon in some settings.
+3. **Small studies find little.** With 10 samples per group, or 2-fold changes, less than 2% of the changed taxa are found.
+4. **Votes do not repair the design.** Unequal depth, a batch, and several samples per subject mislead the methods in the same way. Put the batch in the design formula. Use one sample per subject, or pairs with the subject as block. Compare the read depth of the groups first. The app warns when mean depth differs more than 1.5-fold, but in shallow, sparse tables false calls are already frequent at twofold.
+5. **Calls are about composition.** If many taxa increase and none decrease, the others fall as a share of the total and are called. These calls are correct for relative abundance and wrong for absolute abundance.
+
+**Two votes or three?** The app uses two. The benchmark favours three for the two-group comparison of counts when calls are reported as findings, and accepts two for screening. The price is 15% to 30% fewer changes found in the base cases. With design formulas two is the better choice, since the prevalence model rarely votes. Choose before looking at the results.
+
+## The older, simple simulation
+
+Kept as a regression check. It is too simple to describe real data: 20 taxa, 2 × 12 samples, Poisson counts without extra variation. In particular, its depth scenario looks harmless, while realistic sparse tables are not.
+
+| Scenario (1,000 tables each) | Tables with any call, ≥ 2 | ≥ 3 | 4 | Mean FDP, ≥ 2 | ≥ 3 | 4 |
 |---|---:|---:|---:|---:|---:|---:|
-| Equal-depth null | 36 | 18 | 0 | 3.60% | 1.80% | 0% |
+| No effect, equal depth | 36 | 18 | 0 | 3.60% | 1.80% | 0% |
 | One large shift | 1,000 | 1,000 | 1,000 | 17.70% | 5.46% | 0% |
-| Sparse null | 41 | 18 | 0 | 4.10% | 1.80% | 0% |
-| Fourfold depth imbalance | 58 | 23 | 0 | 5.80% | 2.30% | 0% |
-| Batch aligned with group | 1,000 | 1,000 | 1,000 | 100% | 100% | 100% |
+| No effect, sparse | 41 | 18 | 0 | 4.10% | 1.80% | 0% |
+| No effect, fourfold depth difference | 58 | 23 | 0 | 5.80% | 2.30% | 0% |
+| Batch identical with group | 1,000 | 1,000 | 1,000 | 100% | 100% | 100% |
 
-Each row represents 1,000 independent simulated tables evaluated under three rules on the same data. Run `npm run benchmark:da` from `app/` after installing the locked dependencies. The script prints per-scenario JSON including total false calls. The comparison uses the original four browser methods, per-method threshold 0.05, directional support for the median effect and no additional prevalence filter. The default for four methods remains two for continuity with the archived comparisons.
+Poisson means are 20. The shift multiplies the first taxon in group B by 4.5; every rule found it in all 1,000 tables. Sparse tables have a mean of 0.4 in ten taxa. The batch scenario multiplies four taxa by 4.5 and has no biological effect. Truth is the change imposed on the counts, so changes of the other taxa by closure count as false; with 20 taxa this explains most of the 17.70%. The numbers were repeated on 2026-12-31 with the present rule and did not change. Run `npm run benchmark:da` in `app/`.
 
-### Design and interpretation
+## Safeguards in the analysis
 
-Each table has 20 features and two groups of 12 independent samples. Poisson means start at 20. The signal multiplies the first feature mean in group B by 4.5. Sparse tables set the last ten means to 0.4. The depth scenario multiplies all group B means by four. The batch scenario multiplies four group B means by 4.5 and specifies no biological effect. Since technical batch and group coincide completely, the numerical differences cannot be attributed to biology. Input seeds are 804–808, and the Monte Carlo method uses the same fixed seed as the app.
+- Only read counts allow the methods that model counts. Other values (proportions, intensities, absolute abundances) use CLR-t and Wilcoxon, and both must agree. With a design formula they use the CLR linear model alone, without a consensus. Whole numbers alone do not show what was measured: state it in the upload form or with `measure` in the API.
+- Design formulas on counts use a CLR linear model, ALDEx2-glm-like, LinDA and a logistic prevalence model. The prevalence model is left out when a subject block is set, because it cannot model the block. The rule is then two of three.
+- The number of methods depends on the data and the design. Check it before comparing votes between analyses.
+- In machine learning, taxa are screened, transformed and scaled within each training fold. The filters of the workspace act before that. Do not choose them by the outcome.
 
-Truth here means a directly imposed biological change in the count generator. An increase can change other features' proportions through compositional closure. Those secondary changes count against this truth even when a test correctly detects a change in relative abundance. Mean FDP averages the number of calls outside this truth divided by all calls per run, taking zero for a run without calls. These values are specific to the generator and estimand. They do not measure clinical accuracy. The CI checks are deterministic regression limits and are intentionally separate from statistical claims.
+## What is still open
 
-### Analysis safeguards
-
-- Relative two-group input uses CLR Welch and Wilcoxon. Both must support the same direction. Relative formula designs use only CLR regression without consensus. Reconstructed counts are excluded from differential testing and the counts export. For whole-number percentages, mark the upload as scaled or send `relativeInput: true` through the analysis API. Integer values alone cannot identify the original measurement units.
-- Blocked count designs exclude the browser logistic prevalence model because it cannot retain the block. The active method list is computed for each analysis. Check the exported manifest when comparing votes across analyses.
-- For elastic-net classification, model-specific abundance screening, transformation, scaling and penalty calculation are trained within each applicable fold. Feature weights for features omitted in a fold are zero. Workspace preprocessing still precedes validation. Avoid selecting features or filter settings from outcomes before validation. Treat repeated-fold metrics as internal estimates.
-- Draft downloads are disabled after analysis settings change until refreshed. Save edits separately before refreshing. Settings history and branch summaries stay in memory.
-
-### Remaining evidence needed
-
-Repeat validation on independently generated overdispersed and zero-inflated tables, weak effects, correlated features, incomplete confounding and held-out cohorts. Run fresh package comparisons for the modified design paths. Test accessibility and task completion with researchers, including first-time users. These checks are outside the current simulation and automated browser suite.
+- Shotgun tables, genus-level simulation and stronger correlation between taxa than the simulator produces. The permuted real tables cover the last point only without an effect.
+- Results depend on the generators and on two 16S data sets. They do not measure clinical accuracy.
+- Use by researchers who are new to the app has not been tested.

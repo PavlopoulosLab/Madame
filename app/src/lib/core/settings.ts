@@ -1,4 +1,4 @@
-import { RANKS, type Dataset, type Settings } from './types';
+import { RANKS, asMeasured, type Dataset, type Settings } from './types';
 import { QUALITY_ORDER } from './virome';
 
 type Check = (v: unknown) => boolean;
@@ -64,13 +64,13 @@ export function checkFields(ds: Dataset, st: Partial<Settings>) {
 }
 
 // Older sessions may omit fields. Validate supplied values before merging with dataset defaults.
-export function checkSettings(value: unknown, isRelative = false): asserts value is Partial<Settings> {
+export function checkSettings(value: unknown, data: Pick<Dataset, 'isRelative' | 'measure'> = { isRelative: false }): asserts value is Partial<Settings> {
   if (!record(value)) throw Error('Analysis settings are missing.');
   if (value.normalisation === 'absolute' && !value.absolute)
     throw Error('Invalid analysis setting. Configure absolute abundance before selecting this scale.');
   if (value.groupA && value.groupA === value.groupB)
     throw Error('Reference and comparison groups must differ.');
-  if (isRelative && (value.normalisation === 'none' || value.normalisation === 'rarefy'))
+  if (data.isRelative && (value.normalisation === 'rarefy' || (value.normalisation === 'none' && !asMeasured(data))))
     throw Error('Invalid analysis setting. Raw counts and rarefaction require original counts.');
   if (Array.isArray(value.filters)) {
     for (const f of value.filters) {

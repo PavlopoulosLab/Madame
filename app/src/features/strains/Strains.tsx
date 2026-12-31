@@ -1,11 +1,13 @@
-// Strains: same strain in two samples? Persistence within people, and transmission between related people
+// Strains: same strain in two samples? Persistence within people, and sharing between related people
 // (mother–infant, household, donor–recipient), from StrainPhlAn trees or inStrain comparisons.
 import { useMemo, useState, type ReactNode } from 'react';
+import { offered } from '../../app/postponed';
 import type { Ctx } from '../../app/context';
 import { addStrainFile, relation, sharingNetwork, strainExample, strainSharing, type Relation } from '../../lib/core/strains';
 import { download, toTsv } from '../../lib/io/export';
 import { mannWhitney, quantile } from '../../lib/stats/stats';
-import { About, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { Hint, About, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import LabExports from '../network/LabExports';
 import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
@@ -16,34 +18,35 @@ const REL_COLOR: Record<Relation, string> = { 'same person': 'var(--violet)', re
 
 export default function Strains({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
-  const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
   const [log, setLog] = useState<string[]>([]);
   const upload = async (files: File[]) => {
-    setErr('');
+    const wrong: string[] = [];
     let d = dsAll.strains;
     const msgs: string[] = [];
     for (const f of files) {
-      try { const x = addStrainFile(d, await f.text(), f.name, dsAll.samples); d = x.data; msgs.push(`${f.name}: ${x.kind === 'tree' ? 'StrainPhlAn tree' : x.kind === 'instrain' ? `inStrain, ${x.n} comparisons` : `${x.n} sample pairs`}`); }
-      catch (e) { setErr((e as Error).message); }
+      try { const x = addStrainFile(d, await readFile(f, 'strains'), f.name, dsAll.samples); d = x.data; msgs.push(`${f.name}: ${x.kind === 'tree' ? 'StrainPhlAn tree' : x.kind === 'instrain' ? `inStrain, ${x.n} comparisons` : `${x.n} sample pairs`}`); }
+      catch (e) { wrong.push(fileMessage(f, e)); }
     }
-    if (d) ctx.patchDataset({ ...dsAll, strains: d });
+    setErrs(wrong);
+    if (d && msgs.length) ctx.patchDataset({ ...dsAll, strains: d });
     setLog((l) => [...msgs, ...l].slice(0, 8));
   };
   const ready = !!dsAll.strains && Object.keys(dsAll.strains.species).length > 0;
   useFocusResults(ready);
   return (
     <>
-      <FileReport read={log} problems={err ? [err] : []} />
+      <FileReport read={log} problems={errs} />
       {ready && <Analysis key={dsAll.name} ctx={ctx} />}
       <div className="card">
         <h2>{ready ? 'Add more strain files' : 'Add your strain files'}</h2>
-        {!ready && <p className="lede">See which strains stay in a person over time, and which pass between related people such as mother and infant. You need StrainPhlAn trees (one per species) or inStrain comparisons.</p>}
-        <AddFiles title="Choose or drop strain files" onFiles={upload}
+        {!ready && <p className="lede">See which strains stay in a person over time, and which are shared by related people such as mother and infant. You need StrainPhlAn trees (one per species) or inStrain comparisons.</p>}
+        <AddFiles kind="strains" title="Choose or drop strain files" onFiles={upload}
           formats={<>StrainPhlAn <code>RAxML_bestTree.s__*.tre</code> (several at once), inStrain <code>genomeWide_compare.tsv</code>, or a table of sample pairs</>}>
           <button className="btn" onClick={() => { ctx.loadDataset(strainExample()); ctx.goto('strains'); }}>Load the simulated mother–infant example</button>
         </AddFiles>
         <About title="Formats and methods">
-          <p>Two samples share a strain of a species when their genomes are nearly identical. Within a person this shows persistence; between related people (mother and infant, household members, faecal-transplant donor and recipient) it is evidence of transmission.</p>
+          <p>Two samples share a strain of a species when their genomes are nearly identical. Within a person this shows persistence; between related people (mother and infant, household members, faecal-transplant donor and recipient) it fits transmission, but does not prove it or show its direction.</p>
           <p>Load StrainPhlAn trees (one per species), inStrain comparisons, or a table with species, sample1, sample2 and a distance or ANI; sample names are matched to the loaded table. A threshold set per species is the 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023). <a href="#help/format-strains">See the formats with examples</a>.</p>
         </About>
       </div>
@@ -93,7 +96,7 @@ function Analysis({ ctx }: { ctx: Ctx }) {
         <PerSpecies res={res} />
         <Distances data={data} res={res} subject={subject} family={family} ctx={ctx} />
       </div>
-      <TransmissionNetwork ctx={ctx} res={res} subject={subject} family={family} />
+      {offered('transmission') && <TransmissionNetwork ctx={ctx} res={res} subject={subject} family={family} />}
     </>
   );
 }
@@ -140,7 +143,7 @@ function PerSpecies({ res }: { res: ReturnType<typeof strainSharing> }) {
   const x = lin(0, 1, m.l, W - m.r);
   return (
     <div className="card">
-      <Figure title="Which species are shared" name="strain_sharing_species" subtitle="Share of sample pairs with the same strain, per species and relationship: persistence within a person (violet), transmission between related people (red), background between unrelated people (grey)."
+      <Figure title="Which species are shared" name="strain_sharing_species" subtitle="Share of sample pairs with the same strain, per species and relationship: persistence within a person (violet), sharing between related people (red), background between unrelated people (grey)."
         onCsv={() => download('strain_sharing_species.tsv', toTsv(['species', 'threshold', 'same_person_pairs', 'same_person_shared', 'related_pairs', 'related_shared', 'unrelated_pairs', 'unrelated_shared'], res.perSpecies.map((s) => [s.species, s.threshold, s.byRel['same person'].n, s.byRel['same person'].shared, s.byRel.related.n, s.byRel.related.shared, s.byRel.unrelated.n, s.byRel.unrelated.shared])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain sharing per species" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - 6} textAnchor="middle">{Math.round(t * 100)}%</text></g>)}
@@ -166,7 +169,7 @@ function TransmissionNetwork({ ctx, res, subject, family }: { ctx: Ctx; res: Ret
     <div className="card">
       <Figure title="Who shares strains with whom" name="strain_transmission_network"
         tools={family ? <label className="small"><input type="checkbox" checked={showUnrelated} onChange={(e) => setShowUnrelated(e.target.checked)} /> Show unrelated pairs too</label> : undefined}
-        subtitle={`People (by ${subject || 'sample'}) linked by shared strains; node colour = ${family || 'none'}. Red solid edges: related people (likely transmission); grey dashed: unrelated (shared environment, or very common strains). Edge width = number of shared species.`}>
+        subtitle={<>People (by {subject || 'sample'}) linked by shared strains; node colour = {family || 'none'}. <Hint label="Colours and lines">Red solid edges: related people (likely transmission); grey dashed: unrelated (shared environment, or very common strains). Edge width = number of shared species.</Hint></>}>
         <NetworkView nodes={nodes} edges={vedges} layout="fcose" labels={nodes.length <= 40 ? 'fit' : 'hubs'} title="Strain-sharing network" />
       </Figure>
       <LabExports name="madame_strain_sharing" edges={edges.map((e) => ({ source: e.a, target: e.b, weight: e.species.size }))} groupings={family ? { [family]: Object.fromEntries(fams.filter(Boolean).map((f) => [f, people.filter((p) => p.family === f).map((p) => p.id)])) } : undefined} note="NORMA: people grouped by family." />
@@ -191,7 +194,7 @@ function Distances({ ctx, data, res, subject, family }: { ctx: Ctx; data: NonNul
   const x = lin(lo, hi, m.l, W - m.r), y = lin(0, ymax, H - m.b, m.t), cw = (W - m.l - m.r) / bins;
   return (
     <div className="card">
-      <Figure title="Distance distribution and threshold" name="strain_distances" subtitle={`${data.measure === 'ani' ? 'popANI' : 'Normalised phylogenetic distance'} between sample pairs for one species, by relationship; the dashed line is the same-strain threshold. A clear gap between close (shared) and distant pairs makes the calls reliable.`}
+      <Figure title="Distance distribution and threshold" name="strain_distances" subtitle={<>{data.measure === 'ani' ? 'popANI' : 'Normalised phylogenetic distance'} between sample pairs for one species; the dashed line is the same-strain threshold. <Hint>A clear gap between close (shared) and distant pairs makes the calls reliable.</Hint></>}
         tools={<select className="input" aria-label="Species" value={sp} onChange={(e) => setSp(e.target.value)}>{species.map((s) => <option key={s}>{s}</option>)}</select>}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain distance histogram" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}

@@ -6,11 +6,11 @@ import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
 import { rankLabel } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Field, Figure, Pending, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Field, Figure, Pending, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { groupText } from '../../ui/groupText';
 import { leftOutText, rowsName, rowsNoun, usableGroups } from './wording';
 
-// `field` is the "Groups from" field of the Several groups page, so the card follows that page's selector
+// `field` is the "Groups from" field of the Multiple groups page, so the card follows that page's selector
 export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: string }) {
   const narrow = useNarrow();
   const { ds, proc, st } = ctx;
@@ -70,7 +70,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
       {r && !comboOff && <>
         <div className="beside sub">
           <Figure title={sig.length ? 'Strongest indicators of each group' : 'Taxa closest to being indicators'} name="indicator_species"
-            subtitle={sig.length ? 'IndVal runs from 0 to 1; 1 means found in every sample of the group and nowhere else. Click a taxon to select it.' : `No taxon is a significant indicator at FDR ${st.alpha}. The chart shows the smallest p-values (up to 20 taxa, at most 10 per group).`}
+            subtitle={sig.length ? <>Click a taxon to select it. <Hint>IndVal runs from 0 to 1; 1 means found in every sample of the group and nowhere else.</Hint></> : `No taxon is a significant indicator at FDR ${st.alpha}. The chart shows the smallest p-values (up to 20 taxa, at most 10 per group).`}
             onCsv={() => download('indicator_species.tsv', toTsv(['taxon', 'indicator_of', 'A_specificity', 'B_fidelity', 'IndVal', 'p', 'q', ...r.combos.map((c) => `IndVal_${c}`)],
               rows.map((x) => [x.t, r.combos[x.c], x.A, x.B, x.s, Number.isFinite(x.p) ? x.p : 'NA', Number.isFinite(x.q) ? x.q : 'NA', ...r.stat[x.i]])))}>
             {shown.length > 0 && (

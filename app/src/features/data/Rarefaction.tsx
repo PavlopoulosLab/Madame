@@ -6,7 +6,7 @@ import type { Processed } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
 import { levelName } from '../explore/names';
-import { Figure, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Hint, Figure, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 
 // lengths of the dashes and gaps, per group: the line and its colour tell the group
 const DASHES = [[], [7, 3], [2, 3], [10, 3, 2, 3]];
@@ -55,7 +55,7 @@ export default function Rarefaction({ ctx }: { ctx: Ctx }) {
   const minDepth = ctx.st.minDepth;
   const dashOf = (group: string) => DASHES[Math.max(0, ctx.levels.indexOf(group)) % DASHES.length];
   return (
-    <Figure title="Rarefaction curves" name="rarefaction" subtitle={`Expected number of taxa (${rankLabel(ctx.ds, proc).toLowerCase()}) at each sequencing depth, per sample. A curve that flattens means more reads would find few new taxa.${minDepth > 0 ? ` The vertical line is the minimum of ${minDepth.toLocaleString('en')} reads.` : ''}`}
+    <Figure title="Rarefaction curves" name="rarefaction" subtitle={<>A curve that flattens means more reads would find few new taxa. <Hint>Expected number of taxa ({rankLabel(ctx.ds, proc).toLowerCase()}) at each sequencing depth, per sample.{minDepth > 0 && ` The vertical line is the minimum of ${minDepth.toLocaleString('en')} reads.`}</Hint></>}
       onCsv={() => download('rarefaction.tsv', toTsv(['sample', 'depth', 'richness'], curves.flatMap((c, j) => c.map(([n, s]) => [proc.samples[j], n, s]))))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Rarefaction curves" className={narrow ? 'fit-plot' : undefined}>
         {niceTicks(0, maxY).map((t) => <g key={t}><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><g className="axis"><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g></g>)}

@@ -12,25 +12,27 @@ import { viromeExample } from '../../data/virome';
 import { download, toTsv } from '../../lib/io/export';
 import { median } from '../../lib/stats/stats';
 import { idOf, useTask } from '../../workers/useTask';
-import { About, Empty, Field, Figure, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { Hint, About, Empty, Field, Figure, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
 import LabExports from '../network/LabExports';
 import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import Proviruses, { hasProviruses } from '../virome/Proviruses';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 
 export default function Crispr({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const cr = dsAll.crispr;
-  const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
   const [log, setLog] = useState<string[]>([]);
   const upload = async (files: File[]) => {
-    setErr('');
+    const wrong: string[] = [];
     let d = dsAll.crispr ?? emptyCrispr();
     let seqs = dsAll.sequences;
     let activity = dsAll.prophageActivity;
     const msgs: string[] = [];
     for (const f of files) {
       try {
-        const text = await f.text();
+        const text = await readFile(f, 'crispr');
         if (text.trimStart().startsWith('>') && /virus|votu|phage|contig|genomad|viral/i.test(f.name + text.slice(0, 200)) && !/spacer/i.test(f.name)) {
           const s = parseFasta(text); seqs = { ...(seqs ?? {}), ...s };
           msgs.push(`${f.name}: ${Object.keys(s).length} viral sequences (${dsAll.features.filter((x) => s[x]).length} match the table's vOTUs)`);
@@ -45,8 +47,10 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
         }
         const r = addCrisprFile(d, text, f.name, dsAll.samples);
         d = r.data; msgs.push(`${f.name}: ${r.kind} (${r.n})`);
-      } catch (e) { setErr((e as Error).message); }
+      } catch (e) { wrong.push(fileMessage(f, e)); }
     }
+    setErrs(wrong);
+    if (!msgs.length) return;
     ctx.patchDataset({ ...dsAll, crispr: d, sequences: seqs, prophageActivity: activity });
     setLog((l) => [...msgs, ...l].slice(0, 8));
   };
@@ -57,11 +61,11 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
     ctx.loadDataset({ ...v, name, sequences: { ...(v.sequences ?? {}), ...sequences }, crispr, notes: [...v.notes, 'CRISPR arrays, spacers and vOTU sequences are simulated: about half of the spacers come from the phages of the host, with 0–2 mismatches.'] });
   };
 
-  const proviruses = !!dsAll.virome && Object.values(dsAll.virome).some((v) => v.provirus);
+  const proviruses = hasProviruses(dsAll);
   useFocusResults(!!cr);
   return (
     <>
-      <FileReport read={log} problems={err ? [err] : []} />
+      <FileReport read={log} problems={errs} />
       {cr && <Matching ctx={ctx} />}
       {(cr || proviruses) && <div className={cr && proviruses ? 'grid2' : undefined}>
         {cr && <CasSystems ctx={ctx} />}
@@ -72,7 +76,7 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>{cr ? 'Add more CRISPR or provirus files' : 'Add your CRISPR files'}</h2>
         {!cr && <p className="lede">Bacteria keep a piece of the viruses they survived. Match these spacers to viral genomes to see which host is immune to which virus.</p>}
-        <AddFiles title="Choose or drop CRISPR and provirus files" onFiles={upload}
+        <AddFiles kind="crispr" title="Choose or drop CRISPR and provirus files" onFiles={upload}
           formats={<>MinCED or CRISPRCasTyper output, spacer FASTA or table, vOTU FASTA (for matching), PropagAtE output. Several at once.</>}>
           <button className="btn" onClick={loadExample}>Load the simulated example</button>
         </AddFiles>
@@ -172,7 +176,7 @@ function Matching({ ctx }: { ctx: Ctx }) {
     }
     ctx.patchDataset({ ...dsAll, virome });
     const nv = Object.keys(ev).length;
-    setAdded(n ? `${n} new CRISPR host link(s) added for ${nv} matched vOTUs; they now count in the host summaries and the virus–host network on the Viruses page.` : `All ${nv} matched vOTUs already had these hosts (for example from iPHoP): CRISPR confirms them.`);
+    setAdded(n ? `${n} new CRISPR host link(s) added for ${nv} matched vOTUs; they now count in the host summaries and the virus–host network on the Virome page.` : `All ${nv} matched vOTUs already had these hosts (for example from iPHoP): CRISPR confirms them.`);
   };
   return (
     <div className="card">
@@ -224,7 +228,7 @@ function ImmunityNetwork({ ctx, pairs }: { ctx: Ctx; pairs: { host: string; viru
   const edges: VEdge[] = top.map((p) => ({ source: `host:${p.host}`, target: `virus:${p.virus}`, color: p.best === 0 ? 'var(--coral)' : 'var(--line-strong)', width: 0.8 + Math.min(3, p.spacers), tip: `${esc(p.host)} and ${esc(p.virus)}: ${p.spacers} spacer(s), ${p.best} mismatch(es)` }));
   return (
     <>
-      <Figure title="Immunity network" name="crispr_immunity_network" subtitle={`Hosts (squares) linked to the vOTUs their spacers match (circles, coloured by viral family). Red edges: a perfect match; edge width: number of spacers. ${pairs.length > 400 ? 'The 400 strongest pairs are shown.' : ''}`}>
+      <Figure title="Immunity network" name="crispr_immunity_network" subtitle={<>Hosts (squares) linked to the vOTUs their spacers match (circles). {pairs.length > 400 && 'The 400 strongest pairs are shown. '}<Hint label="Colours and lines">Circles are coloured by viral family. Red edges: a perfect match; edge width: number of spacers.</Hint></>}>
         <NetworkView nodes={nodes} edges={edges} layout="fcose" labels="hubs" title="CRISPR immunity network" />
         <div className="legend">{fams.slice(0, 12).map((f, k) => <span key={f}><i style={{ background: TAXON_COLORS[k % TAXON_COLORS.length], borderRadius: '50%' }} />{f}</span>)}{fams.length > 12 && <span>{fams.length - 12} more</span>}</div>
       </Figure>
@@ -267,46 +271,6 @@ function Sharing({ ctx }: { ctx: Ctx }) {
           </div>
           <p>Shared spacers mean shared host strains and infection history; private spacers are recent acquisitions.</p>
         </div>
-    </div>
-  );
-}
-
-function Proviruses({ ctx }: { ctx: Ctx }) {
-  const narrow = useNarrow();
-  const { ds, dsAll } = ctx;
-  const v = dsAll.virome!;
-  const act = dsAll.prophageActivity;
-  const rows = useMemo(() => ds.samples.map((s, j) => {
-    let tot = 0, pro = 0, active = 0;
-    ds.features.forEach((f, i) => { const c = ds.counts[i][j]; tot += c; if (v[f]?.provirus) { pro += c; if (act?.[f]?.active) active += c; } });
-    return { s, g: ds.metadata[s]?.[ctx.st.groupField] ?? '', frac: tot ? pro / tot : 0, act: tot ? active / tot : 0 };
-  }), [ds, v, act, ctx.st.groupField]);
-  const nPro = ds.features.filter((f) => v[f]?.provirus).length;
-  const levels = ctx.levels.filter((l) => rows.some((r) => r.g === l));
-  const W = narrow ? PHONE_W : 500, H = narrow ? 280 : 300, m = { l: 44, r: 10, t: 10, b: 36 };
-  const ymax = Math.max(0.05, ...rows.map((r) => r.frac)) * 1.1;
-  const y = lin(0, ymax, H - m.b, m.t), bw = (W - m.l - m.r) / Math.max(1, levels.length);
-  return (
-    <div className="card">
-      <Figure title="Proviruses: integrated and induced" name="proviruses" subtitle={`Share of viral reads from vOTUs integrated in a host genome (${nPro} proviral vOTUs, from CheckV/geNomad), per sample.${act ? ' Darker dots: reads from prophages PropagAtE calls active (induced).' : ' Add PropagAtE output to see which prophages are being induced.'}`}
-        onCsv={() => download('provirus_fraction.tsv', toTsv(['sample', 'group', 'proviral_fraction', 'active_fraction'], rows.map((r) => [r.s, r.g, r.frac, r.act])))}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Proviral fraction by group" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
-          {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{Math.round(t * 100)}%</text></g>)}
-          {levels.map((l, k) => {
-            const vals = rows.filter((r) => r.g === l);
-            const cx = m.l + (k + 0.5) * bw, col = ctx.groupColor(l);
-            const med = vals.length ? median(vals.map((r) => r.frac)) : 0;
-            return (
-              <g key={l}>
-                <line x1={cx - bw * 0.25} x2={cx + bw * 0.25} y1={y(med)} y2={y(med)} stroke={col} strokeWidth={3} />
-                {vals.map((r, i) => <circle key={r.s} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(r.frac)} r={3.5} fill={col} fillOpacity={0.6} onMouseMove={(e) => showTip(e, `<b>${esc(r.s)}</b><br>proviral ${fmtPct(r.frac)}${act ? `, active ${fmtPct(r.act)}` : ''}`)} onMouseLeave={hideTip} />)}
-                {act && vals.map((r, i) => r.act > 0 ? <circle key={'a' + r.s} cx={cx + (((i * 37) % 100) / 100 - 0.5) * bw * 0.4} cy={y(r.act)} r={2.6} fill="var(--ink)" /> : null)}
-                <text x={cx} y={H - 16} textAnchor="middle" fontSize={12}>{trunc(l, 16)}</text>
-              </g>
-            );
-          })}
-        </svg>
-      </Figure>
     </div>
   );
 }

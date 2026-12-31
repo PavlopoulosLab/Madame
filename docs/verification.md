@@ -6,7 +6,17 @@ Decide the experimental unit, estimand, comparison, filtering policy and primary
 
 For independent groups, the CLR contrast is mean log-ratio in B minus mean log-ratio in A, converted to base 2. The uncertainty download uses a pointwise 95% Welch interval and the fraction of single-observation omissions that preserve the estimated sign. A sign can be stable even when an interval includes zero. The calculation does not refit filtering, multiple-testing corrections or the full consensus. It does not apply to a repeated-measures design. Constant groups with zero standard error have undefined tests. In a design with covariates, the PERMANOVA enters the covariates first and the variable of interest last, so only the row of that variable is adjusted for all covariates. A test that cannot be computed, for example because all samples have the same profile, has no p-value. Missing q-values cannot contribute a vote.
 
-MADAME counts methods whose effect has the median direction and whose adjusted value is below the chosen cutoff. At least half the active methods must support a call. The volcano score is the adjusted value at that position among directionally eligible methods. If too few methods have eligible values, the feature remains in the table and has no plotted score. Robust Rank Aggregation is a separate ranking. Neither the vote nor the plot supplies a calibrated consensus FDR.
+MADAME counts methods whose effect has the median direction and whose adjusted value is below the chosen cutoff. A taxon is called when at least half of the active methods, and never fewer than two, support it and more methods find this direction than the opposite one. How often such calls are wrong was measured on simulated and permuted tables: see the [reliability report](../validation/RELIABILITY.md). The volcano score is the adjusted value at that position among directionally eligible methods. If too few methods have eligible values, the feature remains in the table and has no plotted score. Robust Rank Aggregation is a separate ranking. Neither the vote nor the plot supplies a calibrated consensus FDR.
+
+## Three questions, three kinds of evidence
+
+| Question | Evidence |
+| --- | --- |
+| Does MADAME compute the same as the reference software? | Numerical agreement: this page and the reports listed in the [README](../README.md#validation) |
+| Do the calls keep their error rates on realistic data? | Statistical calibration: [reliability report](../validation/RELIABILITY.md) |
+| Does a finding hold in other people? | Biological generalisation: [cross-cohort prediction of colorectal cancer](../validation/cross_cohort/REPORT.md) |
+
+An answer to one does not answer another. What leaves the browser is described in the [privacy report](../validation/PRIVACY.md).
 
 ## Evidence from this checkout
 

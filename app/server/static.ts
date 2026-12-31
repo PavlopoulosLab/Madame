@@ -17,7 +17,7 @@ const MIN_COMPRESS = 1024;
 
 const compressors = {
   // quality 5 takes about 1% of the time of the default (11) and gives a file about 15% larger
-  br: (b: Buffer) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } }),
+  br: (b: Buffer, quality = 5) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } }),
   gzip: (b: Buffer) => promisify(gzip)(b),
 };
 type Encoding = keyof typeof compressors;
@@ -55,6 +55,25 @@ function notFound(res: ServerResponse, status: number, text: string) {
   res.end(text);
 }
 
+/** A file as it is sent. Every form is kept once and shared, so a waiting client holds no copy of its own (all files
+ * together are about 9 MB). */
+function form(entry: Cached, file: string, encoding: Encoding | null, quality?: number) {
+  const key = encoding ?? 'plain';
+  return (entry.encoded[key] ??= encoding ? readFile(file).then((b) => compressors[encoding](b, quality)) : readFile(file))
+    .catch((e) => { delete entry.encoded[key]; throw e; }); // the next request tries again
+}
+
+/** Compresses the files the app starts with as soon as the server runs: the first visitor does not wait for it, and there is
+ * time for the best compression, which makes them smaller for everybody. */
+export async function warmUp() {
+  const root = await realpath(STATIC_DIR), html = await readFile(join(root, 'index.html'), 'utf8');
+  const first = [...html.matchAll(/(?:src|href)="\.\/([\w./-]+\.(?:js|css|svg))"/g)].map((m) => m[1]);
+  for (const name of ['index.html', ...first, 'madame-dark.svg', 'madame-symbol.svg', 'madame-symbol-light.svg']) {
+    const file = join(root, name), { size, mtimeMs } = await stat(file);
+    if (size >= MIN_COMPRESS) await form(cached(file, `${size}-${mtimeMs}`), file, 'br', constants.BROTLI_MAX_QUALITY);
+  }
+}
+
 export async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string) {
   let decoded: string;
   try { decoded = decodeURIComponent(pathname); } catch { throw new ApiError(400, 'The address is not valid.'); }
@@ -86,10 +105,7 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, pat
   if (matches(req.headers['if-none-match'], etag)) { res.writeHead(304); return res.end(); }
 
   const encoding = compressible ? pickEncoding(req.headers['accept-encoding']) : null;
-  // every form is kept once and shared, so a waiting client holds no copy of its own (all files together are about 9 MB)
-  const form = encoding ?? 'plain';
-  const body = await (entry.encoded[form] ??= encoding ? readFile(file).then(compressors[encoding]) : readFile(file))
-    .catch((e) => { delete entry.encoded[form]; throw e; }); // the next request tries again
+  const body = await form(entry, file, encoding);
   if (encoding) res.setHeader('Content-Encoding', encoding);
   limitSending(res);
   res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Content-Length': body.length });

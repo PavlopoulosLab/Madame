@@ -152,7 +152,7 @@ export function communityPotential(ds: Dataset, sampleIdx: number[]): { names: s
   return { names: F.names, values };
 }
 
-/** Turn MAG metabolic potential into a functional profile (functions × samples, per-MAG contributions) for Pathways & genes. */
+/** Turn MAG metabolic potential into a functional profile (functions × samples, per-MAG contributions) for Functional profiles. */
 export function potentialAsFunctions(ds: Dataset): Dataset | null {
   const F = ds.magFunctions;
   if (!F) return null;

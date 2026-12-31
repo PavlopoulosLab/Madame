@@ -11,9 +11,9 @@ import { serializeSvg } from '../lib/io/export';
 
 export function Figure(props: { title: string; subtitle?: ReactNode; name: string; children: ReactNode; tools?: ReactNode; onCsv?: () => void }) {
   const publication = useContext(PublicationContext);
-  const description = () => {
+  const description = async () => {
     const caption = capRef.current?.textContent?.trim() || '';
-    const methods = publication?.methods(props.name) ?? '';
+    const methods = await publication?.methods(props.name).catch(() => '') ?? ''; // offline: the caption alone
     return [props.title,caption,'Methods',methods].filter(Boolean).join('\n\n');
   };
   const ref = useRef<HTMLDivElement>(null);
@@ -103,9 +103,10 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
           <button className="btn small" title="Save this SVG snapshot in memory for the analysis ZIP" onClick={() => {
             const chart = svg();
             if (!chart) return;
-            reportStore.add({name: props.name, title: props.title, caption: capRef.current?.textContent ?? '',
-              methods: description(), settings: publication ? structuredClone(publication.settings()) : undefined,
+            const id = reportStore.add({name: props.name, title: props.title, caption: capRef.current?.textContent ?? '',
+              methods: '', settings: publication ? structuredClone(publication.settings()) : undefined,
               svg: serializeSvg(chart,{format:'svg',widthMm:180}), view: location.hash.split('/')[0]});
+            void description().then((methods) => reportStore.describe(id, methods));
             setAdded(true); announce('Added to the ZIP');
             window.setTimeout(() => setAdded(false), 1600);
           }}>{added ? 'Added ✓' : 'Add to ZIP'}</button>

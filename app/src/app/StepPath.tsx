@@ -2,18 +2,20 @@
 // topics. The rail on the left lists the pages of the open step and the sections of the open page. Every page ends with
 // one way back and one way on.
 import { useEffect, useId, useRef } from 'react';
-import type { Dataset } from '../lib/core/types';
-import { MORE, STEPS, moduleHasData, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabId } from './navigation';
-import type { StepState } from './steps';
+import { flushSync } from 'react-dom';
+import { fold } from './Folds';
+import { MORE, STEPS, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabId } from './navigation';
+import type { Need } from './needs';
+import { spoken, type StepState } from './steps';
 import { usePopover } from './usePopover';
 import type { Sections } from './useSections';
 
 type Goto = (t: TabId) => void;
-const MARK = { seen: '✓', warn: '!' } as const;
-const MARK_TEXT = { todo: '', seen: ', opened', warn: ', needs attention' } as const;
+/** What a page still needs, or null; see needs.ts. */
+export type NeedOf = (t: TabId) => Need | null;
 const pages = (g: NavGroup) => g.tabs.filter((t) => !t.parent);
 
-export function StepPath({ tab, goto, states }: { tab: TabId; goto: Goto; states: Record<string, StepState> }) {
+export function StepPath({ tab, goto, states, need }: { tab: TabId; goto: Goto; states: Record<string, StepState>; need: NeedOf }) {
   const group = workspaceOf(tab), inMore = MORE.some((g) => g.id === group?.id);
   return (
     <nav className="path" aria-label="Steps">
@@ -22,43 +24,51 @@ export function StepPath({ tab, goto, states }: { tab: TabId; goto: Goto; states
           const s = states[g.id], on = g.id === group?.id;
           return (
             <li key={g.id}>
-              <button className={`path-step ${s.mark}${on ? ' on' : ''}`} aria-current={on ? 'step' : undefined} aria-label={`Step ${g.step}: ${g.label}${MARK_TEXT[s.mark]}`} title={g.blurb} onClick={() => goto(g.tabs[0].id)}>
-                <span className="path-n" aria-hidden>{s.mark === 'todo' ? g.step : MARK[s.mark]}</span>
-                <span className="path-text"><b>{g.label}</b><small>{s.note}</small></span>
+              <button className={`path-step${s.visited ? ' visited' : ''}${on ? ' on' : ''}`} aria-current={on ? 'step' : undefined} aria-label={`Step ${g.step}: ${g.label}${spoken(s, on)}`} title={`${g.blurb}${s.note ? `. ${s.note}` : ''}`} onClick={() => goto(g.tabs[0].id)}>
+                <span className="path-n" aria-hidden>{g.step}{s.badge && <i className={s.badge}>{s.badge === 'passed' ? '✓' : '!'}</i>}</span>
+                <span className="path-text"><Name long={g.label} short={g.short} /><small>{s.note}</small></span>
               </button>
             </li>
           );
         })}
       </ol>
-      <MoreMenu tab={tab} goto={goto} on={inMore} />
+      <MoreMenu tab={tab} goto={goto} on={inMore} need={need} />
     </nav>
   );
 }
 
+/** The full name, and a shorter one for phones, where all steps stay readable side by side. */
+const Name = ({ long, short }: { long: string; short?: string }) => <b>{short ? <><span className="long">{long}</span><span className="short">{short}</span></> : long}</b>;
+
 /** The specialist topics with all their pages, in one panel under the path. */
-function MoreMenu({ tab, goto, on }: { tab: TabId; goto: Goto; on: boolean }) {
+function MoreMenu({ tab, goto, on, need }: { tab: TabId; goto: Goto; on: boolean; need: NeedOf }) {
   const { open, setOpen, box, button } = usePopover(), id = useId();
   useEffect(() => setOpen(false), [tab, setOpen]);
   return (
     <div className="more" ref={box}>
-      <button ref={button} className={'path-step path-more' + (on ? ' on' : '')} aria-label="More analyses" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <span className="path-text"><b>More<span className="wide"> analyses</span></b><small>{on ? workspaceOf(tab)?.label : 'Networks, genomes, viruses, time'}</small></span><Chevron />
+      <button ref={button} className={'path-step path-more' + (on ? ' on' : '')} aria-label="Advanced analyses" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span className="path-text"><Name long="Advanced analyses" short="Advanced" /><small>{on ? workspaceOf(tab)?.label : 'Ecology, models, integration, profiles'}</small></span><Chevron />
       </button>
-      {open && <div className="more-panel" id={id} data-panel><Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} /></div>}
+      {open && <div className="more-panel" id={id} data-panel><Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} need={need} /></div>}
     </div>
   );
 }
 
 /** Specialist topics and their pages; also used on the home page. */
-export function Topics({ goto, tab }: { goto: Goto; tab?: TabId }) {
+export function Topics({ goto, tab, need }: { goto: Goto; tab?: TabId; need: NeedOf }) {
+  const here = tab && (MORE.some((g) => g.links.includes(tab)) ? tab : parentOf(tab));
   return (
     <div className="topics">
       {MORE.map((g) => (
         <section key={g.id} aria-label={g.label}>
           <h3>{g.label}</h3>
-          {pages(g).map((t) => <button key={t.id} aria-current={tab && parentOf(tab) === t.id ? 'page' : undefined} onClick={() => goto(t.id)}><b>{t.label}</b><small>{t.blurb}</small></button>)}
+          {g.links.map(viewOf).map((t) => { const n = need(t.id), home = workspaceOf(t.id); return (
+            <button key={t.id} aria-current={here === t.id ? 'page' : undefined} onClick={() => goto(t.id)}><b>{t.label}</b><small>{t.blurb}</small>
+              {n && <small className={`need ${n.kind}`}>{n.text}</small>}{home?.step && <small className="at-step">In step {home.step}, {home.label}</small>}</button>
+          ); })}
         </section>
       ))}
+      <p className="topics-note">Every page opens. One that needs something more takes it there, and has an example to try.</p>
     </div>
   );
 }
@@ -68,40 +78,52 @@ export const Chevron = () => <svg className="chevron" viewBox="0 0 16 16" width=
 /** Whether the open step has more than one page to choose from. */
 export const hasRail = (tab: TabId) => { const g = workspaceOf(tab); return !!g && g.id !== 'help' && (MORE.some((m) => m.id === g.id) || pages(g).length > 1); };
 
-export function PageRail({ tab, goto, data, sections }: { tab: TabId; goto: Goto; data: Dataset; sections: Sections }) {
+export function PageRail({ tab, goto, need, sections }: { tab: TabId; goto: Goto; need: NeedOf; sections: Sections }) {
   const group = workspaceOf(tab)!, page = parentOf(tab);
   const groups = group.step ? [group] : MORE;
   // the list of topics is taller than a laptop screen: the open page is brought into its view, without moving the page
   const rail = useRef<HTMLElement>(null);
+  const { open, setOpen, box, button } = usePopover(), id = useId();
+  useEffect(() => setOpen(false), [tab, setOpen]);
   useEffect(() => {
     const nav = rail.current, on = nav?.querySelector<HTMLElement>('[aria-current=page]');
     if (nav && on) nav.scrollTop += on.getBoundingClientRect().top - nav.getBoundingClientRect().top - nav.clientHeight / 3;
   }, [page]);
   return (
-    <nav className="rail" ref={rail} aria-label={group.step ? `Pages of ${group.label}` : 'More analyses'}>
-      <label className="rail-select">Page <select value={page} onChange={(e) => goto(e.target.value as TabId)}>
-        {groups.length > 1 ? groups.map((g) => <optgroup key={g.id} label={g.label}>{pages(g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>)
-          : pages(group).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-      </select></label>
+    <nav className="rail" ref={rail} aria-label={group.step ? `Pages of ${group.label}` : 'Advanced analyses'}>
+     <div className={'rail-menu' + (open ? ' open' : '')} ref={box}>
+      {/* on narrow screens the list below folds into this button */}
+      <button ref={button} type="button" className="rail-toggle" aria-expanded={open} aria-controls={id} aria-label={`Pages and sections, now ${viewOf(page).label}`} onClick={() => setOpen(!open)}>
+        <span><b>{viewOf(page).label}</b>{sections.items.length > 0 && <small>{sections.items[sections.current]?.label}</small>}</span><Chevron />
+      </button>
+      <div className="rail-list" id={id} data-panel>
       {groups.map((g) => (
         <div key={g.id} className="rail-group">
           {groups.length > 1 && <p className="rail-title">{g.label}</p>}
           <ul aria-label={groups.length > 1 ? g.label : undefined}>
             {pages(g).map((t) => (
               <li key={t.id}>
-                <button className="rail-page" title={t.blurb} aria-current={page === t.id ? 'page' : undefined} onClick={() => goto(t.id)}>
-                  {t.label}{!moduleHasData(t.id, data) && <small>needs its own file</small>}
+                <button className="rail-page" title={t.blurb} aria-current={page === t.id ? 'page' : undefined} onClick={() => { setOpen(false); goto(t.id); }}>
+                  {t.label}{need(t.id)?.kind === 'file' && <small>{need(t.id)!.text}</small>}
                 </button>
-                {page === t.id && sections.items.length > 0 && (
+                {page === t.id && sections.items.length > 0 && (<div className="rail-here">
+                  <p aria-hidden>On this page</p>
                   <ul className="rail-sections" aria-label="On this page">
-                    {sections.items.map((s, i) => <li key={i}><button aria-current={i === sections.current ? 'true' : undefined} onClick={() => sections.jump(i)}><span>{s.label}</span></button></li>)}
-                  </ul>
+                    {sections.items.map((s, i) => <li key={i}><button aria-current={i === sections.current ? 'true' : undefined} onClick={() => { flushSync(() => setOpen(false)); sections.jump(i); }}><span>{s.label}</span></button></li>)}
+                    <li className="fold-all"><button onClick={() => sections.cards.forEach((c) => fold(c.el, false))}>Expand all</button><button onClick={() => sections.cards.forEach((c) => fold(c.el, true))}>Collapse all</button></li>
+                  </ul></div>
                 )}
               </li>
             ))}
           </ul>
+          {!!g.step && g.links.length > 0 && <>
+            <p className="rail-title">Related pages</p>
+            <ul aria-label="Related pages">{g.links.map(viewOf).map((t) => <li key={t.id}><button className="rail-page link" title={t.blurb} onClick={() => { setOpen(false); goto(t.id); }}>{t.label}<small>in {workspaceOf(t.id)?.label}</small></button></li>)}</ul>
+          </>}
         </div>
       ))}
+      </div>
+     </div>
     </nav>
   );
 }

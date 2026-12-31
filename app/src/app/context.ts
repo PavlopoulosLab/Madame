@@ -1,10 +1,13 @@
 // The analysis context shared by every view: data, settings, derived results and actions.
+import type { DataCheck, StudyDesign } from '../lib/core/checks';
 import type { Dataset, Processed, Settings } from '../lib/core/types';
 import type { DARow, MethodDef, MethodResult } from '../lib/methods/da';
 import type { Study } from '../lib/methods/meta';
 import type { SharedList } from '../lib/io/share';
 import type { SavedBranch } from '../lib/io/session';
 import type { Design } from '../lib/stats/lm';
+import type { Place } from './findTopics';
+import type { Need } from './needs';
 import type { TabId } from './navigation';
 import type { Diversity } from './usePhylo';
 
@@ -52,6 +55,13 @@ export interface Ctx {
   loadDataset: (ds: Dataset) => void;
   setSt: (patch: Partial<Settings>) => void;
   goto: (tab: TabId, topic?: string) => void;
+  /** opens a page at one of its sections, also inside a tab or a folded section */
+  open: (place: Place) => void;
+  /** what a page still needs before it can show results */
+  need: (tab: TabId) => Need | null;
+  /** checks of the input files, and what the chosen comparison can show */
+  review: { input: DataCheck[]; design: StudyDesign };
+  saveSession: () => void;
   /** opens Settings at one section, e.g. from the button beside a warning */
   openSettings: (section: SettingsSection) => void;
   lists: SharedList[];

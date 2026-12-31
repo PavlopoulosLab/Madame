@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { useTask, idOf } from '../../workers/useTask';
-import { Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, fmtPct, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, fmtPct, trunc, PHONE_W, useNarrow, DimsPick, Space3D, TurnButtons, useTurn, type Dims } from '../../ui';
 import { median } from '../../lib/stats/stats';
 import { alphaDiversity } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
@@ -23,6 +23,7 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
   const [wheels, setWheels] = useState(false);
   const [rank, setRank] = useState(-1);
   const [limit, setLimit] = useState(10);
+  const [dims, setDims] = useState<Dims>('2d'), turn = useTurn();
   const n = p.samples.length;
   const a = Math.max(0, p.samples.indexOf(left));
   const b = p.samples.findIndex((s, j) => j !== a && s === right);
@@ -56,6 +57,9 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
   const exportRows = () => download('sample-comparison.tsv', toTsv(['lineage', 'A ' + A, 'B ' + B, 'B minus A (pp)'], deltas.map((r) => [r.lineage, r.x, r.y, 100 * (r.y - r.x)])));
   const coord = (d: number) => Math.max(1e-10, ...(map?.coords.map((r) => Math.abs(r[d])) ?? []));
   const scale = Math.max(coord(0), coord(1));
+  const in3 = dims === '3d' && !!map && map.explained.length >= 3;
+  /** a sample on the map: a click makes it sample A */
+  const dot = (j: number, r: number) => <circle r={j === a || j === other ? r + 2.5 : r} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke={j === a || j === other ? 'var(--ink)' : 'var(--panel)'} strokeWidth={j === a || j === other ? 2 : 1} role="button" aria-label={'Choose ' + p.samples[j]} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => pick(j)} onKeyDown={(e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); pick(j); } }}><title>{[p.samples[j], ctx.sampleGroup(j)].filter(Boolean).join(', ')}</title></circle>;
   const shown = Math.min(limit, rows.length), noun = rowsNoun(ctx.ds, p, 2), unitName = (ctx.ds.rankNames?.[level] ?? RANKS[level]).toLowerCase();
   const onlyA = rows.filter((r) => !r.y).length, onlyB = rows.filter((r) => !r.x).length;
   return (
@@ -101,20 +105,27 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
           <p className="small muted">Differences in percentage points (pp) are descriptive, not a test.</p>
         </Figure>}
       </section>
-      {map && <section className="card"><Figure title="Where the two samples lie among the others" name="sample_map" subtitle={`Samples close together have similar communities (Bray–Curtis PCoA, ${rankLabel(ctx.ds, p).toLowerCase()} level). Choose a point to make it sample A.`}>
+      {map && <section className="card"><Figure title="Where the two samples lie among the others" name="sample_map" subtitle={`Samples close together have similar communities (Bray–Curtis PCoA, ${rankLabel(ctx.ds, p).toLowerCase()} level). Choose a point to make it sample A.`}
+        tools={map.explained.length >= 3 && <DimsPick value={dims} onChange={setDims} />}>
+        {in3 ? <>
+          <Space3D label="Select sample A on the ordination in 3D" W={narrow ? 345 : 640} H={400} narrow={narrow} pts={map.coords} axes={[0, 1, 2].map((d) => `PCoA ${d + 1} (${fmtPct(map.explained[d])})`)} turn={turn}
+            dot={(j, q) => <g key={j} transform={`translate(${q.x} ${q.y})`}>{dot(j, 4.5 * q.k)}</g>}
+            over={(at) => [other, a].map((j, i) => { const q = at(map.coords[j]), k = 1 - i; return k && j === a ? null : <g key={k} pointerEvents="none"><circle aria-hidden r={7 * q.k} cx={q.x} cy={q.y} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke="var(--ink)" strokeWidth={2} /><text x={q.x + (k ? 11 : -11)} y={q.y + 4} textAnchor={k ? 'start' : 'end'} fontSize="13" fontWeight="bold" stroke="var(--panel)" strokeWidth="3" paintOrder="stroke">{k ? 'B' : 'A'}</text></g>; })} />
+          <TurnButtons turn={turn} spin={false} />
+        </> :
         <svg viewBox={narrow ? '156 0 345 400' : '0 0 640 400'} className={narrow ? 'fit-plot' : undefined} width={760} role="group" aria-label="Select sample A on the ordination">
           <path d={`M${narrow ? 178 : 40} 185H620M330 8V362`} stroke="var(--line)" />
           {map.coords.map(([x, y], j) => <g key={j} transform={`translate(${330 + x / scale * R} ${185 - y / scale * R})`}>
-            <circle r={j === a || j === other ? 7 : 4.5} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke={j === a || j === other ? 'var(--ink)' : 'var(--panel)'} strokeWidth={j === a || j === other ? 2 : 1} role="button" aria-label={'Choose ' + p.samples[j]} tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => pick(j)} onKeyDown={(e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); pick(j); } }}><title>{[p.samples[j], ctx.sampleGroup(j)].filter(Boolean).join(', ')}</title></circle></g>)}
+            {dot(j, 4.5)}</g>)}
           {/* the two samples once more on top, so that no other dot covers them; the dots below stay the buttons */}
           {[other, a].map((j) => <circle key={j} aria-hidden pointerEvents="none" r={7} cx={330 + map.coords[j][0] / scale * R} cy={185 - map.coords[j][1] / scale * R} fill={ctx.groupColor(ctx.sampleGroup(j))} stroke="var(--ink)" strokeWidth={2} />)}
           {[a, other].map((j, k) => (k && j === a ? null : <text key={k} x={330 + map.coords[j][0] / scale * R + (k ? 11 : -11)} y={185 - map.coords[j][1] / scale * R + 4} textAnchor={k ? 'start' : 'end'} fontSize="13" fontWeight="bold" stroke="var(--panel)" strokeWidth="3" paintOrder="stroke">{k ? 'B' : 'A'}</text>))}
           <text x="330" y="386" textAnchor="middle" fontSize="12">PCoA 1 ({fmtPct(map.explained[0])})</text>
           <text transform={`translate(${narrow ? 168 : 20} 185) rotate(-90)`} textAnchor="middle" fontSize="12">PCoA 2 ({fmtPct(map.explained[1])})</text>
-        </svg>
+        </svg>}
         <div className="legend">{ctx.levels.map((g) => <span key={g}><i style={{ background: ctx.groupColor(g) }} />{g}</span>)}</div>
       </Figure></section>}
-      {n > 200 && <p className="small muted">The map of samples is drawn for up to 200 samples. <button className="link-btn" onClick={() => ctx.goto('diversity')}>Open Diversity for larger studies</button></p>}
+      {n > 200 && <p className="small muted">The map of samples is drawn for up to 200 samples. <button className="link-btn" onClick={() => ctx.goto('beta')}>Open Beta diversity for larger studies</button></p>}
     </>
   );
 }

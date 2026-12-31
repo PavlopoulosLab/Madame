@@ -1,4 +1,4 @@
-// Study design checks: a compact list that stays next to the result it qualifies.
+// Study design checks: one line next to the result it qualifies, which opens to the list. Confounding is always written out.
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import { diagnostics, clrEvidence } from '../../lib/core/diagnostics';
@@ -10,21 +10,24 @@ export default function DesignChecks({ctx}: {ctx: Ctx}) {
   const {proc, ds, st, idxA, idxB, design, da} = ctx;
   const review = useMemo(() => diagnostics({proc,ds,st,idxA,idxB,design}), [proc,ds,st,idxA,idxB,design]);
   const unavailable = da?.filter(r => Object.values(r.methods).some(m => !Number.isFinite(m.q))).length;
-  const open = review.warnings.length > 0 || !!unavailable || !!review.confounding;
+  const points = review.points.length, testable = canTest(ctx), noted = points > 0 || !!review.confounding;
   const size = `${review.samples.length} samples, ${proc.taxa.length.toLocaleString('en')} ${rowsNoun(ds, proc, proc.taxa.length)}${review.sparsity !== null ? `, ${(review.sparsity*100).toFixed(1)}% zeros` : ''}`;
-  return <div className={'da-checks' + (open ? ' note' : '')}>
-    <h3>Study design checks</h3>
-    <p role="status">{!canTest(ctx) ? 'The groups cannot be tested yet' : open ? 'Read this before you trust the result' : 'Basic checks passed'} ({size}).</p>
-    {open && <ul>
-      {review.confounding && <li><span role="alert">{review.confounding}</span></li>}
-      {review.warnings.map(w => <li key={w}>{w}</li>)}
-      {!!unavailable && <li>{unavailable} {rowsNoun(ds, proc, unavailable)} without a result in at least one method. That method does not count as agreeing.</li>}
-    </ul>}
-    <p className="small">These checks cannot show that there were enough samples or rule out confounding. Also check that samples are independent and that batches and covariates are balanced.</p>
-    <div className="row">
-      <button type="button" className="link-btn" onClick={() => ctx.goto('help','diagnostics')}>How to read these checks</button>
-      <button type="button" className="link-btn" onClick={() => ctx.goto('power')}>Were there enough samples?</button>
-    </div>
+  return <div className={'da-checks' + (noted ? ' note' : '')}>
+    {review.confounding && <p role="alert"><b>{review.confounding}</b></p>}
+    <details open={!testable}>
+      <summary><h3>Study design checks</h3> <span role="status">{!testable ? 'The groups cannot be tested yet'
+        : points ? `${points} ${points === 1 ? 'point' : 'points'} to read before you trust the result` : noted ? 'Read this before you trust the result' : 'Basic checks passed'}</span></summary>
+      <p>{size}.</p>
+      {(!!unavailable || review.warnings.length > 0) && <ul>
+        {review.warnings.map(w => <li key={w}>{w}</li>)}
+        {!!unavailable && <li>{unavailable} {rowsNoun(ds, proc, unavailable)} without a result in at least one method. That method does not count as agreeing.</li>}
+      </ul>}
+      <p className="small">These checks cannot show that there were enough samples or rule out confounding. Also check that samples are independent and that batches and covariates are balanced.</p>
+      <div className="row">
+        <button type="button" className="link-btn" onClick={() => ctx.goto('help','diagnostics')}>How to read these checks</button>
+        <button type="button" className="link-btn" onClick={() => ctx.goto('power')}>Were there enough samples?</button>
+      </div>
+    </details>
   </div>;
 }
 

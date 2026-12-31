@@ -49,7 +49,7 @@ function HowSure({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         {opened && <>
           <section>
             <h2>Hits per method</h2>
-            <p className="lede">{several ? `Each method alone at FDR ${st.alpha}. The answer needs ${votes} of ${methods.length} to agree on the direction.` : `One model available at FDR ${st.alpha}. Consensus calls are disabled.`}{proc.isRelative && ' Relative input. Count models and R submission are disabled.'}{design && !proc.isRelative && (design.d.terms.some((t) => t.type === 'block') ? ' The prevalence model is left out because it cannot account for subject blocks.' : ' The prevalence model votes, but its effect (a log odds ratio) is not part of the median change.')}</p>
+            <p className="lede">{several ? `Each method alone at FDR ${st.alpha}. A taxon is listed when ${votes} of ${methods.length} find it in the same direction, more than find the opposite, and the median change points that way.` : `One model available at FDR ${st.alpha}. Consensus calls are disabled.`}{proc.isRelative && ' Relative input. Count models and R submission are disabled.'}{design && !proc.isRelative && (design.d.terms.some((t) => t.type === 'block') ? ' The prevalence model is left out because it cannot account for subject blocks.' : ' The prevalence model votes, but its effect (a log odds ratio) is not part of the median change.')}</p>
             <div className="beside sub">
               {several && <UpSet ctx={ctx} da={da} />}
               <aside>

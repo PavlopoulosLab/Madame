@@ -2,7 +2,7 @@
    that is being answered takes the colour of the bench, as the open step does in the path of steps. */
 .home { --edge: max(clamp(20px, 4vw, 60px), calc((100% - 1560px) / 2)); }
 .home-top { background: var(--bottle); color: var(--on-bottle); padding: 6px var(--edge) 0; }
-.home-top h1 { margin: 0 0 clamp(12px, 2vh, 24px) -.04em; font-size: clamp(48px, min(10.1vw, 16vh), 176px); line-height: .98; font-weight: 1000; letter-spacing: -.045em; text-wrap: balance; }
+.home-top h1 { margin: 0 0 clamp(12px, 2vh, 24px) -.04em; font-size: clamp(48px, min(8.4vw, 13.2vh), 148px); line-height: .98; font-weight: 1000; letter-spacing: -.045em; text-wrap: balance; }
 .home-intro { display: flex; align-items: center; justify-content: space-between; gap: 18px 56px; padding-bottom: clamp(16px, 2.6vh, 32px); }
 .home-intro p { margin: 0; max-width: 68ch; font-size: 17px; line-height: 1.5; }
 .home-start { flex: none; display: flex; flex-wrap: wrap; gap: 10px; }
@@ -66,7 +66,9 @@
 .home-reads p { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 0 0 14px; }
 .home-reads .tool-mark.text { font-size: 17px; }
 @media (max-width: 900px) {
-  .home-start { flex: initial; }
+  /* three actions of one width: side by side where they fit on two lines, otherwise below each other */
+  .home-start { flex: initial; display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; width: 100%; }
+  .home-start .btn.big { min-height: 52px; padding: 6px 8px; white-space: normal; line-height: 1.25; text-align: center; justify-content: center; }
   .home-intro { flex-direction: column; align-items: flex-start; }
   .home-steps { grid-template-columns: minmax(0, 1fr); }
   .home-steps li:not(:last-child)::after { top: 43px; bottom: 0; left: 20px; right: auto; width: 3px; height: auto; }

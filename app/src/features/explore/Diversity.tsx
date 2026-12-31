@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+// Diversity, in three tabs: within samples, between samples, and links to the metadata.
+import { viewOf } from '../../app/navigation';
+import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
@@ -17,39 +19,69 @@ import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
 import type { PermResult } from '../../lib/stats/permanova';
-import { About, Empty, Figure, Pending, RowButton, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels, PHONE_W, useFigureStyle, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Pending, RowButton, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels, PHONE_W, useFigureStyle, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 import { GroupLegend, Mark, PAGE_W, tooWide, widest } from './chart';
 import DispersionTest from './DispersionTest';
 import AssocTests from './AssocTests';
 
-export default function Diversity({ ctx }: { ctx: Ctx }) {
-  const [expanded, setExpanded] = useState<number>();
-  const { proc } = ctx;
-  const repeats = useMemo(() => repeatedSubjects(ctx.ds, proc.samples, ctx.st.groupField), [ctx.ds, proc, ctx.st.groupField]);
-  const large = proc.samples.length > 500 || proc.samples.length * proc.taxa.length > 5_000_000;
-  if (!proc.samples.length) return null;
-  return (
-    <>
-      {repeats && <p className="note">{repeatsNote(repeats)}</p>}
-      <div className="card"><Alpha ctx={ctx} /></div>
-      {proc.samples.length < 3 ? <div className="card"><h2>Beta diversity</h2><Empty text="Beta diversity needs at least three samples to plot two axes." /></div> :
-        large && expanded !== idOf(proc) ? <div className="card">
-          <h2>Beta diversity and clustering</h2>
-          <Empty text={<>Pairwise distances for {proc.samples.length} samples require at least {Math.ceil(proc.samples.length ** 2 * 8 / 2**20)} MiB per matrix. Filtering samples first reduces memory use.</>}>
-            <button className="btn" onClick={() => setExpanded(idOf(proc))}>Run beta diversity and clustering</button>
-          </Empty>
-        </div> : <>
-          <div className="card"><Beta ctx={ctx} /></div>
-          <AssocTests ctx={ctx} />
-          {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
-          <div className="card"><VarianceExplained ctx={ctx} /></div>
-          <DbrdaCard ctx={ctx} />
-          <RpcaCard ctx={ctx} />
-          <div className="card"><SampleTree ctx={ctx} /></div>
-        </>}
-      <Richness ctx={ctx} />
-    </>
+/** Alpha diversity, within samples: how rich and even each sample is. */
+export function WithinSamples({ ctx }: { ctx: Ctx }) {
+  return <>
+    <Repeats ctx={ctx} />
+    <div className="card"><Alpha ctx={ctx} /></div>
+    <Richness ctx={ctx} />
+  </>;
+}
+
+/** Beta diversity, between samples: which samples are alike, and whether the groups separate. */
+export function BetweenSamples({ ctx }: { ctx: Ctx }) {
+  return <>
+    <Repeats ctx={ctx} />
+    <Distances ctx={ctx} title="Beta diversity">
+      <div className="card"><Beta ctx={ctx} /></div>
+      <RpcaCard ctx={ctx} />
+      <div className="card"><SampleTree ctx={ctx} /></div>
+    </Distances>
+  </>;
+}
+
+/** Metadata associations: which variables go with the differences between the samples. */
+export function MetadataLinks({ ctx }: { ctx: Ctx }) {
+  return <>
+    <Repeats ctx={ctx} />
+    <Distances ctx={ctx} title="Metadata associations">
+      <div className="card"><VarianceExplained ctx={ctx} /></div>
+      {ctx.design && <div className="card"><DesignPermanova ctx={ctx} /></div>}
+      <AssocTests ctx={ctx} />
+      <DbrdaCard ctx={ctx} />
+    </Distances>
+  </>;
+}
+
+function Repeats({ ctx }: { ctx: Ctx }) {
+  const { ds, proc, st } = ctx;
+  const repeats = useMemo(() => repeatedSubjects(ds, proc.samples, st.groupField), [ds, proc, st.groupField]);
+  return repeats ? <p className="note">{repeatsNote(repeats)}</p> : null;
+}
+
+/** the large table whose distances the user asked for; both tabs with distances then compute them */
+let accepted: number | undefined;
+
+/** What needs the distances between all samples: at least three samples, and a click first when there are very many. */
+function Distances({ ctx, title, children }: { ctx: Ctx; title: string; children: ReactNode }) {
+  const { proc } = ctx, id = idOf(proc);
+  const [, redraw] = useState(0);
+  const n = proc.samples.length;
+  if (n < 3) return <div className="card"><h2>{title}</h2><Empty text="Distances between samples need at least three samples." /></div>;
+  if ((n > 500 || n * proc.taxa.length > 5_000_000) && accepted !== id) return (
+    <div className="card">
+      <h2>{title}</h2>
+      <Empty text={<>Pairwise distances for {n} samples require at least {Math.ceil(n ** 2 * 8 / 2**20)} MiB per matrix. Filtering samples first reduces memory use.</>}>
+        <button className="btn" onClick={() => { accepted = id; redraw((k) => k + 1); }}>Compare all samples</button>
+      </Empty>
+    </div>
   );
+  return <>{children}</>;
 }
 
 function Alpha({ ctx }: { ctx: Ctx }) {
@@ -138,11 +170,14 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const matrix = useMatrix(ctx.div, dist);
   const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
   const [method, setMethod] = useState<'pcoa' | 'nmds'>('pcoa');
+  const [cover, setCover] = useState<Cover>('hulls');
+  const [dims, setDims] = useState<Dims>('2d');
+  const turn = useTurn();
   const D = matrix.data;
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, groups]);
   const pc = useTask('ordination', () => D ? { D, k: 3 } : null, JSON.stringify([idOf(D), 3]), { cache: true });
   const pmTask = useTask('permanova', () => D && testable(tested) ? { D: subMatrix(D, tested.keep), labels: tested.labels, perms: 999 } : null, JSON.stringify([idOf(D), tested.keep, tested.labels]), { cache: true });
-  const nm = useTask('nmds', () => D && method === 'nmds' ? { D, k: 2 } : null, JSON.stringify([idOf(D), method]), { cache: true });
+  const nm = useTask('nmds', () => D && method === 'nmds' ? { D, k: dims === '3d' ? 3 : 2 } : null, JSON.stringify([idOf(D), method, dims]), { cache: true });
   // until NMDS has a result (or if it failed) the PCoA is plotted, and everything is labelled as PCoA
   const isN = method === 'nmds' && !!nm.data, name = `${isN ? 'nmds' : 'pcoa'}_${dist}`;
   const { points } = useFigureStyle(name).style;
@@ -151,6 +186,7 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const res = { pc: pc.data, pm: pmTask.data };
   const [ax, ay] = isN || res.pc.explained.length < 3 ? [0, 1] : [Number(axes[0]) - 1, Number(axes[1]) - 1];
   const pts = isN ? nm.data!.coords : res.pc.coords;
+  const has3 = pts.length > 3 && (method === 'nmds' || res.pc.explained.length >= 3), in3 = dims === '3d' && has3 && pts[0].length >= 3;
   const axLabel = (a: number) => (isN ? `NMDS${a + 1}` : `PCo${a + 1} (${(res.pc.explained[a] * 100).toFixed(1)}%)`);
   const W = narrow ? PHONE_W : 660, H = narrow ? 340 : 500, m = { l: 50, r: 16, t: 16, b: 44 };
   const xs = pts.map((p) => p[ax]), ys = pts.map((p) => p[ay]);
@@ -158,46 +194,53 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const [x0, x1] = pad(xs), [y0, y1] = pad(ys);
   const x = lin(x0, x1, m.l, W - m.r), y = lin(y0, y1, H - m.b, m.t);
 
+  const frame = { x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b };
+  const tip = (j: number) => ({ onMouseMove: (e: MouseEvent) => showTip(e, `<b>${esc(proc.samples[j])}</b><br>${esc(levelName(ctx.sampleGroup(j)))}`), onMouseLeave: hideTip });
+  /** the group centroids, labelled without overlapping each other or the edge of the plot */
+  const centres = (at: (idx: number[]) => { x: number; y: number }, box: typeof frame) => {
+    const cents = levels.map((l) => ({ l, idx: ctx.groups.get(l) ?? [] })).filter((c) => c.idx.length).map((c) => { const p = at(c.idx); return { l: c.l, cx: p.x, cy: p.y }; });
+    const labs = placeLabels(cents.map((c) => ({ key: c.l, x: c.cx, y: c.cy, text: trunc(levelName(c.l), 18), fontSize: 12, side: c.cx > (box.x0 + box.x1) / 2 ? 'left' : 'right' })), box, cents.map((c) => ({ x: c.cx, y: c.cy, r: 9 })));
+    return <>
+      {cents.map((c) => <circle key={'c' + c.l} cx={c.cx} cy={c.cy} r={8} fill="none" stroke={ctx.groupColor(c.l)} strokeWidth={3} />)}
+      {labs.map((lb) => <g key={'t' + lb.key}>
+        {lb.moved && <line x1={lb.px} y1={lb.py} x2={lb.anchor === 'start' ? lb.x - 2 : lb.x + 2} y2={lb.y - 4} stroke={ctx.groupColor(lb.key)} strokeWidth={0.8} strokeOpacity={0.7} />}
+        <text x={lb.x} y={lb.y} fontSize={12} fontWeight={700} textAnchor={lb.anchor} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{lb.text}</text>
+      </g>)}
+    </>;
+  };
+
   const all = tested.levels.length > 2 && tested.levels.length, notAdjusted = unadjusted(ctx);
 
   return (
     <div className={levels.length > 1 ? 'split' : undefined}>
     <Figure title={isN ? 'Beta diversity (NMDS)' : 'Beta diversity (PCoA)'} name={name}
-      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : !res.pm ? (pmTask.error || 'PERMANOVA needs at least two groups and more samples than groups.') : Number.isNaN(res.pm.p) || Number.isNaN(res.pm.F) ? 'PERMANOVA cannot be computed: the tested samples all have the same profile.' : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>{all && ` across all ${all} groups (${tested.levels.map((l) => `${l} ${groups.get(l)!.length}`).join(', ')})`}: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, {pText(res.pm.p)}.{all && <> For one pair, see <button type="button" className="link-btn" onClick={() => ctx.goto('groups')}>Several groups</button>.</>}{notAdjusted}{notAdjusted && ctx.design!.d.terms[0].name === ctx.st.groupField && ' The PERMANOVA for the design, below, takes this into account.'}</>}{leftText(tested, ctx.st.groupField)}</>}
+      subtitle={<>{dist} distance.{treeNote(ctx, dist)} {method === 'nmds' && (nm.busy ? <><TaskProgress label="NMDS (several random starts)" progress={nm.progress} compact /> Showing the PCoA until it finishes. </> : isN ? <>NMDS stress{in3 ? ' in three dimensions' : ''} = <b>{nm.data!.stress.toFixed(3)}</b> ({nm.data!.stress < 0.1 ? 'good' : nm.data!.stress < 0.2 ? 'usable' : 'poor: read with care'}). </> : nm.error ? <span className="note">NMDS failed ({nm.error}); showing the PCoA. </span> : null)}{pmTask.busy ? <TaskProgress label="PERMANOVA (999 permutations)" progress={pmTask.progress} compact /> : !res.pm ? (pmTask.error || 'PERMANOVA needs at least two groups and more samples than groups.') : Number.isNaN(res.pm.p) || Number.isNaN(res.pm.F) ? 'PERMANOVA cannot be computed: the tested samples all have the same profile.' : <>PERMANOVA (999 permutations) on <b>{ctx.st.groupField}</b>{all && ` across all ${all} groups (${tested.levels.map((l) => `${l} ${groups.get(l)!.length}`).join(', ')})`}: pseudo-F = {res.pm.F.toFixed(2)}, R² = {(res.pm.R2 * 100).toFixed(1)}%, {pText(res.pm.p)}.{all && <> For one pair, see <button type="button" className="link-btn" onClick={() => ctx.goto('groups')}>{viewOf('groups').label}</button>.</>}{notAdjusted}{notAdjusted && ctx.design!.d.terms[0].name === ctx.st.groupField && <> The <button type="button" className="link-btn" onClick={() => ctx.open({ tab: 'drivers', section: 'PERMANOVA for the design' })}>PERMANOVA for the design</button> takes this into account.</>}</>}{leftText(tested, ctx.st.groupField)}{coverText(cover)}</>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <Seg value={method} options={[{ value: 'pcoa', label: 'PCoA' }, { value: 'nmds', label: 'NMDS' }]} onChange={setMethod} />
-        {!isN && res.pc.explained.length >= 3 && <Seg value={axes} options={[{ value: '12', label: 'Axes 1, 2' }, { value: '13', label: '1, 3' }, { value: '23', label: '2, 3' }]} onChange={setAxes} />}
+        {has3 && <DimsPick value={dims} onChange={setDims} />}
+        <CoverPick value={cover} onChange={setCover} />
+        {!isN && !in3 && res.pc.explained.length >= 3 && <Seg value={axes} options={[{ value: '12', label: 'Axes 1, 2' }, { value: '13', label: '1, 3' }, { value: '23', label: '2, 3' }]} onChange={setAxes} />}
       </>}
       onCsv={() => download(`${name}.tsv`, toTsv(['sample', 'group', ...pts[0].map((_, i) => (isN ? 'NMDS' : 'PCo') + (i + 1))], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...pts[j]])))}>
+        {in3 ? <>
+          <Space3D label={isN ? 'NMDS ordination in 3D' : 'PCoA ordination in 3D'} W={W} H={H} narrow={narrow} pts={pts} axes={[0, 1, 2].map(axLabel)} turn={turn}
+            cover={cover} sets={levels.map((l) => ({ name: l, color: ctx.groupColor(l), idx: ctx.groups.get(l) ?? [] }))}
+            dot={(j, p) => <Mark key={j} ctx={ctx} group={ctx.sampleGroup(j)} x={p.x} y={p.y} r={5 * points * p.k} fillOpacity={0.45 + 0.5 * p.near} {...tip(j)} />}
+            over={(at) => centres((idx) => at([0, 1, 2].map((d) => d3.mean(idx, (j) => pts[j][d]) ?? 0)), { x0: 0, x1: W, y0: 0, y1: H })} />
+          <TurnButtons turn={turn} />
+        </> :
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label={isN ? "NMDS ordination" : "PCoA ordination"}>
           {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
           {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{+t.toFixed(2)}</text></g>)}
           <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{axLabel(ax)}</text>
           <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>{axLabel(ay)}</text>
-          {levels.map((l) => {
-            const idx = ctx.groups.get(l) ?? [];
-            if (idx.length < 3) return null;
-            const hull = d3.polygonHull(idx.map((j) => [x(pts[j][ax]), y(pts[j][ay])] as [number, number]));
-            return hull ? <path key={l} d={'M' + hull.join('L') + 'Z'} fill={ctx.groupColor(l)} fillOpacity={0.07} stroke={ctx.groupColor(l)} strokeOpacity={0.4} strokeDasharray="4 3" /> : null;
-          })}
+          <Covers kind={cover} frame={frame} sets={levels.map((l) => ({ name: l, color: ctx.groupColor(l), pts: (ctx.groups.get(l) ?? []).map((j) => [x(pts[j][ax]), y(pts[j][ay])] as [number, number]) }))} />
           {pts.map((p, j) => (
-            <Mark key={j} ctx={ctx} group={ctx.sampleGroup(j)} x={x(p[ax])} y={y(p[ay])} r={5 * points} fillOpacity={0.85}
-              onMouseMove={(e) => showTip(e, `<b>${esc(proc.samples[j])}</b><br>${esc(levelName(ctx.sampleGroup(j)))}`)} onMouseLeave={hideTip} />
+            <Mark key={j} ctx={ctx} group={ctx.sampleGroup(j)} x={x(p[ax])} y={y(p[ay])} r={5 * points} fillOpacity={0.85} {...tip(j)} />
           ))}
-          {(() => {
-            // group centroids, labelled without overlapping each other or the plot edge
-            const cents = levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { l, idx, cx: x(idx.reduce((s, j) => s + pts[j][ax], 0) / Math.max(1, idx.length)), cy: y(idx.reduce((s, j) => s + pts[j][ay], 0) / Math.max(1, idx.length)) }; }).filter((c) => c.idx.length);
-            const labs = placeLabels(cents.map((c) => ({ key: c.l, x: c.cx, y: c.cy, text: trunc(levelName(c.l), 18), fontSize: 12, side: c.cx > (m.l + W - m.r) / 2 ? 'left' : 'right' })), { x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b }, cents.map((c) => ({ x: c.cx, y: c.cy, r: 9 })));
-            return <>
-              {cents.map((c) => <circle key={'c' + c.l} cx={c.cx} cy={c.cy} r={8} fill="none" stroke={ctx.groupColor(c.l)} strokeWidth={3} />)}
-              {labs.map((lb) => <g key={'t' + lb.key}>
-                {lb.moved && <line x1={lb.px} y1={lb.py} x2={lb.anchor === 'start' ? lb.x - 2 : lb.x + 2} y2={lb.y - 4} stroke={ctx.groupColor(lb.key)} strokeWidth={0.8} strokeOpacity={0.7} />}
-                <text x={lb.x} y={lb.y} fontSize={12} fontWeight={700} textAnchor={lb.anchor} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{lb.text}</text>
-              </g>)}
-            </>;
-          })()}
-        </svg>
+          {centres((idx) => ({ x: x(d3.mean(idx, (j) => pts[j][ax]) ?? 0), y: y(d3.mean(idx, (j) => pts[j][ay]) ?? 0) }), frame)}
+        </svg>}
         {levels.length > 1 && <GroupLegend ctx={ctx} marks />}
     </Figure>
     {levels.length > 1 && <DispersionTest ctx={ctx} D={D} distance={dist} />}
@@ -294,7 +337,7 @@ function TreeView({ ctx, proc, dist, setDist, link, setLink, layout, setLayout, 
   });
   return (
     <Figure title="Sample clustering" name={`sample_tree_${dist}`}
-      subtitle={<>Hierarchical clustering ({link === 'average' ? 'UPGMA' : link} linkage) on {dist} distance; leaves coloured by {ctx.st.groupField || 'group'}. {Math.round((same / Math.max(1, grouped)) * 100)}% of samples sit next to a sample of the same group.</>}
+      subtitle={<>{Math.round((same / Math.max(1, grouped)) * 100)}% of samples sit next to a sample of the same group. <Hint>Hierarchical clustering ({link === 'average' ? 'UPGMA' : link} linkage) on {dist} distance; leaves coloured by {ctx.st.groupField || 'group'}.</Hint></>}
       tools={<>
         <DistancePick ctx={ctx} value={dist} onChange={setDist} />
         <select className="input" value={link} onChange={(e) => setLink(e.target.value as Linkage)} aria-label="Linkage">
@@ -410,7 +453,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const x = lin(0, maxR * 1.1, m.l, W - m.r);
   return (
     <Figure title="Variance explained by metadata" name={`variance_explained_${dist}`}
-      subtitle={<>Share of the variation between samples ({dist}) that each variable explains on its own (single-term PERMANOVA R², as in Falony et al. 2016). The variables are not adjusted for each other, so overlapping effects are counted more than once. {perms} permutations, so the smallest possible p is {fmtP(floor)}.</>}
+      subtitle={<>Share of the variation between samples ({dist}) that each variable explains on its own; overlapping effects are counted more than once. <Hint>Single-term PERMANOVA R², as in Falony et al. 2016. The variables are not adjusted for each other. {perms} permutations, so the smallest possible p is {fmtP(floor)}.</Hint></>}
       tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
       onCsv={() => download(`variance_explained_${dist}.tsv`, toTsv(['variable', 'type', 'n', 'Df', 'R2', 'p', 'permutations'], rows.map((r) => [r.field, r.type, r.n, r.df, r.r2, r.p, perms])))}>
       {!task.data ? <Pending task={task} label={`Single-variable PERMANOVA for ${ds.metaFields.length} metadata fields`} />
@@ -437,7 +480,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
             <tbody>{rows.map((r) => <tr key={r.field}><td title={r.field}>{trunc(r.field, 22)}</td><td>{r.n}</td><td>{(r.r2 * 100).toFixed(1)}%</td><td style={{ fontWeight: r.p < 0.05 ? 700 : 400 }}>{fmtP(r.p)}</td></tr>)}</tbody>
           </table>
           <p className="small muted">Teal bars: p &lt; 0.05 (* below 0.05{floor < 0.01 && ', ** below 0.01'}).{' '}
-            {ctx.design?.d.terms.some((t, k) => k > 0 && t.type !== 'block') ? 'The PERMANOVA for the design, above, has the adjusted effects.' : <>For effects adjusted for covariates, <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>{ctx.design ? 'add covariates to the design formula' : 'add a design formula'}</button>.</>}</p>
+            {ctx.design?.d.terms.some((t, k) => k > 0 && t.type !== 'block') ? 'The PERMANOVA for the design, below, has the adjusted effects.' : <>For effects adjusted for covariates, <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>{ctx.design ? 'add covariates to the design formula' : 'add a design formula'}</button>.</>}</p>
         </div>
         </div>
       )}

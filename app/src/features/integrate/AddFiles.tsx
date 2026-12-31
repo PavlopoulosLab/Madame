@@ -2,18 +2,20 @@
 // table): the drop box with the other ways to start below it, and what was read from the files.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { announce } from '../../lib/announce';
+import type { FileKind } from '../../lib/core/files';
+import { FileInput } from '../../ui';
 
 /** `children`: the other ways to start, e.g. the example */
-export function AddFiles({ title, formats, accept, single, onFiles, children }: {
-  title: string; formats: ReactNode; accept?: string; single?: boolean; onFiles: (files: File[]) => void; children?: ReactNode;
+export function AddFiles({ title, formats, kind, single, onFiles, children }: {
+  title: string; formats: ReactNode; kind: FileKind; single?: boolean; onFiles: (files: File[]) => void; children?: ReactNode;
 }) {
   const [over, setOver] = useState(false);
-  const take = (list: FileList | null) => { if (list?.length) onFiles([...list].slice(0, single ? 1 : undefined)); };
+  const take = (list: Iterable<File>) => { const files = [...list]; if (files.length) onFiles(files.slice(0, single ? 1 : undefined)); };
   return <>
     <label className={'drop' + (over ? ' over' : '')} style={{ maxWidth: 720, margin: '14px 0' }}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); }}>
-      <input type="file" multiple={!single} accept={accept} className="sr-only" onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
+      <FileInput kind={kind} multiple={!single} className="sr-only" onFiles={take} />
       <b>{title}</b>
       <span className="drop-act"><span className="btn small">{single ? 'Choose a file' : 'Choose files'}</span> or drop {single ? 'it' : 'them'} here</span>
       <span className="small muted">{formats}</span>

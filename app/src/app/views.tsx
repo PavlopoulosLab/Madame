@@ -4,6 +4,8 @@ import type { Ctx } from './context';
 import type { TabId } from './navigation';
 import { idOf } from '../workers/useTask';
 
+export const SettingsDrawer = lazy(() => import('./Settings'));
+export const ShareDialog = lazy(() => import('../features/share/Share'));
 const DataTab = lazy(() => import('../features/data/DataTab'));
 const CheckData = lazy(() => import('../features/data/CheckData'));
 const Metadata = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Metadata })));
@@ -20,7 +22,9 @@ const Composition = lazy(() => import('../features/explore/Composition'));
 const Krona = lazy(() => import('../features/explore/Krona'));
 const Core = lazy(() => import('../features/explore/Core'));
 const NeutralModel = lazy(() => import('../features/explore/NeutralModel'));
-const Diversity = lazy(() => import('../features/explore/Diversity'));
+const WithinSamples = lazy(() => import('../features/explore/Diversity').then((m) => ({ default: m.WithinSamples })));
+const BetweenSamples = lazy(() => import('../features/explore/Diversity').then((m) => ({ default: m.BetweenSamples })));
+const MetadataLinks = lazy(() => import('../features/explore/Diversity').then((m) => ({ default: m.MetadataLinks })));
 const HeatTree = lazy(() => import('../features/explore/HeatTree'));
 const Functions = lazy(() => import('../features/explore/Functions'));
 const CommunityTypes = lazy(() => import('../features/types/CommunityTypes'));
@@ -47,6 +51,21 @@ const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
 const About = lazy(() => import('../features/about/About'));
 const Help = lazy(() => import('../features/help/Help'));
 
+/** Fetches the pages of the guided path, one after the other while the browser has nothing else to do, so that they open at
+ * once. Not on a connection where the user saves data. */
+export function fetchAhead() {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const next = [
+    () => import('./Settings'), () => import('../features/data/DataTab'), () => import('../features/data/CheckData'), () => import('../features/explore/Composition'),
+    () => import('../features/explore/Diversity'), () => import('../features/compare/Differential'), () => import('../features/reproduce/CodeTab'),
+    () => import('../features/share/Share'),
+  ];
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 300)); // Safari has no requestIdleCallback
+  const step = () => { void next.shift()?.().then(() => { if (next.length) idle(step); }, () => { /* offline: the page itself says so when it is opened */ }); };
+  const start = window.setTimeout(() => idle(step), 1200);
+  return () => clearTimeout(start);
+}
+
 // A key starts a view afresh when what it holds in its own state no longer applies.
 export const VIEW: Record<Exclude<TabId, 'home'>, (ctx: Ctx) => ReactNode> = {
   data: (ctx) => <DataTab ctx={ctx} publicView={false} />,
@@ -61,7 +80,9 @@ export const VIEW: Record<Exclude<TabId, 'home'>, (ctx: Ctx) => ReactNode> = {
   composition: (ctx) => <Composition ctx={ctx} />,
   krona: (ctx) => <Krona ctx={ctx} />,
   core: (ctx) => <><Core ctx={ctx} /><NeutralModel ctx={ctx} /></>,
-  diversity: (ctx) => <Diversity ctx={ctx} />,
+  diversity: (ctx) => <WithinSamples ctx={ctx} />,
+  beta: (ctx) => <BetweenSamples ctx={ctx} />,
+  drivers: (ctx) => <MetadataLinks ctx={ctx} />,
   types: (ctx) => <CommunityTypes ctx={ctx} />,
   samples: (ctx) => <SampleReport key={ctx.focused.revision} ctx={ctx} />,
   taxon: (ctx) => <Taxon key={ctx.focused.revision} ctx={ctx} />,

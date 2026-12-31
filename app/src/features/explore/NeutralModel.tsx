@@ -8,7 +8,7 @@ import { isMissing } from '../../lib/core/missing';
 import { rankLabel } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
-import { About, Empty, OTHER_COLOR, Figure, RowButton, Seg, TaskProgress, diverging, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, RunButton, useRowCap, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, OTHER_COLOR, Figure, RowButton, Seg, TaskProgress, diverging, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, RunButton, useRowCap, PHONE_W, useNarrow } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 // read at render time: the diverging scale follows the user's colour settings
@@ -51,9 +51,9 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const where = lv ? `${groups.get(lv)?.length ?? 0} samples of ${lv}` : `all ${proc.samples.length} samples`;
 
   return (
-    <div className="card">
-      <Figure title="Neutral community model" name="neutral_model"
-        subtitle={<>If taxa came and went at random, a taxon's mean abundance would predict in how many samples it is found (curve, with its 95% band; Sloan et al. 2006, Burns et al. 2016). Points above the band are in more samples than that, points below in fewer (fitted on {where}, {rankLabel(ctx.ds, proc).toLowerCase()} level).</>}
+    <div className="card" data-closed>
+      <Figure title="Advanced: neutral community model" name="neutral_model"
+        subtitle={<>If taxa came and went at random, they would follow the curve. <Hint>A taxon's mean abundance would then predict in how many samples it is found (curve, with its 95% band; Sloan et al. 2006, Burns et al. 2016). Points above the band are in more samples than that, points below in fewer (fitted on {where}, {rankLabel(ctx.ds, proc).toLowerCase()} level).</Hint></>}
         tools={<>
           {levels.length > 1 && <select value={levels.includes(scope) ? scope : ALL} onChange={(e) => setScope(e.target.value)} aria-label="Samples"><option value={ALL}>All samples</option>{levels.filter((l) => !isMissing(l)).map((l) => <option key={l} value={l}>Samples of {trunc(l, 20)}</option>)}</select>}
           {!proc.isRelative && <Seg value={rar} options={[{ value: 'raw', label: 'Counts' }, { value: 'rare', label: 'Rarefied' }]} onChange={setRar} />}

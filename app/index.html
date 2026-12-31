@@ -9,5 +9,14 @@
 <title>MADAME</title>
 <meta name="description" content="Microbiome Analysis, Data integration, Annotation, Meta-analysis and Exploration" />
 </head>
-<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<body>
+<div id="root">
+<!-- shown until the app starts; the same markup as src/ui/Loading.tsx -->
+<div class="loading start" role="status">
+<div class="loading-field" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="loading-x"><span class="loading-y"><b class="mark"></b></span></span></div>
+<p>Opening MADAME…</p>
+</div>
+</div>
+<noscript>MADAME runs in your browser and needs JavaScript.</noscript>
+<script type="module" src="/src/main.tsx"></script></body>
 </html>

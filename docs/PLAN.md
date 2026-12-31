@@ -1,5 +1,7 @@
 # MADAME — planning notes
 
+> Historical plan of November 2026. The app has since gone beyond it: see the [README](../README.md) for the present scope, inputs and limits.
+
 **MADAME: Microbiome Analysis, Data integration, Annotation, Meta-analysis and Exploration**
 
 A lightweight web tool for microbiome visualization and interpretation, from the Pavlopoulos lab (siblings: Flame, SRAscout, NORMA, Arena3D).

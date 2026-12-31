@@ -1,9 +1,10 @@
 // The application shell: holds the loaded data and settings, derives the analysis every view shares (Ctx), runs the
 // differential tests, opens sessions and shared links, and lays out header, path of steps, page and settings.
+import { hideNamesInKeys } from '../lib/io/checklistKeys';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { exampleDataset } from '../data/example';
 import { groupsOf, processDataset } from '../lib/core/process';
-import { dataChecks } from '../lib/core/checks';
+import { dataChecks, inputChecks, studyDesign } from '../lib/core/checks';
 import { isMissing } from '../lib/core/missing';
 import { checkFields, checkSettings } from '../lib/core/settings';
 import { defaultSettings } from '../lib/core/defaults';
@@ -18,27 +19,30 @@ import { reportStore } from '../lib/io/report';
 import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState, type SharedList } from '../lib/io/share';
 import { buildSession, cleanLists, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
 import { download } from '../lib/io/export';
-import { Announcer, CommunityStrip, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore } from '../ui';
+import { fileMessage, readFile } from '../lib/core/files';
+import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
 import { daProgress, useProgress } from '../workers/progressStore';
 import { stopBackground, useTask } from '../workers/useTask';
 import { useWaitingFiles } from '../features/data/uploads';
 import Home from '../features/home/Home';
-import { manuscript } from '../features/reproduce/manuscript';
-import { ShareBanner, ShareDialog, type ShareNotice } from '../features/share/Share';
-import SettingsDrawer from './Settings';
+import { ShareBanner, type ShareNotice } from '../features/share/ShareBanner';
 import { SettingsLine, type DesignSummary } from './SettingsLine';
 import { ICON } from './icons';
 import { Quick } from './Quick';
 import type { Ctx, RResults, SettingsSection, TabId } from './context';
 import { useHeader } from './hooks/useHeader';
 import { useTheme } from './hooks/useTheme';
-import { TABS, needsDifferential, parentOf, tabFromHash, viewOf, workflowGroup, worksEmpty, STEPS } from './navigation';
+import { needsDifferential, parentOf, tabFromHash, viewOf, workflowGroup, worksEmpty, STEPS } from './navigation';
+import { Folds } from './Folds';
 import { SectionSelect, ViewTabs } from './PageNav';
 import { VIEW_TOOLS } from './viewTools';
+import { DataBadge } from './DataBadge';
+import { needOf } from './needs';
+import { reveal } from './reveal';
 import { stepState } from './steps';
 import { useDiversity } from './usePhylo';
-import { VIEW } from './views';
+import { SettingsDrawer, ShareDialog, VIEW, fetchAhead } from './views';
 import { PageRail, StepFooter, StepPath, hasRail } from './StepPath';
 import { SessionButtons } from './SessionButtons';
 import { useSections } from './useSections';
@@ -139,7 +143,10 @@ export default function App() {
     history.replaceState(null, '', `#${r.tab}`);
     setTab(r.tab);
   };
-  const knownTab = (id: string | undefined, fallback: TabId): TabId => TABS.find((x) => x.id === id)?.id ?? fallback;
+  const knownTab = (id: string | undefined, fallback: TabId): TabId => { const t = tabFromHash(id ?? ''); return t === 'home' && id !== 'home' ? fallback : t; };
+
+  useEffect(fetchAhead, []);
+  useEffect(() => hideNamesInKeys(), []);
 
   // ---------- session files ----------
   // the browser asks before a reload or a closed tab throws away data that are not in a file yet
@@ -157,14 +164,13 @@ export default function App() {
   };
   const openSession = async (f: File) => {
     try {
-      if (f.size > 200 * 1024 * 1024) throw Error('Session exceeds 200 MiB.');
-      const j = parseSession(await f.text());
+      const j = parseSession(await readFile(f, 'session'));
       const defaults = defaultSettings(j.dataset);
       const st0 = settingsOver(defaults, j.settings); // before setDs, so a failure leaves the current analysis
-      checkSettings(st0, j.dataset.isRelative);
+      checkSettings(st0, j.dataset);
       const items = (j.snapshots ?? []).map(branch => {
         const settings = settingsOver(defaults, branch.settings);
-        checkSettings(settings, j.dataset.isRelative);
+        checkSettings(settings, j.dataset);
         return { ...branch, settings };
       });
       setBranches({ dataset: j.dataset, items });
@@ -172,7 +178,7 @@ export default function App() {
       restoreFigurePrefs(j);
       saved.current = { ds: j.dataset, st: st0 };
       setNotice({ kind: 'opened', text: `Opened the session saved on ${new Date(j.created).toLocaleString('en-GB')}: ${j.dataset.name}, with its settings and figure styles.` });
-    } catch (e) { setNotice({ kind: 'error', text: `Could not open the session: ${(e as Error).message}` }); }
+    } catch (e) { setNotice({ kind: 'error', text: `Could not open the session ${fileMessage(f, e)}` }); }
   };
 
   // ---------- shared links ----------
@@ -182,7 +188,7 @@ export default function App() {
   const applyShared = (state: ShareState, data: Dataset | null) => {
     const base = data ?? dsAll;
     const merged = settingsOver(defaultSettings(base), state.settings);
-    checkSettings(merged, base.isRelative);
+    checkSettings(merged, base);
     checkFields(base, merged);
     if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
       throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
@@ -190,7 +196,8 @@ export default function App() {
   };
   useEffect(() => {
     let revision = 0;
-    const openLink = async () => {
+    const openLink = () => (parseShareHash(location.hash) ? whileLoading('Opening the shared analysis…', openShared) : openShared());
+    const openShared = async () => {
       const current = ++revision;
       const link = parseShareHash(location.hash);
       if (!link) { setNotice(old => old?.kind === 'loading' ? null : old); return; }
@@ -324,10 +331,15 @@ export default function App() {
     const id = workflowGroup(tab);
     setSeen((old) => { const steps = old.name === dataName ? old.steps : new Set<string>(); return old.name === dataName && steps.has(id) ? old : { name: dataName, steps: new Set([...steps, id]) }; });
   }, [tab, dataName]);
-  const checks = useMemo(() => dataChecks({ dsAll, ds, proc, st, idxA, idxB }), [dsAll, ds, proc, st, idxA, idxB]);
   const comparable = designInfo ? designInfo.ok : !!st.groupField && st.groupA !== st.groupB && idxA.length >= 2 && idxB.length >= 2;
+  const fitted = useMemo(() => (designInfo?.ok ? { d: designInfo.d, col: designInfo.col, label: designInfo.label } : null), [designInfo]);
+  const review = useMemo(() => {
+    const checks = dataChecks({ dsAll, ds, proc, st, idxA, idxB });
+    return { input: inputChecks(checks), design: studyDesign({ proc, ds, st, idxA, idxB, design: fitted }, checks, comparable) };
+  }, [dsAll, ds, proc, st, idxA, idxB, fitted, comparable]);
+  const need = (t: TabId) => needOf(t, { dsAll, ds, st, twoGroups: comparable && !contrast.numeric, studies: studies.length });
   const waiting = useWaitingFiles(dsAll).length;
-  const facts = { waiting, example: source === 'example', name: dsAll.name, samples: proc.samples.length, visited: seen.steps, checks,
+  const facts = { waiting, example: source === 'example', samples: proc.samples.length, visited: seen.steps, ...review,
     contrast: comparable ? contrast.title : '', hits: da ? da.filter((r) => hitDirection(r, methods, st.alpha) !== 'ns').length : null };
   // what a change of the settings did, for screen readers: only the sentences that are new
   const said = useRef<string[]>([]);
@@ -352,15 +364,19 @@ export default function App() {
     toggle: (t) => setSelected((old) => { const s = new Set(old); if (!s.delete(t)) s.add(t); return s; }),
     groupColor: (l) => colorMap.get(l) ?? OTHER_COLOR,
     sampleGroup: (j) => sampleGroupArr[j],
-    loadDataset, setSt, goto, lists, setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
+    loadDataset, setSt, goto, need, review, saveSession, lists,
+    open: ({ tab: to, ...place }) => { goto(to); reveal(() => (activeTab.current === to ? pageRef.current : null), place); },
+    setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
     openSettings,
-    design: designInfo?.ok ? { d: designInfo.d, col: designInfo.col, label: designInfo.label } : null,
+    design: fitted,
   };
 
   // figures ask for the methods text when they are exported; a stable function keeps them from re-rendering with ctx
   const latest = useRef({ ctx, tab });
   latest.current = { ctx, tab };
-  const publication = useRef<Publication>({ methods: (figure) => manuscript(latest.current.ctx, latest.current.tab === 'differential', [figure]).text, settings: () => latest.current.ctx.st }).current;
+  const publication = useRef<Publication>({
+    methods: async (figure) => { const { ctx: c, tab: t } = latest.current; return (await import('../features/reproduce/manuscript')).manuscript(c, t === 'differential', [figure]).text; },
+    settings: () => latest.current.ctx.st }).current;
   const design: DesignSummary | null = !designInfo ? null : designInfo.ok
     ? { formula: designInfo.d.formula, n: designInfo.d.samples.length, dropped: designInfo.d.dropped, label: designInfo.label }
     : { formula: '', n: 0, dropped: 0, label: '', error: designInfo.error };
@@ -372,20 +388,19 @@ export default function App() {
       <header className={tab === 'home' ? 'topbar plain' : 'topbar'} ref={headerRef}>
         <div className="bar">
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }}><Logo /></a>
-          {tab !== 'home' && <button className="data-badge" title={`${dsAll.name}. Open the Load data page`} onClick={() => goto('data')}>
-            <CommunityStrip proc={proc} groups={groups} levels={levels} />
-            <span><b>{dsAll.name}</b><small>{proc.samples.length} samples, {SOURCE[source]}</small></span>
-          </button>}
+          {tab !== 'home' && <DataBadge ctx={ctx} source={SOURCE[source]} />}
           <Quick ctx={ctx} />
           <SessionButtons onOpen={() => sessionInput.current?.click()} onSave={saveSession} />
-          <input ref={sessionInput} type="file" accept=".json,.madame.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openSession(f); e.target.value = ''; }} />
+          <FileInput inputRef={sessionInput} kind="session" hidden onFiles={([f]) => whileLoading('Opening the session…', () => openSession(f))} />
           <button className="bar-btn" title="Share this analysis as a link" aria-label="Share this analysis" onClick={() => setShareOpen(true)}>{ICON.share}<span className="label">Share</span></button>
           <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' || tab === 'about' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>
+          <button className="bar-btn" title="About MADAME: last update and how to cite" aria-label="About" aria-current={tab === 'about' ? 'page' : undefined} onClick={() => goto('about')}>{ICON.about}<span className="label">About</span></button>
           <button className="bar-btn" aria-label={`Theme: ${theme}`} title={`Theme: ${theme}. Click for light, dark or automatic (as your system)`} onClick={nextTheme}>{ICON[theme]}</button>
         </div>
-        {tab !== 'home' && <StepPath tab={tab} goto={goto} states={states} />}
+        {tab !== 'home' && <StepPath tab={tab} goto={goto} states={states} need={need} />}
         {daTask.busy && <TestsStrip />}
       </header>
+      <LoadingOverlay />
       {notice && (
         <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
           onApply={pendingShare ? () => {
@@ -400,26 +415,27 @@ export default function App() {
             catch (e) { setNotice({ kind: 'error', text: `Could not delete: ${(e as Error).message}` }); }
           } : undefined} />
       )}
-      {shareOpen && <ShareDialog saveSession={saveSession} input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} />}
+      {shareOpen && <ErrorBoundary onSave={saveSession}><Suspense><ShareDialog saveSession={saveSession} input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} /></Suspense></ErrorBoundary>}
 
       {tab === 'home' ? <main id="main" tabIndex={-1}><Home ctx={ctx} /></main> : (
       <div className={hasRail(tab) ? 'workspace with-rail' : 'workspace'}>
-        {hasRail(tab) && <PageRail tab={tab} goto={goto} data={dsAll} sections={sections} />}
+        {hasRail(tab) && <PageRail tab={tab} goto={goto} need={need} sections={sections} />}
         <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && <>
             <div className="page-head">
-              <div><h1>{viewOf(parentOf(tab)).label}</h1><p>{viewOf(tab).blurb}</p></div>
+              <div><h1>{viewOf(parentOf(tab)).label}</h1>{viewOf(tab).experimental && <Experimental>{viewOf(tab).experimental!}</Experimental>}<p>{viewOf(tab).blurb}</p></div>
               {VIEW_TOOLS[tab] && <span className="page-aside"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={20} link />)}</span>}
             </div>
             <SettingsLine tab={tab} ctx={ctx} design={design} open={settings} />
             {!proc.samples.length && <div className="note" role="alert">No samples remain. <button className="link-btn" onClick={() => openSettings('data')}>Change the filters</button> or <button className="link-btn" onClick={() => { setStRaw(defaultSettings(dsAll)); document.getElementById('main')?.focus(); }}>restore the settings these data started with</button>.</div>}
           </>}
           <ViewTabs tab={tab} goto={goto} />
-          <SectionSelect sections={sections} />
+          {!hasRail(tab) && <SectionSelect sections={sections} />}
+          {tab !== 'help' && tab !== 'about' && sections.cards.length > 1 && <Folds cards={sections.cards} tab={tab} />}
           <div className="page" ref={pageRef}>
             <PublicationContext.Provider value={publication}>
               <ErrorBoundary key={opened} resetKey={`${tab}|${dsAll.name}`} onSave={saveSession}>
-                <Suspense fallback={<p role="status">Loading analysis…</p>}>
+                <Suspense fallback={<LoadingPage text="Opening the page…" />}>
                   {!proc.samples.length && !worksEmpty(tab)
                     ? <div className="card"><h2>Nothing to analyse yet</h2><p>The filters leave no sample. Change them to see results.</p>
                       <button className="btn" onClick={() => goto('check')}>Open the data check</button></div>
@@ -432,7 +448,7 @@ export default function App() {
         </main>
       </div>
       )}
-      {settings && <SettingsDrawer ctx={ctx} design={design} section={settings} show={setSettings} close={closeSettings} choosePalette={choosePalette} />}
+      {settings && <ErrorBoundary onSave={saveSession}><Suspense><SettingsDrawer ctx={ctx} design={design} section={settings} show={setSettings} close={closeSettings} choosePalette={choosePalette} /></Suspense></ErrorBoundary>}
       <footer className="footer">MADAME, Pavlopoulos lab. Your data are analysed in this browser. They leave it only when you share them or use an online service. <a href="#about" aria-current={tab === 'about' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); goto('about'); }}>About MADAME</a></footer>
     </>
   );

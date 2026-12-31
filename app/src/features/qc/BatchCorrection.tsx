@@ -1,6 +1,6 @@
 // Batch correction (MMUPHin adjust_batch port): choose the batch variable and the covariates to protect, inspect the
 // effect (PCoA and PERMANOVA R² of batch before / after), then apply it to the whole analysis or undo it.
-import { useRef, useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
 import { categoricalFields } from '../../lib/core/process';
@@ -9,7 +9,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { TaskResult } from '../../workers/tasks';
 import { idOf } from '../../workers/useTask';
-import { About, AllNone, Empty, Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { About, AllNone, Empty, Field, Figure, GROUP_COLORS, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, useTurn, type Cover, type Dims } from '../../ui';
 
 // starts again when other samples are loaded: a result points at samples by position. Applying it keeps the samples.
 export default function BatchCorrection({ ctx }: { ctx: Ctx }) { return <BatchSetup key={idOf(ctx.dsAll.samples)} ctx={ctx} />; }
@@ -91,10 +91,14 @@ const PH = 360, GAP = 40, M = { l: 30, r: 8, t: 54, b: 28 };
 function BeforeAfter({ ctx, res, onUse, inUse }: { ctx: Ctx; res: TaskResult<'batchCorrect'> & { samples: number[]; field: string; covs: string[] }; onUse: () => void; inUse: boolean }) {
   const narrow = useNarrow();
   const { dsAll } = ctx;
+  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
   const PW = narrow ? PHONE_W : 460;
   const batches = [...new Set(res.samples.map((j) => dsAll.metadata[dsAll.samples[j]][res.field]))].sort();
   const col = (j: number) => GROUP_COLORS[batches.indexOf(dsAll.metadata[dsAll.samples[j]][res.field]) % GROUP_COLORS.length];
   const r2 = (t: { R2: number; p: number }) => `${(t.R2 * 100).toFixed(1)}% (p = ${fmtP(t.p)})`;
+  const has3 = [res.before, res.after].every((s) => s.pc.explained.length >= 3), in3 = dims === '3d' && has3;
+  const sets = batches.map((b, i) => ({ name: b, color: GROUP_COLORS[i % GROUP_COLORS.length], idx: res.samples.flatMap((j, k) => (dsAll.metadata[dsAll.samples[j]][res.field] === b ? [k] : [])) }));
+  const tip = (j: number) => ({ onMouseMove: (e: MouseEvent) => showTip(e, `<b>${esc(dsAll.samples[j])}</b><br>${esc(res.field)}: ${esc(dsAll.metadata[dsAll.samples[j]][res.field])}`), onMouseLeave: hideTip });
   const panel = (title: string, s: typeof res.before, x0: number, y0 = 0) => {
     const xs = s.pc.coords.map((c) => c[0]), ys = s.pc.coords.map((c) => c[1]);
     const x = lin(Math.min(...xs), Math.max(...xs), M.l + 8, PW - M.r - 8), y = lin(Math.min(...ys), Math.max(...ys), PH - M.b - 8, M.t + 8);
@@ -102,11 +106,13 @@ function BeforeAfter({ ctx, res, onUse, inUse }: { ctx: Ctx; res: TaskResult<'ba
       <g transform={`translate(${x0} ${y0})`}>
         <text x={M.l} y={16} fontSize={15} fontWeight="bold">{title}</text>
         <text x={M.l} y={38} fontSize={narrow ? 11 : 13}>{narrow ? trunc(res.field, 14) : res.field} {narrow ? '' : 'explains '}{r2(s.batch)}{s.cov && res.covs[0] ? `, ${narrow ? trunc(res.covs[0], 14) : res.covs[0]} ${r2(s.cov)}` : ''}</text>
+        {in3 ? <Space3D inner label={title} x0={0} y0={M.t} W={PW} H={PH - M.t} pts={s.pc.coords} axes={s.pc.explained.slice(0, 3).map((v, d) => `PCoA ${d + 1} (${fmtPct(v)})`)} turn={turn} cover={cover} sets={sets}
+          dot={(k, p) => <circle key={k} cx={p.x} cy={p.y} r={4 * p.k} fill={col(res.samples[k])} fillOpacity={0.4 + 0.5 * p.near} {...tip(res.samples[k])} />} /> : <>
+        <Covers kind={cover} frame={{ x0: M.l, x1: PW - M.r, y0: M.t, y1: PH - M.b }} sets={sets.map((b) => ({ ...b, pts: b.idx.map((k) => [x(s.pc.coords[k][0]), y(s.pc.coords[k][1])] as [number, number]) }))} />
         <rect x={M.l} y={M.t} width={PW - M.l - M.r} height={PH - M.t - M.b} fill="none" stroke="var(--line)" />
-        {res.samples.map((j, k) => <circle key={j} cx={x(s.pc.coords[k][0])} cy={y(s.pc.coords[k][1])} r={4} fill={col(j)} fillOpacity={0.8}
-          onMouseMove={(e) => showTip(e, `<b>${esc(dsAll.samples[j])}</b><br>${esc(res.field)}: ${esc(dsAll.metadata[dsAll.samples[j]][res.field])}`)} onMouseLeave={hideTip} />)}
+        {res.samples.map((j, k) => <circle key={j} cx={x(s.pc.coords[k][0])} cy={y(s.pc.coords[k][1])} r={4} fill={col(j)} fillOpacity={0.8} {...tip(j)} />)}
         <text x={(M.l + PW - M.r) / 2} y={PH - 8} textAnchor="middle" fontSize={12}>PCoA 1 ({fmtPct(s.pc.explained[0])})</text>
-        <text transform={`translate(18 ${(M.t + PH - M.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCoA 2 ({fmtPct(s.pc.explained[1])})</text>
+        <text transform={`translate(18 ${(M.t + PH - M.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCoA 2 ({fmtPct(s.pc.explained[1])})</text></>}
       </g>
     );
   };
@@ -115,8 +121,10 @@ function BeforeAfter({ ctx, res, onUse, inUse }: { ctx: Ctx; res: TaskResult<'ba
     <section className="card">
       <Figure title={`${res.field} explains ${(res.before.batch.R2 * 100).toFixed(1)}% of the variation before and ${(res.after.batch.R2 * 100).toFixed(1)}% after`} name="batch_correction"
         subtitle="A good correction lowers the share explained by the batch and keeps the share explained by the protected variable."
+        tools={<>{has3 && <DimsPick value={dims} onChange={setDims} />}<CoverPick value={cover} onChange={setCover} /></>}
         onCsv={() => download('batch_corrected_counts.tsv', toTsv(['feature', ...res.samples.map((j) => dsAll.samples[j])], dsAll.features.map((f, i) => [f, ...res.adjusted[i]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : 'fixed'} width={W} role="img" aria-label="PCoA before and after the batch correction">{panel('Before', res.before, 0)}{narrow ? panel('After', res.after, 0, PH + GAP) : panel('After', res.after, PW + GAP)}</svg>
+        {in3 && <TurnButtons turn={turn} />}
         <div className="legend">{batches.map((b, k) => <span key={b}><i style={{ background: GROUP_COLORS[k % GROUP_COLORS.length] }} />{b}</span>)}</div>
       </Figure>
       <p className="small muted">Bray–Curtis PCoA of {res.samples.length} samples, with PERMANOVA R² (199 permutations). {res.nAdjusted} features were adjusted.</p>

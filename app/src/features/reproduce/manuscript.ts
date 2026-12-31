@@ -1,5 +1,6 @@
+import { MEASURES } from '../../lib/core/types';
 import type { Ctx } from '../../app/context';
-import { methodsFor } from '../../lib/io/report';
+import { methodsFor } from '../../lib/io/methods';
 import { hitName, requiredVotes } from '../../lib/methods/da';
 import { describeFilters } from '../../lib/core/subset';
 
@@ -17,7 +18,7 @@ export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = []) {
     'MADAME ' + __APP_VERSION__ + ' (' + __REVISION__ + ') processed ' + dsAll.samples.length +
       ' imported samples. ' + (dsAll.samples.length - proc.samples.length) + ' were excluded. ' +
       (filters ? 'Selection and processing rules included ' + filters + '. ' : '') +
-      'The selected composition scale was ' + (st.normalisation === 'none' ? 'raw counts' : st.normalisation) + '.' +
+      'The selected composition scale was ' + (st.normalisation === 'none' ? MEASURES[proc.measure].plural + (proc.isRelative ? ' as measured' : '') : st.normalisation) + '.' +
       (st.normalisation === 'rarefy' && proc.depth.length ? ' Rarefaction used seed 42 and a depth of ' + Math.min(...proc.depth) + ' reads.' : '') +
       (st.normalisation === 'absolute' ? ' Only positive loads were retained (' + (st.absolute?.unit || 'load units') + ').' + (fitted ? ' The differential tests did not use the loads: they compare proportions, not amounts.' : '') : '') +
       (st.absolute?.qmp ? ' Quantitative profiling used seed 42.' : ''),
@@ -32,7 +33,7 @@ export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = []) {
     paragraphs.push('The fitted methods were ' + methods.map(m=>m.name).join(', ') + '.' +
       (methods.some(m=>m.id==='aldex' || m.id==='aldex_glm') ? ' Dirichlet sampling used 128 draws and seed 11.' : '') +
       (methods.length>1 ? ' Exploratory agreement required at least ' + requiredVotes(methods.length) +
-        ' of ' + methods.length + ' methods with the same effect direction and adjusted P < ' + st.alpha + '.' :
+        ' of ' + methods.length + ' methods with adjusted P < ' + st.alpha + ' and effects in the same direction, more methods than in the opposite direction, and a median effect in that direction.' :
         ' The significance threshold was adjusted P < ' + st.alpha + '. Hits are the calls of this one method (' +
         hitName(methods) + '). No consensus vote was performed.'));
   }

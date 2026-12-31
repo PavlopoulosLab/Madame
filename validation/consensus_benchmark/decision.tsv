@@ -1,0 +1,8 @@
+rule	scenarios	above_limit	which	above_limit_at_equal_depth
+clr_t	20	6	null_depth, strong, share20, depth, ag_null_depth, ag_depth	2
+wilcox	20	9	null_depth, n100, strong, share20, depth, ag_null_depth, ag_base, ag_share20, ag_depth	5
+aldex	20	2	null_depth, depth	0
+linda	20	11	null_depth, n100, strong, share20, depth, ag_null, ag_null_depth, ag_base, ag_n10, ag_share20, ag_depth	7
+v2	20	5	null_depth, strong, depth, ag_null_depth, ag_depth	1
+v3	20	2	null_depth, depth	0
+v4	20	0	-	0

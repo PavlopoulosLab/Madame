@@ -5,22 +5,23 @@ import type { Ctx } from '../../app/context';
 import { makeExample } from '../../data/example';
 import { defaultSettings } from '../../lib/core/defaults';
 import { LARGE_CELLS, MAX_FEATURES, cellsOf, reduceLarge } from '../../lib/core/large';
-import type { Dataset } from '../../lib/core/types';
+import { MEASURES, measured, measureOf, type Dataset, type Measure } from '../../lib/core/types';
 import type { Issue } from '../../lib/core/validate';
 import { announce } from '../../lib/announce';
 import { download } from '../../lib/io/export';
-import { ToolMarks } from '../../ui';
+import { FileInput, ToolMarks, whileLoading } from '../../ui';
 import { SLOTS, chosenTable, combineFiles, planUploads } from './combineFiles';
 import { FormatPreview, type Slot } from './FormatPreview';
-import { MAX_MB } from './readUpload';
+import { MAX_MB } from '../../lib/core/files';
+import { KIND } from './readUpload';
 import { chooseFile, clearUploads, removeFile, useUploads, type ChosenFile } from './uploads';
 
-const SLOT: Record<Slot, { title: string; need: string; what: string; hint: string; accept?: string; tools?: string[] }> = {
+const SLOT: Record<Slot, { title: string; need: string; what: string; hint: string; tools?: string[] }> = {
   table: { title: '1. Abundance table', need: 'Required', what: 'table', hint: 'TSV, CSV or BIOM (JSON) from QIIME 2, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, HUMAnN or PICRUSt2', tools: ['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify'] },
   meta: { title: '2. Sample metadata', need: 'Needed to compare groups', what: 'metadata', hint: 'TSV or CSV with one row per sample and the sample names in the first column' },
   taxonomy: { title: 'Taxonomy', need: 'When the table has none', what: 'taxonomy', hint: 'QIIME 2 taxonomy.tsv, DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)', tools: ['silva', 'gtdb', 'unite', 'pr2'] },
-  tree: { title: 'Phylogenetic tree', need: 'For UniFrac and Faith\'s PD', what: 'tree', hint: 'Newick, with feature names as tips', accept: '.nwk,.newick,.tre,.tree,.txt', tools: ['qiime2'] },
-  viral: { title: 'Viral annotation', need: 'For vOTU tables', what: 'viral annotation', hint: 'geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP or vConTACT2. You can add several', accept: '.tsv,.csv,.txt,.bacphlip', tools: ['genomad', 'checkv', 'iphop'] },
+  tree: { title: 'Phylogenetic tree', need: 'For UniFrac and Faith\'s PD', what: 'tree', hint: 'Newick, with feature names as tips', tools: ['qiime2'] },
+  viral: { title: 'Viral annotation', need: 'For vOTU tables', what: 'viral annotation', hint: 'geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP or vConTACT2. You can add several', tools: ['genomad', 'checkv', 'iphop'] },
 };
 const EXTRA: Slot[] = ['taxonomy', 'tree', 'viral'];
 const TAG = { error: 'Problem', warning: 'Check', info: '' } as const;
@@ -31,17 +32,16 @@ function FileSlot({ slot, chosen, reading, issues, onFiles, onRemove, children }
   const [over, setOver] = useState(false);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const { title, need, hint, accept, tools } = SLOT[slot];
+  const { title, need, hint, tools } = SLOT[slot];
   const failed = issues.some((i) => i.severity === 'error');
-  const take = (list: FileList | null) => { if (list?.length) onFiles([...list].slice(0, slot === 'viral' ? undefined : 1)); };
+  const take = (list: Iterable<File>) => { const files = [...list]; if (files.length) onFiles(files.slice(0, slot === 'viral' ? undefined : 1)); };
   return (
     <div className={'file-slot' + (failed ? ' failed' : chosen ? ' filled' : '')}>
       <div className="drop-wrap">
         <label className={'drop' + (over ? ' over' : '')}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); }}>
-          <input ref={input} type="file" className="sr-only" accept={accept} multiple={slot === 'viral'} aria-describedby={id} aria-invalid={failed || undefined}
-            onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
+          <FileInput inputRef={input} kind={KIND[slot]} className="sr-only" multiple={slot === 'viral'} aria-describedby={id} aria-invalid={failed || undefined} onFiles={take} />
           <b>{title}</b>
           {reading ? <span className="muted">Reading {reading}…</span>
             : chosen ? <><span className="file-name">{failed ? '✕' : '✓'} {chosen.label}</span><span className="small muted">{slot === 'viral' ? 'Add more files or drop them here' : 'Choose another file or drop it here'}</span></>
@@ -78,8 +78,8 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
   const canTurn = table ? table.source === 'table' || table.samplesInRows : tableFile?.mayTurn;
   const large = !!table && (cellsOf(table) > LARGE_CELLS || table.features.length > MAX_FEATURES * 2);
   const [reduce, setReduce] = useState(true);
-  const [asRelative, setAsRelative] = useState(false);
-  useEffect(() => { setAsRelative(false); }, [table]);
+  const [stated, setStated] = useState<Measure | null>(null);
+  useEffect(() => { setStated(null); }, [table]);
   const [loading, setLoading] = useState(false);
   const extras = EXTRA.filter((s) => uploads.files[s] || uploads.reading[s]).length;
   const [more, setMore] = useState(false);
@@ -97,15 +97,14 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
       }
     } else if (table) {
       let d: Dataset = large && reduce ? reduceLarge(table).ds : table;
-      if (asRelative && !d.isRelative) d = { ...d, isRelative: true, notes: [...d.notes, 'Integer abundances marked as relative by the user.'] };
+      if (stated) d = measured(d, stated);
       ctx.loadDataset(combineFiles(d, uploads));
     }
     clearUploads();
     announce('Data loaded');
     onLoaded();
   };
-  // the button says "Loading…" before a large table keeps the page busy
-  const start = () => { setLoading(true); requestAnimationFrame(() => setTimeout(() => { try { apply(); } finally { setLoading(false); } })); };
+  const start = () => { setLoading(true); whileLoading('Loading your data…', apply).finally(() => setLoading(false)); };
 
   const adding = SLOTS.filter((s) => uploads.files[s]).map((s) => SLOT[s].what);
   const failed = SLOTS.filter((s) => plan.issues[s].some((i) => i.severity === 'error'));
@@ -129,9 +128,13 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
       <details className="more-files" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary>More files (optional) <span className="small muted">taxonomy, phylogenetic tree, viral annotation</span></summary>
         <div className="file-slots">{EXTRA.map((s) => slot(s))}</div>
-        <p className="small muted">Genome, coverage and multi-omics files are added on their own pages: <a href="#mags">Assembled genomes</a>, <a href="#mapping">Read mapping</a> and <a href="#integration">Multi-omics</a>.</p>
+        <p className="small muted">Genome, coverage and multi-omics files are added on their own pages: <a href="#mags">MAGs</a>, <a href="#mapping">Read mapping</a> and <a href="#integration">Multi-omics</a>.</p>
       </details>
-      {table && !table.isRelative && <label className="check-row"><input type="checkbox" checked={asRelative} onChange={(e) => setAsRelative(e.target.checked)} /><span>These are percentages or scaled values, not read counts <span className="small muted">(tests that need counts are then switched off)</span></span></label>}
+      {table && <label className="measure-row"><b>The values are</b>
+        <select className="input" aria-label="What the values are" value={stated ?? measureOf(table)} onChange={(e) => setStated(e.target.value as Measure)}>
+          {(Object.keys(MEASURES) as Measure[]).map((m) => <option key={m} value={m} disabled={m === 'counts' && table.isRelative}>{MEASURES[m].label}</option>)}
+        </select>
+        <span className="small muted">{MEASURES[stated ?? measureOf(table)].what}. {(stated ?? measureOf(table)) === 'counts' ? 'Change this if the whole numbers are not reads.' : 'Tests that need read counts are switched off.'}</span></label>}
       {large && <label className="check-row"><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> this large table <span className="small muted">(recommended: leaves out features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString('en')} most abundant; their reads are left out too)</span></span></label>}
       <div className="load-row">
         <button className="btn big primary" disabled={plan.action === 'wait' || loading} aria-describedby={why} onClick={start}>

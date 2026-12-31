@@ -1,9 +1,10 @@
 # Reference: Burns et al. 2016 (ISME J 10:655) sncm.fit, transcribed from the authors' supplementary R code:
 # nlsLM fit of m, R-squared = 1 - SSE/SST, Wilson CI with
 # Hmisc::binconf. Fits the exact input tables MADAME wrote (in_<id>.tsv) and compares with madame_<id>.tsv.
-.libPaths(c("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/Rlib", .libPaths()))
+# Run from validation/: Rscript neutral_model/neutral_ref.R
+.libPaths(c(normalizePath("Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(minpack.lm); library(Hmisc) })
-setwd("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/neutral_model")
+setwd("neutral_model")
 
 # tight = TRUE refits with ftol = ptol = 1e-15: nlsLM's defaults (sqrt(eps)) stop up to ~1e-4 (relative) short of the
 # least-squares optimum on these data, which is enough to move borderline taxa across the band.

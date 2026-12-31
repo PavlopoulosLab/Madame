@@ -4,7 +4,7 @@ import type { Dataset, Processed, Settings } from '../core/types';
 import { processDataset, groupsOf } from '../core/process';
 import { meanShiftMode } from './da';
 import { candidateKeys } from './enrichment';
-import { bh, chi2Upper, mean, variance } from '../stats/stats';
+import { bh, chi2Upper, mean, tTwoSided, variance } from '../stats/stats';
 
 export interface Study { id: string; name: string; ds: Dataset; field: string; a: string; b: string }
 export type EffectKind = 'clr' | 'linda';
@@ -82,10 +82,26 @@ export function leftOutNames(groups: MetaTaxon[], studies: StudyEffects[]): Left
   }));
 }
 
-export interface RMA { est: number; se: number; ci: [number, number]; z: number; p: number; tau2: number; I2: number; Q: number; Qp: number; k: number }
+/** How the pooled effect is tested: normal quantiles ("z"), or Hartung-Knapp-Sidik-Jonkman ("knha": rescaled SE, t with k - 1 df). */
+export type PoolTest = 'z' | 'knha';
+/** `z` is est / se: a t statistic with k - 1 df when `test` is "knha". `test` is the test that was used for this fit. */
+export interface RMA { est: number; se: number; ci: [number, number]; z: number; p: number; tau2: number; I2: number; Q: number; Qp: number; k: number; test: PoolTest }
 
-/** Random-effects meta-analysis of effects y with sampling variances v (metafor::rma, method "REML" or "DL", test "z"). */
-export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML'): RMA {
+const t975 = new Map<number, number>();
+/** 97.5% quantile of the t distribution with df >= 1 (12.7 at df = 1), by bisection. */
+function tCrit(df: number): number {
+  const known = t975.get(df);
+  if (known !== undefined) return known;
+  let lo = 0, hi = 16;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (tTwoSided(m, df) > 0.05) lo = m; else hi = m; }
+  t975.set(df, hi);
+  return hi;
+}
+
+/** Random-effects meta-analysis of effects y with sampling variances v (metafor::rma, method "REML" or "DL", test "z" or "knha").
+ * As in metafor, the Hartung-Knapp factor is not truncated at 1, so its SE can be smaller than the usual one, and one study
+ * alone keeps the z-test. Studies with identical effects also keep it: there the factor is 0 (metafor reports SE = 0, p = 0). */
+export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML', test: PoolTest = 'z'): RMA {
   const k = y.length;
   const w0 = v.map((x) => 1 / x);
   const sw0 = w0.reduce((a, b) => a + b, 0);
@@ -98,9 +114,8 @@ export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML'): R
     if (method === 'DL') tau2 = dl;
     else {
       // REML by Fisher scoring (Viechtbauer 2005), started at the DL estimate, truncated at 0 as in metafor
-      tau2 = dl;
-      for (let it = 0; it < 100; it++) {
-        const w = v.map((x) => 1 / (x + tau2));
+      const scoring = (t: number): [score: number, information: number] => {
+        const w = v.map((x) => 1 / (x + t));
         const sw = w.reduce((a, b) => a + b, 0);
         const mu = w.reduce((a, wi, i) => a + wi * y[i], 0) / sw;
         const P_diag_terms = w.map((wi) => wi - (wi * wi) / sw); // diag of P = W − W11'W/sw
@@ -111,24 +126,45 @@ export function rma(y: number[], v: number[], method: 'REML' | 'DL' = 'REML'): R
         const yPPy = Py.reduce((a, b) => a + b * b, 0);
         // tr(PP) = Σ w_i² − 2 Σ w_i³/sw + (Σ w_i²/sw)²
         const sw2 = w.reduce((a, b) => a + b * b, 0), sw3 = w.reduce((a, b) => a + b * b * b, 0);
-        const trPP = sw2 - (2 * sw3) / sw + (sw2 / sw) ** 2;
-        let step = (yPPy - trP) / trPP;
+        return [yPPy - trP, sw2 - (2 * sw3) / sw + (sw2 / sw) ** 2];
+      };
+      tau2 = dl;
+      let below = 0, above = Infinity, converged = false; // the last values with a positive and with a negative score
+      for (let it = 0; it < 100 && !converged; it++) {
+        const [score, information] = scoring(tau2);
+        if (score > 0) below = tau2; else above = tau2;
+        let step = score / information;
         let next = tau2 + step;
         let halv = 0;
         while (next < 0 && halv++ < 60) { step /= 2; next = tau2 + step; }
         if (next < 0) next = 0;
-        if (Math.abs(next - tau2) < 1e-10) { tau2 = next; break; }
+        converged = Math.abs(next - tau2) < 1e-10;
         tau2 = next;
       }
+      if (!converged) {
+        // scoring can swing around the maximum for ever, mostly with ten or more studies: halve the bracket instead
+        if (above < below) { below = 0; above = Infinity; }
+        if (above === Infinity) { above = Math.max(2 * below, 1e-6); while (scoring(above)[0] > 0) above *= 2; }
+        for (let it = 0; it < 80; it++) { const m = (below + above) / 2; if (scoring(m)[0] > 0) below = m; else above = m; }
+        tau2 = (below + above) / 2;
+      }
+      // the likelihood can have a second, higher maximum at 0: take that one, as metafor does (ll0check, same tolerance)
+      const logLik = (t: number) => {
+        const w = v.map((x) => 1 / (x + t)), sw = w.reduce((a, b) => a + b, 0), mu = w.reduce((a, wi, i) => a + wi * y[i], 0) / sw;
+        return -0.5 * (Math.log(sw) + w.reduce((a, wi, i) => a - Math.log(wi) + wi * (y[i] - mu) ** 2, 0));
+      };
+      if (tau2 > 0 && logLik(0) - logLik(tau2) > Number.EPSILON ** 0.25) tau2 = 0;
     }
   }
   const w = v.map((x) => 1 / (x + tau2));
   const sw = w.reduce((a, b) => a + b, 0);
   const est = w.reduce((a, wi, i) => a + wi * y[i], 0) / sw;
-  const se = Math.sqrt(1 / sw);
-  const z = est / se;
+  const rss = w.reduce((a, wi, i) => a + wi * (y[i] - est) ** 2, 0);
+  const knha = test === 'knha' && k > 1 && rss > Number.EPSILON;
+  const se = Math.sqrt((knha ? rss / (k - 1) : 1) / sw);
+  const z = est / se, crit = knha ? tCrit(k - 1) : 1.959964;
   const vt = (k - 1) * sw0 / (sw0 * sw0 - w0.reduce((a, b) => a + b * b, 0)); // "typical" within-study variance (Higgins & Thompson)
-  return { est, se, ci: [est - 1.959964 * se, est + 1.959964 * se], z, p: chi2Upper(z * z, 1), tau2, I2: k > 1 ? (100 * tau2) / (tau2 + vt) : 0, Q, Qp: k > 1 ? chi2Upper(Q, k - 1) : 1, k };
+  return { est, se, ci: [est - crit * se, est + crit * se], z, p: knha ? tTwoSided(z, k - 1) : chi2Upper(z * z, 1), tau2, I2: k > 1 ? (100 * tau2) / (tau2 + vt) : 0, Q, Qp: k > 1 ? chi2Upper(Q, k - 1) : 1, k, test: knha ? 'knha' : 'z' };
 }
 
 export interface MetaRow {
@@ -137,7 +173,7 @@ export interface MetaRow {
 }
 
 /** Meta-analyse every harmonised taxon present (and prevalent) in at least `minStudies` studies. */
-export function metaAnalyse(eff: StudyEffects[], rank: string, method: 'REML' | 'DL', minStudies: number, minPrev: number): MetaRow[] {
+export function metaAnalyse(eff: StudyEffects[], rank: string, method: 'REML' | 'DL', minStudies: number, minPrev: number, test: PoolTest = 'z'): MetaRow[] {
   const groups = harmonise(eff, rank);
   const rows: MetaRow[] = [];
   for (const g of groups) {
@@ -145,8 +181,8 @@ export function metaAnalyse(eff: StudyEffects[], rank: string, method: 'REML' | 
     const present = per.map((x, s) => [x, s] as const).filter(([x]) => x !== null) as [{ effect: number; se: number; n: number }, number][];
     if (present.length < minStudies || /^unassigned|^unclassified/i.test(g.name)) continue;
     const y = present.map(([x]) => x.effect), v = present.map(([x]) => x.se ** 2);
-    const fit = rma(y, v, method);
-    const loo = present.length > 2 ? present.map(([, s], j) => { const f = rma(y.filter((_, i) => i !== j), v.filter((_, i) => i !== j), method); return { study: eff[s].study, est: f.est, p: f.p }; }) : [];
+    const fit = rma(y, v, method, test);
+    const loo = present.length > 2 ? present.map(([, s], j) => { const f = rma(y.filter((_, i) => i !== j), v.filter((_, i) => i !== j), method, test); return { study: eff[s].study, est: f.est, p: f.p }; }) : [];
     rows.push({ taxon: g.name, labels: g.labels, members: g.members, k: present.length, perStudy: per, fit, q: 1, loo, robust: null, consistent: y.filter((e) => Math.sign(e) === Math.sign(fit.est)).length });
   }
   const q = bh(rows.map((r) => r.fit.p));

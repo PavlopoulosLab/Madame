@@ -1,9 +1,12 @@
 // The data that are open now, in a few numbers, with what needs a look. The way on to the data check is the
 // Next button at the foot of the page.
+import { offered } from '../../app/postponed';
 import { forwardRef, useMemo } from 'react';
 import type { Ctx, TabId } from '../../app/context';
-import { moduleHasData, viewOf } from '../../app/navigation';
+import { viewOf } from '../../app/navigation';
+import { moduleHasData } from '../../app/needs';
 import { dataChecks, leftOut, readTotals } from '../../lib/core/checks';
+import { MEASURES, measureOf } from '../../lib/core/types';
 import { datasetRef } from '../../lib/io/share';
 
 const SPECIAL: TabId[] = ['functions', 'mags', 'virome', 'integration', 'strains', 'resistome', 'crispr'];
@@ -16,7 +19,7 @@ const LoadedData = forwardRef<HTMLHeadingElement, { ctx: Ctx }>(function LoadedD
   const out = leftOut(ds, proc, st);
   // the check above the notes already names the samples without metadata
   const notes = open.some((c) => c.id === 'metadata') ? dsAll.notes.filter((t) => !t.includes('no metadata row (')) : dsAll.notes;
-  const special = SPECIAL.filter((t) => moduleHasData(t, dsAll));
+  const special = SPECIAL.filter((t) => offered(t) && moduleHasData(t, dsAll));
   const n = (v: number) => Math.round(v).toLocaleString('en');
   return (
     <section className="card loaded-data">
@@ -25,7 +28,7 @@ const LoadedData = forwardRef<HTMLHeadingElement, { ctx: Ctx }>(function LoadedD
       <div className="data-stats">
         <div className="stat"><b>{dsAll.samples.length}</b><span>samples{proc.samples.length < dsAll.samples.length && `, ${proc.samples.length} analysed`}</span></div>
         <div className="stat"><b>{dsAll.features.length.toLocaleString('en')}</b><span>features</span></div>
-        <div className="stat"><b>{reads?.length ? `${n(reads[0])} to ${n(reads[reads.length - 1])}` : 'proportions'}</b><span>{reads?.length ? 'reads per sample, all samples' : 'read depth is unknown'}</span></div>
+        <div className="stat"><b>{reads?.length ? `${n(reads[0])} to ${n(reads[reads.length - 1])}` : MEASURES[measureOf(dsAll)].plural}</b><span>{reads?.length ? 'reads per sample, all samples' : 'read depth is unknown'}</span></div>
         <div className="stat"><b>{dsAll.metaFields.length}</b><span>metadata {dsAll.metaFields.length === 1 ? 'field' : 'fields'}</span></div>
       </div>
       {open.length > 0 && <ul className="check-list" aria-label="Worth a look">{open.map((c) => (

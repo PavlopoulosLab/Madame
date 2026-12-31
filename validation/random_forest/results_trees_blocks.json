@@ -1,0 +1,155 @@
+{
+ "trees": {
+  "zeller_species": {
+   "nodes": 13,
+   "best_gain_equal": 13,
+   "unique_best": 12,
+   "unique_same_partition": 12,
+   "leaves": 14,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 14,
+   "sklearn_accuracy": 1.0
+  },
+  "zeller_genus": {
+   "nodes": 17,
+   "best_gain_equal": 17,
+   "unique_best": 13,
+   "unique_same_partition": 13,
+   "leaves": 18,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 18,
+   "sklearn_accuracy": 1.0
+  },
+  "yu_species": {
+   "nodes": 15,
+   "best_gain_equal": 15,
+   "unique_best": 9,
+   "unique_same_partition": 9,
+   "leaves": 16,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 15,
+   "sklearn_accuracy": 1.0
+  },
+  "smokers_genus": {
+   "nodes": 11,
+   "best_gain_equal": 11,
+   "unique_best": 9,
+   "unique_same_partition": 9,
+   "leaves": 12,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 10,
+   "sklearn_accuracy": 1.0
+  },
+  "smokers_species": {
+   "nodes": 10,
+   "best_gain_equal": 10,
+   "unique_best": 8,
+   "unique_same_partition": 8,
+   "leaves": 11,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 11,
+   "sklearn_accuracy": 1.0
+  },
+  "sim_signal": {
+   "nodes": 9,
+   "best_gain_equal": 9,
+   "unique_best": 8,
+   "unique_same_partition": 8,
+   "leaves": 10,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 10,
+   "sklearn_accuracy": 1.0
+  },
+  "normal1": {
+   "nodes": 39,
+   "best_gain_equal": 39,
+   "unique_best": 35,
+   "unique_same_partition": 35,
+   "leaves": 40,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 40,
+   "sklearn_accuracy": 1.0
+  },
+  "normal2": {
+   "nodes": 32,
+   "best_gain_equal": 32,
+   "unique_best": 27,
+   "unique_same_partition": 27,
+   "leaves": 33,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 34,
+   "sklearn_accuracy": 1.0
+  },
+  "normal3": {
+   "nodes": 41,
+   "best_gain_equal": 41,
+   "unique_best": 35,
+   "unique_same_partition": 35,
+   "leaves": 42,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 42,
+   "sklearn_accuracy": 1.0
+  },
+  "normal4": {
+   "nodes": 37,
+   "best_gain_equal": 37,
+   "unique_best": 36,
+   "unique_same_partition": 36,
+   "leaves": 38,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 38,
+   "sklearn_accuracy": 1.0
+  },
+  "normal5": {
+   "nodes": 36,
+   "best_gain_equal": 36,
+   "unique_best": 33,
+   "unique_same_partition": 33,
+   "leaves": 37,
+   "impure_leaves": 0,
+   "max_gain_diff": 0.0,
+   "sklearn_leaves": 35,
+   "sklearn_accuracy": 1.0
+  }
+ },
+ "blocks_simulated": {
+  "madame_block": {
+   "mean_auroc": 0.45481874999999994,
+   "se": 0.01533453086385147
+  },
+  "madame_none": {
+   "mean_auroc": 0.9999250000000001,
+   "se": 2.68748516844515e-05
+  },
+  "sklearn_block": {
+   "mean_auroc": 0.43870156250000003,
+   "se": 0.014792510395784449
+  },
+  "sklearn_none": {
+   "mean_auroc": 0.9999578124999999,
+   "se": 1.986607142857024e-05
+  },
+  "withBlock_trees_with_a_split_subject": 0,
+  "without_trees_with_a_split_subject": 15000
+ },
+ "dietswap": {
+  "samples": 222,
+  "subjects": 38,
+  "madame_oob_error_block": 0.08198198198198199,
+  "madame_oob_error_none": 0.048648648648648686,
+  "sklearn_oob_error_block": 0.08198198198198199,
+  "sklearn_oob_error_none": 0.04504504504504504,
+  "trees_with_a_split_subject_block": 0,
+  "trees_with_a_split_subject_none": 500
+ }
+}

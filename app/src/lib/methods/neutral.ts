@@ -4,7 +4,7 @@
 // fitted by least squares for the migration rate m. R² = 1 − SSE/SST, 95% prediction band from Wilson score intervals
 // (Hmisc::binconf on freq.pred × samples), and each taxon is above, within or below that band.
 // Optional rarefaction draws each sample's reads from a multivariate hypergeometric (sequential univariate draws,
-// numpy's HRUA sampler; Stadlober 1989), so its cost is O(taxa) per sample whatever the sequencing depth.
+// numpy's HRUA sampler; Stadlober 1990), so its cost is O(taxa) per sample whatever the sequencing depth.
 import { reportProgress, subProgress } from '../progress';
 import { ibeta, lgamma, mulberry32 } from '../stats/stats';
 

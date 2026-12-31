@@ -3,14 +3,16 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { parseAbundanceTable, parseMetadata } from '../lib/core/parse';
 import { processDataset, groupsOf, rarefy } from '../lib/core/process';
-import { runDA, TWO_GROUP_METHODS, voteThreshold } from '../lib/methods/da';
-import { diagnostics, clrEvidence } from '../lib/core/diagnostics';
+import { consensusCall, consensusRows, disputed, runDA, TWO_GROUP_METHODS, voteThreshold, type MethodResult } from '../lib/methods/da';
+import { diagnostics, clrEvidence, unevenDepth } from '../lib/core/diagnostics';
+assert.deepEqual([unevenDepth(1500, 1000), unevenDepth(1000, 1501), unevenDepth(10, 10)], [false, true, false]); // the limit of the depth warning
+
 import { mulberry32, randPoisson } from '../lib/stats/stats';
 import { makeArchive } from '../features/reproduce/archive';
 import { unzipSync, strFromU8 } from 'fflate';
 import { barsPlace, coloniesPlace, columnsPlace, mapPlace, marksOf, shareOut, wingsOf, wingsPlace } from '../features/home/places';
 import { PALETTES } from '../ui/palette';
-import type { Dataset, Settings } from '../lib/core/types';
+import { measured, measureOf, type Dataset, type Settings } from '../lib/core/types';
 
 const read = (file:string) => readFileSync('../validation/'+file+'.tsv','utf8');
 function rows(file:string) {
@@ -37,7 +39,7 @@ for (const [name,A,B] of [['smokers','nonsmoker','smoker'],['dietswap','AAM','AF
   assert.equal(new Set(da.map(r=>r.taxon)).size,ref.size);
   for (const r of da) {
     assert.equal(r.call,saved.get(r.taxon)?.call);
-    assert.equal(voteThreshold(r,TWO_GROUP_METHODS)<0.05,r.call!=='ns');
+    assert.equal(voteThreshold(r,TWO_GROUP_METHODS,0.05)<0.05,r.call!=='ns');
   }
   for (const m of TWO_GROUP_METHODS) {
     const diff = da.filter(r => (r.methods[m.id].q < .05) !== (Number(ref.get(r.taxon)![m.id+'_q']) < .05));
@@ -53,7 +55,7 @@ for (const [name,A,B] of [['smokers','nonsmoker','smoker'],['dietswap','AAM','AF
   }
 }
 const methods = Object.fromEntries(TWO_GROUP_METHODS.map(({id},i)=>[id,{effect:i===0?-1:1,p:0,q:[.001,.02,.08,NaN][i]}]));
-assert.equal(voteThreshold({methods,consensusEffect:1},TWO_GROUP_METHODS),.08);
+assert.equal(voteThreshold({methods,consensusEffect:1,call:'ns'},TWO_GROUP_METHODS,.05),.08);
 const interval=clrEvidence([1,2,3],[2,3,4])!;
 assert.ok(Math.abs(interval.upper*Math.LN2-(1+2.7764451*Math.sqrt(2/3)))<1e-6);
 assert.equal(interval.stability,1);
@@ -98,7 +100,7 @@ import { buildDesign } from '../lib/stats/lm';
 import { runDesignDA } from '../lib/methods/designDA';
 import { differential, toTsvTable } from '../../server/analysis';
 import { trainingFeatures, makeFolds, crossValidate, trainModel } from '../lib/methods/ml';
-import { methodsFor } from '../lib/io/report';
+import { methodsFor } from '../lib/io/methods';
 import { calibration, predictionInterval } from '../lib/methods/explorers';
 
 const proportions = samples.map((_,j)=>j<12 ? .1+j/100 : .7+j/100);
@@ -196,7 +198,7 @@ for (const t of TABS) {
   if (at === 'home' || at === 'help' || at === 'about') continue;
   while (parentOf(at) !== 'code' && workspaceOf(at)?.id !== 'report') { const next: typeof t.id | undefined = neighbours(at).next; assert.ok(next && ++hops < 8, t.id); at = next; }
 }
-assert.ok(matchesTool('diversity','PCoA beta'));
+assert.ok(matchesTool('beta','PCoA beta'));
 assert.ok(matchesTool('network','SparCC'));
 for (const kind of DISTANCES) {
   const [D] = sampleDistances({n:countData.samples.length,rel:countData.rel,clr:countData.clr},[kind]);
@@ -234,7 +236,7 @@ import { isMissing } from '../lib/core/missing';
   // the depth check says what the study design checks of the comparison say
   const deep: Dataset = {...study,counts:[[1000,2500,1000,2500,0],[1000,2500,1000,2500,0]]}, deepProc = processDataset(deep,st);
   const reads = (d: Dataset, p = deepProc) => dataChecks({dsAll:d,ds:d,proc:p,st,idxA:[0,2],idxB:[1,3]}).find(c=>c.id==='reads')!;
-  assert.deepEqual([reads(deep).level,/^b has more than twice the reads per sample of a \(5,000 against 2,000/.test(reads(deep).detail)],['warn',true]);
+  assert.deepEqual([reads(deep).level,/^b has 2.5 times the reads per sample of a \(5,000 against 2,000/.test(reads(deep).detail)],['warn',true]);
   const even: Dataset = {...study,counts:[[1000,1500,1000,1500,0],[1000,1500,1000,1500,0]]};
   assert.equal(reads(even,processDataset(even,st)).level,'ok');
   assert.deepEqual([groups({covariates:['plate']}).level,/singular/.test(groups({covariates:['plate']}).detail)],['warn',true]);
@@ -290,7 +292,11 @@ assert.throws(()=>parseSession(JSON.stringify({...session,settings:{...settings,
 console.log('Subject detection, mixed blocks and measurement checks passed');
 import './workbench';
 import './parsing';
+import { layout3D } from '../features/network/layouts';
+import './files';
 import './statistics';
+import './metaKnha';
+import './references';
 import './pages';
 
 // distances that are all equal carry no information: no R, no p, and no say in the omnibus test
@@ -325,3 +331,63 @@ console.log('Home picture passed');
 
 // every colour of a palette is used once, so that two taxa never look the same
 for (const [id,p] of Object.entries(PALETTES)) assert.equal(new Set(p.colors.map(c=>c.toLowerCase())).size,p.colors.length,`palette ${id} repeats a colour`);
+
+// ---------- 3D views ----------
+{
+  const nodes = Array.from({ length: 12 }, (_, i) => ({ id: 'n' + i, size: 5 }));
+  const edges = [0, 6].flatMap((s) => Array.from({ length: 5 }, (_, i) => ({ source: 'n' + s, target: 'n' + (s + i + 1) })));
+  const p = layout3D(nodes, edges), far = (a: string, b: string) => Math.hypot(...p.get(a)!.map((v, k) => v - p.get(b)![k]));
+  assert.deepEqual([...p], [...layout3D(nodes, edges)], 'the 3D layout is reproducible');
+  assert.ok([...p.values()].every((q) => q.every(Number.isFinite) && Math.hypot(...q) <= 1 + 1e-9));
+  assert.ok(far('n0', 'n1') < far('n0', 'n6'), 'connected nodes lie closer than separate parts');
+  assert.equal(layout3D([], []).size, 0);
+  assert.ok(layout3D([{ id: 'a', size: 1 }], []).get('a')!.every(Number.isFinite));
+  // a third axis leaves the first two as they were
+  const D = Array.from({ length: 9 }, (_, i) => Array.from({ length: 9 }, (_, j) => Math.abs(Math.sin(i * 3) - Math.sin(j * 3)) + (i === j ? 0 : 0.2)));
+  const two = pcoa(D, 2), three = pcoa(D, 3);
+  assert.deepEqual(two.coords, three.coords.map((c) => c.slice(0, 2)));
+  assert.deepEqual(two.explained, three.explained.slice(0, 2));
+}
+
+// ---------- the agreement rule and rank aggregation ----------
+{
+  const p = (n: number) => ({ taxa: Array.from({ length: n }, (_, i) => 't' + i), samples: ['s'], lineage: Array.from({ length: n }, () => ['x']), rel: Array.from({ length: n }, () => [1]) }) as any;
+  const rowsOf = (cells: [number, number][][]) => consensusRows(p(cells.length), TWO_GROUP_METHODS, Object.fromEntries(TWO_GROUP_METHODS.map((m, k) => [m.id, cells.map((c): MethodResult => ({ effect: c[k][0], p: c[k][1], q: c[k][1] }))])), 0.05, cells.map(() => 0), cells.map(() => 0));
+  // two methods find an increase and the median effect is a decrease: both votes are counted, and the taxon is not called
+  const [against, split, up, three, undefinedTest] = rowsOf([
+    [[1, .01], [1, .01], [-2, .8], [-2, .8]], [[3, .01], [3, .01], [-1, .01], [-1, .01]], [[1, .01], [1, .01], [.5, .8], [-.1, .8]],
+    [[1, .01], [1, .01], [2, .01], [-1, .01]], [[1, .01], [1, NaN], [1, .9], [1, .9]]]);
+  assert.deepEqual([against.votes, against.nSig, against.call, against.consensusEffect], [{ up: 2, down: 0 }, 2, 'ns', -.5]);
+  assert.ok(disputed(against, TWO_GROUP_METHODS) && Number.isNaN(voteThreshold(against, TWO_GROUP_METHODS, .05)));
+  assert.deepEqual([split.votes, split.call, split.consensusEffect > 0], [{ up: 2, down: 2 }, 'ns', true]);
+  assert.deepEqual([up.call, voteThreshold(up, TWO_GROUP_METHODS, .05)], ['up', .01]);
+  assert.deepEqual([three.votes, three.call], [{ up: 3, down: 1 }, 'up']);
+  assert.deepEqual([undefinedTest.votes, undefinedTest.call], [{ up: 1, down: 0 }, 'ns']);
+  assert.equal(consensusCall({ up: 0, down: 2 }, -1, 2), 'down');
+  // two methods that contradict each other are reported as such, also when there are only two
+  const pair = TWO_GROUP_METHODS.slice(0, 2), [one] = consensusRows(p(1), pair, { clr_t: [{ effect: 2, p: .01, q: .01 }], wilcox: [{ effect: -1, p: .01, q: .01 }] }, 0.05, [0], [0]);
+  assert.ok(one.call === 'ns' && disputed(one, pair));
+  // 2 for and 2 against at 0.05: not called, although two alone would agree at a stricter cut-off
+  const [late] = rowsOf([[[3, .001], [3, .001], [-1, .001], [-1, .02]]]);
+  assert.ok(late.call === 'ns' && !(voteThreshold(late, TWO_GROUP_METHODS, .05) < .05));
+  // Wilcoxon votes with the ranks it tests, not with the ratio of means that it reports: one large value in A does not turn it round
+  const A = Array.from({ length: 12 }, (_, i) => (i ? 10 + i : 4000)), B = Array.from({ length: 12 }, (_, i) => 60 + i), fill = [...A, ...B].map((_, i) => 5000 + 37 * (i % 5));
+  const samples = [...A, ...B].map((_, i) => 's' + i), counts = [[...A, ...B], fill, fill.map((v) => 9000 - v)], totals = samples.map((_, j) => counts.reduce((s, r) => s + r[j], 0));
+  const [skewed] = runDA({ taxa: ['t', 'u', 'v'], samples, lineage: [['t'], ['u'], ['v']], counts, rel: counts.map((r) => r.map((v, j) => v / totals[j])), clr: counts.map((r) => r.map((v, j) => Math.log(v) - counts.reduce((s, x) => s + Math.log(x[j]), 0) / 3)), isRelative: true } as any, A.map((_, i) => i), B.map((_, i) => 12 + i));
+  assert.ok(skewed.methods.wilcox.effect < 0 && skewed.methods.wilcox.q < 0.05 && skewed.votes.down === 0 && skewed.votes.up >= 1, JSON.stringify(skewed));
+  // equal evidence gives equal scores, and the order of the table does not matter
+  assert.deepEqual(new Set(rowsOf(Array.from({ length: 4 }, () => TWO_GROUP_METHODS.map((): [number, number] => [1, .02]))).map((r) => r.rra)), new Set([1]));
+  const rng = mulberry32(5), cells = Array.from({ length: 60 }, () => TWO_GROUP_METHODS.map((): [number, number] => [rng() - .5, Math.round(rng() * 12) / 12]));
+  const order = cells.map((_, i) => i).sort((a, b) => (a * 37) % 60 - (b * 37) % 60), base = rowsOf(cells), moved = rowsOf(order.map((i) => cells[i]));
+  order.forEach((i, k) => { for (const f of ['rra', 'rraQ', 'call', 'nSig', 'consensusEffect'] as const) assert.equal(moved[k][f], base[i][f], f); });
+}
+// ---------- what the values are ----------
+{
+  const chip = measured({ ...relative, isRelative: false, counts: [[10, 20, 30, 40], [40, 30, 20, 10], [1, 2, 3, 4]] } as any, 'intensities');
+  const raw = processDataset(chip as any, { ...settings, normalisation: 'none' });
+  assert.deepEqual([chip.isRelative, raw.measure, raw.norm[0][0]], [true, 'intensities', 10]);
+  assert.doesNotThrow(() => checkSettings({ normalisation: 'none' }, chip));
+  assert.throws(() => checkSettings({ normalisation: 'rarefy' }, chip));
+  assert.throws(() => checkSettings({ normalisation: 'none' }, { isRelative: true }));
+  assert.equal(measureOf({ isRelative: true, measure: 'counts' }), 'proportions');
+}

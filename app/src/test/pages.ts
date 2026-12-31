@@ -4,7 +4,9 @@ import { exampleDataset } from '../data/example';
 import { functionsDataset } from '../data/functions';
 import { viromeExample } from '../data/virome';
 import { HELP } from '../features/help/helpContent';
-import { parentOf, TABS } from '../app/navigation';
+import { parentOf, tabFromHash, TABS, WORKSPACE } from '../app/navigation';
+import { offered } from '../app/postponed';
+import { tutorialDataset } from '../features/data/tutorials';
 import { sortRows } from '../features/compare/ResultsTable';
 import { answer, leftOutText, usableGroups, type AnswerInput } from '../features/compare/wording';
 import { combineFiles } from '../features/data/combineFiles';
@@ -23,7 +25,8 @@ import { groupsOf, processDataset } from '../lib/core/process';
 import type { Dataset, Processed, Settings } from '../lib/core/types';
 import { parseViralAnnotation } from '../lib/core/virome';
 import { fromSheetText, toTsv } from '../lib/io/export';
-import { figureRefs, methodsFor, REFS } from '../lib/io/report';
+import { figureRefs, methodsFor } from '../lib/io/methods';
+import { REFERENCES, type Reference, type RefKey } from '../lib/references';
 import { analysisScripts, scriptTables } from '../lib/io/scripts';
 import { decontam } from '../lib/methods/contamination';
 import { TWO_GROUP_METHODS, type DARow } from '../lib/methods/da';
@@ -43,7 +46,7 @@ const names: Record<string, string[]> = {
   volcano_consensus: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'], library_sizes: [], heatmap: [] };
 for (const [name, keys] of Object.entries(names)) {
   assert.deepEqual(figureRefs(name, { ds, proc, st }), keys, name);
-  assert.ok(keys.every((k) => REFS[k]), name);
+  assert.ok(keys.every((k) => k in REFERENCES), name);
 }
 const relative = { ds: { ...ds, isRelative: true }, proc: { ...proc, isRelative: true } }, design = { enabled: true, main: 'diagnosis', covariates: ['age', 'sex'], block: '', standardise: true };
 assert.deepEqual(figureRefs('volcano_clr_t', { ...relative, st: { ...st, design } }), ['aitchison', 'gloor', 'bh']);
@@ -189,4 +192,14 @@ assert.notEqual(key('grouped', 1, 'g'), key('grouped', 1, 'h'));
 // every page has a help topic, its own or that of its parent
 const topics = new Set(HELP.map((t) => t.id));
 assert.deepEqual(TABS.filter((t) => !['home', 'help', 'about'].includes(t.id) && !topics.has(t.id) && !topics.has(parentOf(t.id))).map((t) => t.id), []);
+// postponed features are named nowhere a reader looks; old links lead to a page that exists
+{
+  const names = /Lotka|gLV|CRISPR|antiSMASH|biosynthetic gene|complementarity|RNA\/DNA|cross-feeding|transmission network/i;
+  const shown = HELP.filter((t) => !t.feature || offered(t.feature));
+  assert.deepEqual(shown.filter((t) => names.test([t.title, ...t.body, ...(t.steps ?? []), ...(t.points ?? []), ...Object.entries(t.refs ?? {}).filter(([k]) => !(REFERENCES[k as RefKey] as Reference).postponed).flat()].join(' '))).map((t) => t.id), []);
+  assert.ok(!TABS.some((t) => names.test(`${t.label} ${t.blurb}`)) && !WORKSPACE.some((g) => names.test(`${g.label} ${g.blurb}`)));
+  assert.equal(tabFromHash('#crispr'), 'virome');
+  assert.equal(tutorialDataset('crispr').ref?.kind, 'example'); // links and sessions that name the example still open it
+  assert.ok(TABS.find((t) => t.id === 'power')?.experimental);
+}
 console.log('Wording, references, sorting and helper checks passed');

@@ -5,7 +5,8 @@ import { categoricalFields, rankLabel } from '../../lib/core/process';
 import { RANKS, type Dataset, type Settings } from '../../lib/core/types';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Empty, Field, NumberField, RowButton } from '../../ui';
+import { FileError, readFile } from '../../lib/core/files';
+import { About, Empty, Field, NumberField, RowButton, FileButton } from '../../ui';
 import { manuscript } from '../reproduce/manuscript';
 
 // ---------- clean up metadata ----------
@@ -129,12 +130,11 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
   const refresh = () => { drafts.delete(ctx.dsAll); setText(draft); stamp(version); };
   const loadRecipe = async (f: File) => {
     try {
-      if (f.size > 4096) throw Error();
-      const r = recipeOf(JSON.parse(await f.text()));
+      const r = recipeOf(JSON.parse(await readFile(f, 'recipe')));
       if (!RANKS.includes(r.rank) || !Number.isInteger(r.minDepth) || r.minDepth < 0 || r.minDepth > 1e9 || ![r.alpha, r.minPrevalence, r.minRelAbundance].every((x) => Number.isFinite(x) && x >= 0 && x <= 1) || r.alpha < 0.000001 || r.alpha >= 1) throw Error();
       ctx.setSt(r);
       setError('');
-    } catch { setError('This file is not a valid recipe. Nothing was changed.'); }
+    } catch (e) { setError(e instanceof FileError ? `${f.name}: ${e.message} Nothing was changed.` : 'This file is not a valid recipe. Nothing was changed.'); }
   };
   // the button is off again after saving, so the focus goes to the emptied name
   const nameField = useRef<HTMLInputElement>(null);
@@ -189,7 +189,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
         {depthless && <p className="small muted">These data hold proportions, so the minimum number of reads is not used.</p>}
         <div className="row">
           <button className="btn" onClick={() => download('recipe.json', JSON.stringify(recipe))}>Save recipe</button>
-          <label className="btn">Load recipe<input type="file" className="sr-only" accept=".json" onChange={(e) => { const f = e.target.files?.[0]; if (f) loadRecipe(f); e.target.value = ''; }} /></label>
+          <FileButton kind="recipe" onFiles={([f]) => loadRecipe(f)}>Load recipe</FileButton>
           <button className="link-btn" onClick={() => ctx.openSettings('features')}>Change other filters</button>
         </div>
         {error && <p className="note" role="alert">{error}</p>}

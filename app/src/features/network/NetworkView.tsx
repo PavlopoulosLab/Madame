@@ -1,7 +1,7 @@
 // Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { em, esc, hideTip, showTip, trunc } from '../../ui';
-import { layoutD3, layoutKey, type Layout, type Pos } from './layouts';
+import { DimsPick, TurnButtons, em, esc, hideTip, look, showTip, trunc, useTurn, type Dims, type Seen } from '../../ui';
+import { layout3D, layoutD3, layoutKey, type Layout, type Pos, type Pos3 } from './layouts';
 import { runTask } from '../../workers/pool';
 
 export interface VNode { id: string; label: string; color: string; size: number; group?: string; shape?: 'circle' | 'square'; tip?: string; ring?: string;
@@ -80,6 +80,21 @@ function placeLabels(items: VNode[], nodes: VNode[], pos: Pos, fs: number, H: nu
   return out;
 }
 
+/** The positions of a graph in 3D, once they are asked for; the previous ones stay until new ones arrive. */
+function useLayout3D(nodes: VNode[], edges: VEdge[], on: boolean): Pos3 | null {
+  const key = useMemo(() => (on ? layoutKey(nodes, edges, 'force', 0) : ''), [nodes, edges, on]);
+  const [pos, setPos] = useState<Pos3 | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const graph = { nodes: nodes.map((n) => ({ id: n.id, size: n.size })), edges: edges.map((e) => ({ source: e.source, target: e.target })) };
+    const t = runTask('layout3d', graph);
+    t.promise.then((p) => { if (live) setPos(p); }, () => { if (live) setPos(layout3D(graph.nodes, graph.edges)); });
+    return () => { live = false; t.cancel(); };
+  }, [key]);
+  return on ? pos : null;
+}
+
 export default function NetworkView(props: {
   nodes: VNode[]; edges: VEdge[]; layout: Layout; positions?: Pos;
   /** 'fit': every label that has a free place */
@@ -106,12 +121,19 @@ export default function NetworkView(props: {
   useEffect(() => { setPos(base); }, [base]);
   useEffect(() => { props.onPositions?.(pos); }, [pos]);
   const [view, setView] = useState({ k: 1, x: 0, y: 0 });
+  // given positions belong to two networks that are compared side by side, which stay in 2D
+  const [dims, setDims] = useState<Dims>('2d'), in3 = dims === '3d' && !props.positions, turn = useTurn();
+  const pos3 = useLayout3D(nodes, edges, in3);
+  const seen = useMemo(() => pos3 && new Map<string, Seen>([...pos3].map(([id, p]) => [id, look(p, turn.view, Math.min(H, NET_W) / 2.5, NET_W / 2, H / 2)])), [pos3, turn.view, H]);
   const [hover, setHover] = useState<string | null>(null);
   const drag = useRef<{ id?: string; sx: number; sy: number; vx: number; vy: number; touch: boolean; to?: Point } | null>(null);
   const dragged = useRef(false); // the click that ends a drag does not select
+  const shown: Pos = seen ?? pos;
+  /** in 3D the nodes at the back are drawn first */
+  const drawnNodes = useMemo(() => (seen ? [...nodes].sort((a, b) => (seen.get(a.id)?.near ?? 0) - (seen.get(b.id)?.near ?? 0)) : nodes), [nodes, seen]);
   // the node under the pointer lives outside `pos`, so a drag redraws its own edges only
   const [moving, setMoving] = useState<{ id: string; x: number; y: number } | null>(null);
-  const at = (id: string): Point | undefined => (moving?.id === id ? moving : pos.get(id));
+  const at = (id: string): Point | undefined => (moving?.id === id ? moving : shown.get(id));
 
   const nb = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -130,8 +152,8 @@ export default function NetworkView(props: {
     if (props.labels === 'none') return [];
     const rank = (n: VNode) => (props.selected?.has(n.id) ? 0 : n.named || hubs.has(n.id) ? 1 : props.labels === 'all' || props.labels === 'fit' ? 2 : focus && (n.id === focus || nb.get(focus)?.has(n.id)) ? 3 : 9);
     const items = nodes.filter((n) => rank(n) < 9).sort((a, b) => rank(a) - rank(b) || degree(b) - degree(a) || b.size - a.size);
-    return placeLabels(items, nodes, pos, fs, H || NET_H, (id) => props.labels === 'all' || id === focus || !!props.selected?.has(id));
-  }, [nodes, pos, fs, H, focus, hubs, nb, props.labels, props.selected]);
+    return placeLabels(items, nodes, shown, fs, H || NET_H, (id) => props.labels === 'all' || id === focus || !!props.selected?.has(id));
+  }, [nodes, shown, fs, H, focus, hubs, nb, props.labels, props.selected]);
 
   const toLocal = (e: { clientX: number; clientY: number }) => {
     const s = svgRef.current!;
@@ -186,32 +208,33 @@ export default function NetworkView(props: {
 
   return (
     <div className="netview">
-      {busy && <div className="netview-busy small" role="status">Computing layout…</div>}
+      {(busy || (in3 && !pos3)) && <div className="netview-busy small" role="status">Computing layout…</div>}
       <div className="netview-tools" style={size.w < 760 ? { position: 'static', justifyContent: 'flex-end', padding: '6px 0' } : undefined}>
+        {!props.positions && <DimsPick value={dims} onChange={(d) => { setDims(d); setView({ k: 1, x: 0, y: 0 }); }} />}
         <button className="btn small" onClick={() => setView({ k: Math.min(6, view.k * 1.25), x: view.x - (NET_W * 0.125 * view.k), y: view.y - (H * 0.125 * view.k) })} aria-label="Zoom in" title="Zoom in">＋</button>
         <button className="btn small" onClick={() => setView({ k: Math.max(0.3, view.k / 1.25), x: view.x + (NET_W * 0.1 * view.k), y: view.y + (H * 0.1 * view.k) })} aria-label="Zoom out" title="Zoom out">－</button>
         <button className="btn small" onClick={() => { setView({ k: 1, x: 0, y: 0 }); setPos(base); }} title="Reset layout and zoom">Reset</button>
       </div>
       <svg ref={svgRef} viewBox={`0 0 ${NET_W} ${H || NET_H}`} role="img" aria-label={props.title ?? 'Network'}
-        onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up} style={{ touchAction: view.k > 1 ? 'none' : 'pan-y', cursor: drag.current ? 'grabbing' : 'grab', userSelect: 'none' }}>
+        {...(in3 ? turn.handlers : { onPointerDown: (e) => down(e), onPointerMove: move, onPointerUp: up, onPointerCancel: up, onPointerLeave: up })} style={{ touchAction: view.k > 1 && !in3 ? 'none' : 'pan-y', cursor: drag.current ? 'grabbing' : 'grab', userSelect: 'none' }}>
         <rect width={NET_W} height={H} fill="transparent" />
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
-          <g opacity={focus ? 0.11 : undefined}><Edges edges={edges} pos={pos} zoom={view.k} without={moving?.id} /></g>
+          <g opacity={focus ? 0.11 : undefined}><Edges edges={edges} pos={shown} zoom={view.k} without={moving?.id} /></g>
           {focus && <g>{edges.map((e, k) => {
             if (e.source !== focus && e.target !== focus) return null;
             const a = at(e.source), b = at(e.target);
             return a && b ? edgeLine(e, k, a, b, view.k) : null;
           })}</g>}
-          {nodes.map((n) => {
-            const p = at(n.id);
+          {drawnNodes.map((n) => {
+            const p = at(n.id), depth = seen?.get(n.id);
             if (!p) return null;
             const sel = props.selected?.has(n.id);
             const dim = !near(n.id);
-            const r = n.size;
+            const r = n.size * (depth?.k ?? 1);
             const common = {
-              fill: n.color, stroke: sel ? 'var(--ink)' : n.ring ?? 'var(--panel)', strokeWidth: sel ? 3 : n.ring ? 2.5 : 1.2, opacity: dim ? 0.18 : 1, style: { cursor: 'pointer' },
-              onPointerDown: (e: React.PointerEvent) => down(e, n.id),
-              onClick: () => { if (!dragged.current) props.onNodeClick?.(n.id); },
+              fill: n.color, stroke: sel ? 'var(--ink)' : n.ring ?? 'var(--panel)', strokeWidth: sel ? 3 : n.ring ? 2.5 : 1.2, opacity: dim ? 0.18 : depth ? 0.55 + 0.45 * depth.near : 1, style: { cursor: 'pointer' },
+              onPointerDown: in3 ? undefined : (e: React.PointerEvent) => down(e, n.id),
+              onClick: () => { if (in3 || !dragged.current) props.onNodeClick?.(n.id); },
               onMouseEnter: () => setHover(n.id),
               onMouseMove: (e: React.MouseEvent) => showTip(e, n.tip ?? `<b>${esc(n.label)}</b><br>${degree(n)} connections`),
               onMouseLeave: () => { setHover(null); hideTip(); },
@@ -221,13 +244,14 @@ export default function NetworkView(props: {
               : <circle key={n.id} cx={p.x} cy={p.y} r={r} {...common} />;
           })}
           {labels.map((l) => {
-            const p = pos.get(l.id)!, to = at(l.id)!; // a label follows its node while it is dragged
+            const p = shown.get(l.id)!, to = at(l.id)!; // a label follows its node while it is dragged
             return <text key={'l' + l.id} x={l.x + to.x - p.x} y={l.y + to.y - p.y} textAnchor={l.anchor} fontSize={+fs.toFixed(2)} opacity={near(l.id) ? 1 : 0.15}
               style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{l.text}</text>;
           })}
         </g>
       </svg>
-      {!props.noHint && <div className="small muted">Point at a node to see its neighbours. Drag a node to move it, or the background to pan; zoom with the buttons or Ctrl/⌘ + scroll.</div>}
+      {in3 && <TurnButtons turn={turn} />}
+      {!props.noHint && <div className="small muted">{in3 ? 'Point at a node to see its neighbours. The 3D view has a force layout of its own; exports to other tools use the 2D one.' : 'Point at a node to see its neighbours. Drag a node to move it, or the background to pan; zoom with the buttons or Ctrl/⌘ + scroll.'}</div>}
     </div>
   );
 }

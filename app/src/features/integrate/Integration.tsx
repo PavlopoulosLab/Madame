@@ -13,7 +13,8 @@ import { median } from '../../lib/stats/stats';
 import { idOf, useTask } from '../../workers/useTask';
 import { correlationDistance, hclust, leaves } from '../../lib/stats/cluster';
 import type { Distance } from '../../lib/stats/diversity';
-import { About, Empty, Field, Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { Hint, About, Empty, Field, Figure, Seg, TAXON_COLORS, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { useMatrix } from '../../app/useMatrix';
 import { MatrixStatus, DistancePick } from '../explore/diversityControls';
 import { AddFiles, FileReport, useFocusResults, moveFocus } from './AddFiles';
@@ -33,11 +34,11 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
   const upload = async (f: File) => {
     setErr(''); setNote('');
     try {
-      const { layer: l, leftOut } = layerFromGrid(parseGrid(await f.text()), f.name.replace(/\.(tsv|csv|txt)$/i, ''), ctx.dsAll.samples);
+      const { layer: l, leftOut } = layerFromGrid(parseGrid(await readFile(f, 'grid')), f.name.replace(/\.(tsv|csv|txt|tab)$/i, ''), ctx.dsAll.samples);
       ctx.patchDataset({ ...ctx.dsAll, omics: [...layers, l] });
       setK(layers.length);
       if (leftOut.length) setNote(`${f.name}: ${leftOutNote(leftOut, 'they hold words or too few numbers')}`);
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) { setErr(fileMessage(f, e)); }
   };
   const remove = (i: number) => { setErr(''); setNote(''); ctx.patchDataset({ ...ctx.dsAll, omics: layers.filter((_, j) => j !== i) }); setK(0); };
 
@@ -57,7 +58,7 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
             <tbody>{layers.map((l, i) => <tr key={i}><td title={l.name}><b>{trunc(l.name, 60)}</b></td><td>{l.features.length}</td><td>{l.samples.length}</td><td><button type="button" className="link-btn" aria-label={`Remove ${l.name}`} onClick={(e) => { remove(i); moveFocus(e.currentTarget, layers.length > 1 ? 'td .link-btn' : 'input'); }}>Remove</button></td></tr>)}</tbody>
           </table></div>
         ) : <p className="lede">Link the microbes to metabolites, host genes, proteins, cytokines or clinical values measured on the same samples. You see which pairs go together, and whether the two tables agree overall.</p>}
-        <AddFiles title={layer ? 'Choose or drop another table' : 'Choose or drop a table'} single accept=".tsv,.csv,.txt" onFiles={([f]) => upload(f)}
+        <AddFiles title={layer ? 'Choose or drop another table' : 'Choose or drop a table'} single kind="grid" onFiles={([f]) => upload(f)}
           formats="TSV or CSV, with samples as rows or columns. Sample IDs must match the loaded data.">
           <button className="btn" onClick={() => ctx.loadDataset(multiOmicsExample())}>Load the 16S + metabolome example</button>
         </AddFiles>
@@ -191,7 +192,7 @@ function CorrHeatmap({ ctx, pairs, hits, taxon, features, fdr, method, controls 
   const W = ml + order.c.length * cell + 90, H = mt + order.r.length * cell + 10;
   return (
       <Figure title="Taxon–feature correlations" name="omics_correlation_heatmap"
-        subtitle={`${method === 'spearman' ? 'Spearman' : 'Pearson'} r for taxa and features with at least one association; a dot marks FDR < ${fdr}. Similar rows and columns stand together; click a row to select the taxon.`}
+        subtitle={<>{method === 'spearman' ? 'Spearman' : 'Pearson'} r for taxa and features with at least one association; a dot marks FDR &lt; {fdr}. <Hint>Similar rows and columns stand together; click a row to select the taxon.</Hint></>}
         tools={controls}
         onCsv={() => download('omics_correlations.tsv', toTsv(['taxon', 'feature', 'r', 'p', 'q', 'n'], [...pairs].sort((a, b) => a.p - b.p).map((p) => [taxon(p.taxon), features[p.feature], p.r, p.p, p.q, p.n])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Correlation heatmap" className={W > 1100 ? 'fixed' : ''} width={W > 1100 ? W : undefined} style={{ maxWidth: W * 1.1 }}>
@@ -309,7 +310,7 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
           </div>
         </div>
       </Figure>
-      <p className="small muted">Teal bars are taxa, violet bars features of the second table. Bars on the same side vary together. Choose how many to keep by stability, not by the best-looking plot.</p>
+      <p className="small muted">Teal bars are taxa, violet bars features of the second table. <Hint>Bars on the same side vary together. Choose how many to keep by stability, not by the best-looking plot.</Hint></p>
       <About><p>mixOmics-style sPLS in canonical mode (both tables centred and scaled; canonical deflation). Bars are loadings: variables loading with the same sign co-vary along the component. sPLS output matches mixOmics::spls (validated); choose keepX/keepY by stability, not by the best-looking plot.</p></About>
     </div>
   );

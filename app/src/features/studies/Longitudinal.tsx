@@ -1,5 +1,5 @@
 import { useTask, idOf } from '../../workers/useTask';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
@@ -16,9 +16,10 @@ import { useFocusResults } from '../integrate/AddFiles';
 import NoGroups from '../compare/NoGroups';
 import { levelName } from '../explore/names';
 import { download, toTsv } from '../../lib/io/export';
+import { offered } from '../../app/postponed';
 import { Interactions, Stability, TrajectoryClusters } from './CommunityDynamics';
 import { Mark, shapeClip } from '../explore/chart';
-import { About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 
 export default function Longitudinal({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
@@ -69,9 +70,9 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
             <TrajectoryClusters ctx={ctx} L={L} baseTime={baseTime} />
           </div>
           <div className="card"><Dynamics ctx={ctx} L={L} baseTime={baseTime} spec={spec} /></div>
-          <div className="grid2">
+          <div className={offered('glv') ? 'grid2' : undefined}>
             <Stability ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} />
-            <Interactions ctx={ctx} L={L} />
+            {offered('glv') && <Interactions ctx={ctx} L={L} />}
           </div>
         </>
       )}
@@ -204,7 +205,7 @@ function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
   const limits = mode === 'first' ? controlLimits(pts.map((p) => p.value)) : undefined;
   return (
     <Figure title={mode === 'baseline' ? 'Distance from baseline' : 'Volatility (first distances)'} name={`beta_over_time_${mode}`}
-      subtitle={mode === 'baseline' ? 'How far each subject has moved from its own start: up is disturbance, down is recovery.' : 'Distance between consecutive samples of a subject. Dashed lines are control limits: mean ± 2 SD (amber) and ± 3 SD (red), as in q2-longitudinal.'}
+      subtitle={mode === 'baseline' ? 'How far each subject has moved from its own start: up is disturbance, down is recovery.' : <>Distance between consecutive samples of a subject. <Hint>Dashed lines are control limits: mean ± 2 SD (amber) and ± 3 SD (red), as in q2-longitudinal.</Hint></>}
       tools={<><Seg value={mode} options={[{ value: 'baseline', label: 'From baseline' }, { value: 'first', label: 'Volatility' }]} onChange={setMode} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
       onCsv={() => download(`beta_${mode}.tsv`, toTsv(['subject', 'group', 'time', dist], pts.map((p) => [p.subject, p.group, p.time, p.value])))}>
       <TimeLines L={L} pts={pts} gcol={gcol} yLabel={`${dist} distance`} limits={limits} />
@@ -218,7 +219,8 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
   const [dist, setDist] = useState<Distance>('Aitchison');
   const matrix = useMatrix(ctx.div, dist);
   const [show, setShow] = useState<'subjects' | 'means'>('subjects');
-  const ord = useTask('ordination', () => matrix.data ? { D: matrix.data, k: 2 } : null, JSON.stringify([idOf(matrix.data), 2]), { cache: true });
+  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
+  const ord = useTask('ordination', () => matrix.data ? { D: matrix.data, k: 3 } : null, JSON.stringify([idOf(matrix.data), 3]), { cache: true });
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   if (!ord.data) return <><h2>Trajectories in ordination space</h2><p role="status">{ord.error || 'Computing principal coordinates…'}</p></>;
   const pc = ord.data;
@@ -228,30 +230,41 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
   const [x0, x1] = pad(xs), [y0, y1] = pad(ys);
   const x = lin(x0, x1, m.l, W - m.r), y = lin(y0, y1, H - m.b, m.t);
   const tScale = (t: number) => (L.times.indexOf(t) / Math.max(1, L.times.length - 1));
-  const centroids = L.groups.map((g) => ({ g, path: L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return js.length ? { t, cx: mean(js.map((j) => pc.coords[j][0])), cy: mean(js.map((j) => pc.coords[j][1])) } : null; }).filter(Boolean) as { t: number; cx: number; cy: number }[] }));
+  const centroids = L.groups.map((g) => ({ g, path: L.times.map((t) => { const js = L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples.filter((_, k) => s.times[k] === t)); return js.length ? { t, cx: mean(js.map((j) => pc.coords[j][0])), cy: mean(js.map((j) => pc.coords[j][1])), cz: mean(js.map((j) => pc.coords[j][2] ?? 0)) } : null; }).filter(Boolean) as { t: number; cx: number; cy: number; cz: number }[] }));
+  const has3 = pc.explained.length >= 3, in3 = dims === '3d' && has3;
+  const of = new Map(L.subjects.flatMap((s) => s.samples.map((j, k) => [j, { s, k }] as const)));
+  const sets = L.groups.map((g) => ({ name: g, color: gcol(g), idx: L.subjects.filter((s) => s.group === g).flatMap((s) => s.samples) }));
+  const markers = <defs>{L.groups.map((g, k) => <marker key={g} id={`arr${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill={gcol(g)} /></marker>)}</defs>;
+  const about = (s: LongStructure['subjects'][number]) => ({ onMouseMove: (e: MouseEvent) => showTip(e, `<b>${esc(s.id)}</b> (${esc(levelName(s.group))})<br>${s.times.map((t) => (L.numericTime ? t : esc(String(L.timeLabels[t])))).join(', ')}`), onMouseLeave: hideTip });
+  type At = (p: number[]) => { x: number; y: number };
+  const flat: At = (p) => ({ x: x(p[0]), y: y(p[1]) });
+  const lines = (at: At) => L.subjects.map((s) => <path key={s.id} d={'M' + s.samples.map((j) => { const p = at(pc.coords[j]); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join('L')} fill="none" stroke={gcol(s.group)} strokeOpacity={0.5} strokeWidth={1.3} markerEnd={`url(#arr${L.groups.indexOf(s.group)})`} {...about(s)} />);
+  const means = (at: At) => centroids.map(({ g, path }) => { const ps = path.map((c) => ({ ...at([c.cx, c.cy, c.cz]), t: c.t })); return (
+    <g key={g}>
+      <path d={'M' + ps.map((p) => `${p.x},${p.y}`).join('L')} fill="none" stroke={gcol(g)} strokeWidth={3} markerEnd={`url(#arr${L.groups.indexOf(g)})`} />
+      {ps.map((p) => <g key={p.t}><circle cx={p.x} cy={p.y} r={6} fill={gcol(g)} /><text x={p.x + 8} y={p.y - 6} fontSize={11.5} fontWeight={700} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{L.numericTime ? p.t : L.timeLabels[p.t]}</text></g>)}
+    </g>); });
   return (
     <Figure title="Trajectories in ordination space" name={`trajectories_${dist}`}
-      subtitle={<>PCoA ({dist}) of all samples. {show === 'subjects' ? 'Each line follows one subject through time (dot size grows with time).' : 'Group centroid at each time point, connected in time order.'}</>}
-      tools={<><Seg value={show} options={[{ value: 'subjects', label: 'Subjects' }, { value: 'means', label: 'Group centroids' }]} onChange={setShow} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
-      onCsv={() => download('trajectories.tsv', toTsv(['subject', 'group', 'time', 'PCo1', 'PCo2'], L.subjects.flatMap((s) => s.samples.map((j, k) => [s.id, s.group, s.times[k], pc.coords[j][0], pc.coords[j][1]]))))}>
+      subtitle={<>PCoA ({dist}) of all samples. {show === 'subjects' ? 'Each line follows one subject through time (dot size grows with time).' : 'Group centroid at each time point, connected in time order.'}{coverText(cover)}</>}
+      tools={<><Seg value={show} options={[{ value: 'subjects', label: 'Subjects' }, { value: 'means', label: 'Group centroids' }]} onChange={setShow} />{has3 && <DimsPick value={dims} onChange={setDims} />}<CoverPick value={cover} onChange={setCover} /><DistancePick ctx={ctx} value={dist} onChange={setDist} /></>}
+      onCsv={() => download('trajectories.tsv', toTsv(['subject', 'group', 'time', 'PCo1', 'PCo2', ...(has3 ? ['PCo3'] : [])], L.subjects.flatMap((s) => s.samples.map((j, k) => [s.id, s.group, s.times[k], ...pc.coords[j]]))))}>
+      {in3 ? <>
+        <Space3D label="PCoA trajectories in 3D" W={W} H={H} narrow={narrow} pts={pc.coords} axes={pc.explained.slice(0, 3).map((v, d) => `PCo${d + 1} (${(v * 100).toFixed(1)}%)`)} turn={turn} cover={cover} sets={sets}
+          under={(at) => <>{markers}{show === 'subjects' && lines(at)}</>}
+          dot={(j, p) => { const o = of.get(j); return o && show === 'subjects' ? <Mark key={j} ctx={ctx} group={o.s.group} shape={L.groups.indexOf(o.s.group)} x={p.x} y={p.y} r={(2 + 4 * tScale(o.s.times[o.k])) * p.k} fill={gcol(o.s.group)} fillOpacity={0.4 + 0.5 * p.near} {...about(o.s)} /> : null; }}
+          over={(at) => show === 'means' && means(at)} />
+        <TurnButtons turn={turn} />
+      </> :
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PCoA trajectories" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
-        <defs>{L.groups.map((g, k) => <marker key={g} id={`arr${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill={gcol(g)} /></marker>)}</defs>
+        {markers}
         {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{+t.toFixed(1)}</text></g>)}
         {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{+t.toFixed(1)}</text></g>)}
         <text x={(m.l + W) / 2} y={H - 6} textAnchor="middle" fontSize={12}>PCo1 ({(pc.explained[0] * 100).toFixed(1)}%)</text>
         <text transform={`translate(12,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCo2 ({(pc.explained[1] * 100).toFixed(1)}%)</text>
-        {show === 'subjects' ? L.subjects.map((s) => (
-          <g key={s.id} onMouseMove={(e) => showTip(e, `<b>${esc(s.id)}</b> (${esc(levelName(s.group))})<br>${s.times.map((t) => (L.numericTime ? t : esc(String(L.timeLabels[t])))).join(', ')}`)} onMouseLeave={hideTip}>
-            <path d={'M' + s.samples.map((j) => `${x(pc.coords[j][0]).toFixed(1)},${y(pc.coords[j][1]).toFixed(1)}`).join('L')} fill="none" stroke={gcol(s.group)} strokeOpacity={0.5} strokeWidth={1.3} markerEnd={`url(#arr${L.groups.indexOf(s.group)})`} />
-            {s.samples.map((j, k) => <Mark key={j} ctx={ctx} group={s.group} shape={L.groups.indexOf(s.group)} x={x(pc.coords[j][0])} y={y(pc.coords[j][1])} r={2 + 4 * tScale(s.times[k])} fill={gcol(s.group)} fillOpacity={0.75} />)}
-          </g>
-        )) : centroids.map(({ g, path }) => (
-          <g key={g}>
-            <path d={'M' + path.map((c) => `${x(c.cx)},${y(c.cy)}`).join('L')} fill="none" stroke={gcol(g)} strokeWidth={3} markerEnd={`url(#arr${L.groups.indexOf(g)})`} />
-            {path.map((c) => <g key={c.t}><circle cx={x(c.cx)} cy={y(c.cy)} r={6} fill={gcol(g)} /><text x={x(c.cx) + 8} y={y(c.cy) - 6} fontSize={11.5} fontWeight={700} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{L.numericTime ? c.t : L.timeLabels[c.t]}</text></g>)}
-          </g>
-        ))}
-      </svg>
+        <Covers kind={cover} frame={{ x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b }} sets={sets.map((s) => ({ ...s, pts: s.idx.map((j) => [x(pc.coords[j][0]), y(pc.coords[j][1])] as [number, number]) }))} />
+        {show === 'subjects' ? <>{lines(flat)}{L.subjects.flatMap((s) => s.samples.map((j, k) => <Mark key={j} ctx={ctx} group={s.group} shape={L.groups.indexOf(s.group)} x={x(pc.coords[j][0])} y={y(pc.coords[j][1])} r={2 + 4 * tScale(s.times[k])} fill={gcol(s.group)} fillOpacity={0.75} {...about(s)} />))}</> : means(flat)}
+      </svg>}
       <GroupLegend L={L} gcol={gcol} lines={false} marks />
     </Figure>
   );

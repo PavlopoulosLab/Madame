@@ -1,35 +1,44 @@
-// State of each step of the guided path, for the path of steps. "seen" means the user opened the step, not that
-// the analysis passed; "warn" marks something worth a look. Notes are one short fact each.
-import { worst, type DataCheck } from '../lib/core/checks';
+// State of each step of the guided path. Two things are kept apart: whether the step was opened ("visited"), and whether
+// a check was made and what it found ("badge"). A tick is given only to the input checks, which MADAME runs itself: having
+// opened a page never looks like having passed a check or finished an export. Notes are one short fact each.
+import { worst, type DataCheck, type StudyDesign } from '../lib/core/checks';
 import type { GroupId } from './navigation';
 
-export interface StepState { mark: 'todo' | 'seen' | 'warn'; note: string }
+export interface StepState { visited: boolean; badge?: 'warn' | 'passed'; note: string }
 export interface StepFacts {
   /** files chosen on the Load page but not loaded yet */
   waiting: number;
-  example: boolean; name: string; samples: number; visited: ReadonlySet<string>; checks: DataCheck[];
+  example: boolean; samples: number; visited: ReadonlySet<string>;
+  /** checks of the input files */
+  input: DataCheck[];
+  design: StudyDesign;
   /** "IBD vs Control", or '' when no comparison is possible */
   contrast: string;
   /** taxa that differ, once the tests have run */
   hits: number | null;
 }
+const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
 export function stepState(id: GroupId, f: StepFacts): StepState {
-  const seen = f.visited.has(id) ? 'seen' as const : 'todo' as const;
+  const visited = f.visited.has(id), stop = worst(f.input) === 'stop';
   switch (id) {
     case 'load':
-      if (f.waiting) return { mark: 'warn', note: `${f.waiting} ${f.waiting === 1 ? 'file' : 'files'} chosen, not loaded yet` };
-      return f.example ? { mark: 'todo', note: 'Example data, not yours' } : { mark: 'seen', note: `${f.samples} samples loaded` };
+      if (f.waiting) return { visited, badge: 'warn', note: `${f.waiting} ${f.waiting === 1 ? 'file' : 'files'} chosen, not loaded yet` };
+      return { visited, note: f.example ? 'Example data, not yours' : `${f.samples} samples loaded` };
     case 'check': {
-      const open = f.checks.filter((c) => c.level !== 'ok').length;
-      if (!open) return { mark: seen, note: f.visited.has(id) ? 'No problems found' : 'Samples, reads and groups' };
-      return { mark: 'warn', note: worst(f.checks) === 'stop' ? 'No sample left' : `${open} ${open === 1 ? 'thing' : 'things'} to look at` };
+      const open = f.input.filter((c) => c.level !== 'ok').length;
+      if (stop) return { visited, badge: 'warn', note: 'No sample left' };
+      if (open) return { visited, badge: 'warn', note: `Input: ${points(open)} to look at` };
+      if (f.design.level === 'warn') return { visited, badge: 'warn', note: `Input fine, design: ${points(f.design.points)}` };
+      return { visited, badge: 'passed', note: f.design.level === 'none' ? 'Input fine, design not assessed' : 'Input and design checked' };
     }
-    case 'explore': return { mark: seen, note: 'Who is there, how diverse' };
+    case 'explore': return { visited, note: 'Who is there, how diverse' };
     case 'compare':
-      if (!f.contrast) return { mark: 'warn', note: worst(f.checks) === 'stop' ? 'No sample left' : f.checks.some((c) => c.id === 'groups') ? 'Needs two groups' : 'Needs sample metadata' };
-      return { mark: seen, note: f.contrast + (f.hits !== null && f.visited.has(id) ? `: ${f.hits} ${f.hits === 1 ? 'taxon differs' : 'taxa differ'}` : '') };
-    case 'report': return { mark: seen, note: 'Methods, figures, tables' };
-    default: return { mark: seen, note: '' };
+      if (!f.contrast) return { visited, badge: 'warn', note: stop ? 'No sample left' : f.design.checks.length ? 'Needs two groups' : 'Needs sample metadata' };
+      return { visited, note: f.contrast + (f.hits !== null && visited ? `: ${f.hits} ${f.hits === 1 ? 'taxon differs' : 'taxa differ'}` : '') };
+    case 'report': return { visited, note: 'Methods, figures, tables' };
+    default: return { visited, note: '' };
   }
 }
+/** The state in words, for the accessible name of a step. */
+export const spoken = (s: StepState, current: boolean) => (s.visited && !current ? ', visited' : '') + (s.badge === 'warn' ? ', needs attention' : s.badge === 'passed' ? ', checks passed' : '');

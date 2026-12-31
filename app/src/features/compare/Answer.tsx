@@ -1,7 +1,7 @@
 // The answer first: how many taxa differ, which ones most, and what "differs" means here.
 import type { Ctx } from '../../app/context';
 import type { DARow } from '../../lib/methods/da';
-import { RowButton } from '../../ui';
+import { RowButton, Hint } from '../../ui';
 import DesignChecks from './Diagnostics';
 import { NAMED, answer, averagesDisagree, hitChange, rowsName, sides } from './wording';
 
@@ -18,6 +18,7 @@ export default function Answer({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         ? <>{design.d.samples.length} samples{design.d.dropped ? ` (${design.d.dropped} left out for missing values)` : ''}, model <code>{design.d.formula}</code>, {tested}{contrast.numeric && st.design?.standardise ? '; changes are per standard deviation' : ''}.</>
         : <>{idxB.length} {contrast.b} and {idxA.length} {contrast.a} samples, {tested}. For covariates, a numeric variable or paired samples, <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>use a design formula</button>.</>}
         {st.normalisation === 'absolute' && <> These tests compare relative abundances, not amounts. <button type="button" className="link-btn" onClick={() => ctx.goto('absolute')}>See the changes in amount</button></>}</p>
+      <DesignChecks ctx={ctx} />
       {named.length > 0
         ? <div className="da-sides">
           <Side ctx={ctx} title={side.up} rows={a.up} dir="up" />
@@ -25,9 +26,8 @@ export default function Answer({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         </div>
         : <p>This does not show that nothing changes: small differences, or few samples, can stay below the cut-off. The table below ranks everything by evidence.</p>}
       {against.length > 0 && <p className="small muted">{against.map((r) => r.taxon).join(', ')}: the average share moves the other way. A few samples can dominate an average{design ? ', and the model also adjusts for the covariates' : ''}; trust the methods, and look at the samples.</p>}
-      <p>{a.rule} {methods.length > 1 && 'The rule is exploratory: it does not guarantee a false discovery rate. '}No method can rule out confounding.</p>
-      <DesignChecks ctx={ctx} />
-      <div className="row">
+      <div className="row da-rule">
+        <p>{methods.length > 1 ? 'An exploratory rule: it does not guarantee a false discovery rate. ' : ''}No method can rule out confounding. <Hint label="When a taxon is listed">{a.rule}</Hint></p>
         <button className="btn small" onClick={() => ctx.goto('enrichment')}>Compare with published signatures</button>
         <button className="btn small" onClick={() => ctx.goto('code')}>Methods &amp; exports</button>
       </div>

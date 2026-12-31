@@ -1,5 +1,6 @@
 // One analysis request, from the raw body to the finished reply. Runs inside the analysis worker (see pool.ts), so a
 // slow or oversized table never holds up the other requests.
+import { checkFile } from '../src/lib/core/files';
 import { ApiError, alpha, beta, buildContext, composition, differential, heatTree, report, summary, toTsvTable, type AnalysisInput, type Context } from './analysis';
 
 export interface AnalysisRequest { name: string; contentType: string; query: string; body: Uint8Array }
@@ -40,7 +41,13 @@ function readInput(buf: Buffer, ct: string, query: URLSearchParams): AnalysisInp
   let input: AnalysisInput = {};
   if (/multipart\/form-data/i.test(ct)) {
     const f = parseMultipart(buf, ct);
-    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, relativeInput: f.relativeInput ? measurement(f.relativeInput.value) : false, example: f.example?.value === 'true' };
+    // the same rule as in the app; text sent without a file name ("-" when curl reads a pipe) is judged by its contents alone
+    for (const k of ['table', 'taxonomy', 'metadata'] as const) {
+      if (!f[k]?.value) continue;
+      const name = f[k].filename, problem = checkFile(name && name !== '-' ? name : `${k}${/^\s*\{/.test(f[k].value) ? '.json' : '.tsv'}`, f[k].value, k);
+      if (problem) throw new ApiError(400, `${name || k}: ${problem.text}`);
+    }
+    input = { table: f.table?.value, tableName: f.table?.filename, taxonomy: f.taxonomy?.value, metadata: f.metadata?.value, relativeInput: f.relativeInput ? measurement(f.relativeInput.value) : false, measure: f.measure?.value as AnalysisInput['measure'], example: f.example?.value === 'true' };
     const settings: Record<string, unknown> = {};
     if (f.settings?.value) { try { const value=JSON.parse(f.settings.value); if(!value || typeof value!=='object' || Array.isArray(value)) throw Error(); Object.assign(settings,value); } catch { throw new ApiError(400, 'settings must be JSON'); } }
     for (const k of SETTING_KEYS) if (f[k]) settings[k] = f[k].value;
@@ -56,7 +63,7 @@ function readInput(buf: Buffer, ct: string, query: URLSearchParams): AnalysisInp
       for (const k of ['table', 'tableName', 'taxonomy', 'metadata']) if (j[k] != null && typeof j[k] !== 'string') throw new ApiError(400, `${k} must be text.`);
       // a raw BIOM 1.0 JSON body is also accepted as the table itself
       if (j.rows && j.columns && j.data) input = { table: text, tableName: 'table.biom' };
-      else input = { table: j.table, relativeInput: j.relativeInput === true, tableName: j.tableName, taxonomy: j.taxonomy, metadata: j.metadata, example: !!j.example, settings: j.settings || {} };
+      else input = { table: j.table, relativeInput: j.relativeInput === true, measure: j.measure, tableName: j.tableName, taxonomy: j.taxonomy, metadata: j.metadata, example: !!j.example, settings: j.settings || {} };
     } else {
       input = { table: text, tableName: 'table.tsv' }; // raw TSV/CSV body
     }
@@ -66,6 +73,8 @@ function readInput(buf: Buffer, ct: string, query: URLSearchParams): AnalysisInp
   for (const k of SETTING_KEYS) { const v = query.get(k); if (v !== null) (input.settings as Record<string, unknown>)[k] = v; }
   const relative = query.get('relativeInput');
   if (relative !== null) input.relativeInput = measurement(relative);
+  const measure = query.get('measure');
+  if (measure !== null) input.measure = measure as AnalysisInput['measure'];
   if (query.get('example') === 'true') input.example = true;
   return input;
 }

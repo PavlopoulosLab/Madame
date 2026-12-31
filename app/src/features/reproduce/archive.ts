@@ -63,8 +63,8 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
   }
   const bytes = await makeArchive(files,{
     format: 1, created:session.created, version: __APP_VERSION__, revision: __REVISION__,
-    browser: navigator.userAgent, comparison:ctx.contrast.title, relativeInput:!!proc.isRelative,
-    agreement: {exploratory:true, minimumVotes: Math.max(2,Math.ceil(ctx.methods.length/2)), enabled:ctx.methods.length>1},
+    browser: navigator.userAgent, comparison:ctx.contrast.title, relativeInput:!!proc.isRelative, measure:proc.measure,
+    agreement: {exploratory:true, rule:'called up when votes up >= minimumVotes, votes up > votes down and the median effect > 0; called down in the mirrored case; a method votes when its adjusted P is below the FDR threshold', minimumVotes: Math.max(2,Math.ceil(ctx.methods.length/2)), enabled:ctx.methods.length>1},
     design:ctx.design?.d.formula, differentialIncluded:!!da, seeds:{
       rarefaction:st.normalisation === 'rarefy' && !proc.isRelative ? 42 : null,
       aldexLike:da?.[0]?.methods.aldex || da?.[0]?.methods.aldex_glm ? 11 : null

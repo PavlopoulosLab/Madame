@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { harmonise, leftOutNames, metaAnalyse, pooledMatrix, studyEffects, type EffectKind, type MetaRow, type Study, type StudyEffects } from '../../lib/methods/meta';
+import { harmonise, leftOutNames, metaAnalyse, pooledMatrix, studyEffects, type EffectKind, type MetaRow, type PoolTest, type Study, type StudyEffects } from '../../lib/methods/meta';
+import { predictionInterval } from '../../lib/methods/explorers';
 import { moveFocus, useFocusResults } from '../integrate/AddFiles';
 import { Replication } from '../review/Profiles';
 import { cohortDataset, COHORT_COUNT } from '../../data/multicohort';
 import { isMissing } from '../../lib/core/missing';
 import { categoricalFields, rankLabel } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Empty, Field, Figure, GROUP_COLORS, RowButton, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { About, Empty, Field, Figure, GROUP_COLORS, Hint, RowButton, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, useRowCap, PHONE_W, phoneName, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 let nextId = 1;
@@ -17,6 +18,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
   const { studies, setStudies, st } = ctx;
   const [kind, setKind] = useState<EffectKind>('linda');
   const [method, setMethod] = useState<'REML' | 'DL'>('REML');
+  const [test, setTest] = useState<PoolTest>('z');
   const [minStudies, setMinStudies] = useState(2);
   const [minPrev, setMinPrev] = useState(0.1);
   const [picked, setPicked] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
 
   const ready = studies.filter((s) => { const l = levelsOf(s.ds, s.field); return l.includes(s.a) && l.includes(s.b) && s.a !== s.b; });
   const eff = useMemo(() => ready.map((s) => studyEffects(s, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)), [studies, st, kind]);
-  const rows = useMemo(() => (eff.length >= 2 ? metaAnalyse(eff, st.rank, method, Math.min(minStudies, eff.length), minPrev) : []), [eff, method, minStudies, minPrev, st.rank]);
+  const rows = useMemo(() => (eff.length >= 2 ? metaAnalyse(eff, st.rank, method, Math.min(minStudies, eff.length), minPrev, test) : []), [eff, method, test, minStudies, minPrev, st.rank]);
   const sig = rows.filter((r) => r.q < st.alpha);
   // studies without a taxonomy have features, not taxa at a rank
   const ranked = eff.findIndex((e) => !e.proc.unranked);
@@ -51,9 +53,11 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           <div className="fields">
             <Field label="Effect in each study" hint="LinDA-corrected removes each study's compositional bias before pooling (recommended)"><select value={kind} onChange={(e) => setKind(e.target.value as EffectKind)}><option value="linda">LinDA-corrected</option><option value="clr">CLR difference</option></select></Field>
             <Field label="Between-study variance"><select value={method} onChange={(e) => setMethod(e.target.value as 'REML' | 'DL')}><option value="REML">REML</option><option value="DL">DerSimonian–Laird</option></select></Field>
+            <Field label="Test of the pooled effect"><select value={test} onChange={(e) => setTest(e.target.value as PoolTest)}><option value="z">z-test</option><option value="knha">Hartung–Knapp</option></select></Field>
             <Field label={`Taxa in ≥ ${Math.min(minStudies, eff.length)} studies`}><input type="range" min={2} max={eff.length} value={Math.min(minStudies, eff.length)} onChange={(e) => setMinStudies(+e.target.value)} /></Field>
             <Field label={`In ≥ ${Math.round(minPrev * 100)}% of a study's samples`}><input type="range" min={0} max={0.5} step={0.05} value={minPrev} onChange={(e) => setMinPrev(+e.target.value)} /></Field>
           </div>
+          {test === 'z' && eff.length < 10 && <p className="small">Fewer than 10 studies: the Hartung–Knapp test is recommended. <Hint label="About the Hartung–Knapp test">With few studies that differ, the z-test gives too many false positives. Hartung–Knapp scales the standard error by the observed spread and uses a t distribution with k − 1 degrees of freedom. With two or three studies it finds little. If the effects are very similar, its P can be smaller than that of the z-test.</Hint></p>}
           {pickedRow ? (
             <div className="grid2" style={{ marginTop: 22 }}>
               <div><SummaryForest ctx={ctx} rows={rows} picked={pickedRow.taxon} onPick={setPicked} /></div>
@@ -68,7 +72,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
             <div className="stat"><b>{eff.length}</b><span>studies, {eff.reduce((a, e) => a + e.nA + e.nB, 0)} samples compared</span></div>
           </div>
           <About>
-            <p>Each estimate requires at least two observations per group. Leave-one-out requires three contributing studies and checks direction and raw P &lt; 0.05.</p>
+            <p>Each estimate requires at least two observations per group. Leave-one-out requires three contributing studies and checks direction and raw P &lt; 0.05, with the test chosen above.</p>
           </About>
         </div>
       )}
@@ -114,7 +118,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           <div className="card"><StudyHeatmap ctx={ctx} rows={rows} studies={names} onPick={setPicked} /></div>
           <div className="card"><BatchCheck eff={eff} rows={rows} /></div>
           <Replication rows={rows} names={names} pick={setPicked} />
-          <div className="card"><MetaTable ctx={ctx} rows={rows} level={level} eff={eff} method={method} kind={kind} onPick={setPicked} /></div>
+          <div className="card"><MetaTable ctx={ctx} rows={rows} level={level} eff={eff} method={method} test={test} kind={kind} minStudies={Math.min(minStudies, eff.length)} minPrev={minPrev} onPick={setPicked} /></div>
           <MatchedNames eff={eff} rank={st.rank} rows={rows} />
         </>
       )}
@@ -264,6 +268,7 @@ function BatchCheck({ eff, rows }: { eff: StudyEffects[]; rows: MetaRow[] }) {
     const perms = n > 250 ? 99 : 199;
     return { D, perms, labels: pm };
   }, [eff, rows]);
+  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
   const task = useTask('metaPermanova', () => ({ D: prep.D, study: prep.labels.study, condition: prep.labels.condition, perms: prep.perms }), String(idOf(prep)));
   if (!task.data) return <><h2>Do samples group by study or by condition?</h2><Pending task={task} label="PCoA and PERMANOVA across studies" /></>;
   const res = { ...task.data, labels: prep.labels };
@@ -271,22 +276,30 @@ function BatchCheck({ eff, rows }: { eff: StudyEffects[]; rows: MetaRow[] }) {
   const xs = res.pc.coords.map((c) => c[0]), ys = res.pc.coords.map((c) => c[1]);
   const x = lin(Math.min(...xs), Math.max(...xs), m.l, W - m.r), y = lin(Math.min(...ys), Math.max(...ys), H - m.b, m.t);
   const studies = [...new Set(res.labels.study)];
+  const has3 = res.pc.explained.length >= 3;
+  const color = (j: number) => GROUP_COLORS[studies.indexOf(res.labels.study[j]) % GROUP_COLORS.length];
+  const mark = (j: number, px: number, py: number, k: number, opacity: number) => res.labels.condition[j] === 'reference'
+    ? <circle key={j} cx={px} cy={py} r={3.6 * k} fill={color(j)} fillOpacity={opacity} />
+    : <path key={j} d={`M${px},${py - 4.5 * k}l${4 * k},${7.5 * k}h${-8 * k}z`} fill={color(j)} fillOpacity={opacity} />;
+  const sets = studies.map((s, i) => ({ name: s, color: GROUP_COLORS[i % GROUP_COLORS.length], idx: res.labels.study.flatMap((v, j) => (v === s ? [j] : [])) }));
   const ratio = res.study.R2 / Math.max(1e-9, res.cond.R2);
   const share = (t: { R2: number; p: number }) => (Number.isNaN(t.p) ? 'cannot be computed (identical profiles or no replicates)' : <><b>{(t.R2 * 100).toFixed(1)}%</b> (p {fmtP(t.p)})</>);
   return (
     <div className="split">
     <Figure title="Do samples group by study or by condition?" name="meta_batch"
-      subtitle={<>PCoA of all samples (Bray–Curtis on the harmonised taxa). Circles are the reference group, triangles the compared one.</>}>
+      subtitle={<>PCoA of all samples (Bray–Curtis on the harmonised taxa). Circles are the reference group, triangles the compared one.{cover !== 'none' && ' An area is one study.'}{coverText(cover)}</>}
+      tools={<>{has3 && <DimsPick value={dims} onChange={setDims} />}<CoverPick value={cover} onChange={setCover} /></>}>
+      {dims === '3d' && has3 ? <>
+        <Space3D label="Batch check PCoA in 3D" W={W} H={H} narrow={narrow} pts={res.pc.coords} axes={res.pc.explained.slice(0, 3).map((v, d) => `PCo${d + 1} (${(v * 100).toFixed(1)}%)`)} turn={turn} cover={cover} sets={sets}
+          dot={(j, p) => mark(j, p.x, p.y, p.k, 0.4 + 0.5 * p.near)} />
+        <TurnButtons turn={turn} />
+      </> :
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Batch check PCoA" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
-        {res.pc.coords.map((c, j) => {
-          const col = GROUP_COLORS[studies.indexOf(res.labels.study[j]) % GROUP_COLORS.length];
-          return res.labels.condition[j] === 'reference'
-            ? <circle key={j} cx={x(c[0])} cy={y(c[1])} r={3.6} fill={col} fillOpacity={0.7} />
-            : <path key={j} d={`M${x(c[0])},${y(c[1]) - 4.5}l4,7.5h-8z`} fill={col} fillOpacity={0.85} />;
-        })}
+        <Covers kind={cover} frame={{ x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b }} sets={sets.map((s) => ({ ...s, pts: s.idx.map((j) => [x(res.pc.coords[j][0]), y(res.pc.coords[j][1])] as [number, number]) }))} />
+        {res.pc.coords.map((c, j) => mark(j, x(c[0]), y(c[1]), 1, 0.75))}
         <text x={(m.l + W) / 2} y={H - 6} textAnchor="middle" fontSize={11}>PCo1 ({(res.pc.explained[0] * 100).toFixed(1)}%)</text>
         <text transform={`translate(14,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}>PCo2 ({(res.pc.explained[1] * 100).toFixed(1)}%)</text>
-      </svg>
+      </svg>}
     </Figure>
       <div>
         <p>Variation explained (PERMANOVA): study {share(res.study)}, condition {share(res.cond)}.{ratio > 2 ? ' Study effects dominate: pool per-study effect sizes (as here) rather than raw abundances.' : ''}</p>
@@ -296,11 +309,11 @@ function BatchCheck({ eff, rows }: { eff: StudyEffects[]; rows: MetaRow[] }) {
   );
 }
 
-function MetaTable({ ctx, rows, level, eff, method, kind, onPick }: { ctx: Ctx; rows: MetaRow[]; level: string; eff: StudyEffects[]; method: string; kind: string; onPick: (t: string) => void }) {
+function MetaTable({ ctx, rows, level, eff, method, test, kind, minStudies, minPrev, onPick }: { ctx: Ctx; rows: MetaRow[]; level: string; eff: StudyEffects[]; method: string; test: PoolTest; kind: string; minStudies: number; minPrev: number; onPick: (t: string) => void }) {
   const sig = rows.filter((r) => r.q < ctx.st.alpha);
   const studies = eff.map((e) => e.study);
   const table = useRowCap(rows, { keep: (r) => ctx.selected.has(r.taxon) });
-  const methodsText = `Per-study differential abundance (${kind === 'linda' ? 'difference of mean CLR, corrected for compositional bias as in LinDA' : 'difference of mean CLR'}, log2 scale, Welch standard errors) was estimated for each of ${studies.length} studies at ${level} level. Taxa were matched across studies by harmonised names and meta-analysed when present in ≥ 2 studies with a random-effects model (${method === 'REML' ? 'restricted maximum likelihood' : 'DerSimonian–Laird'} estimate of τ², z-test; as metafor::rma). P-values were adjusted with Benjamini–Hochberg; heterogeneity was summarised by Cochran's Q, I² and τ², and robustness by leave-one-study-out analysis. ${sig.length} of ${rows.length} taxa were significant at FDR < ${ctx.st.alpha} (${sig.filter((r) => r.robust).length} robust to omitting any single study).`;
+  const methodsText = `Per-study differential abundance (${kind === 'linda' ? 'difference of mean CLR, corrected for compositional bias as in LinDA' : 'difference of mean CLR'}, log2 scale, Welch standard errors) was estimated for each of ${studies.length} studies at ${level} level. Taxa were matched across studies by harmonised names and meta-analysed when present in ≥ ${minStudies} studies${minPrev > 0 ? ` (each time in ≥ ${Math.round(minPrev * 100)}% of the compared samples)` : ''}, with a random-effects model (${method === 'REML' ? 'restricted maximum likelihood' : 'DerSimonian–Laird'} estimate of τ², ${test === 'knha' ? 'Hartung–Knapp–Sidik–Jonkman standard errors, t-test with k − 1 degrees of freedom; as metafor::rma with test = "knha"' : 'z-test; as metafor::rma'}). P-values were adjusted with Benjamini–Hochberg; heterogeneity was summarised by Cochran's Q, I², τ² and, for taxa in at least three studies, a 95% prediction interval (t distribution with k − 2 degrees of freedom), and robustness by leave-one-study-out analysis. ${sig.length} of ${rows.length} taxa were significant at FDR < ${ctx.st.alpha} (${sig.filter((r) => r.robust).length} robust to omitting any single study).`;
   return (
     <>
       <div className="figure-head">
@@ -308,18 +321,19 @@ function MetaTable({ ctx, rows, level, eff, method, kind, onPick }: { ctx: Ctx; 
         <div className="figure-tools">
           <button className="btn small" onClick={() => ctx.setSelected(new Set(sig.map((r) => r.taxon)))}>Select significant ({sig.length})</button>
           <button className="btn small" onClick={() => navigator.clipboard?.writeText(methodsText)}>Copy methods text</button>
-          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'SE', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, usedNames(r, eff).join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], r.fit.se, r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust===null?'NA':r.robust ? 'yes' : 'no', ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
+          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'PI_low', 'PI_high', 'SE', 'test', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, usedNames(r, eff).join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], ...(predictionInterval(r.fit) ?? ['NA', 'NA']), r.fit.se, r.fit.test === 'knha' ? `Hartung-Knapp t(${r.k - 1})` : 'z', r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust===null?'NA':r.robust ? 'yes' : 'no', ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
         </div>
       </div>
       <div className="scroll">
         <table className="data" {...table.nosort}>
-          <thead><tr><th>Taxon</th><th>Studies</th><th>Pooled log2FC [95% CI]</th><th>p</th><th>FDR</th><th>I²</th><th>τ²</th><th>Same sign</th><th>Holds without any one study</th></tr></thead>
+          <thead><tr><th>Taxon</th><th>Studies</th><th>Pooled log2FC [95% CI]</th><th title="Where the effect in a new, similar study is expected">95% prediction interval</th><th>p</th><th>FDR</th><th>I²</th><th>τ²</th><th>Same sign</th><th>Holds without any one study</th></tr></thead>
           <tbody>{table.shown.map((r) => {
-            const names = usedNames(r, eff);
+            const names = usedNames(r, eff), pi = predictionInterval(r.fit);
             return <tr key={r.taxon} className={ctx.selected.has(r.taxon) ? 'sel' : ''} onClick={() => onPick(r.taxon)} style={{ cursor: 'pointer' }}>
               <td title={names.join(', ')}><RowButton onClick={() => onPick(r.taxon)}><b>{trunc(r.taxon, 32)}</b></RowButton>{names.length > 1 && <span className="muted small"> ({names.length} names)</span>}</td>
               <td>{r.k}</td>
               <td style={{ color: r.fit.est > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.fit.est.toFixed(2)} [{r.fit.ci[0].toFixed(2)}, {r.fit.ci[1].toFixed(2)}]</td>
+              <td>{pi ? `${pi[0].toFixed(2)} to ${pi[1].toFixed(2)}` : <span className="muted">needs 3 studies</span>}</td>
               <td>{fmtP(r.fit.p)}</td><td style={{ fontWeight: r.q < ctx.st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td>
               <td style={{ color: r.fit.I2 > 50 ? 'var(--amber-ink)' : undefined }}>{r.fit.I2.toFixed(0)}%</td><td>{r.fit.tau2.toFixed(3)}</td>
               <td>{r.consistent} of {r.k}</td><td>{r.robust === null ? 'not assessed' : r.robust ? 'yes' : 'no'}</td>

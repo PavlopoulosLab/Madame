@@ -52,7 +52,7 @@ export function answer({ da, methods, ds, proc, st, contrast }: AnswerInput): An
       : `${n} of ${all} ${n === 1 ? 'differs' : 'differ'} between ${contrast.b} and ${contrast.a}`;
   const rule = single
     ? `Only one method fits this design, so a ${rowsNoun(ds, proc, 1)} is listed when the ${methods[0].name} finds it (FDR below ${st.alpha}); no second method confirms it.`
-    : `A ${rowsNoun(ds, proc, 1)} is listed when at least ${votes} of ${methods.length} methods find it (FDR below ${st.alpha} in each) and agree on the direction.`;
+    : `A ${rowsNoun(ds, proc, 1)} is listed when at least ${votes} of ${methods.length} methods find it (FDR below ${st.alpha} in each) in the same direction, more than find the opposite, and the median change points that way.`;
   return { headline, rule, up, down };
 }
 

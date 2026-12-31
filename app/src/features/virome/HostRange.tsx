@@ -6,7 +6,7 @@ import { hostsOf } from '../../lib/core/virome';
 import { download, toTsv } from '../../lib/io/export';
 import { barberQ } from '../../lib/stats/bipartiteNet';
 import { idOf, useTask } from '../../workers/useTask';
-import { About, Empty, Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, showTip, trunc, Pending, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, showTip, trunc, Pending, PHONE_W, useNarrow } from '../../ui';
 
 export default function HostRange({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
@@ -44,7 +44,7 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
     <div className="card">
       <div className="split">
       <Figure title="Phage–host network structure" name="phage_host_structure"
-        subtitle={<>{mat.rows.length} vOTUs × {mat.cols.length} host {r === 5 ? 'genera' : 'families'}, {res.links} links. Each row is a vOTU, each column a host; coloured cells = links inside a module, dark = links between modules.</>}
+        subtitle={<>{mat.rows.length} vOTUs × {mat.cols.length} host {r === 5 ? 'genera' : 'families'}, {res.links} links. <Hint label="Reading the plot">Each row is a vOTU, each column a host; coloured cells = links inside a module, dark = links between modules.</Hint></>}
         tools={<>
           <Seg value={level} options={[{ value: '5', label: 'Host genus' }, { value: '4', label: 'Host family' }]} onChange={setLevel} />
           <button className="btn small" onClick={busy ? nullsTask.cancel : nullsTask.run}>{busy ? 'Cancel' : nl ? 'Re-run null models' : 'Test against null models'}</button>

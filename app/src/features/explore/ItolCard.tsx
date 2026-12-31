@@ -69,7 +69,7 @@ export default function ItolCard({ ctx }: { ctx: Ctx }) {
   }, [src, ds, proc, st.rank, st.groupA, st.groupB, levels, groups, da, st.alpha, ctx.palette]);
 
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <div className="figure-head">
         <div>
           <h2>Export the tree to iTOL</h2>

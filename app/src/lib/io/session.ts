@@ -2,7 +2,7 @@
 // settings, the selection, taxon lists, palette, and each figure's style and colours. The file stays on the user's
 // computer; nothing is uploaded.
 import { checkFields, checkSettings } from '../core/settings';
-import type { Dataset, DatasetRef, Settings } from '../core/types';
+import { MEASURES, type Dataset, type DatasetRef, type Settings } from '../core/types';
 import type { SharedList } from './share';
 
 export interface SavedBranch { name: string; settings: Settings; summary: string }
@@ -88,6 +88,7 @@ export function parseSession(text: string): SessionFile {
   if (!d.counts.every((r) => r.every((v) => Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
   if (new Set(d.samples).size !== d.samples.length || d.samples.some(s=>!s.trim())) throw damaged('sample names must be distinct and nonempty');
   if (d.isRelative !== undefined && typeof d.isRelative !== 'boolean') throw damaged('invalid measurement type');
+  if (d.measure !== undefined && !(Object.keys(MEASURES).includes(d.measure) && (d.measure === 'counts') === !d.isRelative)) throw damaged('invalid measurement type');
   if (d.counts.some(r=>r.some(v=>v<0))) throw damaged('negative abundances');
   const fractional = d.counts.some(r=>r.some(v=>!Number.isInteger(v)));
   if (d.isRelative === false && fractional) throw damaged('fractional values cannot be restored as raw counts');
@@ -106,7 +107,7 @@ export function parseSession(text: string): SessionFile {
     taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: d.isRelative ?? fractional, ref: cleanRef(d.ref),
   };
   delete j.dataset.hostOf; // never part of a saved file (see buildSession)
-  checkSettings(j.settings, j.dataset.isRelative);
+  checkSettings(j.settings, j.dataset);
   checkFields(j.dataset, j.settings);
   if (j.snapshots !== undefined) {
     if (!Array.isArray(j.snapshots) || j.snapshots.length > 20) throw damaged('invalid branch list');
@@ -115,7 +116,7 @@ export function parseSession(text: string): SessionFile {
       if (!branch || typeof branch.name !== 'string' || !branch.name.trim() ||
           names.has(branch.name.trim()) || typeof branch.summary !== 'string') throw damaged('invalid branch');
       names.add(branch.name.trim());
-      checkSettings(branch.settings, j.dataset.isRelative);
+      checkSettings(branch.settings, j.dataset);
       checkFields(j.dataset, branch.settings);
     }
   }

@@ -8,6 +8,7 @@ export const VIEW_TOOLS: Record<string, string[]> = {
   composition: ['krona'],
   krona: ['krona'],
   diversity: ['phyloseq'],
+  beta: ['phyloseq'],
   enrichment: ['bugsigdb'],
   ml: ['siamcat'],
   network: ['norma', 'arena3d', 'cytoscape'],

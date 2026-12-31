@@ -115,7 +115,7 @@ export function parseFunctional(g: Grid, name: string, maxCells?: number): Datas
       add(featureRow(id, label), vals);
     }
     if (skipped) ds.notes.push('UNMAPPED / UNINTEGRATED rows were left out of the function table.');
-    if (strat) ds.notes.push(`HUMAnN stratified rows: ${strat.toLocaleString('en')} function × taxon contributions kept for Pathways & genes.`);
+    if (strat) ds.notes.push(`HUMAnN stratified rows: ${strat.toLocaleString('en')} function × taxon contributions kept for Functional profiles.`);
   }
   if (contribTaxa.size) ds.contrib = { taxa: [...contribTaxa.keys()], samples: [...ds.samples], rows };
   const types = [...new Set(ds.features.map((f) => ds.taxonomy[f][0]))];

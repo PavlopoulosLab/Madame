@@ -1,0 +1,24 @@
+Power of one taxon at a fixed level against power.t.test(strict = TRUE), 1440 cases
+  before max |difference| 0.93, mean difference 0.0345
+  after  max |difference| 0.00017, mean difference -7.52e-07
+  before minus reference by n (largest, mean):
+    n =   2: 0.891 0.105
+    n =   3: 0.928 0.097
+    n =   5: 0.673 0.066
+    n =   8: 0.440 0.042
+    n =  10: 0.339 0.034
+    n =  15: 0.186 0.024
+    n =  20: 0.165 0.019
+    n =  30: 0.107 0.013
+    n =  50: 0.062 0.008
+    n = 100: 0.030 0.004
+    n = 200: 0.015 0.002
+    n = 300: 0.010 0.001
+Sample size per group, 240 cases
+  after: identical in 240 
+  before: identical in 0 ; reference minus before: 1 x58, 2 x111, 3 x28, 4 x43 
+Unequal groups, SD 1, fold change 2, level 0.005: exact noncentral t power, then with the mean size (before) and the harmonic mean (after)
+   88 and  53: 0.869, 0.892 (n = 70), 0.867 (n = 66)
+   56 and 175: 0.952, 0.992 (n = 116), 0.951 (n = 85)
+   20 and  60: 0.425, 0.585 (n = 40), 0.416 (n = 30)
+   10 and  90: 0.221, 0.722 (n = 50), 0.199 (n = 18)

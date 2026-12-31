@@ -1,3 +1,4 @@
+import { direction } from '../../lib/methods/da';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import type { NetworkOptions, Variant } from '../../lib/methods/explorers';
@@ -42,7 +43,7 @@ export function Robustness({ ctx }: { ctx: Ctx }) {
         if (metric === 'consensus') return row;
         const t = row.methods[metric];
         if (!Number.isFinite(t?.q)) return null;
-        return { effect: t.effect, call: t.q < st.alpha && t.effect !== 0 ? (t.effect > 0 ? 'up' : 'down') : 'ns' };
+        return { effect: t.effect, call: t.q < st.alpha && direction(t) ? (direction(t) > 0 ? 'up' : 'down') : 'ns' };
       });
       const up = cells.filter((c) => c?.call === 'up').length, down = cells.filter((c) => c?.call === 'down').length;
       return { key, name, cells, up, down, support: Math.max(up, down) };

@@ -13,12 +13,12 @@ test('skip link, next step and menu keep the focus in the page', async ({ page }
   await next(page, 'Explore').press('Enter');
   await expect(page).toHaveURL(/#composition$/);
   await expect(main).toBeFocused();
-  // More analyses opens under its button, takes the focus, and gives it back on Escape
-  const more = page.getByRole('button', { name: 'More analyses' });
+  // Advanced analyses opens under its button, takes the focus, and gives it back on Escape
+  const more = page.getByRole('button', { name: 'Advanced analyses' });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.press('Enter');
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('region', { name: 'Networks & sources' }).getByRole('button', { name: /^Networks/ })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Community ecology' }).getByRole('button', { name: /^Networks/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).toBeFocused();
@@ -95,27 +95,20 @@ test('network: sliders reuse the SparCC matrices, and a pair is selected by keyb
   await expect(pair).toBeFocused();
 });
 
-test('matching CRISPR spacers starts and ends with the focus on its button', async ({ page }) => {
-  await page.goto('/#crispr');
-  await page.getByRole('button', { name: 'Load the simulated example' }).click();
-  const match = page.getByRole('button', { name: /^Match .* spacers to/ });
-  await match.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Immunity network' })).toBeVisible({ timeout: 20000 });
-  await expect(match).toBeFocused();
-});
-
 test('a trained prediction and its seed are still there after another page', async ({ page }) => {
   await page.goto('/#ml');
+  await page.locator('summary', { hasText: 'Model settings' }).press('Enter');
   const seed = page.getByRole('spinbutton', { name: 'Random seed' });
   await seed.fill('7');
   await seed.press('Enter');
   const train = page.getByRole('button', { name: 'Train and evaluate', exact: true });
   await train.press('Enter');
-  await expect(page.getByText(/approximate DeLong/).first()).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText(/approximate 95% interval/).first()).toBeVisible({ timeout: 20000 });
   await page.goto('/#groups');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Several groups');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Multiple groups');
   await page.goto('/#ml');
   await expect(page.getByRole('button', { name: 'Run again' }).first()).toBeVisible();
   await expect(train).toHaveCount(0);
+  await page.locator('summary', { hasText: 'Model settings' }).press('Enter');
   await expect(seed).toHaveValue('7');
 });

@@ -1,7 +1,7 @@
 # Reference for MADAME PERMDISP: vegan::betadisper(type = "centroid") + anova() + permutest(permutations = 999),
 # plus permutest with 99,999 permutations to pin down the permutation p-value. Bray–Curtis on relative abundances.
 # Run from validation/permdisp: Rscript reference.R
-.libPaths(c("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/Rlib", .libPaths()))
+.libPaths(c(normalizePath("../Rlib"), .libPaths()))
 suppressMessages({ library(vegan); library(jsonlite) })
 rd <- function(f) as.matrix(read.delim(f, row.names = 1, check.names = FALSE))
 cases <- list(

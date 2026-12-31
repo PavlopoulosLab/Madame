@@ -36,7 +36,7 @@ test('independent groups, prevalence preview and analysis archive', async ({page
     name:'analysis.madame.json',mimeType:'application/json',buffer:Buffer.from(files['analysis.madame.json'])
   });
   await expect(page.getByText(/Opened the session saved/)).toBeVisible();
-  await expect(page.getByText(/scripts, with the differential results/)).toBeVisible();
+  await expect(page.getByText(/^tables, with the differential results/)).toBeVisible();
   expect(strFromU8(files['figures/panels.html'])).toContain('1.svg');
 });
 test('mobile search, theme and help', async ({page}) => {
@@ -47,7 +47,7 @@ test('mobile search, theme and help', async ({page}) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await page.getByRole('button',{name:'Find',exact:true}).click();
   await page.getByRole('textbox',{name:'Find'}).fill('diversity');
-  await page.getByRole('dialog',{name:'Find'}).getByRole('button',{name:'Diversity Explore',exact:true}).click();
+  await page.getByRole('dialog',{name:'Find'}).getByRole('button',{name:/^Diversity.*Explore$/}).click();
   await expect(page).toHaveURL(/#diversity$/);
   await page.getByRole('button',{name:'Help',exact:true}).click();
   await expect(page).toHaveURL(/#help\/diversity$/);
@@ -60,11 +60,11 @@ test('workflow and network navigation', async ({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/#samples');
  await expect(page.locator('.review-grid')).toBeVisible();
- await expect(page.getByRole('button',{name:/^Networks/})).toHaveCount(0);
- await steps(page).getByRole('button',{name:'More analyses'}).click();
+ await expect(steps(page).getByRole('button',{name:/^Networks/})).toHaveCount(0);
+ await steps(page).getByRole('button',{name:'Advanced analyses'}).click();
  await steps(page).getByRole('button',{name:/^Networks/}).click();
  await expect(page).toHaveURL(/#network$/);
- await expect(pagesOf(page,'More analyses').getByRole('button',{name:'Networks',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(pagesOf(page,'Advanced analyses').getByRole('button',{name:'Networks',exact:true})).toHaveAttribute('aria-current','page');
  await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
  await pagesOf(page,'Pages of Report & export').getByRole('button',{name:'Compare settings'}).click();
  const draft=page.getByRole('textbox',{name:'Manuscript draft'});
@@ -80,7 +80,7 @@ test('workflow and network navigation', async ({page})=>{
   await page.getByRole('button',{name:'Refresh from results'}).click();
   await expect(page.getByRole('button',{name:'Download Markdown'})).toBeEnabled();
  await page.keyboard.press('Control+k');
- await page.getByRole('dialog').getByRole('button',{name:'Clean up metadata Check data',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:/^Clean up metadata.*Check data$/}).click();
  await expect(page.getByRole('button',{name:'Download preview'})).toBeVisible();
 });
 
@@ -106,7 +106,7 @@ test('relative input excludes count models from results and exports',async({page
   expect(JSON.parse(strFromU8(files['manifest.json'])).methods).toEqual(['clr_t','wilcox']);
   expect(strFromU8(files['methods.txt'])).toContain('Count models were excluded');
   await page.goto('/#network');
-  await expect(page.getByText(/Prevalence uses observed proportions/)).toBeVisible();
+  await expect(page.getByText(/Prevalence uses observed proportions/)).toBeAttached(); // in the explanation behind the i button
   await expect(page.getByLabel('Association method').locator('option[value=sparcc]')).toBeDisabled();
   for (const id of ['types', 'core']) {
     await page.goto('/#' + id);
@@ -146,7 +146,7 @@ test('home opens each data source and recovers from an unavailable study', async
   await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');
   await expect(page.getByRole('tab',{name:/Tutorials/})).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Diversity'});
+  const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Beta diversity'});
   await load.click();
   await expect(page.getByRole('alert')).toContainText('503');
   await load.click();
@@ -202,18 +202,18 @@ test('session validation preserves the current study and flags batch confounding
   await expect(openData(page)).toContainText('example data');
   input.settings.rank = 'Genus';
   await restore(page,input);
-  await expect(page.getByText(/batch effects cannot be separated/)).toBeVisible();
+  await expect(page.getByText(/does not by itself show a batch effect/).first()).toBeVisible();
   await expect(openData(page).locator('b')).toHaveText('Test cohort');
 });
 
 test('no stale UniFrac results when switching studies without leaving diversity', async ({page}) => {
-  await page.goto('/#diversity');
+  await page.goto('/#beta');
   const plot = page.getByRole('img',{name:'PCoA ordination'});
   await expect(plot).toBeVisible();
   const distance = page.getByRole('combobox',{name:'Distance',exact:true}).first();
   await distance.selectOption({value:'Weighted UniFrac'});
   await expect(page.getByText(/^Weighted UniFrac distance\./)).toBeVisible();
-  await restore(page,fixture('diversity'));
+  await restore(page,fixture('beta'));
   // a session opens the page afresh, so the choice made for the other study is gone with its result
   await expect(page.getByText(/Weighted UniFrac/)).toHaveCount(0);
   await expect(distance).toHaveValue('Bray–Curtis');
@@ -225,8 +225,8 @@ test('no stale UniFrac results when switching studies without leaving diversity'
 
 test('large cohort waits for explicit computation and paginates editable metadata', async ({page}) => {
   await page.goto('/#data');
-  await restore(page,fixture('diversity',501));
-  await expect(page.getByRole('button',{name:'Run beta diversity and clustering'})).toBeVisible();
+  await restore(page,fixture('beta',501));
+  await expect(page.getByRole('button',{name:'Compare all samples'})).toBeVisible();
   await expect(page.getByRole('img',{name:'PCoA ordination'})).toHaveCount(0);
   await page.goto('/#metadata');
   await expect(page.getByRole('textbox',{name:/Value for S/})).toHaveCount(100);
@@ -289,6 +289,7 @@ test('taxon evidence and prediction on the example',async({page})=>{
   await page.goto('/#taxon');
   await expect(page.getByText(/Leave-one-out direction/)).toBeVisible();
   await page.goto('/#ml');
+  await page.getByText('Model settings').click();
   const block = page.getByLabel('Keep together (block)');
   await expect(block).toHaveValue('');
   await block.selectOption('country');
@@ -296,7 +297,7 @@ test('taxon evidence and prediction on the example',async({page})=>{
   await expect(page.getByRole('button',{name:'Train and evaluate',exact:true})).toBeDisabled();
   await block.selectOption('');
   await page.getByRole('button',{name:'Train and evaluate',exact:true}).click();
-  await expect(page.getByText(/approximate DeLong/).first()).toBeVisible({timeout:20000});
+  await expect(page.getByText(/approximate 95% interval/).first()).toBeVisible({timeout:20000});
 });
 
 test('edited metadata stays local and survives reopening the comparison', async ({page}) => {

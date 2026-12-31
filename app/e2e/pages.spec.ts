@@ -1,22 +1,22 @@
-// Every page of the menu opens on the example, on a desktop and on a phone, without console errors and without the
+// Every page of the menu opens on the example, on a desktop, on tablets and on phones, without console errors and without the
 // page scrolling sideways. The specialist pages are also opened with the data they are made for.
 import { WORKSPACE, parentOf, viewOf, type TabId } from '../src/app/navigation';
 import { expect, expectNoSidewaysScroll, openSession, session, test, openStep, steps } from './helpers';
 
-const PHONE = { width: 375, height: 812 }, DESKTOP = { width: 1440, height: 900 };
+const SMALL = { width: 320, height: 640 }, PHONE = { width: 375, height: 812 }, TABLET = { width: 768, height: 1024 }, WIDE_TABLET = { width: 1024, height: 768 }, DESKTOP = { width: 1440, height: 900 };
 
 for (const group of WORKSPACE) {
-  test(`${group.label}: every page opens on a desktop and a phone`, async ({ page }) => {
+  test(`${group.label}: every page opens on a desktop, a tablet and a phone`, async ({ page }) => {
     // nothing here may depend on the services behind these relays
     await page.route('**/proxy/**', (route) => route.fulfill({ json: { data: [] } }));
     await page.goto('/#home');
     for (const { id } of group.tabs) {
       await page.goto(`/#${id}`);
-      for (const size of [DESKTOP, PHONE]) {
+      for (const size of [DESKTOP, WIDE_TABLET, TABLET, PHONE, SMALL]) {
         await page.setViewportSize(size);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(viewOf(parentOf(id as TabId)).label);
         await expect(page.locator('.page > *').first()).toBeVisible();
-        await expect(page.getByText('Loading analysis…')).toHaveCount(0);
+        await expect(page.getByText('Opening the page…')).toHaveCount(0);
         await expect(page.getByText(/could not be shown|Something went wrong/i)).toHaveCount(0);
         await expectNoSidewaysScroll(page, `#${id} at ${size.width} px`);
       }
@@ -33,10 +33,13 @@ test('home, the topics and the settings fit a phone, and the path shows the five
   await expect(page).toHaveURL(/#differential$/);
   await expect(steps(page).locator('ol button')).toHaveCount(5);
   await expect(openStep(page)).toContainText('Compare groups');
-  await page.getByRole('button', { name: 'More analyses' }).click();
-  await expect(page.getByRole('region', { name: 'Networks & sources' })).toBeVisible();
-  await expectNoSidewaysScroll(page, 'More analyses');
+  await page.getByRole('button', { name: 'Advanced analyses' }).click();
+  await expect(page.getByRole('region', { name: 'Community ecology' })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'Advanced analyses');
   await page.keyboard.press('Escape');
+  const settings = page.getByRole('button', { name: /^Settings 50 samples, IBD with Control/ });
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: /Change the groups$/ }).click();
   await expect(page.getByLabel('Reference group', { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page, 'the settings');
@@ -56,7 +59,7 @@ for (const part of [0, 1, 2]) {
       await open.nth(i).click();
       await expect(page.locator('.page-head, .help').first()).toBeVisible();
       await expect(page.locator('.page > *').first()).toBeVisible();
-      await expect(page.getByText('Loading analysis…')).toHaveCount(0);
+      await expect(page.getByText('Opening the page…')).toHaveCount(0);
       await expect(page.locator('.page-head, .view-tabs').first()).toContainText(label);
       await expectNoSidewaysScroll(page, `${label} with its tutorial`);
     }
@@ -129,19 +132,31 @@ test('on small screens the session buttons are one named menu', async ({ page })
   await expect(panel).toHaveCount(0);
   // choosing the page that is already open closes the other menu too
   await page.goto('/#sources');
-  const more = page.getByRole('button', { name: 'More analyses' });
+  const more = page.getByRole('button', { name: 'Advanced analyses' });
   await more.click();
   await page.locator('.more-panel [aria-current=page]').click();
   await expect(page.locator('.more-panel')).toHaveCount(0);
 });
 
-test('About gives the date of the last update and the publication, and is reached from every page', async ({ page }) => {
+test('About, beside Help on every page, gives the time of the last update and how to cite', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/#network');
+  const about = page.getByRole('banner').getByRole('button', { name: 'About', exact: true });
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(about).toBeInViewport({ ratio: 1 });
+    await expectNoSidewaysScroll(page, `the header at ${width} px`);
+  }
   await page.goto('/');
-  await page.getByRole('contentinfo').getByRole('link', { name: 'About MADAME' }).click();
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'About MADAME' })).toBeVisible();
+  await about.click();
   await expect(page).toHaveURL(/#about$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('About MADAME');
-  await expect(page.locator('main time')).toHaveText(/^\d{1,2} [A-Z][a-z]+ 20\d\d$/);
-  await expect(page.locator('main')).toContainText('Submitted to the Web Server issue of Nucleic Acids Research');
+  await expect(page.locator('main time')).toHaveText(/^\d{1,2} [A-Z][a-z]+ 20\d\d, \d\d:\d\d UTC$/);
+  await expect(page.locator('main')).toContainText('Submitted for publication');
+  await page.getByRole('button', { name: 'Copy the citation' }).click();
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Pavlopoulos lab\. MADAME: .*Submitted for publication\. https/);
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   await expect(page).toHaveURL(/#help/);
 });

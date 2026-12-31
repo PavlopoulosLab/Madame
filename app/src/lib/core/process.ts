@@ -1,4 +1,4 @@
-import { RANKS, type Dataset, type Processed, type Settings } from './types';
+import { RANKS, asMeasured, measureOf, type Dataset, type Processed, type Settings } from './types';
 import { labelAt } from './taxonomy';
 import { isMissing } from './missing';
 import { rarefy } from './rarefy';
@@ -137,7 +137,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
 
   let norm: number[][];
   if (st.normalisation === 'clr') norm = clr;
-  else if (st.normalisation === 'none' && !ds.isRelative) norm = counts;
+  else if (st.normalisation === 'none' && (!ds.isRelative || asMeasured(ds))) norm = entries.map((e) => e.row);
   else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, totals.reduce((a, b) => Math.min(a, b), Infinity));
   else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative);
   else norm = rel;
@@ -145,7 +145,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   return {
     rank: st.rank, samples, taxa, lineage: entries.map((e) => e.path), counts, rel, clr, norm,
     unranked: !anyTax || undefined,
-    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative,
+    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative, measure: measureOf(ds),
   };
 }
 

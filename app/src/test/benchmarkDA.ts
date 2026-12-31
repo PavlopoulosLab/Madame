@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { mulberry32, randPoisson } from '../lib/stats/stats';
 import { processDataset } from '../lib/core/process';
-import { runDA } from '../lib/methods/da';
+import { consensusCall, runDA } from '../lib/methods/da';
 
 const runs=1000;
 const samples=Array.from({length:24},(_,i)=>'s'+i);
@@ -24,7 +24,7 @@ for (const [s,scenario] of ['null','signal','sparse','depth','batch'].entries())
     const p=processDataset(ds,settings);
     const rows=runDA(p,idxA,idxB,settings.alpha);
     for(const result of stats) {
-      const hits=rows.filter(r=>r.consensusEffect!==0 && r.nSig>=result.votes);
+      const hits=rows.filter(r=>consensusCall(r.votes,r.consensusEffect,result.votes)!=='ns');
       const tp=Number(scenario==='signal' && hits.some(r=>r.taxon==='f0'&&r.consensusEffect>0));
       result.any+=Number(hits.length>0);
       result.detected+=tp;

@@ -11,7 +11,7 @@ function loadExportPrefs(): Omit<ExportOptions, 'name'> {
 }
 
 /** Export dialog: format, resolution, physical width, background, light colours. */
-export function ExportPanel({ getSvg, name, onClose, description }: { description: () => string; getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
+export function ExportPanel({ getSvg, name, onClose, description }: { description: () => Promise<string>; getSvg: () => SVGSVGElement | null; name: string; onClose: () => void }) {
   const [o, setO] = useState(loadExportPrefs);
   // asked every time: null = not answered yet
   const [transparent, setTransparent] = useState<boolean | null>(null);
@@ -40,7 +40,7 @@ export function ExportPanel({ getSvg, name, onClose, description }: { descriptio
       const dims = exportPixels(chart, options);
       if (dims.width*dims.height > 64e6 || dims.height > 32767)
         throw Error('This chart is too tall for the raster package. Download the SVG separately.');
-      const notes = description();
+      const notes = await description();
       const svg = await renderBlob(chart,{...options,format:'svg'});
       const png = await renderBlob(chart,{...options,format:'png'});
       const {zipSync,strToU8} = await import('fflate');

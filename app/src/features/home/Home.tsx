@@ -32,7 +32,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
       </section>
       <section className="home-part">
         <h2>When your study needs more</h2>
-        <Topics goto={ctx.goto} />
+        <Topics goto={ctx.goto} need={ctx.need} />
       </section>
       <section className="home-part home-reads">
         <h2>Reads the tables of</h2>

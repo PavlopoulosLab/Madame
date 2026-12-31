@@ -1,7 +1,7 @@
 # Reference for MADAME's log-ratio balances: coda4microbiome::coda_glmnet (Calle et al. 2023) on the same matrices.
 #   Rscript logratio_balances/bal_ref.R ref       -> fold ids + coda_glmnet / cv.glmnet results
 #   Rscript logratio_balances/bal_ref.R compare [out.md]  -> agreement with MADAME (after node build/bal_run.mjs run)
-.libPaths(c("/Users/gpavlopoulos/Documents/GitHub/Madame/validation/Rlib", .libPaths()))
+.libPaths(c(normalizePath("Rlib"), .libPaths()))
 suppressMessages({ library(coda4microbiome); library(glmnet); library(pROC) })
 dir <- "logratio_balances"
 mode <- commandArgs(TRUE)[1]

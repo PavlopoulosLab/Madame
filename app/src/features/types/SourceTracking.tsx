@@ -9,7 +9,7 @@ import { isMissing } from '../../lib/core/missing';
 import { median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { widest } from '../explore/chart';
-import { About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function SourceTracking({ ctx }: { ctx: Ctx }) {
@@ -58,7 +58,7 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <h2>Choose sources and sinks</h2>
-        <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</p>
+        <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. <Hint label="Example">In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</Hint></p>
         <div className="fields">
           <Field label="Metadata field"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f}>{f}</option>)}</select></Field>
           <div className="field wide">

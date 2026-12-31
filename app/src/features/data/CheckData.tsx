@@ -1,9 +1,11 @@
-// Step 2, "Are my data fine?": one verdict, what was found with what to do about it, the samples that were left out and
+// Step 2, "Are my data fine?": a verdict on the input files, one on the study design (what the chosen comparison can
+// show), each with what was found and what to do about it, the samples that were left out and
 // why, and the read depth and group sizes behind it.
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
-import { moduleHasData, viewOf, type TabId } from '../../app/navigation';
-import { dataChecks, leftOut, readTotals, worst } from '../../lib/core/checks';
+import { viewOf, type TabId } from '../../app/navigation';
+import { moduleHasData } from '../../app/needs';
+import { leftOut, readTotals, worst, type DataCheck } from '../../lib/core/checks';
 import { rankLabel } from '../../lib/core/process';
 import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
@@ -30,7 +32,7 @@ const OTHER: [TabId, string][] = [
 
 export default function CheckData({ ctx }: { ctx: Ctx }) {
   const { dsAll, ds, proc, st } = ctx;
-  const checks = dataChecks(ctx), level = worst(checks), open = checks.filter((c) => c.level !== 'ok').length;
+  const { input: checks, design } = ctx.review, level = worst(checks), open = checks.filter((c) => c.level !== 'ok').length;
   const out = leftOut(ds, proc, st);
   const waiting = useWaitingFiles(dsAll);
   const example = datasetRef(dsAll).kind === 'example';
@@ -39,17 +41,14 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
     <>
       {waiting.length > 0 && <div className="note" role="status"><b>{waiting.join(', ')}</b> {waiting.length === 1 ? 'is' : 'are'} chosen but not loaded yet. This page still shows {dsAll.name}. <button className="btn small" onClick={() => ctx.goto('data')}>Back to Load data</button></div>}
       <section className={`card verdict ${level}`}>
-        <h2>{level === 'ok' ? 'Your data are ready to analyse' : level === 'stop' ? 'The data cannot be analysed yet' : `You can go on. ${open} ${open === 1 ? 'thing is' : 'things are'} worth a look`}</h2>
-        <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {proc.samples.length} of {dsAll.samples.length} samples and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : 'taxa'} (${rankLabel(ds, proc).toLowerCase()} level)`} are analysed.</p>
-        <ul className="check-list">
-          {[...checks].sort((a, b) => Number(a.level === 'ok') - Number(b.level === 'ok')).map((c) => (
-            <li key={c.id} className={c.level}>
-              <span className="check-icon" aria-hidden>{ICON[c.level]}</span>
-              <div><b><span className="sr-only">{WORD[c.level]}: </span>{c.title}</b><p>{c.detail}</p></div>
-              {c.action && <button className="btn small" onClick={() => (c.settings ? ctx.openSettings(c.settings) : ctx.goto(c.goto!))}>{c.action}</button>}
-            </li>
-          ))}
-        </ul>
+        <h2>{level === 'ok' ? 'Input quality: no problems found' : level === 'stop' ? 'Input quality: the data cannot be analysed yet' : `Input quality: ${open} ${open === 1 ? 'point' : 'points'} worth a look`}</h2>
+        <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {proc.samples.length} of {dsAll.samples.length} samples and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : 'taxa'} (${rankLabel(ds, proc).toLowerCase()} level)`} are analysed. {level === 'warn' && 'You can go on. '}These checks look at the files, not at the study design.</p>
+        <Checks ctx={ctx} checks={checks} />
+      </section>
+      <section className={`card verdict ${design.level === 'none' ? 'unassessed' : design.level}`}>
+        <h2>{design.level === 'none' ? 'Study design: not assessed' : design.level === 'ok' ? 'Study design: no problems found' : `Study design: ${design.points} ${design.points === 1 ? 'point' : 'points'} to read`}</h2>
+        <p className="lede">{design.level === 'none' ? 'There is no comparison between groups yet, so nothing was checked. You can still explore the samples.' : <>For the comparison {ctx.contrast.title}. The list is made again when you change the groups or the filters. These checks cannot show that there were enough samples, or rule out confounding.</>}</p>
+        {design.checks.length > 0 && <Checks ctx={ctx} checks={design.checks} />}
       </section>
       {out.length > 0 && (
         <section className="card">
@@ -74,6 +73,20 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
           <button key={t} onClick={() => ctx.goto(t)}><b>{viewOf(t).label}</b><span>{when}</span></button>))}</div>
       </section>
     </>
+  );
+}
+
+function Checks({ ctx, checks }: { ctx: Ctx; checks: DataCheck[] }) {
+  return (
+    <ul className="check-list">
+      {[...checks].sort((a, b) => Number(a.level === 'ok') - Number(b.level === 'ok')).map((c) => (
+        <li key={c.id + c.title} className={c.level}>
+          <span className="check-icon" aria-hidden>{ICON[c.level]}</span>
+          <div><b><span className="sr-only">{WORD[c.level]}: </span>{c.title}</b><p>{c.detail}</p></div>
+          {c.action && <button className="btn small" onClick={() => (c.settings ? ctx.openSettings(c.settings) : c.goto === 'differential' ? ctx.open({ tab: 'differential', section: 'Study design checks' }) : ctx.goto(c.goto!))}>{c.action}</button>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

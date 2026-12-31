@@ -24,17 +24,53 @@ export function twoGroupMethods(relative: boolean) {
 export const requiredVotes = (n: number) => Math.max(2, Math.ceil(n / 2));
 export type MethodId = string;
 
+/** Methods that find a change at the FDR threshold, by the direction that their test supports. */
+export interface Votes { up: number; down: number }
+
+/**
+ * The agreement rule, for n methods and a taxon with votes u (more in B) and d (less in B):
+ *   called up   when u ≥ max(2, ⌈n/2⌉), u > d and the median effect is above 0;
+ *   called down when d ≥ max(2, ⌈n/2⌉), d > u and the median effect is below 0;
+ *   not called otherwise.
+ * The votes say whether the methods agree; the median effect says how large the change is and must not contradict them.
+ * A method without an estimate (undefined test) has no vote but still counts in n.
+ */
+export function consensusCall({ up, down }: Votes, medianEffect: number, need: number): 'up' | 'down' | 'ns' {
+  if (up >= need && up > down && medianEffect > 0) return 'up';
+  if (down >= need && down > up && medianEffect < 0) return 'down';
+  return 'ns';
+}
+const votesAt = (methods: Record<string, MethodResult>, defs: MethodDef[], pass: (q: number) => boolean): Votes => {
+  const votes = { up: 0, down: 0 };
+  for (const m of defs) {
+    const r = methods[m.id];
+    const way = r && Number.isFinite(r.q) && pass(r.q) ? direction(r) : 0;
+    if (way) votes[way > 0 ? 'up' : 'down']++;
+  }
+  return votes;
+};
+/** Enough methods find the taxon, but in different directions or against the median effect. */
+export const disputed = (row: DARow, methods: MethodDef[]) => methods.length > 1 && row.call === 'ns' && row.votes.up + row.votes.down >= requiredVotes(methods.length);
+/** "3/4", or "2↑ 1↓ of 4" when methods find opposite changes */
+export const voteText = (row: DARow, n: number) => (row.votes.up && row.votes.down ? `${row.votes.up}↑ ${row.votes.down}↓ of ${n}` : `${row.nSig}/${n}`);
+
 /** Direction of a hit: the consensus call when methods can agree, or the model's own significant direction when a design
  * leaves a single method (a consensus of one does not exist, so `call` stays 'ns' there). */
 export function hitDirection(row: DARow, methods: MethodDef[], alpha: number): 'up' | 'down' | 'ns' {
   if (methods.length !== 1) return row.call;
   const r = row.methods[methods[0].id];
-  return r && r.q < alpha && r.effect !== 0 ? (r.effect > 0 ? 'up' : 'down') : 'ns';
+  const way = r && r.q < alpha ? direction(r) : 0;
+  return way > 0 ? 'up' : way < 0 ? 'down' : 'ns';
 }
 /** What to call those hits on screen. */
 export const hitName = (methods: MethodDef[]) => (methods.length === 1 ? methods[0].short : 'Consensus');
 
-export interface MethodResult { effect: number; p: number; q: number }
+export interface MethodResult { effect: number; p: number; q: number;
+  /** which way the test itself points (1 up, -1 down), where that is not the sign of the reported effect: Wilcoxon compares ranks
+   * and reports a ratio of means, ALDEx2 tests means and reports a median difference */
+  toward?: number }
+/** The direction that the test of a method supports. */
+export const direction = (r: MethodResult) => r.toward ?? Math.sign(r.effect);
 export interface DARow {
   taxon: string;
   index: number;
@@ -43,7 +79,10 @@ export interface DARow {
   meanB: number;
   prevalence: number;
   methods: Record<string, MethodResult>;
+  votes: Votes;
+  /** votes for the direction that most methods find */
   nSig: number;
+  /** median effect over the methods; a summary of size, not a test */
   consensusEffect: number;
   rra: number; // RRA rho (Bonferroni-corrected), smaller = more consistently top ranked
   rraQ: number;
@@ -70,7 +109,7 @@ export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05
   res.wilcox = p.rel.map((r) => {
     const a = pick(r, idxA), b = pick(r, idxB);
     const t = mannWhitney(a, b);
-    return { effect: Math.log2((mean(b) + minNZ / 2) / (mean(a) + minNZ / 2)), p: t.p, q: 0 };
+    return { effect: Math.log2((mean(b) + minNZ / 2) / (mean(a) + minNZ / 2)), p: t.p, q: 0, toward: t.p < 1 ? Math.sign(t.effect! - 0.5) : 0 };
   });
 
   const defs = twoGroupMethods(p.isRelative);
@@ -80,7 +119,7 @@ export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05
     //    per-instance BH on both one-sided tails; we.ep / we.eBH = min over tails of the mean across instances;
     //    effect = diff.btw = median of random between-group differences pooled over all instances.
     const ald = aldexLike(p.counts, idxA, idxB, 128, seed);
-    res.aldex = ald.map((x) => ({ effect: x.diffBtw, p: x.ep, q: x.eBH }));
+    res.aldex = ald.map((x) => ({ effect: x.diffBtw, p: x.ep, q: x.eBH, toward: x.toward }));
 
     // 4. LinDA-like, following MicrobiomeStat::linda defaults: winsorise proportions at the 97th percentile,
     //    pseudocount 0.5, log2 CLR, OLS (pooled variance, df = n − 2), bias = mean-shift mode of √n·β (Gaussian kernel, nrd0 bandwidth).
@@ -97,14 +136,13 @@ export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05
 }
 
 /** Vote + Robust Rank Aggregation over any set of methods (shared by two-group and design-formula analyses). */
-/** Smallest method threshold supporting a directional vote. This is not a combined q-value. */
-export function voteThreshold(row: Pick<DARow, 'methods' | 'consensusEffect'>, defs: MethodDef[]) {
-  const sign = Math.sign(row.consensusEffect);
-  if (!sign || !defs.length) return NaN;
-  const values = defs.map(m => row.methods[m.id])
-    .filter(r => r && Number.isFinite(r.q) && Math.sign(r.effect) === sign)
-    .map(r => r.q).sort((a,b) => a-b);
-  return values[requiredVotes(defs.length)-1] ?? NaN;
+/** Smallest per-method FDR at which the agreement rule calls the taxon (NaN when none does). This is not a combined q-value.
+ * An opposing vote that joins below alpha cancels a call, so for a taxon that is not called at alpha only cut-offs from alpha on count:
+ * the value is below alpha exactly when the taxon is called. */
+export function voteThreshold(row: Pick<DARow, 'methods' | 'consensusEffect' | 'call'>, defs: MethodDef[], alpha: number) {
+  const need = requiredVotes(defs.length);
+  const values = defs.map((m) => row.methods[m.id]?.q).filter(Number.isFinite).sort((a, b) => a - b);
+  return values.find((t) => (row.call !== 'ns' || t >= alpha) && consensusCall(votesAt(row.methods, defs, (q) => q <= t), row.consensusEffect, need) !== 'ns') ?? NaN;
 }
 
 export function consensusRows(p: Processed, defs: MethodDef[], res: Record<string, MethodResult[]>, alpha: number, meanA: number[], meanB: number[]): DARow[] {
@@ -112,8 +150,13 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
   const k = defs.length;
   const normRanks: number[][] = defs.map((m) => {
     const order = res[m.id].map((r, i) => [Number.isFinite(r.p) ? r.p : Infinity, i] as [number, number]).sort((a, b) => a[0] - b[0]);
-    const rk = new Array(nT);
-    order.forEach(([value, i], pos) => (rk[i] = Number.isFinite(value) ? (pos + 1) / nT : 1));
+    // Normalised rank = share of taxa with a p-value as small or smaller. Taxa with equal p-values share the largest rank of
+    // their tie, so the score does not depend on the order of the table; a taxon without a p-value ranks last.
+    const rk: number[] = new Array(nT);
+    for (let from = 0, to = 0; from < nT; from = to) {
+      while (to < nT && order[to][0] === order[from][0]) to++;
+      for (let k = from; k < to; k++) rk[order[k][1]] = Number.isFinite(order[k][0]) ? to / nT : 1;
+    }
     return rk;
   });
   const rho = Array.from({ length: nT }, (_, i) => {
@@ -127,12 +170,12 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
     const methods = Object.fromEntries(defs.map((m) => [m.id, res[m.id][i]])) as Record<string, MethodResult>;
     const eff = defs.filter((m) => m.inEffect !== false).map((m) => methods[m.id].effect);
     const consensusEffect = median(eff);
-    const nSig = defs.filter((m) => methods[m.id].q < alpha && Math.sign(methods[m.id].effect) === Math.sign(consensusEffect)).length;
-    const call = consensusEffect !== 0 && k > 0 && nSig >= requiredVotes(k) ? (consensusEffect > 0 ? 'up' : 'down') : 'ns';
+    const votes = votesAt(methods, defs, (q) => q < alpha);
+    const call = consensusCall(votes, consensusEffect, requiredVotes(k));
     return {
       taxon, index: i, lineage: p.lineage[i], meanA: meanA[i], meanB: meanB[i],
       prevalence: p.rel[i].filter((v) => v > 0).length / p.samples.length,
-      methods, nSig, consensusEffect, rra: rho[i], rraQ: rraQ[i], call,
+      methods, votes, nSig: Math.max(votes.up, votes.down), consensusEffect, rra: rho[i], rraQ: rraQ[i], call,
     };
   });
 }
@@ -230,7 +273,7 @@ export function aldexLike(counts: number[][], idxA: number[], idxB: number[], MC
     for (let k = 0; k < size; k++) diff[k] = c[k] - a[k];
     diff.sort();
     const pos = (size - 1) / 2, lo = diff[Math.floor(pos)], hi = diff[Math.ceil(pos)];
-    return { ep: Math.min(sumG[i], sumL[i]) / MC, eBH: Math.min(sumBG[i], sumBL[i]) / MC, diffBtw: lo + (hi - lo) * (pos - Math.floor(pos)) };
+    return { ep: Math.min(sumG[i], sumL[i]) / MC, eBH: Math.min(sumBG[i], sumBL[i]) / MC, toward: Math.sign(sumBG[i] - sumBL[i]) || Math.sign(sumG[i] - sumL[i]), diffBtw: lo + (hi - lo) * (pos - Math.floor(pos)) };
   });
 }
 

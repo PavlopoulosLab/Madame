@@ -1,0 +1,7 @@
+data	clades	max_p_diff	max_p_diff_rounded	constant_in_R	lowest_p_there	sig_R	sig_M	sig_both	direction_differs	r	median_sd_R	max_sd_R	median_diff	max_abs_diff	inside95	inside95_all_M_seeds	inside95_R_seeds_low5	max_z_of_means	sd_ratio	diff_of_means_median	diff_of_means_max	LDA2_R	LDA2_M	jaccard_R_R	jaccard_M_R	jaccard_M_R_all_seeds
+crc_zeller	217	0.00243	2.95e-12	0	NA	55	55	55	0	1	0.0432	0.0757	0.00367	0.0647	1	0.949	0.836	2.21	0.992	6e-04	0.00635	48	48	0.999	0.999	0.999
+smokers	158	2.4e-07	2.4e-07	1	1	34	34	34	0	1	0.0394	0.0586	-0.00819	0.0678	1	0.952	0.794	3.08	0.993	6e-05	0.00773	33	33	1	1	1
+dietswap	141	5.12e-14	5.12e-14	1	1	61	61	61	0	0.999	0.0431	0.0976	-0.00336	0.173	0.984	0.953	0.835	2.19	0.974	0.000165	0.0119	54	51	0.968	0.955	0.967
+dietswap_5v5	141	3.83e-14	3.83e-14	1	1	33	33	33	0	0.996	0.0435	0.105	0.0264	0.301	0.939	0.939	0.788	2.8	1.03	0.000592	0.0142	33	33	1	1	1
+sim_known	70	4.02e-14	4.02e-14	1	1	33	33	33	0	0.999	0.0336	0.0662	-0.0239	0.101	0.939	0.941	0.847	2.29	1.01	0.000405	0.00576	33	33	1	1	1
+sim_constant	76	3.89e-14	3.89e-14	1	1	27	27	27	0	0.997	0.0396	0.118	-0.0265	0.147	0.778	0.939	0.815	2.25	1.01	0.000437	0.0158	27	27	1	1	1

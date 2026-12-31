@@ -10,7 +10,7 @@ import { CYTOSCAPE_LOGO } from '../../lib/io/sendTo';
 import LayoutPick from './LayoutPick';
 import { download, toTsv } from '../../lib/io/export';
 import NetworkView, { useLayout, type Layout, type Pos, type VEdge, type VNode } from './NetworkView';
-import { About, Empty, Field, Figure, RowButton, TaskProgress, ToolLogo, TAXON_COLORS, esc, fmtP, fmtPct, trunc, Pending, useRowCap } from '../../ui';
+import { Experimental, Hint, About, Empty, Field, Figure, RowButton, TaskProgress, ToolLogo, TAXON_COLORS, esc, fmtP, fmtPct, trunc, Pending, useRowCap } from '../../ui';
 import { groupText } from '../../ui/groupText';
 import { hitSide } from '../compare/wording';
 
@@ -165,7 +165,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <Figure title={scope === 'compare' ? `Networks: ${st.groupA} vs ${st.groupB}` : `Co-occurrence network (${scopeLabel})`} name={`network_${scope}`}
-          subtitle={<>Solid blue lines are positive associations, dashed red lines negative ones; thicker is stronger. {colorBy === 'module' ? `Colours are modules${scope === 'compare' ? ', numbered by size in each network' : ''}` : colorBy === 'phylum' ? 'Colours are phyla' : ctx.contrast.numeric ? 'Colours show the direction of the change (see the legend)' : `Colours show in which group a taxon is higher (${ctx.contrast.title})`}{colorBy !== 'call' && `; a ring marks a differential taxon (${hitName(ctx.methods)})`}. An association is not proof of an interaction.
+          subtitle={<>An association is not proof of an interaction. <Hint label="Colours and lines">Solid blue lines are positive associations, dashed red lines negative ones; thicker is stronger. {colorBy === 'module' ? `Colours are modules${scope === 'compare' ? ', numbered by size in each network' : ''}` : colorBy === 'phylum' ? 'Colours are phyla' : ctx.contrast.numeric ? 'Colours show the direction of the change (see the legend)' : `Colours show in which group a taxon is higher (${ctx.contrast.title})`}{colorBy !== 'call' && `; a ring marks a differential taxon (${hitName(ctx.methods)})`}.</Hint>
             {capped && <> <b>Showing the {drawn.map((d) => d.length.toLocaleString('en')).join(' and ')} strongest of {nets!.map((n) => n.edges.length.toLocaleString('en')).join(' and ')} edges</b>, including the strongest of every taxon. Counts, modules, hubs and downloads use all edges. Raise |association| to see fewer.</>}</>}
           tools={<>
             <LayoutPick value={layout} onChange={setLayout} />
@@ -195,7 +195,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
             <label><input type="checkbox" checked={hideIsolated} onChange={(e) => setHideIsolated(e.target.checked)} /> Hide unconnected taxa</label>
             {canDrawAll && <label><input type="checkbox" checked={drawAll} onChange={(e) => setDrawAll(e.target.checked)} /> Draw all edges</label>}
           </div>
-          {proc.isRelative && <p className="note info">These are proportions, not read counts. Prevalence uses observed proportions, the CLR offset is half the smallest positive proportion in each network, and SparCC is off because it needs the original counts.</p>}
+          {proc.isRelative && <p className="note info">These are proportions, not read counts, so SparCC is off. <Hint>Prevalence uses observed proportions, the CLR offset is half the smallest positive proportion in each network, and SparCC needs the original counts.</Hint></p>}
           {isSparcc && scope !== 'compare' && (
             <div className="row small">
               <button className="btn small" onClick={permTask.busy ? permTask.cancel : permTask.run}>{permTask.busy ? 'Cancel' : usePerm ? 'Run again' : 'Permutation p-values (100 shuffles)'}</button>
@@ -236,7 +236,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
       {scope === 'compare' && diff && (
         <div className="card">
           <Figure title={`Differential associations: ${st.groupB} vs ${st.groupA}`} name="differential_associations"
-            subtitle={<>Which pairs of taxa are associated differently in the two groups? Fisher z test over {diff.pairs.length.toLocaleString('en')} taxon pairs tested in both; {diff.pairs.filter((d) => d.q < st.alpha).length || 'none'} with q below {st.alpha}. BH-adjusted ({method === 'clr-pearson' ? 'exact for Pearson' : 'approximate for this association measure: read it as a ranking'}). Edge overlap (Jaccard) {diff.edgeJaccard.toFixed(2)}; module agreement (adjusted Rand) {Number.isFinite(diff.moduleARI) ? diff.moduleARI.toFixed(2) : '–'}.</>}
+            subtitle={<><Experimental>Correlations from few samples vary a lot, so a difference between two of them often does not repeat. Treat the pairs as candidates and look for them in a second study.</Experimental> Which pairs of taxa are associated differently in the two groups? Fisher z test over {diff.pairs.length.toLocaleString('en')} taxon pairs tested in both; {diff.pairs.filter((d) => d.q < st.alpha).length || 'none'} with q below {st.alpha}.{method !== 'clr-pearson' && ' Read q as a ranking: it is approximate for this association measure.'} <Hint>q is BH-adjusted. Edge overlap (Jaccard) {diff.edgeJaccard.toFixed(2)}; module agreement (adjusted Rand) {Number.isFinite(diff.moduleARI) ? diff.moduleARI.toFixed(2) : '–'}.</Hint></>}
             onCsv={() => download('differential_associations.tsv', toTsv(['taxon_1', 'taxon_2', `assoc_${st.groupA}`, `assoc_${st.groupB}`, 'delta', 'z', 'p', 'q', 'change'], diff.pairs.map((d) => [d.a, d.b, d.wA, d.wB, d.delta, d.z, d.p, d.q, d.kind])))}>
             <div className="scroll"><table className="data">
               <thead><tr><th>Taxon pair</th><th>{trunc(st.groupA, 12)}</th><th>{trunc(st.groupB, 12)}</th><th>Difference</th><th>q</th><th>Change</th></tr></thead>

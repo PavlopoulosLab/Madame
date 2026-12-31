@@ -9,7 +9,7 @@ import { maxOf, quantile } from '../../lib/stats/stats';
 import { leftText, pText, subMatrix, testable, testedGroups } from './names';
 import { widest } from './chart';
 import { unadjusted } from './diversityControls';
-import { About, Empty, Figure, Pending, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Pending, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 const PERMS = 999;
@@ -49,8 +49,8 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
 
   return (
     <Figure title={title} name={`permdisp_${distance}`}
-      subtitle={<>{sig ? <>The groups differ in spread: <b>{r.groups[hi]}</b> is the most variable (mean {r.groupMean[hi].toFixed(3)} vs {r.groupMean[lo].toFixed(3)} for {r.groups[lo]}). A significant PERMANOVA may then reflect this difference in spread rather than (only) a shift in composition; it is most misleading when the smaller group is the more dispersed one.</>
-        : <>No evidence that the groups differ in spread, so a significant PERMANOVA can be read as a difference in location. Not significant is not proof of equal spread, especially with few samples.</>}{' '}
+      subtitle={<>{sig ? <>The groups differ in spread: <b>{r.groups[hi]}</b> is the most variable (mean {r.groupMean[hi].toFixed(3)} vs {r.groupMean[lo].toFixed(3)} for {r.groups[lo]}). A significant PERMANOVA may then reflect this difference in spread rather than (only) a shift in composition. <Hint>It is most misleading when the smaller group is the more dispersed one.</Hint></>
+        : <>No evidence that the groups differ in spread, so a significant PERMANOVA can be read as a difference in location. <Hint>Not significant is not proof of equal spread, especially with few samples.</Hint></>}{' '}
         {grp.length > 2 && `Across all ${grp.length} groups: `}F = {r.F.toFixed(2)} ({r.df1}, {r.df2}), permutation <b>{pText(r.pPerm)}</b>.{unadjusted(ctx)}{leftText(tested, st.groupField)}</>}
       onCsv={() => download(`permdisp_${distance}.tsv`, toTsv(['sample', 'group', 'distance_to_centroid'], keep.map((j, i) => [proc.samples[j], labels[i], r.distances[i]])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Distance to group centroid per ${st.groupField || 'group'}`} className={narrow ? 'fit-plot' : undefined} width={W} style={{ minWidth: 0 }}>

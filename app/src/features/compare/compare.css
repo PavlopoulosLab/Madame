@@ -1,20 +1,23 @@
 /* comparing groups: the answer and the folded methods section */
 
-.card.da-answer > h2 { font-size: 26px; }
+.card.da-answer > h2 { font-size: 22px; }
 .da-answer h2:focus { outline: none; }
-.da-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px 32px; margin: 18px 0; }
+.da-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px 32px; margin: 14px 0; }
 .da-side { min-width: 0; }
 .da-side.up h3 span { color: var(--coral); }
 .da-side.down h3 span { color: var(--teal); }
-.card .da-side h3 { margin: 0; font-size: 17px; }
+.card .da-side h3 { margin: 0; font-size: 15.5px; }
 .da-side ul { list-style: none; margin: 0; padding: 0; }
-.da-side :is(li, .da-key) { display: grid; grid-template-columns: minmax(0, 1fr) 110px 58px; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.da-side :is(li, .da-key) { display: grid; grid-template-columns: minmax(0, 1fr) 110px 58px; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .da-side.single :is(li, .da-key) { grid-template-columns: minmax(0, 1fr) 130px; }
 .da-side .da-key { align-items: end; margin: 0; font-size: 13.5px; color: var(--muted); }
 .da-side p { margin: 6px 0 0; }
+.da-rule > p { flex: 1 1 340px; margin: 0; font-size: 14.5px; }
 .da-side .row-btn[aria-pressed='true'] { text-decoration: underline; }
-.da-checks { margin: 16px 0; }
-.card .da-checks h3 { margin: 0 0 4px; }
+.da-checks { margin: 12px 0; font-size: 14.5px; }
+.da-checks h3 { display: inline; margin: 0; font-size: inherit; }
+.da-checks summary { width: fit-content; }
+.da-checks details[open] > summary { margin-bottom: 8px; }
 .da-checks p { margin: 0 0 4px; max-width: 90ch; }
 .da-checks ul { margin: 0 0 6px; padding-left: 20px; }
 .da-sure > summary h2 { display: inline; }

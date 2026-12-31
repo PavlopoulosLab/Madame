@@ -9,13 +9,19 @@ import { depthNames } from './names';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { PAGE_W, textWidth, thinRim } from './chart';
-import { About, Figure, Seg, diverging, esc, fitName, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc } from '../../ui';
+import { About, Figure, Seg, diverging, esc, fitName, fmtP, fmtPct, hideTip, placeLabels, showTip, trunc, SubTabs } from '../../ui';
 
 export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
   const stats = useMemo(() => (idxA.length > 1 && idxB.length > 1 ? treeStats(proc, idxA, idxB) : []), [proc, idxA, idxB]);
   if (!stats.length) return <><div className="card"><h2>Differential heat tree</h2><NoGroups ctx={ctx} /></div><ItolCard ctx={ctx} /></>;
-  return <><HeatTreeView ctx={ctx} stats={stats} /><div className="card"><Cladogram ctx={ctx} /></div><Lefse ctx={ctx} /><ItolCard ctx={ctx} /></>;
+  return <>
+    <SubTabs name="heattree" label="Pictures" tabs={[
+      { id: 'tree', label: 'Heat tree', content: <HeatTreeView ctx={ctx} stats={stats} /> },
+      { id: 'cladogram', label: 'Cladogram', content: <div className="card"><Cladogram ctx={ctx} /></div> },
+      { id: 'lefse', label: 'LEfSe scores', content: <Lefse ctx={ctx} /> }]} />
+    <ItolCard ctx={ctx} />
+  </>;
 }
 
 function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {

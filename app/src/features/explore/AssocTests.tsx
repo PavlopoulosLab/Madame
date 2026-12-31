@@ -12,7 +12,7 @@ import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
 import { unadjusted } from './diversityControls';
-import { About, Empty, Figure, Seg, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, RunButton, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Seg, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, RunButton, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 const PHYLO = new Set<string>(PHYLO_DISTANCES);
 
@@ -125,9 +125,9 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
     rows.map((r) => [r.d, an ? anLabel : '', r.a?.R ?? '', r.a?.p ?? '', mr ? outLabel : '', mr ? covSel.join('+') : '', mr?.n ?? '', r.m?.Q ?? '', r.m?.R2 ?? '', r.m?.p ?? '', mr && mr.kernels.length > 1 ? mr.omnibusP : '', perms])));
 
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <Figure title="Community association tests" name="association_tests"
-        subtitle={<>Is the overall composition associated with an outcome? <b>ANOSIM</b> asks whether distances between groups rank higher than distances within groups (R near 0: no separation, near 1: complete separation). <b>MiRKAT</b> tests the outcome on each distance, adjusted for covariates, and its <b>omnibus</b> p combines the distances.</>}
+        subtitle={<>Is the overall composition associated with an outcome? <Hint><b>ANOSIM</b> asks whether distances between groups rank higher than distances within groups (R near 0: no separation, near 1: complete separation). <b>MiRKAT</b> tests the outcome on each distance, adjusted for covariates, and its <b>omnibus</b> p combines the distances.</Hint></>}
         tools={<>
           <Seg value={outcome} options={[{ value: 'group', label: hasAB ? `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` : 'Groups' }, { value: 'numeric', label: 'Numeric field' }]} onChange={setOutcome} />
           {outcome === 'numeric' && (numFields.length ? <select value={nf} onChange={(e) => setNumField(e.target.value)} aria-label="Numeric outcome">{numFields.map((f) => <option key={f}>{f}</option>)}</select> : <span className="small muted">The metadata have no numeric field.</span>)}
@@ -215,7 +215,7 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
               {mr && <>MiRKAT: {outcome === 'group' ? <>{outLabel} (logistic null model)</> : <>{nf} (linear null model)</>}, {covSel.length ? <>adjusted for {covSel.join(', ')}</> : 'no covariates'}; n = {mr.n}{mk.dropped ? `, ${mk.dropped} dropped for missing covariates` : ''}. </>}
               {perms} permutations, so the smallest possible p is {fmtP(floor)}.{mr?.kernels.some((k) => k.negEigen > 0) ? ' * non-Euclidean distance: negative eigenvalues were set to 0, as MiRKAT does.' : ''}
             </p>
-            <p className="note info">A significant result can come from a difference in spread rather than in location: check the dispersion test beside the PCoA above.</p>
+            <p className="note info">A significant result can come from a difference in spread rather than in location: check the <button type="button" className="link-btn" onClick={() => ctx.goto('beta')}>dispersion test between samples</button>.</p>
             <About>
               <p>ANOSIM: Clarke 1993, as vegan::anosim. MiRKAT turns each distance into a kernel (Zhao et al. 2015); its omnibus p combines all distances without having to pick the best one afterwards. Both use permutation p-values. Test only the distances you planned to; the omnibus p already accounts for trying several, at a small cost in power.</p>
               <p>MiRKAT permutes the residuals of the covariate model: when the covariates are also related to community composition (the usual reason to adjust for them) this is approximate and tends to be conservative, and for a binary outcome the logistic residuals have unequal variances, so they are not strictly exchangeable. p-values are Monte-Carlo estimates from random permutations (vegan enumerates all permutations for very small n).</p>

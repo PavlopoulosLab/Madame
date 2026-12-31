@@ -40,6 +40,7 @@ const analysisBody = {
         properties: {
           example: { type: 'boolean', description: 'Use the built-in simulated IBD vs control dataset.' },
           relativeInput: { type: 'boolean', description: 'Treat whole-number percentages as relative abundances.' },
+          measure: { type: 'string', enum: ['counts', 'proportions', 'intensities', 'absolute'], description: 'What the values are. Only read counts allow the methods that model counts. Found from the values when left out.' },
           table: { type: 'string', description: 'Abundance table as text: TSV/CSV, BIOM-TSV, BIOM 1.0 JSON, MetaPhlAn, DADA2 seqtab, MGnify.' },
           taxonomy: { type: 'string', description: 'Optional taxonomy file (QIIME 2 taxonomy.tsv or one column per rank).' },
           metadata: { type: 'string', description: 'Sample metadata; first column = sample ID.' },
@@ -52,6 +53,7 @@ const analysisBody = {
         type: 'object',
         properties: {
           relativeInput: { type: 'boolean', description: 'Treat whole-number percentages as relative abundances.' },
+          measure: { type: 'string', enum: ['counts', 'proportions', 'intensities', 'absolute'], description: 'What the values are. Only read counts allow the methods that model counts. Found from the values when left out.' },
           table: { type: 'string', format: 'binary' },
           taxonomy: { type: 'string', format: 'binary' },
           metadata: { type: 'string', format: 'binary' },
@@ -90,7 +92,7 @@ export const openapi = {
     '/composition': analysis('Relative abundance', 'The values field and TSV follow the selected scale. Ranking, relAbundance and groupMeans use proportions.', [{ name: 'all', in: 'query', schema: { type: 'boolean' }, description: 'Return every taxon, not only the top N.' }]),
     '/alpha': analysis('Alpha diversity', 'Observed, Shannon, Simpson, Chao1 (counts only), Pielou per sample; Kruskal–Wallis across groups and Wilcoxon for groupB vs groupA. Samples without a value for groupField are left out of the tests and listed in samplesWithoutGroup.'),
     '/beta': analysis('Beta diversity', 'Distance (Bray–Curtis, Jaccard, Aitchison), PCoA (3 axes), PERMANOVA and group dispersion. Samples without a value for groupField are left out of PERMANOVA and listed in samplesWithoutGroup.'),
-    '/differential': analysis('Consensus differential abundance', 'Enabled designs use regression with complete observations and an optional fixed subject effect. Independent groups use CLR with Welch t and Wilcoxon, plus ALDEx2 and LinDA approximations for count inputs. Returns exploratory agreement and Robust Rank Aggregation. Check designChecks in JSON for study design warnings. When a screened metadata field has no shared levels the response includes X-Madame-Design-Warning.'),
+    '/differential': analysis('Consensus differential abundance', 'Enabled designs use regression with complete observations and an optional fixed subject effect. Independent groups use CLR with Welch t and Wilcoxon, plus ALDEx2 and LinDA approximations for count inputs. Returns exploratory agreement and Robust Rank Aggregation. A taxon is called when at least two and at least half of the methods find it in one direction, more than in the other, and the median effect has that direction. Check designChecks in JSON for study design warnings. When a screened metadata field has no shared levels the response includes X-Madame-Design-Warning.'),
     '/heat-tree': analysis('Heat-tree statistics', 'Wilcoxon test and log2 median ratio at every node of the taxonomy, kingdom to the chosen rank.'),
     '/report': analysis('Everything at once', 'Returns summary, alpha, beta and eligible differential results. Enabled design models return summary and adjusted differential results only.'),
     '/public/srascout/projects': { get: { summary: 'Search SRAscout projects (relay)', description: 'Same query parameters as SRAscout /v1/projects (assay_type, tissue, organism, disease_state, tag, accession, limit, offset, sort, …). Spaced to 1 request per 5 s and cached for 10 minutes.', responses: { 200: { description: 'SRAscout response' } } } },

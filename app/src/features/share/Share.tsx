@@ -41,7 +41,7 @@ function CopyField({ value, label }: { value: string; label: string }) {
 
 export interface ShareInput { ds: Dataset; st: Settings; tab: string; selected: Set<string>; lists: SharedList[]; palette: string }
 
-export function ShareDialog({ input, saveSession, onClose }: { input: ShareInput; saveSession: () => void; onClose: () => void }) {
+export default function ShareDialog({ input, saveSession, onClose }: { input: ShareInput; saveSession: () => void; onClose: () => void }) {
   const [mode, setMode] = useState<'settings' | 'snapshot'>('settings');
   const [link, setLink] = useState('');
   const [agree, setAgree] = useState(false);
@@ -163,27 +163,5 @@ export function ShareDialog({ input, saveSession, onClose }: { input: ShareInput
         {err && <div className="note" role="alert">{err}</div>}
       </div>
     </dialog>
-  );
-}
-
-export interface ShareNotice {
-  kind: 'loading' | 'opened' | 'settings-only' | 'error' | 'delete-offer' | 'deleted';
-  text: string;
-  snapshot?: { id: string; token: string };
-}
-
-export function ShareBanner({ notice, onClose, onApply, onDelete }: { notice: ShareNotice; onClose: () => void; onApply?: () => void; onDelete?: () => void }) {
-  const cls = notice.kind === 'error' || notice.kind === 'settings-only' || notice.kind === 'delete-offer' ? 'note' : 'note info';
-  return (
-    <div className="share-banner">
-      <div className={cls} role="status">
-        <span>{notice.text}</span>
-        <span className="share-banner-actions">
-          {notice.kind === 'settings-only' && onApply && <button className="btn small" onClick={onApply}>Apply shared settings to the current data</button>}
-          {notice.kind === 'delete-offer' && onDelete && <button className="btn small" onClick={onDelete}>Delete this snapshot</button>}
-          {notice.kind !== 'loading' && <button className="btn small" onClick={onClose}>Dismiss</button>}
-        </span>
-      </div>
-    </div>
   );
 }

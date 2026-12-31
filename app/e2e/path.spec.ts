@@ -25,7 +25,8 @@ for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375
     await expect(heading).toHaveText('Data check');
     await expect(step).toHaveAccessibleName('Step 2: Check data, needs attention');
     await expect(page.getByRole('main')).toBeFocused();
-    await expect(page.getByRole('heading', { name: /You can go on\. 1 thing is worth a look/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Input quality: 1 point worth a look/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Study design: no problems found' })).toBeVisible();
     await expect(page.getByText('1 of 17 samples left out')).toBeVisible();
     const out = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Samples left out' }) }).locator('tbody tr');
     await expect(out).toHaveCount(1);
@@ -41,6 +42,8 @@ for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375
 
     await next(page, 'Diversity').click();
     await expect(heading).toHaveText('Diversity');
+    await expect(page.getByRole('img', { name: 'Alpha diversity' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Beta diversity' }).click();
     await expect(page.getByRole('img', { name: 'PCoA ordination' })).toBeVisible();
     await expectNoSidewaysScroll(page, 'Diversity');
 
@@ -66,7 +69,7 @@ for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375
     expect(strFromU8(files['madame_analysis.R'])).toContain('adonis2(bc ~ group,');
 
     // back over the numbered steps
-    await expect(steps(page).getByRole('button', { name: 'Step 2: Check data, needs attention' })).toBeVisible();
+    await expect(steps(page).getByRole('button', { name: 'Step 2: Check data, visited, needs attention' })).toBeVisible();
     await steps(page).getByRole('button', { name: /^Step 1: Load data/ }).click();
     await expect(page.locator('.loaded-data')).toContainText('17');
   });
@@ -130,7 +133,7 @@ test('a published study opens on the data check', async ({ page }) => {
   await page.getByRole('button', { name: /^Load this study: .*GlobalPatterns/ }).click();
   await expect(page).toHaveURL(/#check$/);
   await expect(openData(page)).toContainText('published study');
-  await expect(page.locator('.verdict h2')).toBeVisible();
+  await expect(page.locator('.verdict h2')).toHaveText([/^Input quality/, /^Study design/]);
 });
 
 test('the example answers which taxa differ, and the table sorts all rows', async ({ page }) => {
@@ -153,7 +156,7 @@ test('a long result table draws 300 rows, the selected taxon, and all on request
   await openSession(page, session('differential', { samples, group, taxa, counts: taxa.map((_, i) => samples.map((_, j) => 5 + ((i * 7 + j * 11 + i * j * 13) % 97))) }));
   const rows = page.locator('table[data-nosort]').filter({ hasText: 'RRA q' }).locator('tbody tr');
   await expect(rows).toHaveCount(300);
-  await page.getByRole('button', { name: 'Show all' }).click();
+  await page.getByRole('button', { name: /^Show all/ }).click();
   await expect(rows).toHaveCount(320);
   await rows.last().getByRole('button').click();
   await page.getByRole('button', { name: 'Show the first 300' }).click();
@@ -163,7 +166,7 @@ test('a long result table draws 300 rows, the selected taxon, and all on request
 test('tests that cannot be computed say so instead of showing a number', async ({ page }) => {
   await page.goto('/#data');
   const { samples, group } = study();
-  await openSession(page, session('diversity', { samples, group, taxa: ['Only'], counts: [samples.map(() => 1000)] }));
+  await openSession(page, session('beta', { samples, group, taxa: ['Only'], counts: [samples.map(() => 1000)] }));
   await expect(page.getByText(/cannot be computed/).first()).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/NaN|p = 0\.0010/);
 });

@@ -6,6 +6,7 @@ import { exampleDataset } from '../../data/example';
 import { addResistomeFile, emptyResistome, isMobile, resistomeDataset, resistomeExample, resistomeLayer, resistomeMatrix } from '../../lib/core/resistome';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, median } from '../../lib/stats/stats';
+import { fileMessage, readFile } from '../../lib/core/files';
 import { About, Empty, Figure, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
 import NoGroups from '../compare/NoGroups';
@@ -13,20 +14,22 @@ import NoGroups from '../compare/NoGroups';
 export default function Resistome({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const r = dsAll.resistome;
-  const [err, setErr] = useState('');
+  const [errs, setErrs] = useState<string[]>([]);
   const [log, setLog] = useState<string[]>([]);
   const upload = async (files: File[]) => {
-    setErr('');
+    const wrong: string[] = [];
     let res = dsAll.resistome ?? emptyResistome();
     const msgs: string[] = [];
     for (const f of files) {
       try {
-        const x = addResistomeFile(res, await f.text(), f.name, dsAll.samples, dsAll.mags ? dsAll.features : []);
+        const x = addResistomeFile(res, await readFile(f, 'resistome'), f.name, dsAll.samples, dsAll.mags ? dsAll.features : []);
         res = x.res;
         const last = res.hits[res.hits.length - 1];
         msgs.push(`${f.name}: ${x.kind}, ${x.n} ${x.kind === 'plasmids' ? 'plasmid contigs' : 'genes'}${last && x.kind !== 'plasmids' && x.kind !== 'matrix' ? ` for ${last.ownerKind} “${last.owner}”` : ''}${x.notes.map((t) => `. ${t}`).join('')}`);
-      } catch (e) { setErr((e as Error).message); }
+      } catch (e) { wrong.push(fileMessage(f, e)); }
     }
+    setErrs(wrong);
+    if (!msgs.length) return;
     ctx.patchDataset({ ...dsAll, resistome: res });
     setLog((l) => [...msgs, ...l].slice(0, 10));
   };
@@ -34,7 +37,7 @@ export default function Resistome({ ctx }: { ctx: Ctx }) {
 
   const problems = [
     ...(unmatched.length ? [`${unmatched.length} file(s) could not be assigned to a sample or genome of the loaded data (${unmatched.slice(0, 3).join(', ')}): include the sample ID in the file name.`] : []),
-    ...(err ? [err] : []),
+    ...errs,
   ];
   const ready = !!r?.hits.length;
   useFocusResults(ready);
@@ -52,7 +55,7 @@ export default function Resistome({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>{ready ? 'Add more resistance files' : 'Add your resistance files'}</h2>
         {!ready && <p className="lede">See which drugs your microbes may resist, how the groups differ, and which genes sit on plasmids and could spread. You need one result file per sample or per genome, from RGI (CARD) or AMRFinderPlus.</p>}
-        <AddFiles title="Choose or drop resistance files" onFiles={upload}
+        <AddFiles kind="resistome" title="Choose or drop resistance files" onFiles={upload}
           formats={<>RGI main output or <code>gene_mapping_data.txt</code>, AMRFinderPlus output, a genes × samples table, geNomad <code>plasmid_summary.tsv</code>. Several at once.</>}>
           <button className="btn" onClick={() => { ctx.loadDataset(resistomeExample(exampleDataset())); ctx.goto('resistome'); }}>Load the simulated example</button>
         </AddFiles>

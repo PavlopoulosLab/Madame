@@ -6,7 +6,8 @@ import { parseGrid } from '../../lib/core/parse';
 import { magsExample } from '../../data/mags';
 import { download, toTsv } from '../../lib/io/export';
 import { mannWhitney, quantile } from '../../lib/stats/stats';
-import { About, Empty, Field, Figure, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { fileMessage, readFile } from '../../lib/core/files';
+import { About, Empty, Field, Figure, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow, FileButton } from '../../ui';
 
 const BREADTHS = [0, 0.1, 0.25, 0.5, 0.7, 0.75, 0.9];
 
@@ -16,11 +17,11 @@ export default function MappingQC({ ctx }: { ctx: Ctx }) {
   const upload = async (f: File) => {
     setErr('');
     try {
-      const g = parseGrid(await f.text());
+      const g = parseGrid(await readFile(f, 'grid'));
       if (isQuast(g)) ctx.patchDataset({ ...dsAll, assembly: { ...(dsAll.assembly ?? {}), ...parseQuast(g) } });
       else if (g.header.slice(1).some((h) => dsAll.samples.includes(h.replace(/ Covered Fraction$/, '').replace(/\.(sorted|bam)$/i, ''))) && g.rows.some((r) => dsAll.features.includes(r[0]))) ctx.patchDataset({ ...dsAll, coverage: parseBreadthTable(g, dsAll) });
       else ctx.patchDataset({ ...dsAll, mapping: { ...(dsAll.mapping ?? {}), ...parseMappingStats(g) } });
-    } catch (e) { setErr((e as Error).message); }
+    } catch (e) { setErr(fileMessage(f, e)); }
   };
   const lengths = useMemo(() => featureLengths(dsAll), [dsAll]);
   const has = { breadth: !!dsAll.coverage?.breadth, mapping: !!dsAll.mapping && Object.keys(dsAll.mapping).length > 0, assembly: !!dsAll.assembly && Object.keys(dsAll.assembly).length > 0 };
@@ -37,7 +38,7 @@ export default function MappingQC({ ctx }: { ctx: Ctx }) {
     }
     ctx.patchDataset({ ...dsAll, metadata: md, metaFields: [...fields] });
   };
-  const file = (label: string, primary: boolean) => <label className={'btn' + (primary ? ' primary' : '')}><input type="file" className="sr-only" accept=".tsv,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />{label}</label>;
+  const file = (label: string, primary: boolean) => <FileButton kind="grid" className={'btn' + (primary ? ' primary' : '')} onFiles={([f]) => upload(f)}>{label}</FileButton>;
   const example = <button className="btn" onClick={() => { ctx.loadDataset(magsExample()); ctx.goto('mapping'); }}>Load the genome example</button>;
   const any = has.breadth || has.mapping || has.assembly;
   const lengthNorm = <select aria-label="Length normalisation" value={st.lengthNorm ? 'on' : 'off'} disabled={!lengths} onChange={(e) => ctx.setSt({ lengthNorm: e.target.value === 'on' || undefined })}><option value="off">Read counts, not divided by length</option><option value="on">Reads per kb of length</option></select>;

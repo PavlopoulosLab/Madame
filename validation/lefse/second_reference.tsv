@@ -1,0 +1,10 @@
+data	clades	significant	significant_madame	shared	direction_differs	max_p_diff	max_diff_of_means	max_z	sd_ratio	LDA2_median	LDA2_low	LDA2_high	LDA2_madame_default
+crc_zeller	217	55	55	55	0	4.0e-14	0.010	2.5	0.99	48	48	48	48
+smokers	158	34	34	34	0	1.3e-07	0.011	3.2	1.00	33	33	33	33
+dietswap	141	61	61	61	0	4.0e-14	0.018	1.8	0.99	54	50	55	51
+dietswap_5v5	141	33	33	33	0	3.9e-14	0.015	2.2	1.03	33	33	33	33
+sim_known	70	33	33	33	0	4.1e-14	0.013	2.4	1.07	33	33	33	33
+sim_constant	76	27	27	27	0	4.0e-14	0.009	1.6	0.96	27	27	27	27
+dietswap_3v3	138	45	45	45	0	3.7e-14	0.016	1.9	1.07	35	34	36	36
+dietswap_21v4	141	31	31	31	0	9.5e-08	0.010	1.8	0.97	31	31	31	31
+crc_88v5	217	17	17	17	0	4.1e-14	0.013	2.0	1.00	13	13	13.525	13
