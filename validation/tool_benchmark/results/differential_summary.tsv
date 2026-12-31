@@ -1,0 +1,19 @@
+dataset	test	tool	reference	features	max_abs_difference_P	max_abs_difference_effect	effect	direction_agrees	spearman_of_P	hits_tool	hits_reference	hits_shared	note
+smokers	Wilcoxon on proportions	MADAME	R wilcox.test	460	1.39327e-07	1.11022e-16	log2 ratio of mean proportions	460/460	0.999999	0	0	0	
+smokers	Wilcoxon on proportions	MetaTree	R wilcox.test	460	0.0155648	4.51028e-17	difference of mean proportions	460/460	0.999053	0	0	0	The root of the tree is one more test in the correction for multiple testing
+smokers	Welch t on proportions	MetaTree	R t.test	460	1.47237e-08	4.51028e-17	difference of mean proportions	460/460	1	0	0	0	The root of the tree is one more test in the correction for multiple testing
+smokers	CLR (+0.5) and Welch t	MADAME	R t.test	460	7.49109e-13	1.11022e-16	difference of mean CLR (natural logarithm)	460/460	1	0	0	0	
+smokers	CLR (+0.5) and Wilcoxon	Microbiome Report	R wilcox.test	460	1.39135e-07	4.60786e-19	difference of mean CLR (natural logarithm)	460/460	0.999994	0	0	0	
+smokers	LinDA	MADAME	MicrobiomeStat, default settings	460	9.40605e-09	5.61984e-10	log2 fold change	460/460	1	0	0	0	winsorised at 3%, zeros + 0.5
+smokers	LinDA	BioInCode	MicrobiomeStat, same settings	460	5.19026e-08	4.26091e-09	log2 fold change	460/460	1	0	0	0	not winsorised, zeros + 0.5 (chosen by the tool)
+smokers	ALDEx2	MADAME	ALDEx2 1.44.0, seed 1	460	0.102266	0.302688	diff.btw (median log2 difference)	415/460	0.887866	0	0	0	128 Monte Carlo draws; random
+smokers	ALDEx2	ALDEx2 itself, seed 2	ALDEx2 1.44.0, seed 1	460	0.141429	0.314573	diff.btw (median log2 difference)	410/460	0.883527	0	0	0	shows the random part
+twins	Wilcoxon on proportions	MADAME	R wilcox.test	129	1.39145e-07	3.46945e-18	log2 ratio of mean proportions	129/129	1	17	17	17	
+twins	Wilcoxon on proportions	MetaTree	R wilcox.test	129	1.39145e-07	4.68375e-17	difference of mean proportions	129/129	1	17	17	17	The root of the tree is one more test in the correction for multiple testing
+twins	Welch t on proportions	MetaTree	R t.test	129	2.03769e-08	4.68375e-17	difference of mean proportions	129/129	0.999589	10	10	10	The root of the tree is one more test in the correction for multiple testing
+twins	CLR (+0.5) and Welch t	MADAME	R t.test	129	6.52006e-13	1.11022e-16	difference of mean CLR (natural logarithm)	129/129	1	28	28	28	
+twins	CLR (+0.5) and Wilcoxon	Microbiome Report	R wilcox.test	129	1.38482e-07	6.93889e-18	difference of mean CLR (natural logarithm)	129/129	1	14	14	14	
+twins	LinDA	MADAME	MicrobiomeStat, default settings	129	2.19287e-08	9.82666e-10	log2 fold change	129/129	1	24	24	24	winsorised at 3%, zeros + 0.5
+twins	LinDA	BioInCode	MicrobiomeStat, same settings	129	3.08288e-09	1.17723e-10	log2 fold change	129/129	1	16	16	16	not winsorised, zeros imputed from the depth (chosen by the tool)
+twins	ALDEx2	MADAME	ALDEx2 1.44.0, seed 1	129	0.103496	0.177661	diff.btw (median log2 difference)	118/129	0.90966	6	5	5	128 Monte Carlo draws; random
+twins	ALDEx2	ALDEx2 itself, seed 2	ALDEx2 1.44.0, seed 1	129	0.0991999	0.235659	diff.btw (median log2 difference)	118/129	0.917638	4	5	4	shows the random part

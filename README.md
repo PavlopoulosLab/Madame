@@ -123,6 +123,8 @@ Three questions are answered separately, because the first does not answer the o
 2. **Do the methods keep their error rates?** In simulated 16S tables with 50 samples per group, equal depth and independent samples, about 4% of the calls of two votes were false, and 2 to 3% of those of three votes, which found fewer true changes. Votes do not repair a flawed design: unequal read depth, an ignored batch or several samples per subject gave many false calls. The limit at which MADAME warns about an uneven field comes from [9,200 further simulations](validation/consensus_benchmark/REPORT.md). See the [reliability report](validation/RELIABILITY.md).
 3. **Does a finding hold in other studies?** MADAME can predict a cohort from others and combine studies in a meta-analysis, with prediction intervals and leave-one-out, so that you can test this with your own data.
 
+Four other browser tools were given the same two public tables. They agree with R as well for the functions they offer; differences between tools come mostly from their settings. See the [tool benchmark](validation/tool_benchmark/REPORT.md).
+
 What leaves the browser was tested as well: see the [privacy report](validation/PRIVACY.md). Every method and tool that MADAME cites is listed with its DOI and PubMed ID in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 <details>

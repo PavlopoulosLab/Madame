@@ -1,0 +1,3 @@
+dataset	samples	group_1	group_2	features	zero_cells_percent	reads_min	reads_max	sha256_counts_table
+smokers	73	nonsmoker 36	smoker 37	460	80.5	78	5753	3fe68dfd2218a9cff656e095dc3ff1e0c9ce650ea903716b72c403fc84040335
+twins	254	Lean 61	Obese 193	129	78.2	53	10585	917a5db0cf54368c0f44601bfd37dc77bcea0696228fe37a06a434fad198d4e4

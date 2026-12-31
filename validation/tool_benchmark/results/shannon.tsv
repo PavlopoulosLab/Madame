@@ -1,0 +1,11 @@
+dataset	tool	samples_compared	max_abs_difference_from_vegan	where_the_value_was_read	group_test	P_of_tool	P_in_R
+smokers	MADAME	73	4.88498e-15	TSV of the page	Wilcoxon rank-sum	0.417	0.417377
+smokers	MADAME (REST API)	73	4.76297e-06	REST API, 6 digits			
+smokers	BioInCode	73	4.97297e-05	table on the page, 4 decimals	Wilcoxon rank-sum	0.4174	0.417377
+smokers	Microbiome Report	73	4.88498e-15	TSV of the page	Wilcoxon rank-sum	0.4174	0.417377
+smokers	AmpliLearn	73	6.21725e-15	internal: the page's own function	Wilcoxon rank-sum	0.417377	0.417377
+twins	MADAME	254	4.44089e-16	TSV of the page	Wilcoxon rank-sum	0.553	0.552652
+twins	MADAME (REST API)	254	4.98794e-06	REST API, 6 digits			
+twins	BioInCode	254	4.99966e-05	table on the page, 4 decimals	Wilcoxon rank-sum	0.5527	0.552652
+twins	Microbiome Report	254	4.44089e-16	TSV of the page	Wilcoxon rank-sum	0.5527	0.552652
+twins	AmpliLearn	254	1.33227e-15	internal: the page's own function	Wilcoxon rank-sum	0.552652	0.552652

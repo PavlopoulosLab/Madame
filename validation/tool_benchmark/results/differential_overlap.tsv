@@ -1,0 +1,43 @@
+dataset	list_A	list_B	hits_A	hits_B	shared
+smokers	MADAME agreement rule (at least 2 of 4)	MADAME LinDA	0	0	0
+smokers	MADAME agreement rule (at least 2 of 4)	BioInCode LinDA	0	0	0
+smokers	MADAME agreement rule (at least 2 of 4)	Microbiome Report CLR + Wilcoxon	0	0	0
+smokers	MADAME agreement rule (at least 2 of 4)	MADAME Wilcoxon	0	0	0
+smokers	MADAME agreement rule (at least 2 of 4)	MetaTree Wilcoxon	0	0	0
+smokers	MADAME agreement rule (at least 2 of 4)	MetaTree Welch t	0	0	0
+smokers	MADAME LinDA	BioInCode LinDA	0	0	0
+smokers	MADAME LinDA	Microbiome Report CLR + Wilcoxon	0	0	0
+smokers	MADAME LinDA	MADAME Wilcoxon	0	0	0
+smokers	MADAME LinDA	MetaTree Wilcoxon	0	0	0
+smokers	MADAME LinDA	MetaTree Welch t	0	0	0
+smokers	BioInCode LinDA	Microbiome Report CLR + Wilcoxon	0	0	0
+smokers	BioInCode LinDA	MADAME Wilcoxon	0	0	0
+smokers	BioInCode LinDA	MetaTree Wilcoxon	0	0	0
+smokers	BioInCode LinDA	MetaTree Welch t	0	0	0
+smokers	Microbiome Report CLR + Wilcoxon	MADAME Wilcoxon	0	0	0
+smokers	Microbiome Report CLR + Wilcoxon	MetaTree Wilcoxon	0	0	0
+smokers	Microbiome Report CLR + Wilcoxon	MetaTree Welch t	0	0	0
+smokers	MADAME Wilcoxon	MetaTree Wilcoxon	0	0	0
+smokers	MADAME Wilcoxon	MetaTree Welch t	0	0	0
+smokers	MetaTree Wilcoxon	MetaTree Welch t	0	0	0
+twins	MADAME agreement rule (at least 2 of 4)	MADAME LinDA	20	24	19
+twins	MADAME agreement rule (at least 2 of 4)	BioInCode LinDA	20	16	15
+twins	MADAME agreement rule (at least 2 of 4)	Microbiome Report CLR + Wilcoxon	20	14	14
+twins	MADAME agreement rule (at least 2 of 4)	MADAME Wilcoxon	20	17	16
+twins	MADAME agreement rule (at least 2 of 4)	MetaTree Wilcoxon	20	17	16
+twins	MADAME agreement rule (at least 2 of 4)	MetaTree Welch t	20	10	6
+twins	MADAME LinDA	BioInCode LinDA	24	16	14
+twins	MADAME LinDA	Microbiome Report CLR + Wilcoxon	24	14	14
+twins	MADAME LinDA	MADAME Wilcoxon	24	17	15
+twins	MADAME LinDA	MetaTree Wilcoxon	24	17	15
+twins	MADAME LinDA	MetaTree Welch t	24	10	6
+twins	BioInCode LinDA	Microbiome Report CLR + Wilcoxon	16	14	13
+twins	BioInCode LinDA	MADAME Wilcoxon	16	17	15
+twins	BioInCode LinDA	MetaTree Wilcoxon	16	17	15
+twins	BioInCode LinDA	MetaTree Welch t	16	10	6
+twins	Microbiome Report CLR + Wilcoxon	MADAME Wilcoxon	14	17	13
+twins	Microbiome Report CLR + Wilcoxon	MetaTree Wilcoxon	14	17	13
+twins	Microbiome Report CLR + Wilcoxon	MetaTree Welch t	14	10	6
+twins	MADAME Wilcoxon	MetaTree Wilcoxon	17	17	17
+twins	MADAME Wilcoxon	MetaTree Welch t	17	10	7
+twins	MetaTree Wilcoxon	MetaTree Welch t	17	10	7

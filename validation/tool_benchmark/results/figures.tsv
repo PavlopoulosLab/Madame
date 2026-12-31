@@ -1,0 +1,14 @@
+tool	format	file_bytes	pixels_or_viewBox	dpi_in_file	text_elements	embedded_images	same_file_in_run2
+MADAME	SVG	38986	viewBox 0 0 660 400		9	0	yes
+MADAME	PDF	13340			9	0	yes
+MADAME	PNG	150049	2063 x 1250 px	300			yes
+MADAME	JPEG	108641					yes
+MADAME	WEBP	50726					yes
+BioInCode	SVG	421813	viewBox 0 0 420 492		13	0	yes
+BioInCode	PNG	154100	1313 x 1538 px	300			yes
+BioInCode	TIFF	6058362	1313 x 1538 px	300			yes
+BioInCode	PDF	82748			0	1	yes
+Microbiome Report	SVG	9110	viewBox 0 0 1296 420		13	0	yes
+MetaTree	SVG	1020876	viewBox 0 0 900 836		141	0	yes
+MetaTree	PNG	1346071	1818 x 1710 px	300			yes
+AmpliLearn	PNG (picture in the page; no export button found)	48258	751 x 492 px	110			yes

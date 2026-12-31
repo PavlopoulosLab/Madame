@@ -1,0 +1,11 @@
+dataset	tool	plain_table_loaded	what_the_page_said	preparation	left_out_by_default
+smokers	MADAME	yes	73 samples, 68 analysed 460 features	none	5 of 73 samples left out; taxa seen in fewer than 10% of the samples
+smokers	BioInCode	no	Taxon × sample counts (460 taxa × 73 samples) (prepared table); "could not be classified automatically" (plain table)	letters (OTU_) before the numeric identifiers	taxa seen in fewer than 10% of the samples, in LinDA only; diversity on rarefied counts
+smokers	Microbiome Report	yes	460 features × 73 samples (counts)	none (a table of proportions for the distance on proportions)	taxa seen in fewer than 10% of the samples, in the tests only
+smokers	AmpliLearn	yes	73 samples, 460 OTUs	none	nothing seen
+smokers	MetaTree	yes	Total nodes 461 Leaf nodes 460	a table of proportions for tests on proportions	nothing seen
+twins	MADAME	yes	254 samples, 231 analysed 129 features	none	23 of 254 samples left out; taxa seen in fewer than 10% of the samples
+twins	BioInCode	yes	Taxon × sample counts (129 taxa × 254 samples)	none	taxa seen in fewer than 10% of the samples, in LinDA only; diversity on rarefied counts
+twins	Microbiome Report	yes	129 features × 254 samples (counts)	none (a table of proportions for the distance on proportions)	taxa seen in fewer than 10% of the samples, in the tests only
+twins	AmpliLearn	yes	254 samples, 129 OTUs	none	nothing seen
+twins	MetaTree	yes	Total nodes 130 Leaf nodes 129	a table of proportions for tests on proportions	nothing seen

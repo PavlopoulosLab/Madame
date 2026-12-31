@@ -1,0 +1,6 @@
+tool	dataset	requests_of_the_page	not_GET_of_the_page	hosts_of_the_page	requests_of_Chrome_itself	not_GET_of_Chrome_itself	with_a_name_of_a_sample_or_taxon
+MADAME	twins	83	0	local copy	10 content-autofill.googleapis.com; 1 www.gstatic.com	0	0
+BioInCode	twins	170	0	bioincodeee.github.io	12 content-autofill.googleapis.com; 1 www.gstatic.com	0	0
+Microbiome Report	twins	1	0	douaazak.github.io	1 content-autofill.googleapis.com; 1 www.gstatic.com	0	0
+AmpliLearn	twins	21	0	cdn.jsdelivr.net, meeg-lab.github.io	2 a.nel.cloudflare.com; 2 content-autofill.googleapis.com; 1 www.gstatic.com	1 OPTIONS a.nel.cloudflare.com; 1 POST a.nel.cloudflare.com	0
+MetaTree	twins	21	0	byemaxx.github.io	3 content-autofill.googleapis.com; 1 www.gstatic.com	0	0

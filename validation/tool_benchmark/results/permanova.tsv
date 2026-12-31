@@ -1,0 +1,11 @@
+dataset	tool	distance_from	pseudo_F	R2	P	permutations	F_vegan	R2_vegan	P_vegan_99999	choice_of_permutations	restriction_of_permutations	digits
+smokers	MADAME	proportions	2.53127	0.0344243	0.007	999	2.53127	0.0344243	0.00524	fixed at 999 on this page	only in the PERMANOVA for a design (not used)	full (Web Worker)
+smokers	MADAME (REST API)	proportions	2.53127	0.0344243	0.007	999	2.53127	0.0344243	0.00524	9 to 9999	not found	6 digits
+smokers	BioInCode	proportions	2.531	0.0344	0.01	999	2.53127	0.0344243	0.00524	99 to 9999	block column offered	as shown on the page
+smokers	Microbiome Report	counts	2.04562	0.0280047	0.015	999	2.04562	0.0280047	0.0146	not found	not found	full (Web Worker)
+smokers	Microbiome Report	proportions	2.53127	0.0344243	0.007	999	2.53127	0.0344243	0.00524	not found	not found	full (Web Worker)
+twins	MADAME	proportions	3.27476	0.0128284	0.004	999	3.27476	0.0128284	0.00651	fixed at 999 on this page	only in the PERMANOVA for a design (not used)	full (Web Worker)
+twins	MADAME (REST API)	proportions	3.27476	0.0128284	0.004	999	3.27476	0.0128284	0.00651	9 to 9999	not found	6 digits
+twins	BioInCode	proportions	3.275	0.0128	0.007	999	3.27476	0.0128284	0.00651	99 to 9999	block column offered	as shown on the page
+twins	Microbiome Report	counts	4.31818	0.0168469	0.001	999	4.31818	0.0168469	0.00024	not found	not found	full (Web Worker)
+twins	Microbiome Report	proportions	3.27476	0.0128284	0.004	999	3.27476	0.0128284	0.00651	not found	not found	full (Web Worker)

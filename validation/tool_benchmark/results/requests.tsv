@@ -1,0 +1,21 @@
+tool	dataset	run	requests	not_GET	with_body	with_query	with_a_sample_name	after_loading_data	hosts	kinds_after_loading_data
+MADAME	smokers	run1	83	0	0	0	0	73	local copy	css, js, png, svg
+MADAME	smokers	run2	83	0	0	0	0	79	local copy	css, js, png, svg
+MADAME	twins	run1	82	0	0	0	0	78	local copy	css, js, png, svg
+MADAME	twins	run2	83	0	0	0	0	73	local copy	css, js, png, svg
+BioInCode	smokers	run1	135	0	0	0	0	68	bioincodeee.github.io	js, svg, woff2
+BioInCode	smokers	run2	135	0	0	0	0	68	bioincodeee.github.io	js, svg, woff2
+BioInCode	twins	run1	170	0	0	0	0	103	bioincodeee.github.io	js, svg, woff2
+BioInCode	twins	run2	170	0	0	0	0	103	bioincodeee.github.io	js, svg, woff2
+Microbiome Report	smokers	run1	1	0	0	0	0	0	douaazak.github.io	
+Microbiome Report	smokers	run2	1	0	0	0	0	0	douaazak.github.io	
+Microbiome Report	twins	run1	1	0	0	0	0	0	douaazak.github.io	
+Microbiome Report	twins	run2	1	0	0	0	0	0	douaazak.github.io	
+AmpliLearn	smokers	run1	21	0	0	0	0	0	cdn.jsdelivr.net, meeg-lab.github.io	
+AmpliLearn	smokers	run2	21	0	0	0	0	0	cdn.jsdelivr.net, meeg-lab.github.io	
+AmpliLearn	twins	run1	21	0	0	0	0	0	cdn.jsdelivr.net, meeg-lab.github.io	
+AmpliLearn	twins	run2	21	0	0	0	0	0	cdn.jsdelivr.net, meeg-lab.github.io	
+MetaTree	smokers	run1	21	0	0	0	0	0	byemaxx.github.io	
+MetaTree	smokers	run2	21	0	0	0	0	0	byemaxx.github.io	
+MetaTree	twins	run1	21	0	0	0	0	0	byemaxx.github.io	
+MetaTree	twins	run2	21	0	0	0	0	0	byemaxx.github.io	

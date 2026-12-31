@@ -164,14 +164,16 @@ plain('the recorder notices what must not happen, and the server lets no page ca
     navigator.sendBeacon('/leak', mark);
     await new Promise((r) => { new WebSocket(`ws://${location.host}/leak/${mark}`).onclose = r; });
   }, MARK);
+  await expect.poll(() => sent.slice(before).filter((s) => s.url.includes('/leak')).length).toBe(6);
   const seen = sent.slice(before).filter((s) => s.url.includes('/leak')).map((s) => problems(s, new URL(page.url()).origin).join(' | '));
-  expect(seen).toHaveLength(6);
   expect(seen[0]).toMatch(/is a POST request.*has a body.*carries the marker/);
   expect(seen[1]).toMatch(/has a query.*carries the marker/);
   expect(seen[2]).toMatch(/other headers than usual: x-note.*carries the marker/);
   expect(seen[3]).toMatch(/not for a file of the app.*carries the marker/);
-  expect(seen[4]).toMatch(/is a POST request.*has a body.*carries the marker/);
-  expect(seen[5]).toMatch(/goes to another origin.*is a WEBSOCKET request.*carries the marker/);
+  // the browser sends a beacon when it likes, before or after the socket
+  const [socket, beacon] = seen.slice(4).sort((a, b) => Number(b.includes('WEBSOCKET')) - Number(a.includes('WEBSOCKET')));
+  expect(beacon).toMatch(/is a POST request.*has a body.*carries the marker/);
+  expect(socket).toMatch(/goes to another origin.*is a WEBSOCKET request.*carries the marker/);
   // .invalid is reserved and never exists; the Content Security Policy refuses the call before that matters
   const refused = page.evaluate(() => new Promise<string>((r) => { document.addEventListener('securitypolicyviolation', (e) => r(e.effectiveDirective)); fetch('https://madame.invalid/').catch(() => undefined); }));
   expect(await refused).toBe('connect-src');

@@ -1,0 +1,41 @@
+tool	dataset	file	identical_in_both_runs	sha256_run1
+MADAME	smokers	alpha.tsv	yes	ed3af0af728a19ac
+MADAME	smokers	pcoa.tsv	yes	45fe64b7e86bdb39
+MADAME	smokers	differential.tsv	yes	b1d18614169890d8
+MADAME	smokers	beta.txt	yes	2dd0933263409900
+MADAME	twins	alpha.tsv	yes	aac460866fd6e2f7
+MADAME	twins	pcoa.tsv	yes	bbdc91897c154348
+MADAME	twins	differential.tsv	yes	96f14c80c815cc19
+MADAME	twins	beta.txt	yes	9aae59471268712f
+BioInCode	smokers	alpha.txt	yes	8eccc02daeeae01d
+BioInCode	smokers	bray.tsv	yes	60b60d1225f02100
+BioInCode	smokers	beta.txt	yes	b6d031fd709dc26d
+BioInCode	smokers	linda.csv	yes	1c0677981fcb348b
+BioInCode	smokers	linda.txt	yes	8d3508dc41e377d2
+BioInCode	twins	alpha.txt	yes	0a2571c685968405
+BioInCode	twins	bray.tsv	yes	67e2a96e122ef9c6
+BioInCode	twins	beta.txt	yes	3e70a7eb2e9d553f
+BioInCode	twins	linda.csv	yes	702e271e7410ebef
+BioInCode	twins	linda.txt	yes	f02aa664b596d3bd
+Microbiome Report	smokers	alpha.tsv	yes	654b8b455a0999db
+Microbiome Report	smokers	pcoa_counts.tsv	yes	18e65ece8f23f894
+Microbiome Report	smokers	beta_counts.txt	yes	2d83139c8f70092d
+Microbiome Report	smokers	pcoa_proportions.tsv	yes	74e75ed3efba2a66
+Microbiome Report	smokers	clr_wilcoxon.tsv	yes	30411fec890b8531
+Microbiome Report	twins	alpha.tsv	yes	def3a993b5c0926f
+Microbiome Report	twins	pcoa_counts.tsv	yes	46cc2b3d969215fa
+Microbiome Report	twins	beta_counts.txt	yes	f552a160ca868509
+Microbiome Report	twins	pcoa_proportions.tsv	yes	76d8a5ada55c192c
+Microbiome Report	twins	clr_wilcoxon.tsv	yes	9ac99e550c2f818b
+AmpliLearn	smokers	alpha_internal.tsv	yes	03ea19e0e25195b3
+AmpliLearn	smokers	bray_internal.tsv	yes	9741aee0debb7970
+AmpliLearn	smokers	alpha_figure.txt	yes	cfc729ddeaba6490
+AmpliLearn	smokers	beta_PCoA.txt	yes	a5cbd6f0907af060
+AmpliLearn	twins	alpha_internal.tsv	yes	3ba827649fedcf4a
+AmpliLearn	twins	bray_internal.tsv	yes	ccb16c3f20c0d6b3
+AmpliLearn	twins	alpha_figure.txt	yes	2e90ab37625b699f
+AmpliLearn	twins	beta_PCoA.txt	yes	830956ba45e5b494
+MetaTree	smokers	wilcoxon.csv	yes	08de26f657d8dde3
+MetaTree	smokers	t.csv	yes	e3e0e9a9890c300e
+MetaTree	twins	wilcoxon.csv	yes	b35dafb2871ec20f
+MetaTree	twins	t.csv	yes	c6aae0d1de14729d

@@ -1,0 +1,5 @@
+tool	dataset	tables_restored	result_before	result_after_loading_the_session	same
+MADAME	smokers	yes	Bray–Curtis distance. PERMANOVA (999 permutations) on group: pseudo-F = 2.53, R² = 3.4%, p = 0.0070. The outlines enclose all samples of a group.	Bray–Curtis distance. PERMANOVA (999 permutations) on group: pseudo-F = 2.53, R² = 3.4%, p = 0.0070. The outlines enclose all samples of a group.	yes, also the file of the differential abundance
+BioInCode	smokers	yes	group 1 0.5687 0.0344 2.531 0.0100 ∗	group 1 0.6123 0.0310 2.272 0.0080 ∗	no; the normalisation went back to "rarefy"
+MADAME	twins	yes	Bray–Curtis distance. PERMANOVA (999 permutations) on group: pseudo-F = 3.27, R² = 1.3%, p = 0.0040. The outlines enclose all samples of a group.	Bray–Curtis distance. PERMANOVA (999 permutations) on group: pseudo-F = 3.27, R² = 1.3%, p = 0.0040. The outlines enclose all samples of a group.	yes, also the file of the differential abundance
+BioInCode	twins	yes	group 1 0.3276 0.0128 3.275 0.0070 ∗	group 1 0.2742 0.0087 2.217 0.0400 ∗	no; the normalisation went back to "rarefy"

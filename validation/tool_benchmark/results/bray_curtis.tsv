@@ -1,0 +1,11 @@
+dataset	tool	input_of_the_distance	what_was_compared	values_compared	max_abs_difference_from_vegan	max_abs_difference_if_the_other_scale_is_assumed
+smokers	MADAME	proportions	distance matrix (from the page's Web Worker; no export found)	2628	5.55112e-16	0.559308
+smokers	BioInCode	proportions	distance matrix (TSV of the page, option "Proportions")	2628	1.22125e-15	0.559308
+smokers	AmpliLearn	counts	distance matrix (internal: the page's own function)	2628	5.55112e-16	0.559308
+smokers	Microbiome Report	counts	coordinates of PCoA axes 1 and 2 (table of counts loaded; no export of distances found)	146	1.03251e-14	0.25758
+smokers	Microbiome Report	proportions	coordinates of PCoA axes 1 and 2 (table of proportions loaded; no export of distances found)	146	1.04361e-14	0.25758
+twins	MADAME	proportions	distance matrix (from the page's Web Worker; no export found)	32131	5.55112e-16	0.76012
+twins	BioInCode	proportions	distance matrix (TSV of the page, option "Proportions")	32131	1.11022e-15	0.76012
+twins	AmpliLearn	counts	distance matrix (internal: the page's own function)	32131	5.55112e-16	0.76012
+twins	Microbiome Report	counts	coordinates of PCoA axes 1 and 2 (table of counts loaded; no export of distances found)	508	2.91989e-14	0.449107
+twins	Microbiome Report	proportions	coordinates of PCoA axes 1 and 2 (table of proportions loaded; no export of distances found)	508	2.5091e-14	0.449107

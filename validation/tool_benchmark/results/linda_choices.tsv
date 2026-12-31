@@ -1,0 +1,9 @@
+dataset	LinDA_in_R	hits	shared_with_default
+smokers	winsorised at 3%, zeros + 0.5 (default output of MicrobiomeStat 1.4; MADAME)	0	0
+smokers	not winsorised, zeros + 0.5	0	0
+smokers	winsorised at 3%, zeros imputed from the depth	0	0
+smokers	not winsorised, zeros imputed from the depth (BioInCode in the twins)	0	0
+twins	winsorised at 3%, zeros + 0.5 (default output of MicrobiomeStat 1.4; MADAME)	24	24
+twins	not winsorised, zeros + 0.5	21	21
+twins	winsorised at 3%, zeros imputed from the depth	15	13
+twins	not winsorised, zeros imputed from the depth (BioInCode in the twins)	16	14
