@@ -12,7 +12,7 @@ const MEMORY_MB = Number(process.env.MADAME_API_MEMORY_MB) || 512;
 
 interface Reply { type: string; body: Uint8Array; headers: Record<string, string> }
 type Outcome = Reply | { status: number; message: string };
-interface Job { request: AnalysisRequest; signal: AbortSignal; settle: (o: Outcome) => void }
+interface Job { ip: string; request: AnalysisRequest; signal: AbortSignal; settle: (o: Outcome) => void }
 const GONE = { status: 499, message: 'The client closed the connection.' };
 
 /** Worker side: one analysis per message. */
@@ -34,12 +34,12 @@ const idle: Worker[] = [];
 let workers = 0;
 
 /** Run one analysis. `signal` drops it when the client has gone away. */
-export function analyse(request: AnalysisRequest, signal: AbortSignal): Promise<Reply> {
+export function analyse(ip: string, request: AnalysisRequest, signal: AbortSignal): Promise<Reply> {
   if (signal.aborted) return Promise.reject(new ApiError(GONE.status, GONE.message));
   if (waiting.length >= MAX_WAITING) return Promise.reject(new ApiError(429, 'The server is busy with other analyses. Try again in a minute.'));
   return new Promise((ok, fail) => {
     const settle = (o: Outcome) => ('body' in o ? ok(o) : fail(o.status === 500 ? new Error(o.message) : new ApiError(o.status, o.message)));
-    const job = { request, signal, settle };
+    const job = { ip, request, signal, settle };
     waiting.push(job);
     // a client that leaves gives its place in the queue back at once
     signal.addEventListener('abort', () => {
@@ -50,11 +50,21 @@ export function analyse(request: AnalysisRequest, signal: AbortSignal): Promise<
   });
 }
 
+// One address never holds all workers, and with a single worker the addresses take turns.
+const PER_ADDRESS = Math.max(1, MAX_WORKERS - 1);
+const running: string[] = [];
+let served = '';
+
 function next() {
-  while (waiting.length) {
+  for (;;) {
+    const ready = waiting.filter((j) => running.filter((ip) => ip === j.ip).length < PER_ADDRESS);
+    const job = ready.find((j) => j.ip !== served) ?? ready[0];
+    if (!job) return;
     const worker = idle.pop() ?? (workers < MAX_WORKERS ? startWorker() : undefined);
     if (!worker) return;
-    run(worker, waiting.shift()!);
+    waiting.splice(waiting.indexOf(job), 1);
+    running.push(served = job.ip);
+    run(worker, job);
   }
 }
 
@@ -75,6 +85,7 @@ function startWorker(): Worker {
 function run(worker: Worker, job: Job) {
   const finish = (outcome: Outcome, reusable: boolean) => {
     clearTimeout(timer);
+    running.splice(running.indexOf(job.ip), 1);
     worker.off('message', onMessage).off('error', onError);
     job.signal.removeEventListener('abort', onAbort);
     job.settle(outcome);

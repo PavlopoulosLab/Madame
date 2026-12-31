@@ -9,14 +9,14 @@ import { analysisNames, isAnalysis, toJson } from './compute';
 import { oneByOne, parseJson, slots, uploadBudget } from './limits';
 import { openapi } from './openapi';
 import { analyse, serveAnalyses } from './pool';
-import { SHARE_DAYS, SHARE_DIR, SHARE_ENABLED, SHARE_MAX_BYTES, createShare, deleteShare, getShare, sweepShares } from './share';
+import { SHARE_DAYS, SHARE_DIR, SHARE_ENABLED, SHARE_MAX_BYTES, closeShareFolder, createShare, deleteShare, getShare, sweepShares } from './share';
 import { createRJob, getRJob, prepareJobFolder, rStatus } from './rbackend';
-import { clientIp, limited, rateLimiter, setSecurityHeaders } from './security';
+import { clientIp, limitSending, limited, rateLimiter, setSecurityHeaders } from './security';
 import { sendArena3d, sendItol, sendNorma } from './send';
 import { STATIC_DIR, serveStatic } from './static';
 
 const PORT = Number(process.env.PORT) || 8787;
-// listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 behind a reverse proxy)
+// listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 in a container that only the proxy can reach)
 const HOST = process.env.MADAME_HOST || '127.0.0.1';
 const MAX_BODY = 25 * 1024 * 1024;
 const VERSION = '0.1.0';
@@ -28,6 +28,7 @@ const JSON_TYPE = 'application/json; charset=utf-8';
 function send(res: ServerResponse, status: number, body: unknown, type = JSON_TYPE) {
   const text = typeof body === 'string' || body instanceof Uint8Array ? body : toJson(body);
   setSecurityHeaders(res, type.startsWith('text/html'));
+  limitSending(res);
   res.writeHead(status, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
   res.end(text);
 }
@@ -45,18 +46,12 @@ function sendError(req: IncomingMessage, res: ServerResponse, status: number, me
   req.once('close', end).once('end', end).resume();
 }
 
-const STALL_MS = 30_000;      // a client that takes nothing is cut off after one or two of these
-const SEND_MAX_MS = 600_000;  // and so is one that needs longer than this for the whole answer
-
 /** Sends bytes as they are read, so a large answer is never whole in memory. Returns when the client has them. */
 async function sendStream(res: ServerResponse, status: number, type: string, bytes: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, length?: number) {
   setSecurityHeaders(res);
-  res.setTimeout(STALL_MS, () => res.destroy());
-  const timer = setTimeout(() => res.destroy(), SEND_MAX_MS);
-  try {
-    res.writeHead(status, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', ...(length === undefined ? {} : { 'Content-Length': length }) });
-    await pipeline(bytes, res);
-  } finally { clearTimeout(timer); }
+  limitSending(res);
+  res.writeHead(status, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', ...(length === undefined ? {} : { 'Content-Length': length }) });
+  await pipeline(bytes, res);
 }
 
 // request bodies are read into memory, so all of them together have a limit; one address may use half of it
@@ -266,7 +261,7 @@ function decode(part: string): string {
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = parseUrl(req.url || '/');
-  const p = url.pathname.replace(/\/+$/, '') || '/';
+  const p = url.pathname.replace(/(?<!\/)\/+$/, '') || '/'; // the look-behind keeps a long run of slashes cheap
   const method = req.method || 'GET';
 
   const ip = clientIp(req);
@@ -297,7 +292,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (route === '/r/status' && method === 'GET') return send(res, 200, await rStatus());
     if (route === '/r/jobs' && method === 'POST') { limitRJobs(ip); return send(res, 202, await withBody(req, ip, (body) => createRJob(body, ip))); }
     const rj = route.match(/^\/r\/jobs\/([A-Za-z0-9_-]{16})$/);
-    if (rj && method === 'GET') return send(res, 200, getRJob(rj[1]));
+    if (rj && method === 'GET') { const answer = getRJob(rj[1]); return sendStream(res, 200, JSON_TYPE, [answer], answer.length); }
     const sh = route.match(/^\/share(?:\/([^/]+))?$/);
     if (sh) {
       if (!sh[1] && method === 'POST') { limitShares(ip); return send(res, 201, await withBody(req, ip, (body) => createShare(body, ip), MAX_ANY_BODY)); }
@@ -335,7 +330,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const gone = clientGone(res);
       const leave = await analysisPlace(ip, gone);
       try {
-        const reply = await withBody(req, ip, (body) => analyse({ name, contentType: req.headers['content-type'] || '', query: url.search, body }, gone));
+        const reply = await withBody(req, ip, (body) => analyse(ip, { name, contentType: req.headers['content-type'] || '', query: url.search, body }, gone));
         for (const [k, v] of Object.entries(reply.headers)) res.setHeader(k, v);
         return await sendStream(res, 200, reply.type, [reply.body], reply.body.length);
       } finally { leave(); }
@@ -370,6 +365,7 @@ function start() {
     prepareJobFolder().catch((e) => console.error('The R job folder could not be prepared; R jobs are off.', e));
   });
   const sweep = () => sweepShares().then((n) => n && console.log(`Removed ${n} expired snapshot(s)`));
+  void closeShareFolder();
   sweep();
   setInterval(sweep, 3600_000).unref();
 }

@@ -168,3 +168,35 @@ test('limits count an IPv6 network once and ignore invented proxy entries', asyn
   const visitor={headers:{'x-forwarded-for':'10.0.0.1'},socket:{remoteAddress:'::ffff:192.0.2.7'}} as unknown as Parameters<typeof clientIp>[0];
   expect(clientIp(visitor)).toBe('192.0.2.7');
 });
+
+test('a crafted address or header does not hold the server up', async ({request})=>{
+  const start=Date.now();
+  await request.get('/a'+'/'.repeat(15000)+'x');
+  await request.get('/',{headers:{'Accept-Encoding':'a'+' '.repeat(15000)+'x'}});
+  expect(Date.now()-start).toBeLessThan(1000);
+  // the usual forms still work
+  expect((await request.get(endpoint+'health///')).status()).toBe(200);
+  const file='/enrichment/bugsigdb.json', encoding=async(accept:string)=>(await request.get(file,{headers:{'Accept-Encoding':accept}})).headers()['content-encoding'];
+  expect([await encoding('gzip;q=1.0, br;q=0'),await encoding('br ; q=0.5'),await encoding('identity')]).toEqual(['gzip','br',undefined]);
+});
+
+test('a differential analysis that needs too much memory is refused, and the report keeps its other parts', async ({request})=>{
+  const n=1000, taxa=800, ids=Array.from({length:n},(_,j)=>'s'+j);
+  const table=['id\t'+ids.join('\t'),...Array.from({length:taxa},(_,i)=>'t'+i+'\t'+ids.map((_,j)=>1+(i*7+j*3)%50).join('\t'))].join('\n');
+  const metadata='id\tgroup\n'+ids.map((s,j)=>s+'\t'+(j%2?'A':'B')).join('\n');
+  const refused=await request.post(endpoint+'differential',{data:{table,metadata,settings:{...settings,minPrevalence:0,minRelAbundance:0}}});
+  expect(refused.status()).toBe(413);
+  expect(await refused.text()).toContain('more memory than the server allows');
+  const report=await (await request.post(endpoint+'report',{data:{table,metadata,settings:{...settings,minPrevalence:0,minRelAbundance:0,permutations:99}}})).json();
+  expect(Object.keys(report)).toEqual(['summary','alpha','beta','note']);
+  expect((await request.post(endpoint+'differential',{data:{table:'id\ts1\ts2\ts3\ts4\nx\t10\t15\t80\t85\ny\t90\t85\t20\t15',metadata:'id\tgroup\ns1\tA\ns2\tA\ns3\tB\ns4\tB',settings}})).status()).toBe(200);
+});
+
+test('names that every object has are ordinary taxa, samples and values', async ({request})=>{
+  const r=await request.post(endpoint+'summary',{data:{table:'id\tconstructor\t__proto__\ts3\ts4\ntoString\t10\t15\t80\t85\ny\t90\t85\t20\t15',
+    taxonomy:'id\ttaxon\nz\tk__B',metadata:'id\tgroup\n__proto__\tA\ns3\tB',settings:{minDepth:0}}});
+  expect(r.status()).toBe(200);
+  const text=await r.text();
+  expect(text).toContain('Taxonomy file matched 0 of 2');
+  expect(text).toContain('2 sample(s) have no metadata row');
+});

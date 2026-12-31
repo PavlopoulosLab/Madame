@@ -1,7 +1,7 @@
 # MADAME with the optional R back end (ALDEx2, ANCOM-BC2, LinDA/MicrobiomeStat, MaAsLin 3).
 #   docker build -f deploy/Dockerfile.r -t madame-r app
 # The image is large (about 2 GB) and the first build takes 20–40 minutes (Bioconductor packages compile).
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -10,7 +10,7 @@ RUN npm run build && npm run build:server
 
 FROM rocker/r-ver:4.4.2
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates libglpk-dev libxml2-dev libcurl4-openssl-dev libssl-dev zlib1g-dev \
- && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y --no-install-recommends nodejs \
+ && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y --no-install-recommends nodejs \
  && rm -rf /var/lib/apt/lists/*
 RUN R -q -e 'install.packages(c("BiocManager","jsonlite","remotes"), repos="https://cloud.r-project.org")' \
  && R -q -e 'BiocManager::install(c("ALDEx2","ANCOMBC","phyloseq","maaslin3"), ask=FALSE, update=FALSE)' \

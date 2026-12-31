@@ -69,7 +69,7 @@ export function loadDataset(input: AnalysisInput): Dataset {
   if (metadata) {
     const md = readable('metadata', () => parseMetadata(metadata));
     ds.notes.push(...md.notes);
-    ds.metadata = { ...ds.metadata, ...md.metadata };
+    ds.metadata = Object.assign(Object.create(null), ds.metadata, md.metadata);
     ds.metaFields = [...new Set([...ds.metaFields, ...md.fields])];
     const miss = ds.samples.filter((s) => !md.metadata[s]);
     if (miss.length) ds.notes.push(`${miss.length} sample(s) have no metadata row.`);
@@ -218,12 +218,18 @@ function needTwoGroups(c: Context) {
 
 }
 
+// The Monte-Carlo step keeps 128 numbers of 8 bytes per sample and taxon in typed arrays. The memory limit of a worker does
+// not count those, so a table that needs more is refused before it starts.
+const MONTE_CARLO_BYTES = (Number(process.env.MADAME_API_MEMORY_MB) || 512) * 1048576;
+
 export function differential(c: Context) {
   const { proc, st, ds } = c;
   const model = resolveDesign(ds,proc,st);
   if (model && !model.ok) throw new ApiError(422,model.error);
   if (!model) needTwoGroups(c);
   if (proc.taxa.length<2) throw new ApiError(422,'Differential analysis requires at least two retained taxa.');
+  const n = model ? model.d.samples.length : c.idxA.length + c.idxB.length;
+  if (!proc.isRelative && 1024 * n * (proc.taxa.length + 32) > MONTE_CARLO_BYTES) throw new ApiError(413, 'The differential analysis needs more memory than the server allows. Filter rare taxa or use a smaller table, or load the file in the web app, which runs on your own computer.');
   const METHODS = model ? designMethods(proc.isRelative,model.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative);
   const { warnings, disjointFields, confounding } = diagnostics({ ...c, design: model });
   const rows = (() => {
@@ -260,11 +266,15 @@ export function report(c: Context) {
   if (c.st.design?.enabled) return {summary:summary(c), differential:differential(c),
     note:'Unadjusted alpha and beta tests omitted for design models.'};
   const out: Record<string, unknown> = { summary: summary(c), alpha: alpha(c), beta: beta(c) };
-  if (c.idxA.length >= 2 && c.idxB.length >= 2 && c.proc.taxa.length>1) out.differential = differential(c);
+  if (c.idxA.length >= 2 && c.idxB.length >= 2 && c.proc.taxa.length>1) {
+    try { out.differential = differential(c); }
+    catch (e) { if (e instanceof ApiError && e.status === 413) out.note = e.message; else throw e; } // the other parts fit
+  }
   return out;
 }
 
-export const exampleFiles = () => makeExample();
+let example: ReturnType<typeof makeExample> | undefined;
+export const exampleFiles = () => (example ??= makeExample());
 
 /** Flat TSV for endpoints that have a natural table form. */
 export function toTsvTable(endpoint: string, data: any): string | null {

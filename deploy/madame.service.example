@@ -1,4 +1,4 @@
-# systemd unit for running MADAME without Docker (Node 20+). Copy to /etc/systemd/system/madame.service.
+# systemd unit for running MADAME without Docker (Node 22 or newer, 24 recommended). Copy to /etc/systemd/system/madame.service.
 [Unit]
 Description=MADAME microbiome analysis web server
 After=network.target
@@ -7,11 +7,16 @@ After=network.target
 User=madame
 # systemd creates /var/lib/madame owned by User= (snapshot links are stored under it)
 StateDirectory=madame
+# the names of the snapshot files are the secret part of the links, so no other user may list them
+StateDirectoryMode=0700
 WorkingDirectory=/opt/madame/app
 Environment=PORT=8787 MADAME_HOST=127.0.0.1 MADAME_TRUST_PROXY=1 MADAME_SHARE_DIR=/var/lib/madame/shares
 ExecStart=/usr/bin/node server-dist/index.mjs
 Restart=always
 RestartSec=5
+# memory for the server and its R jobs together; an R job that passes it is stopped, the server goes on
+MemoryMax=3G
+OOMPolicy=continue
 # a temporary folder of its own: files of R jobs are out of reach of other users of this machine
 PrivateTmp=true
 

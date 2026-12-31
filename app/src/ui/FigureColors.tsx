@@ -9,6 +9,9 @@ const KEY = 'madame-figure-colors';
 const load = (): Record<string, FigColors> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
 const save = (all: Record<string, FigColors>) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private mode */ } };
 
+/** the palette chosen for one figure, if there is one of that name */
+const paletteOf = (fc: FigColors) => (fc.palette && Object.prototype.hasOwnProperty.call(PALETTES, fc.palette) ? PALETTES[fc.palette] : null);
+
 const ACCENT_VARS = ['--teal', '--coral', '--violet', '--amber'];
 
 /** '#rrggbb' for any CSS colour we can read (hex, rgb(), var(--x)); '' otherwise. */
@@ -42,7 +45,7 @@ export function useRecolor(root: RefObject<HTMLElement | null>, fc: FigColors, v
     const el = root.current;
     if (!el || !enabled) return;
     const memory = new WeakMap<Element, Record<string, Slot>>();
-    const palette = fc.palette && PALETTES[fc.palette] ? PALETTES[fc.palette].colors : null;
+    const palette = paletteOf(fc)?.colors ?? null;
     const base = TAXON_COLORS.map(toHex);
     const mapColour = (hex: string): string => {
       if (!hex) return '';
@@ -123,7 +126,7 @@ export function FigureColorPanel({ fc, setFc, seen, onClose }: { fc: FigColors; 
   const custom = fc.custom ?? {};
   const effective = (hex: string) => {
     if (custom[hex]) return custom[hex];
-    const p = fc.palette && PALETTES[fc.palette];
+    const p = paletteOf(fc);
     const i = TAXON_COLORS.map(toHex).indexOf(hex);
     return p && i >= 0 ? p.colors[i % p.colors.length] : hex;
   };

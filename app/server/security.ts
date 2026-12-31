@@ -67,6 +67,16 @@ export function rateLimiter(max: number, windowMs: number, what: string) {
   };
 }
 
+const STALL_MS = 30_000; // a client that takes nothing is cut off after one or two of these
+const SEND_MAX_MS = 600_000; // and so is one that needs longer than this for the whole answer
+
+/** Cuts off a client that does not take its answer, so that it cannot hold memory and a connection. */
+export function limitSending(res: ServerResponse) {
+  res.setTimeout(STALL_MS, () => res.destroy());
+  const timer = setTimeout(() => res.destroy(), SEND_MAX_MS);
+  res.once('close', () => clearTimeout(timer));
+}
+
 /** The body of a fetch Response, piece by piece; fails with 502 after `max` bytes. */
 export async function* limited(r: Response, max: number): AsyncGenerator<Uint8Array> {
   const tooLarge = () => new ApiError(502, `Upstream response larger than ${max / 1048576} MB.`);

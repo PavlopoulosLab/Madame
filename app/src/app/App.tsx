@@ -16,7 +16,7 @@ import { announce } from '../lib/announce';
 import type { Study } from '../lib/methods/meta';
 import { reportStore } from '../lib/io/report';
 import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState, type SharedList } from '../lib/io/share';
-import { buildSession, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
+import { buildSession, cleanLists, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
 import { download } from '../lib/io/export';
 import { Announcer, CommunityStrip, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore } from '../ui';
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
@@ -49,7 +49,7 @@ const LISTS_KEY = 'madame-lists';
 const storeLists = (l: SharedList[]) => { try { localStorage.setItem(LISTS_KEY, JSON.stringify(l)); } catch { /* private mode */ } };
 /** Adds lists from a session or a shared link next to the user's own ones; never replaces any. */
 const mergeLists = (own: SharedList[], incoming: SharedList[]) => {
-  const merged = [...own, ...incoming.filter((l) => !own.some((o) => o.id === l.id))];
+  const merged = [...own, ...cleanLists(incoming).filter((l) => !own.some((o) => o.id === l.id))];
   storeLists(merged);
   return merged;
 };
@@ -71,7 +71,7 @@ export default function App() {
   const [st, setStRaw] = useState<Settings>(() => defaultSettings(dsAll));
   const [tab, setTab] = useState<TabId>(() => tabFromHash(location.hash));
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [lists, setListsRaw] = useState<SharedList[]>(() => { try { return JSON.parse(localStorage.getItem(LISTS_KEY) || '[]'); } catch { return []; } });
+  const [lists, setListsRaw] = useState<SharedList[]>(() => { try { return cleanLists(JSON.parse(localStorage.getItem(LISTS_KEY) || '[]')); } catch { return []; } });
   const setLists = (l: SharedList[]) => { setListsRaw(l); storeLists(l); };
   // palette and heatmap scales live in a store shared with every figure's colour panel; the app re-renders on change
   const { palette, version: colorVersion } = useSyncExternalStore(colorStore.subscribe, colorStore.get);
@@ -186,7 +186,7 @@ export default function App() {
     checkFields(base, merged);
     if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
       throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
-    restore({ dataset: data, settings: merged, selected: state.selected, lists: state.lists, palette: state.palette, tab: knownTab(state.tab, 'differential') });
+    restore({ dataset: data, settings: merged, selected: Array.isArray(state.selected) ? state.selected.filter((t) => typeof t === 'string') : [], lists: state.lists, palette: state.palette, tab: knownTab(state.tab, 'differential') });
   };
   useEffect(() => {
     let revision = 0;

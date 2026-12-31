@@ -81,7 +81,7 @@ Processed tables only (no FASTQ), up to 200 MB per file (above 20,000 features �
 
 ## Quick start
 
-Requires Node.js 20 or newer.
+Requires Node.js 22 or newer (24 recommended).
 
 ```bash
 git clone https://github.com/PavlopoulosLab/Madame.git
@@ -123,12 +123,12 @@ Use **Export** on a chart to choose an 85 mm or 180 mm publication ZIP with an e
 
 ### Security and deployment
 
-By default `npm start` listens on `127.0.0.1` only. To serve other machines, put it behind a reverse proxy with HTTPS and set `MADAME_HOST=0.0.0.0` (and `MADAME_TRUST_PROXY=1` so rate limits see client addresses; the number is how many of your own proxies stand in front, see [`deploy/README.md`](deploy/README.md)). Limits "per address" count an IPv6 /64 network as one address.
+By default `npm start` listens on `127.0.0.1` only. To serve other machines, keep that address, put a reverse proxy with HTTPS on the same machine and set `MADAME_TRUST_PROXY=1` (so rate limits see client addresses; the number is how many of your own proxies stand in front, see [`deploy/README.md`](deploy/README.md)). Set `MADAME_HOST=0.0.0.0` only in a container or private network where nobody but the proxy reaches the port; otherwise visitors can go around the limits. Limits "per address" count an IPv6 /64 network as one address.
 
 - **Your data stay in the browser.** Analyses run there. Data leave it only when you ask for it: you create a snapshot link, run the optional R methods, send files to the REST API (also from the API page), or send a network or tree to Arena3D, NORMA or iTOL.
 - **Headers.** The app is served with a strict Content Security Policy (scripts and network calls from its own origin only, no framing), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 - **Public-data relay.** It only reaches MGnify (and SRAscout for the API relay), with a 30 s timeout, a size cap, a bounded queue, a bounded cache and a limit per address (`MADAME_RELAY_PER_MIN`, default 120). Large tables are passed on as they arrive, never held whole in memory. Upstream responses are always relayed as JSON or plain text, never as HTML.
-- **Snapshot links.** Rate-limited per address (`MADAME_SHARE_PER_HOUR`, default 20, to create; `MADAME_SHARE_READS_PER_HOUR`, default 300, to open). Storage is capped by `MADAME_SHARE_TOTAL_MB` (1024) and `MADAME_SHARE_MAX_FILES` (2000), one address can store `MADAME_SHARE_MB_PER_DAY` (200) a day, and each snapshot, as stored, is capped by `MADAME_SHARE_MAX_MB` (20). The share dialog shows how long this server keeps snapshots (`MADAME_SHARE_DAYS`, default 30, at most 365) before anything is uploaded. A reverse proxy has its own upload limit, so raise both together. Turn snapshots off with `MADAME_SHARE=off`. Delete tokens are accepted in the `Authorization` header only.
+- **Snapshot links.** Rate-limited per address (`MADAME_SHARE_PER_HOUR`, default 20, to create; `MADAME_SHARE_READS_PER_HOUR`, default 300, to open). Storage is capped by `MADAME_SHARE_TOTAL_MB` (1024) and `MADAME_SHARE_MAX_FILES` (2000), one address can store `MADAME_SHARE_PER_DAY` (50) snapshots and `MADAME_SHARE_MB_PER_DAY` (200) megabytes a day, and each snapshot, as stored, is capped by `MADAME_SHARE_MAX_MB` (20). The share dialog shows how long this server keeps snapshots (`MADAME_SHARE_DAYS`, default 30, at most 365) before anything is uploaded. A reverse proxy has its own upload limit, so raise both together. Turn snapshots off with `MADAME_SHARE=off`. Delete tokens are accepted in the `Authorization` header only.
 - **R backend.** Jobs run one at a time from a bounded queue: `MADAME_R_MAX_QUEUE` (10) waiting jobs, `MADAME_R_PER_IP` (2) per address and `MADAME_R_PER_HOUR` (30). No user text reaches R; all names are replaced by safe tokens. Job files are readable only by the server's user and are deleted when the job ends or the server restarts.
 - **External tools.** “Open in Arena3D / NORMA / iTOL” is relayed by the server to those hosts only, after the user confirms; returned links are accepted only on the tool's own site (`MADAME_SEND_PER_HOUR`, default 60). iTOL API keys are forwarded once and never stored.
 - **Heavy computations** (differential abundance, SparCC, permutation tests, ML, breakaway, DMM, ordinations, batch correction) run in Web Workers with progress bars and cancel buttons, so the page stays responsive.

@@ -2,7 +2,7 @@
 // Only the SHA-256 of the delete token is stored. Snapshots expire (MADAME_SHARE_DAYS, default 30).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ApiError } from './analysis';
 import { parseJson, storeInTurn } from './limits';
@@ -18,6 +18,9 @@ const SHARE_MAX_FILES = Number(process.env.MADAME_SHARE_MAX_FILES) || 2000;
 
 // what one address may store per day, so that nobody fills the storage alone
 const limitStored = rateLimiter(Math.max(Number(process.env.MADAME_SHARE_MB_PER_DAY) || 200, SHARE_MAX_BYTES / 1048576), 86400_000, 'megabytes of snapshots');
+
+// and how many: with 50 a day for 30 days one address stays below MADAME_SHARE_MAX_FILES
+const limitCount = rateLimiter(Number(process.env.MADAME_SHARE_PER_DAY) || 50, 86400_000, 'snapshot links');
 
 async function storageUsed(): Promise<{ files: number; bytes: number }> {
   let names: string[] = [];
@@ -73,9 +76,10 @@ async function store(body: Buffer, ip: string) {
   };
   const parts = [Buffer.from(JSON.stringify(header).slice(0, -1) + ',"payload":'), payload, Buffer.from('}')];
   const size = parts.reduce((n, p) => n + p.length, 0);
-  await mkdir(SHARE_DIR, { recursive: true });
+  await mkdir(SHARE_DIR, { recursive: true, mode: 0o700 }); // the file names are the secret part of the links
   const used = await storageUsed();
   if (used.files >= SHARE_MAX_FILES || used.bytes + size > SHARE_TOTAL_BYTES) throw new ApiError(507, 'Snapshot storage on this server is full; use a settings link instead, or try again after older snapshots expire.');
+  limitCount(ip);
   limitStored(ip, payload.length / 1048576);
   try { await writeFile(file(id), parts, { flag: 'wx', mode: 0o600 }); }
   catch (e) { await rm(file(id), { force: true }); throw e; } // no half-written file stays (disk full)
@@ -112,6 +116,9 @@ export async function deleteShare(id: string, token: string | null) {
   await rm(file(id), { force: true });
   return { deleted: true, id };
 }
+
+/** Closes a folder of an earlier version, or one made by an installer, to other users of this machine. */
+export const closeShareFolder = () => chmod(SHARE_DIR, 0o700).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') console.error('Other users of this machine may be able to list the snapshot folder.', e); });
 
 /** Remove expired snapshots (run at start-up and hourly). */
 export async function sweepShares() {

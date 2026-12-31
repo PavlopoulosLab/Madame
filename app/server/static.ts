@@ -7,7 +7,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { ApiError } from './analysis';
-import { setSecurityHeaders } from './security';
+import { limitSending, setSecurityHeaders } from './security';
 
 export const STATIC_DIR = resolve(process.env.MADAME_STATIC || join(process.cwd(), 'dist'));
 
@@ -22,7 +22,7 @@ const compressors = {
 };
 type Encoding = keyof typeof compressors;
 
-interface Cached { version: string; etag: Promise<string>; encoded: Partial<Record<Encoding, Promise<Buffer>>> }
+interface Cached { version: string; etag: Promise<string>; encoded: Partial<Record<Encoding | 'plain', Promise<Buffer>>> }
 // promises, not results: simultaneous first requests share the work
 const cache = new Map<string, Cached>();
 
@@ -39,8 +39,8 @@ function cached(file: string, version: string): Cached {
 
 function pickEncoding(header: string | undefined): Encoding | null {
   const accepted = new Set((header ?? '').toLowerCase().split(',')
-    .map((part) => part.trim().split(/\s*;\s*q=/))
-    .filter(([, q]) => q === undefined || Number(q) > 0)
+    .map((part) => part.split(';').map((x) => x.trim()))
+    .filter(([, ...params]) => params.every((x) => !x.startsWith('q=') || Number(x.slice(2)) > 0))
     .map(([name]) => name));
   return accepted.has('br') ? 'br' : accepted.has('gzip') ? 'gzip' : null;
 }
@@ -86,8 +86,12 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, pat
   if (matches(req.headers['if-none-match'], etag)) { res.writeHead(304); return res.end(); }
 
   const encoding = compressible ? pickEncoding(req.headers['accept-encoding']) : null;
-  const body = encoding ? await (entry.encoded[encoding] ??= readFile(file).then(compressors[encoding])) : await readFile(file);
+  // every form is kept once and shared, so a waiting client holds no copy of its own (all files together are about 9 MB)
+  const form = encoding ?? 'plain';
+  const body = await (entry.encoded[form] ??= encoding ? readFile(file).then(compressors[encoding]) : readFile(file))
+    .catch((e) => { delete entry.encoded[form]; throw e; }); // the next request tries again
   if (encoding) res.setHeader('Content-Encoding', encoding);
+  limitSending(res);
   res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Content-Length': body.length });
   res.end(body);
 }

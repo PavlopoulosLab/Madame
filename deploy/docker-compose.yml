@@ -11,9 +11,10 @@ services:
       MADAME_SHARE_DAYS: "30"
       MADAME_SHARE_TOTAL_MB: "2000"
     volumes: [ "madame-data:/data" ]
+    mem_limit: 3g                      # use 8g with Dockerfile.r; see README.md
     expose: [ "8787" ]
   caddy:
-    image: caddy:2.8
+    image: caddy:2
     restart: unless-stopped
     depends_on: [ madame ]
     ports: [ "80:80", "443:443" ]

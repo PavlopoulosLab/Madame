@@ -53,7 +53,7 @@ export function ShareDialog({ input, saveSession, onClose }: { input: ShareInput
   const ref = datasetRef(input.ds);
   const state = buildState(input);
   const approxBytes = useMemo(() => mode === 'snapshot'
-    ? new Blob([JSON.stringify({ dataset: input.ds })]).size : 0, [mode, input.ds]);
+    ? new Blob([JSON.stringify({ dataset: { ...input.ds, hostOf: undefined } })]).size : 0, [mode, input.ds]);
 
   useEffect(() => {
     if (input.ds.edited) return;
@@ -135,9 +135,9 @@ export function ShareDialog({ input, saveSession, onClose }: { input: ShareInput
             {!snap && rules?.enabled && (
               <>
                 <div className="note">
-                  <b>This uploads your data.</b> The parsed dataset ({input.ds.samples.length} samples × {input.ds.features.length} features, about {prettyBytes(approxBytes)}) and the analysis state are stored
+                  <b>This uploads your data.</b> The parsed dataset ({input.ds.samples.length} samples × {input.ds.features.length} features, about {prettyBytes(approxBytes)}){input.ds.batchCorrection && <>, the counts before batch correction</>} and the analysis state are stored
                   on this MADAME server for {rules.days === 1 ? '1 day' : `${rules.days} days`} under a random, unguessable link. <b>Anyone with the link can see the data.</b> You get a delete link to remove it earlier.
-                  {!input.ds.edited && ref.kind !== 'upload' && <> This dataset is public ({ref.kind === 'example' ? 'built-in example' : ref.kind === 'public' ? 'public example dataset' : `MGnify ${ref.mgys}`}), so a settings link is usually enough.</>}
+                  {!input.ds.edited && ref.kind !== 'upload' && <> This dataset is marked as public ({ref.kind === 'example' ? 'built-in example' : ref.kind === 'public' ? 'public example dataset' : `MGnify ${ref.mgys}`}), so a settings link is usually enough.</>}
                 </div>
                 {tooLarge && <div className="note" role="status">This dataset is larger than the {rules.maxMB} MB that this server accepts. Use a settings link or save a local session instead.</div>}
                 <label className="share-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I am allowed to share these data and want to upload them.</label>

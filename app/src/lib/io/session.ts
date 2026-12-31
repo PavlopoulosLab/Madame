@@ -2,7 +2,8 @@
 // settings, the selection, taxon lists, palette, and each figure's style and colours. The file stays on the user's
 // computer; nothing is uploaded.
 import { checkFields, checkSettings } from '../core/settings';
-import type { Dataset, Settings } from '../core/types';
+import type { Dataset, DatasetRef, Settings } from '../core/types';
+import type { SharedList } from './share';
 
 export interface SavedBranch { name: string; settings: Settings; summary: string }
 export interface SessionFile {
@@ -40,6 +41,39 @@ export function sessionFileName(ds: Dataset) {
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const isStrArr = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
 
+const isText = (x: unknown): x is string => typeof x === 'string';
+
+/** Taxon lists { id, name, taxa, source } of a session, a link or the browser's storage; malformed ones are dropped. */
+export const cleanLists = (lists: unknown): SharedList[] => (Array.isArray(lists) ? lists : [])
+  .filter((l): l is Record<string, unknown> => isObj(l) && isText(l.id) && Array.isArray(l.taxa))
+  .map((l) => ({ id: l.id as string, name: isText(l.name) ? l.name : (l.id as string), taxa: (l.taxa as unknown[]).filter(isText), source: isText(l.source) ? l.source : '', ...(isText(l.group) ? { group: l.group } : {}) }));
+
+/** Where the data come from, if every part of it is as expected; anything else counts as the user's own file. */
+function cleanRef(r: unknown): DatasetRef | undefined {
+  if (r === undefined) return undefined; // older files are recognised by their source
+  if (isObj(r)) {
+    if (r.kind === 'example' && (r.example === undefined || isText(r.example))) return r as DatasetRef;
+    if (r.kind === 'public' && isText(r.id)) return r as DatasetRef;
+    if (r.kind === 'mgnify' && [r.accession, r.studyName, r.tableUrl, r.label].every(isText) && isText(r.mgys) && /^MGYS\d+$/.test(r.mgys)) return r as DatasetRef;
+  }
+  return { kind: 'upload' };
+}
+
+// what the controls of a figure can set (ui/FigureStyle.tsx)
+const STYLE_RANGES: Record<string, [number, number]> = { text: [0.6, 2.2], axis: [0.6, 2], legend: [0.7, 2], points: [0.4, 3], lines: [0.3, 4], opacity: [0.1, 1], width: [40, 100] };
+const STYLE_CHOICES: Record<string, unknown[]> = { font: ['default', 'arial', 'helvetica', 'times', 'mono'], legendPos: ['bottom', 'top', 'hidden'], bold: [true, false], grid: [true, false] };
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+type Prefs = Record<string, Record<string, unknown>>;
+const cleanPrefs = (all: unknown, clean: (one: Record<string, unknown>) => Record<string, unknown>): Prefs =>
+  Object.fromEntries(Object.entries(isObj(all) ? all : {}).filter((e): e is [string, Record<string, unknown>] => isObj(e[1])).map(([name, one]): [string, Record<string, unknown>] => [name, clean(one)]).filter(([, one]) => Object.keys(one).length));
+export const cleanStyles = (all: unknown) => cleanPrefs(all, (one) => Object.fromEntries(Object.entries(one).filter(([k, v]) =>
+  has(STYLE_RANGES, k) ? typeof v === 'number' && v >= STYLE_RANGES[k][0] && v <= STYLE_RANGES[k][1] : has(STYLE_CHOICES, k) && STYLE_CHOICES[k].includes(v))));
+const HEX = /^#[0-9a-f]{6}$/i;
+export const cleanColors = (all: unknown) => cleanPrefs(all, (one) => {
+  const custom = Object.fromEntries(Object.entries(isObj(one.custom) ? one.custom : {}).filter(([k, v]) => HEX.test(k) && isText(v) && HEX.test(v)));
+  return { ...(isText(one.palette) ? { palette: one.palette } : {}), ...(Object.keys(custom).length ? { custom } : {}) };
+});
+
 /** Parse and check a session file (throws a readable error). Checks every dataset field the app reads before anything
  *  is loaded, fills safe defaults for missing optional parts, and drops malformed taxon lists. */
 export function parseSession(text: string): SessionFile {
@@ -69,8 +103,9 @@ export function parseSession(text: string): SessionFile {
   const metaFields = d.metaFields ?? [...new Set(Object.values(metadata).flatMap((r) => Object.keys(r)))];
   j.dataset = {
     ...d, name: typeof d.name === 'string' && d.name ? d.name : 'Session', source: typeof d.source === 'string' ? d.source : '',
-    taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: d.isRelative ?? fractional,
+    taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: d.isRelative ?? fractional, ref: cleanRef(d.ref),
   };
+  delete j.dataset.hostOf; // never part of a saved file (see buildSession)
   checkSettings(j.settings, j.dataset.isRelative);
   checkFields(j.dataset, j.settings);
   if (j.snapshots !== undefined) {
@@ -85,9 +120,7 @@ export function parseSession(text: string): SessionFile {
     }
   }
   j.selected = isStrArr(j.selected) ? j.selected : [];
-  // taxon lists: { id, name, taxa, source } (features/lists/Lists.tsx); malformed entries are dropped
-  j.lists = (Array.isArray(j.lists) ? j.lists : []).filter((l): l is Record<string, unknown> => isObj(l) && typeof l.id === 'string' && Array.isArray(l.taxa))
-    .map((l) => ({ id: l.id as string, name: typeof l.name === 'string' ? l.name : (l.id as string), taxa: (l.taxa as unknown[]).filter((t): t is string => typeof t === 'string'), source: typeof l.source === 'string' ? l.source : '', ...(typeof l.group === 'string' ? { group: l.group } : {}) }));
+  j.lists = cleanLists(j.lists);
   if (typeof j.palette !== 'string') j.palette = '';
   if (typeof j.tab !== 'string') j.tab = 'data';
   return j;
@@ -96,8 +129,8 @@ export function parseSession(text: string): SessionFile {
 /** Put the saved figure styles and colours back (figures pick them up when they are drawn). */
 export function restoreFigurePrefs(j: SessionFile) {
   try {
-    if (j.figureStyles) localStorage.setItem('madame-figure-style', JSON.stringify(j.figureStyles));
-    if (j.figureColors) localStorage.setItem('madame-figure-colors', JSON.stringify(j.figureColors));
+    if (j.figureStyles) localStorage.setItem('madame-figure-style', JSON.stringify(cleanStyles(j.figureStyles)));
+    if (j.figureColors) localStorage.setItem('madame-figure-colors', JSON.stringify(cleanColors(j.figureColors)));
   } catch { /* private mode */ }
   window.dispatchEvent(new Event('madame-figure-style'));
   window.dispatchEvent(new Event('madame-figure-colors'));

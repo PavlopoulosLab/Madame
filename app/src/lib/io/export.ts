@@ -198,6 +198,8 @@ const FORMULA = `['\\s"]*[=+@-]`;
 /** The apostrophe that sheetText puts in front. The exported scripts take it off with the same pattern (scripts.ts). */
 export const SHEET_MARK = new RegExp(`^'(?=${FORMULA})`);
 const STARTS_FORMULA = new RegExp(`^${FORMULA}`);
+// where the separator is a semicolon, a spreadsheet starts a new cell behind one, also inside quotes
+const CELL_BREAK = new RegExp(`;(?=${FORMULA})`, 'g');
 
 /** Text for one cell of a table that may be opened in a spreadsheet: a name that starts like a formula gets an
  *  apostrophe, also behind a quote (spreadsheets remove it). Numbers such as -1.5 stay numbers. */
@@ -213,6 +215,6 @@ export function toTsv(header: string[], rows: (string | number)[][]): string {
 }
 
 export function toCsv(header: string[], rows: (string | number)[][]): string {
-  const q = (v: string | number) => { const s = typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toPrecision(6)) : sheetText(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = (v: string | number) => { const s = typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toPrecision(6)) : sheetText(v).replace(CELL_BREAK, ";'"); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [header.map(q).join(','), ...rows.map((r) => r.map(q).join(','))].join('\n');
 }

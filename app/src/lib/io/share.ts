@@ -128,7 +128,8 @@ export const snapshotRules = async (): Promise<SnapshotRules> => {
   if (!snapshots) throw new Error('This server does not say how long it keeps snapshots, so nothing can be uploaded. Use a settings link instead.');
   return snapshots;
 };
-export const createSnapshot = (dataset: Dataset, state: ShareState) =>
+/** A table derived from another one keeps a link to it (virome → hosts); that detailed table is not uploaded. */
+export const createSnapshot = ({ hostOf: _, ...dataset }: Dataset, state: ShareState) =>
   api<SnapshotCreated>('/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataset, state }) });
 export const getSnapshot = (id: string) => api<Snapshot>(`/share/${encodeURIComponent(id)}`);
 export const deleteSnapshot = (id: string, token: string) =>

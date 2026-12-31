@@ -465,3 +465,25 @@ test('a reload asks before it throws away data that are not saved, and never for
   await page.reload();
   expect(asked).toBe(1);
 });
+
+test('damaged lists and colours from a snapshot or an old visit do not stop the app', async ({ page }) => {
+  await page.goto('/');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.evaluate(() => {
+    localStorage.setItem('madame-lists', 'null');
+    localStorage.setItem('madame-figure-colors', '{"Composition":{"palette":"constructor"}}');
+  });
+  const samples = ['s1', 's2', 's3', 's4'], features = ['a', 'b', 'c'];
+  const dataset = { name: 'Crafted', source: 'table', samples, features, counts: features.map((_, i) => samples.map((_, j) => 50 + 10 * i + j)), taxonomy: {}, metadata: {}, metaFields: [], notes: [], isRelative: false, ref: { kind: 'mgnify', mgys: {} } };
+  const state = { v: 1, dataset: { kind: 'upload', name: 'Crafted', samples: 4, features: 3 }, settings: {}, tab: 'lists', palette: 'constructor', created: '2026-01-01T00:00:00Z',
+    selected: [5, { a: 1 }, 'a'], lists: [null, { id: 'bad' }, { id: 'odd', name: { a: 1 }, taxa: 'x' }, { id: 'good', name: 'Kept list', taxa: ['a', 7], source: 's' }] };
+  const { id } = await (await page.request.post('/api/v1/share', { data: { dataset, state } })).json();
+  await page.goto('/#share=' + id);
+  await page.reload();
+  await expect(page.getByText(/Opened from a shared snapshot \(created/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('madame-lists')!))).toEqual([{ id: 'good', name: 'Kept list', taxa: ['a'], source: 's' }]);
+  await page.goto('/#composition');
+  await expect(page.locator('main svg').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

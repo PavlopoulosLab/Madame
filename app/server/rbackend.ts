@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './analysis';
+import { toJson } from './compute';
 import { parseJson, storeInTurn } from './limits';
 
 const ENABLED = (process.env.MADAME_R ?? 'on') !== 'off';
@@ -17,6 +18,8 @@ const SCRIPT = resolve(process.env.MADAME_R_SCRIPT || join(process.cwd(), 'serve
 const LIBS = process.env.MADAME_R_LIBS ?? (existsSync(resolve(process.cwd(), '..', 'validation', 'Rlib')) ? resolve(process.cwd(), '..', 'validation', 'Rlib') : '');
 const TIMEOUT_MS = Number(process.env.MADAME_R_TIMEOUT_S || 900) * 1000;
 const KEEP_MS = 60 * 60 * 1000;
+const KEEP_BYTES = 200 * 1024 * 1024; // the answers of all finished jobs together
+const R_MEMORY_MB = Number(process.env.MADAME_R_MEMORY_MB) || 4096; // for the data of one job in R
 const MAX_CELLS = 2_000_000;
 // bounded queue: at most MAX_QUEUE waiting jobs in total, and PER_IP queued or running jobs per address
 const MAX_QUEUE = Number(process.env.MADAME_R_MAX_QUEUE) || 10;
@@ -92,6 +95,7 @@ interface Job {
   methods: MethodId[]; log: string[]; dir: string; features: string[]; error?: string; ip?: string;
   results?: Record<string, { effect: number | null; se: number | null; p: number | null; q: number | null; extra: string }[]>;
   failed?: Record<string, string>;
+  answer?: Buffer; // of a finished job: written once and shared by everybody who asks for it
 }
 const jobs = new Map<string, Job>();
 const queue: Job[] = [];
@@ -128,6 +132,8 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   const { taxa, samples, counts, metadata } = inp;
   if (!Array.isArray(taxa) || !Array.isArray(samples) || !Array.isArray(counts) || counts.length !== taxa.length) throw new ApiError(400, 'taxa, samples and counts (taxa × samples) are required.');
   if (taxa.length * samples.length > MAX_CELLS) throw new ApiError(413, `Table too large for the R backend (${taxa.length} × ${samples.length}).`);
+  if (new Set(samples).size !== samples.length) throw new ApiError(400, 'Sample names must be distinct.');
+  if (inp.covariates != null && !Array.isArray(inp.covariates)) throw new ApiError(400, 'covariates must be a list of variables.');
   if (samples.length < 4) throw new ApiError(422, 'At least 4 samples are needed.');
   if (counts.some((r) => !Array.isArray(r) || r.length !== samples.length || r.some((v) => !(Number.isFinite(v) && v >= 0)))) throw new ApiError(400, 'counts must be non-negative numbers, one row per taxon, one column per sample.');
   const methods = [...new Set(inp.methods)].filter((m) => R_METHODS.some((x) => x.id === m)) as MethodId[];
@@ -135,6 +141,7 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   const unavailable = methods.filter((m) => !st.methods.find((x) => x.id === m)?.available);
   if (unavailable.length) throw new ApiError(503, `Not installed on this server: ${unavailable.join(', ')}`);
   const vars = [inp.main, ...(inp.covariates ?? []), ...(inp.block ? [inp.block] : [])];
+  if (vars.length > 100 || !vars.every((v) => typeof v === 'string')) throw new ApiError(400, 'main, covariates and block must be names of variables, 100 at most.');
   if (new Set(vars).size !== vars.length) throw new ApiError(400, 'main, covariates and block must be different variables.');
   for (const s of samples) for (const v of vars) if (metadata?.[s]?.[v] === undefined || metadata[s][v] === '') throw new ApiError(422, `Sample ${s} has no value for ${v}; subset samples with complete metadata first.`);
   // ---- safe tokens ----
@@ -152,16 +159,18 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   const id = randomBytes(12).toString('base64url');
   const dir = join(JOB_DIR, id);
   await mkdir(dir, { mode: 0o700 });
-  const sTok = samples.map((_, j) => `S${j + 1}`), fTok = taxa.map((_, i) => `F${i + 1}`);
-  await writeFile(join(dir, 'counts.tsv'), [['feature', ...sTok].join('\t'), ...counts.map((r, i) => [fTok[i], ...r.map((v) => Math.round(v))].join('\t'))].join('\n'), { mode: 0o600 });
-  await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(metadata[s][v]) : String(Number(metadata[s][v]))))].join('\t'))].join('\n'), { mode: 0o600 });
-  const lt = levelTok.get(inp.main);
-  const spec = {
-    methods: methods.includes('maaslin3_prev') && !methods.includes('maaslin3') ? [...methods.filter((m) => m !== 'maaslin3_prev'), 'maaslin3'] : methods.filter((m) => m !== 'maaslin3_prev'),
-    main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(inp.reference ?? '') ?? null, contrast: lt?.get(inp.contrast ?? '') ?? null,
-    covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
-  };
-  await writeFile(join(dir, 'spec.json'), JSON.stringify(spec), { mode: 0o600 });
+  try {
+    const sTok = samples.map((_, j) => `S${j + 1}`), fTok = taxa.map((_, i) => `F${i + 1}`);
+    await writeFile(join(dir, 'counts.tsv'), [['feature', ...sTok].join('\t'), ...counts.map((r, i) => [fTok[i], ...r.map((v) => Math.round(v))].join('\t'))].join('\n'), { mode: 0o600 });
+    await writeFile(join(dir, 'meta.tsv'), [['sample', ...vars.map((v) => vTok.get(v))].join('\t'), ...samples.map((s, j) => [sTok[j], ...vars.map((v) => (levelTok.has(v) ? levelTok.get(v)!.get(metadata[s][v]) : String(Number(metadata[s][v]))))].join('\t'))].join('\n'), { mode: 0o600 });
+    const lt = levelTok.get(inp.main);
+    const spec = {
+      methods: methods.includes('maaslin3_prev') && !methods.includes('maaslin3') ? [...methods.filter((m) => m !== 'maaslin3_prev'), 'maaslin3'] : methods.filter((m) => m !== 'maaslin3_prev'),
+      main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(inp.reference ?? '') ?? null, contrast: lt?.get(inp.contrast ?? '') ?? null,
+      covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
+    };
+    await writeFile(join(dir, 'spec.json'), JSON.stringify(spec), { mode: 0o600 });
+  } catch (e) { await rm(dir, { recursive: true, force: true }); throw e; } // nothing of a refused job stays on disk
   const job: Job = { id, status: 'queued', created: Date.now(), methods, log: [], dir, features: taxa, ip };
   jobs.set(id, job);
   queue.push(job);
@@ -184,6 +193,7 @@ function pump() {
       await readResults(job, code);
     } catch (e) { job.status = 'error'; job.error = (e as Error).message; }
     job.finished = Date.now();
+    keepAnswer(job);
     await rm(job.dir, { recursive: true, force: true }).catch(() => undefined);
     running = null;
     pump();
@@ -195,7 +205,7 @@ function pump() {
   };
   let child: ReturnType<typeof spawn> | undefined;
   const timer = setTimeout(() => { job.log.push(`Timed out after ${TIMEOUT_MS / 1000}s`); child?.kill('SIGKILL'); }, TIMEOUT_MS);
-  try { child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS } }); }
+  try { child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS, R_MAX_VSIZE: `${R_MEMORY_MB}Mb` } }); }
   catch (e) { return notStarted(e as Error); }
   const onData = (d: Buffer) => { for (const l of d.toString().split('\n')) if (l.trim()) job.log.push(l.trim().slice(0, 300)); if (job.log.length > 200) job.log.splice(0, job.log.length - 200); };
   child.on('error', notStarted);
@@ -219,9 +229,21 @@ async function readResults(job: Job, code: number | null) {
   if (job.status === 'error') job.error = code === 0 ? 'No method produced results.' : `R exited with code ${code}.`;
 }
 
-export function getRJob(id: string) {
+/** Keeps only the written answer of a finished job; the oldest go first when all together take too much memory. */
+function keepAnswer(job: Job) {
+  job.answer = Buffer.from(toJson(view(job)));
+  job.features = []; job.results = undefined;
+  let kept = 0;
+  for (const j of [...jobs.values()].reverse()) if (j.answer && (kept += j.answer.length) > KEEP_BYTES && j !== job) jobs.delete(j.id);
+}
+
+export function getRJob(id: string): Buffer {
   const j = jobs.get(id);
   if (!j) throw new ApiError(404, 'No such job (jobs are kept for one hour).');
+  return j.answer ?? Buffer.from(toJson(view(j)));
+}
+
+function view(j: Job) {
   const now = Date.now();
   return {
     id: j.id, status: j.status, methods: j.methods, position: j.status === 'queued' ? queue.indexOf(j) + 1 : 0,

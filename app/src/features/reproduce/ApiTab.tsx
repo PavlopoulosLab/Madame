@@ -4,6 +4,7 @@ import type { Ctx } from '../../app/context';
 import { openapi } from '../../../server/openapi';
 import { buildState } from '../../lib/io/share';
 import { About, Field, Seg } from '../../ui';
+import { curlFile, lit, sh } from './quote';
 
 // ---------- spec → endpoint list ----------
 type Group = 'analysis' | 'example' | 'public' | 'share' | 'meta';
@@ -126,39 +127,39 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
 
   const snippet = useMemo(() => {
     if (lang === 'curl') {
-      if (ep.method === 'GET') return `curl "${absUrl}"`;
-      if (ep.method === 'DELETE') return `curl -X DELETE "${absUrl}" \\\n  -H "Authorization: Bearer ${token || '<deleteToken>'}"`;
-      if (ep.jsonBody) return `curl -X POST "${absUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d @snapshot.json`;
-      if (!multipart) return `curl -X POST "${absUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ example: true, ...(Object.keys(cleanSettings).length ? { settings: cleanSettings } : {}) })}'`;
-      const parts = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `-F ${k}=@${files[k]!.name}`);
-      const sets = Object.entries(cleanSettings).map(([k, v]) => `-F ${k}=${String(v).includes(' ') ? `"${v}"` : v}`);
-      return `curl -X POST "${absUrl}" \\\n  ${[...parts, ...sets].join(' \\\n  ') || '-F table=@feature-table.tsv'}`;
+      if (ep.method === 'GET') return `curl ${sh(absUrl)}`;
+      if (ep.method === 'DELETE') return `curl -X DELETE ${sh(absUrl)} \\\n  -H ${sh(`Authorization: Bearer ${token || '<deleteToken>'}`)}`;
+      if (ep.jsonBody) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d @snapshot.json`;
+      if (!multipart) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d ${sh(JSON.stringify({ example: true, ...(Object.keys(cleanSettings).length ? { settings: cleanSettings } : {}) }))}`;
+      const parts = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => curlFile(k, files[k]!.name));
+      const sets = Object.entries(cleanSettings).map(([k, v]) => `--form-string ${sh(`${k}=${v}`)}`);
+      return `curl -X POST ${sh(absUrl)} \\\n  ${[...parts, ...sets].join(' \\\n  ') || '-F table=@feature-table.tsv'}`;
     }
     const q = Object.fromEntries(new URLSearchParams(qs));
     if (lang === 'python') {
-      const base = `import requests\n\nurl = "${apiOrigin()}/api/v1${path === '/' ? '' : path}"\n`;
+      const base = `import requests\n\nurl = ${lit(`${apiOrigin()}/api/v1${path === '/' ? '' : path}`)}\n`;
       const pq = Object.keys(q).length ? `params = ${JSON.stringify(q)}\n` : '';
       const pqArg = Object.keys(q).length ? ', params=params' : '';
       const out = params.format === 'tsv' || ep.path.startsWith('/example') ? 'print(r.text)' : 'print(r.json())';
       if (ep.method === 'GET') return `${base}${pq}r = requests.get(url${pqArg})\nr.raise_for_status()\n${out}`;
-      if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg}, headers={"Authorization": "Bearer ${token || '<deleteToken>'}"})\nr.raise_for_status()\nprint(r.json())`;
+      if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg}, headers={"Authorization": ${lit(`Bearer ${token || '<deleteToken>'}`)}})\nr.raise_for_status()\nprint(r.json())`;
       if (ep.jsonBody) return `import json\n${base}with open("snapshot.json") as f:\n    body = json.load(f)  # {"dataset": {...}, "state": {...}}\nr = requests.post(url, json=body)\nr.raise_for_status()\nprint(r.json())  # keep deleteToken safe`;
-      if (!multipart) return `${base}${pq}body = ${JSON.stringify({ example: true, settings: cleanSettings }, null, 4).replace(/true/g, 'True')}\nr = requests.post(url, json=body${pqArg})\nr.raise_for_status()\n${out}`;
-      const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `    "${k}": open("${files[k]!.name}", "rb"),`).join('\n') || '    "table": open("feature-table.tsv", "rb"),';
+      if (!multipart) return `${base}${pq}body = ${JSON.stringify({ example: true, settings: cleanSettings }, null, 4).replace('true', 'True')}\nr = requests.post(url, json=body${pqArg})\nr.raise_for_status()\n${out}`;
+      const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `    "${k}": open(${lit(files[k]!.name)}, "rb"),`).join('\n') || '    "table": open("feature-table.tsv", "rb"),';
       return `${base}${pq}files = {\n${f}\n}\ndata = ${JSON.stringify(Object.fromEntries(Object.entries(cleanSettings).map(([k, v]) => [k, String(v)])))}\nr = requests.post(url, files=files, data=data${pqArg})\nr.raise_for_status()\n${out}`;
     }
-    const rq = Object.entries(q).map(([k, v]) => `${k} = "${v}"`).join(', ');
-    const base = `library(httr2)\n\nreq <- request("${apiOrigin()}/api/v1${path === '/' ? '' : path}")${rq ? ` |>\n  req_url_query(${rq})` : ''}`;
+    const rq = Object.entries(q).map(([k, v]) => `${k} = ${lit(v)}`).join(', ');
+    const base = `library(httr2)\n\nreq <- request(${lit(`${apiOrigin()}/api/v1${path === '/' ? '' : path}`)})${rq ? ` |>\n  req_url_query(${rq})` : ''}`;
     const tail = params.format === 'tsv' || ep.path.startsWith('/example') ? 'resp_body_string()' : 'resp_body_json()';
     if (ep.method === 'GET') return `${base}\nres <- req |> req_perform() |> ${tail}`;
-    if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_auth_bearer_token("${token || '<deleteToken>'}") |> req_perform() |> resp_body_json()`;
+    if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_auth_bearer_token(${lit(token || '<deleteToken>')}) |> req_perform() |> resp_body_json()`;
     if (ep.jsonBody) return `${base}\nres <- req |>\n  req_body_file("snapshot.json", type = "application/json") |>\n  req_perform() |> resp_body_json()`;
     if (!multipart) {
-      const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${typeof v === 'number' ? v : `"${v}"`}`).join(', ');
+      const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${typeof v === 'number' ? v : lit(v)}`).join(', ');
       return `${base}\nres <- req |>\n  req_body_json(list(example = TRUE${s ? `, settings = list(${s})` : ''})) |>\n  req_perform() |> ${tail}`;
     }
-    const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `${k} = curl::form_file("${files[k]!.name}")`);
-    const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = "${v}"`);
+    const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `${k} = curl::form_file(${lit(files[k]!.name)})`);
+    const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${lit(v)}`);
     return `${base}\nres <- req |>\n  req_body_multipart(${[...(f.length ? f : ['table = curl::form_file("feature-table.tsv")']), ...s].join(',\n                     ')}) |>\n  req_perform() |> ${tail}`;
   }, [lang, absUrl, multipart, files, JSON.stringify(cleanSettings), qs, path, token]);
 

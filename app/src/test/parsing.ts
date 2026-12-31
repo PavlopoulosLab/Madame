@@ -18,6 +18,10 @@ import { parseViralAnnotation } from '../lib/core/virome';
 import { layerFromGrid } from '../lib/methods/integration';
 import { edgeListTsv } from '../lib/methods/network';
 import { toCsv, toTsv } from '../lib/io/export';
+import { execFileSync } from 'node:child_process';
+import { curlFile, lit, sh } from '../features/reproduce/quote';
+import { cleanColors, cleanLists, cleanStyles, parseSession } from '../lib/io/session';
+import { parseNewick } from '../lib/core/newick';
 import { buildContext, composition, toTsvTable } from '../../server/analysis';
 
 const table = (text: string, o = {}) => parseAnyAbundance(text, 'x', o);
@@ -194,4 +198,42 @@ assert.match(checkMetadata(typo, 'm', parseMetadata(typo), ['S1', 'S2'])[0].text
 const loads = absoluteExample(exampleDataset()), start = defaultSettings(loads);
 assert.deepEqual([start.normalisation, start.absolute?.loadField], ['absolute', 'cells_per_g']);
 assert.deepEqual([defaultSettings({ ...loads, ref: { kind: 'upload' } }).normalisation, defaultSettings({ ...loads, ref: undefined }).absolute], ['relative', undefined]);
+
+// names that every object has are ordinary names
+for (const name of ['constructor', '__proto__', 'toString']) {
+  assert.equal(parseTaxonomyFile('id\ttaxon\nx\tk__B')[name], undefined, name);
+  assert.equal(parseTaxonomyFile(`id\ttaxon\n${name}\tk__B`)[name]?.[0], 'B', name);
+  const md = parseMetadata(`id\tgroup\n${name}\tA`).metadata;
+  assert.equal(md[name].group, 'A', name);
+  assert.equal(parseMetadata('id\tgroup\nx\tA').metadata[name], undefined, name);
+}
+// crafted files take time in proportion to their size
+const quick = (what: string, run: () => void) => { const t = performance.now(); run(); const ms = performance.now() - t; assert.ok(ms < 2000, `${what} took ${Math.round(ms)} ms`); };
+quick('a quoted cell of blanks', () => parseGrid(`id\ts1\nA\t"1${' '.repeat(300_000)}x"`));
+quick('a tree of open brackets', () => assert.throws(() => parseNewick('['.repeat(300_000))));
+assert.equal(parseNewick('(a[x],b[y]);').tips.length, 2);
+assert.deepEqual(parseGrid('id\ts1\n"A \n  b"\t1').rows[0], ['A b', '1']);
+// where the separator is a semicolon, a formula may also start behind one
+assert.equal(toCsv(['id'], [['x;=1+1']]), `id\n"x;'=1+1"`);
+assert.equal(toCsv(['id'], [['a;b']]), 'id\n"a;b"');
+
+// snippets to paste: a name never leaves its quotes
+for (const name of [`x'; echo RUN; '`, '$(echo RUN)', '`echo RUN`', 'a"b\\c', '!!', "'"]) {
+  assert.equal(execFileSync('/bin/sh', ['-c', `printf %s ${sh(name)}`]).toString(), name);
+  assert.equal(execFileSync('/bin/sh', ['-c', `printf '%s|' ${curlFile('table', name)}`]).toString(), `-F|table=@"${name.replace(/[\\"]/g, '\\$&')}"|`);
+  assert.equal(JSON.parse(lit(name)), name);
+}
+assert.ok(!sh('a\nb').includes('\n'));
+
+// what a session or a link brings along is checked before it is stored
+assert.deepEqual(cleanLists(null), []);
+assert.deepEqual(cleanLists([null, 1, { id: 'a' }, { id: 'b', taxa: ['x', 5, null] }, { id: 'c', name: {}, taxa: [], source: 1, group: 'g' }]),
+  [{ id: 'b', name: 'b', taxa: ['x'], source: '' }, { id: 'c', name: 'c', taxa: [], source: '', group: 'g' }]);
+assert.deepEqual(cleanStyles({ f: { text: 1.5, axis: 99, points: 'x', font: 'mono', legendPos: 'left', bold: 1, grid: false, constructor: 1, other: 2 }, g: 5, h: { width: 1 } }), { f: { text: 1.5, font: 'mono', grid: false } });
+assert.deepEqual(cleanColors({ f: { palette: 'vivid', custom: { '#112233': '#AABBCC', '#445566': 'url(https://example.org)', x: '#112233' } }, g: { palette: 5 }, h: null }), { f: { palette: 'vivid', custom: { '#112233': '#AABBCC' } } });
+const example = exampleDataset(), openRef = (ref: unknown) => parseSession(JSON.stringify({ madame: 'session', version: 1, dataset: { ...example, ref, hostOf: example }, settings: defaultSettings(example) })).dataset;
+const study = { kind: 'mgnify', accession: 'a', mgys: 'MGYS00001', studyName: 'n', tableUrl: 'u', label: 'l' };
+for (const ref of [undefined, study, { kind: 'public', id: 'x' }, { kind: 'example', example: 'ibd' }]) assert.deepEqual(openRef(ref).ref, ref);
+for (const ref of [null, 5, { kind: 'other' }, { kind: 'public', id: {} }, { ...study, mgys: '../x' }, { ...study, label: {} }]) assert.deepEqual(openRef(ref).ref, { kind: 'upload' });
+assert.equal(openRef(undefined).hostOf, undefined);
 console.log('File parsing, size limits and safe export passed');

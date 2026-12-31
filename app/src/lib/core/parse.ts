@@ -76,7 +76,7 @@ function readRecord(lines: string[], at: number, d: string, quoted: RegExp): { c
       if (m) { text = joined; next = upto; }
     }
     if (m) {
-      cells.push(cellText(m[1].replace(/""/g, '"').replace(/\s*\n\s*/g, ' ')));
+      cells.push(cellText(m[1].replace(/""/g, '"').split('\n').map((x) => x.trim()).filter(Boolean).join(' ')));
       i += m[0].length + 1;
     } else {
       const end = text.indexOf(d, i);
@@ -186,7 +186,7 @@ function samplesAreRows(g: Grid): boolean {
 }
 
 function emptyDataset(name: string, source: string): Dataset {
-  return { name, source, samples: [], features: [], counts: [], taxonomy: {}, metadata: {}, metaFields: [], isRelative: false, notes: [] };
+  return { name, source, samples: [], features: [], counts: [], taxonomy: Object.create(null), metadata: Object.create(null), metaFields: [], isRelative: false, notes: [] };
 }
 
 /** Generic abundance table (TSV/CSV, BIOM-TSV, QIIME 2 exported, DADA2 seqtab, Kraken/Bracken combined, MGnify). */
@@ -360,7 +360,7 @@ export function parseBiomJson(text: string, name = 'BIOM table', opts: ParseOpti
   });
   const fields = new Set<string>();
   b.columns.forEach((c: any) => {
-    const md: Record<string, string> = {};
+    const md: Record<string, string> = Object.create(null);
     if (c.metadata) for (const [k, v] of Object.entries(c.metadata)) { md[k] = String(v); fields.add(k); }
     ds.metadata[String(c.id)] = md;
   });
@@ -373,7 +373,7 @@ export function parseBiomJson(text: string, name = 'BIOM table', opts: ParseOpti
 export function parseTaxonomyFile(text: string): Record<string, string[]> {
   const g = parseGrid(text);
   checkWidths(g);
-  const out: Record<string, string[]> = {};
+  const out: Record<string, string[]> = Object.create(null); // a taxon may be called "constructor"
   let taxCol = g.header.findIndex((h) => TAX_COL.test(h));
   const rankCols = rankColumns(g.header);
   // MADAME's own taxonomy file: "taxon" heads the IDs, and the ranks follow in their own columns
@@ -405,10 +405,10 @@ export function parseMetadata(text: string): { metadata: Record<string, Record<s
     } else notes.push(`${names(decimal)}: values with a comma, such as 1,5, were kept as text. If they are numbers, write them with a dot.`);
   }
   if (names(unclear)) notes.push(`${names(unclear)}: values such as 1,234 can mean 1.234 or 1234, so they were kept as text. Use a dot as the decimal separator and no thousands separator.`);
-  const metadata: Record<string, Record<string, string>> = {};
+  const metadata: Record<string, Record<string, string>> = Object.create(null);
   for (const r of g.rows) {
     if (!r[idCol]) continue;
-    const md: Record<string, string> = {};
+    const md: Record<string, string> = Object.create(null);
     for (const i of cols) md[g.header[i]] = r[i] ?? '';
     metadata[r[idCol]] = md;
   }

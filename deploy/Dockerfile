@@ -1,13 +1,13 @@
-# MADAME web server: static app + API (Node 20). R methods are off in this image; use Dockerfile.r for them.
+# MADAME web server: static app + API (Node 24). R methods are off in this image; use Dockerfile.r for them.
 #   docker build -f deploy/Dockerfile -t madame app
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build && npm run build:server
 
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     PORT=8787 \
     MADAME_HOST=0.0.0.0 \

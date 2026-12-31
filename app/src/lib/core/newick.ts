@@ -17,7 +17,9 @@ export interface PhyloTree {
 }
 
 export function parseNewick(text: string): PhyloTree {
-  const s = text.replace(/\[[^\]]*\]/g, '').trim();
+  // comments; only up to the last "]", so that many "[" without an end stay cheap
+  const end = text.lastIndexOf(']') + 1;
+  const s = (text.slice(0, end).replace(/\[[^\]]*\]/g, '') + text.slice(end)).trim();
   if (!s) throw new Error('The tree file is empty.');
   if (s[0] !== '(') throw new Error('Not a Newick tree: it should start with "(".');
   const parent: number[] = [-1], length: number[] = [NaN], label: string[] = [''], children: number[][] = [[]];
