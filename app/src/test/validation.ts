@@ -228,7 +228,7 @@ import { isMissing } from '../lib/core/missing';
   assert.equal(found({groupField:''},{...study,metaFields:[],metadata:{}}).metadata,'warn');
   // a study with only numbers: every age is a group of one sample, so the design formula is offered, and it is judged by whether it works
   const many = Array.from({length:10},(_,i)=>`p${i}`);
-  const aged: Dataset = {...study,samples:many,counts:[many.map((_,i)=>900+i*7),many.map((_,i)=>800-i*5)],metaFields:['age','plate'],metadata:Object.fromEntries(many.map((s,i)=>[s,{age:String(20+3*i),plate:String(120+6*i)}]))};
+  const aged: Dataset = {...study,samples:many,counts:[many.map((_,i)=>900+i*7),many.map((_,i)=>800-i*5)],metaFields:['age','weight'],metadata:Object.fromEntries(many.map((s,i)=>[s,{age:String(20+3*i),weight:String(120+6*i)}]))};
   const groups = (design?: Partial<Settings['design']>) => { const s = {...st,groupField:'age',groupA:'20',groupB:'23',design:{enabled:!!design,main:'age',covariates:[],block:'',standardise:true,...design}} as Settings;
     return dataChecks({dsAll:aged,ds:aged,proc:processDataset(aged,s),st:s,idxA:[0],idxB:[1]}).find(c=>c.id==='groups')!; };
   assert.equal(groups().action,'Use a design formula');
@@ -239,7 +239,7 @@ import { isMissing } from '../lib/core/missing';
   assert.deepEqual([reads(deep).level,/^b has 2.5 times the reads per sample of a \(5,000 against 2,000/.test(reads(deep).detail)],['warn',true]);
   const even: Dataset = {...study,counts:[[1000,1500,1000,1500,0],[1000,1500,1000,1500,0]]};
   assert.equal(reads(even,processDataset(even,st)).level,'ok');
-  assert.deepEqual([groups({covariates:['plate']}).level,/singular/.test(groups({covariates:['plate']}).detail)],['warn',true]);
+  assert.deepEqual([groups({covariates:['weight']}).level,/singular/.test(groups({covariates:['weight']}).detail)],['warn',true]);
   console.log('Data checks passed');
 }
 

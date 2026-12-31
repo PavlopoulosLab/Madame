@@ -15,7 +15,7 @@ export interface DataCheck {
   id: 'samples' | 'reads' | 'metadata' | 'groups' | 'repeats' | 'taxonomy' | 'controls' | 'confounding' | 'design';
   level: CheckLevel; title: string; detail: string;
   /** page that deals with it */
-  goto?: 'data' | 'metadata' | 'qc' | 'absolute' | 'differential';
+  goto?: 'data' | 'metadata' | 'qc' | 'absolute' | 'differential' | 'robustness';
   /** or the section of Settings that does */
   settings?: 'data' | 'compare' | 'features';
   /** 'names': the check is about the spelling of the groups, not about their size */
@@ -178,13 +178,10 @@ export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: Data
     return { level: 'none', checks: own, points: own.filter(isOpen).length };
   }
   const review = diagnostics(ctx), see = { goto: 'differential' as const, action: 'See the design checks' };
-  if (review.confounding) {
-    const [title, ...rest] = review.confounding.split(/(?<=\.) /);
-    own.push({ id: 'confounding', level: 'warn', title: title.replace(/\.$/, ''), detail: rest.join(' '), ...see });
-  }
+  if (review.confoundingTitle) own.push({ id: 'confounding', level: 'warn', title: review.confoundingTitle, detail: review.confoundingDetail, ...see });
   // every point of the diagnostic counts, so that this page and Differential abundance agree; some are among the checks above
   const said = (id: DataCheck['id']) => checks.some((c) => c.id === id && c.level !== 'ok' && c.about !== 'names');
-  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.text.split(/(?<=\.) /)[0].replace(/\.$/, ''), detail: p.text.split(/(?<=\.) /).slice(1).join(' '), ...see });
+  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.title, detail: p.detail, ...(p.kind === 'spread' ? { goto: 'robustness' as const, action: 'See what changes' } : see) });
   const points = own.filter(isOpen).length;
   return { level: points ? 'warn' : 'ok', checks: own, points };
 }

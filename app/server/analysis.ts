@@ -239,7 +239,7 @@ export function differential(c: Context) {
   const n = model ? model.d.samples.length : c.idxA.length + c.idxB.length;
   if (!proc.isRelative && 1024 * n * (proc.taxa.length + 32) > MONTE_CARLO_BYTES) throw new ApiError(413, 'The differential analysis needs more memory than the server allows. Filter rare taxa or use a smaller table, or load the file in the web app, which runs on your own computer.');
   const METHODS = model ? designMethods(proc.isRelative,model.d.terms.some(t=>t.type==='block')) : twoGroupMethods(proc.isRelative);
-  const { warnings, disjointFields, confounding } = diagnostics({ ...c, design: model });
+  const { warnings, disjointFields, unevenFields, confounding } = diagnostics({ ...c, design: model });
   const rows = (() => {
     try { return model ? runDesignDA(proc,model.d,model.col,st.alpha) : runDA(proc,c.idxA,c.idxB,st.alpha); }
     catch (e) { throw new ApiError(422,(e as Error).message); }
@@ -251,7 +251,7 @@ export function differential(c: Context) {
     comparison: model?.numeric ? {field, coefficient:model.label} :
       {field, reference:st.groupA, compared:st.groupB, nReference:size(st.groupA), nCompared:size(st.groupB)},
     rank: proc.rank, fdr: st.alpha,
-    designChecks: { warnings, disjointFields, confounding },
+    designChecks: { warnings, disjointFields, unevenFields: unevenFields.map(({ field, strength, p }) => ({ field, strength: r6(strength), p: r6(p) })), confounding },
     methods: METHODS.map((m) => ({ id: m.id, name: m.name, description: m.desc, significant: rows.filter((r) => r.methods[m.id].q < st.alpha).length })),
     consensus: { enabled: METHODS.length>1, rule: METHODS.length===1 ? 'One fitted method. Consensus is disabled.' : `at least ${requiredVotes(METHODS.length)} of ${METHODS.length} methods at FDR < ${st.alpha} in one direction, more than in the other, with the median effect in the same direction (exploratory)`, up: rows.filter((r) => r.call === 'up').map((r) => r.taxon), down: rows.filter((r) => r.call === 'down').map((r) => r.taxon) },
     results: rows.map((r) => ({

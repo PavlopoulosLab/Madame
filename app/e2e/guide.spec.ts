@@ -10,7 +10,7 @@ test('a step says whether it was visited, and only a passed check gets a tick', 
   await expect(step(page, 3)).toHaveAccessibleName('Step 3: Explore');
   // the example has a subtype that describes the patients only: a point about the design, not about the files
   await expect(step(page, 2)).toHaveAccessibleName('Step 2: Check data, needs attention');
-  await expect(page.locator('.verdict h2')).toHaveText(['Input quality: no problems found', 'Study design: 1 point to read']);
+  await expect(page.locator('.verdict h2')).toHaveText(['Input quality: no problems found', 'Study design: 2 points to read']);
   await expect(page.locator('.verdict b', { hasText: 'The groups share no value of subtype' })).toBeVisible();
   await page.goto('/#code');
   await expect(step(page, 2)).toHaveAccessibleName('Step 2: Check data, visited, needs attention');

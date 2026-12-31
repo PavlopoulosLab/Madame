@@ -1,4 +1,5 @@
 // Opt-in card: run reference R packages on the MADAME server and merge their results into the consensus.
+import { kindOf } from '../../lib/core/design';
 import { AllNone } from '../../ui';
 import { useEffect, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
@@ -48,9 +49,10 @@ export default function RBackend({ ctx }: { ctx: Ctx }) {
 
   const run = async () => {
     const samples = sampleIdx.map((j) => proc.samples[j]);
+    const coded = covariates.filter((f) => kindOf(ds, f) === 'code'); // R would read batches 1, 2, 3 as a number
     const body = {
       taxa: proc.taxa, samples, counts: proc.counts.map((r) => sampleIdx.map((j) => r[j])),
-      metadata: Object.fromEntries(samples.map((s) => [s, Object.fromEntries([main, ...covariates, ...(block ? [block] : [])].map((f) => [f, ds.metadata[s]?.[f] ?? '']))])),
+      metadata: Object.fromEntries(samples.map((s) => [s, Object.fromEntries([main, ...covariates, ...(block ? [block] : [])].map((f) => [f, coded.includes(f) ? `no. ${ds.metadata[s]?.[f]}` : ds.metadata[s]?.[f] ?? '']))])),
       main, mainType, reference: mainType === 'categorical' ? st.groupA : undefined, contrast: mainType === 'categorical' ? st.groupB : undefined,
       covariates, block, alpha: st.alpha, methods: picked,
     };

@@ -4,7 +4,7 @@ import { chi2Upper, tTwoSided } from './stats';
 import { isMissing, notRecorded } from '../core/missing';
 
 export type VarType = 'categorical' | 'numeric';
-export interface Term { name: string; type: VarType; levels?: string[]; reference?: string }
+export interface Term { name: string; type: VarType; levels?: string[]; reference?: string; /** groups named by numbers: "none" is no value, as for a number */ code?: boolean }
 export interface DesignSpec {
   main: Term;
   covariates: Term[];
@@ -34,7 +34,7 @@ export function fieldType(values: string[]): VarType {
 export function buildDesign(samples: string[], meta: Record<string, Record<string, string>>, spec: DesignSpec): Design {
   const terms: Term[] = [spec.main, ...spec.covariates];
   if (spec.block) terms.push({ name: spec.block, type: 'categorical' });
-  const usable = (t: Term, v: string | undefined) => !(t.type === 'numeric' || t.name === spec.block ? notRecorded(v) : isMissing(v));
+  const usable = (t: Term, v: string | undefined) => !(t.type === 'numeric' || t.code || t.name === spec.block ? notRecorded(v) : isMissing(v));
   const keep = samples.map((_, j) => j).filter((j) => terms.every((t) => usable(t, meta[samples[j]]?.[t.name])));
   const val = (j: number, t: string) => meta[samples[j]][t];
   const X: number[][] = keep.map(() => [1]);

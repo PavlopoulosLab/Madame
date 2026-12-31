@@ -192,6 +192,31 @@ The design route uses CLR linear model, ALDEx2-glm-like, LinDA and a logistic pr
 - A partly confounded batch gives false calls under every rule. Adding it to the formula repairs this.
 - With a design formula, three votes lose about two thirds of the sensitivity, since prevalence rarely changes. Two votes have an FDR of 1.7% to 4.4%.
 
+## How uneven may a batch be?
+
+`batch_share.ts` adds 9,200 tables without any true difference, 200 for each cell. A batch (effect as above, SD 1 log2 unit per taxon) holds the first share of group B and the second share of group A. The numbers are the tables with at least one consensus call (two votes), in percent. Standard errors are at most 3.5 points. Bold: Check data warns. Empty: not simulated.
+
+| Template | n per group | 50:50 | 55:45 | 59:41 | 60:40 | 65:35 | 70:30 | 80:20 |
+|---|---|---|---|---|---|---|---|---|
+| Throat | 10 | 2.0 |  |  | 2.0 | 5.5 | 3.0 | **2.5** |
+| Throat | 25 | 2.5 |  |  | 2.5 | 5.0 | **9.0** | **15.0** |
+| Throat | 50 | 4.5 |  |  | 2.5 | **9.5** | **16.5** | **67.0** |
+| Throat | 100 | 3.5 |  |  | **10.5** | **23.5** | **54.0** | **98.0** |
+| Throat | 275 | 3.0 | 5.5 | **22.0** |  |  |  |  |
+| Stool | 10 | 5.5 |  |  | 4.5 | 5.0 | 6.0 | **12.0** |
+| Stool | 25 | 6.5 |  |  | 4.0 | 6.5 | **9.0** | **20.5** |
+| Stool | 50 | 3.0 |  |  | 5.5 | **14.0** | **16.0** | **44.5** |
+| Stool | 100 | 3.5 |  |  | **10.5** | **15.5** | **41.0** | **90.5** |
+| Stool | 275 | 2.0 | 8.0 | **13.5** |  |  |  |  |
+
+The app warns when a field that both groups share is associated with them with a strength of at least 0.1 and P < 0.01. The strength is Cramér's V, or for numbers the correlation of the ranks with the groups. Every cell with calls in 9% of the tables or more is above this limit. Every cell below it stays at 8% or less, against 2.0% to 6.5% with an even batch. The risk grows with the number of samples, and so does the power of the test, which is why P does most of the work.
+
+The limit of the strength was first set to 0.2, from the first tables with up to 100 samples per group. A check then found that this silenced a harmful batch in a larger study, so the cells with 275 samples per group were added and the limit was lowered to 0.1. With 0.2, the two cells of 59:41 (strength 0.18) would give calls in 22% and 13.5% of the tables without a warning.
+
+Limits: one batch with two levels and one strength of its effect. A stronger batch can do harm below the limit, a weaker one may do none above it. Shares are rounded to whole samples, so 65:35 and 70:30 are the same with 10 samples per group. All cells: `batch_share.tsv`.
+
+False alarms of the rule itself (fields unrelated to the groups, 1,500 for each of seven kinds of field and seven group sizes from 6 against 6 to 25 against 200): 0 to 1.8%. With four or five samples per subject: 1.0 to 1.6%. The strength and P of 220 associated fields agree with R (`cor.test` on ranks, `chisq.test`) within 1e-14; where P comes from shuffling, within 0.003. Scripts: `field_alarms.ts` and `field_alarms.R`. A study with many fields will therefore see a chance finding now and then.
+
 ## ANCOM-BC2 on a subset
 
 The first 50 tables of five scenarios, `ancombc2` with BH adjustment and no further filter. The second column keeps only calls that pass its pseudo-count sensitivity analysis, as its authors advise.
@@ -287,13 +312,14 @@ From this folder, with `OUT` an empty folder. Simulation 20 to 25 minutes with t
 
 ```bash
 Rscript fit_templates.R OUT
-for f in similarity run check permute export_ancombc; do
+for f in similarity run check permute export_ancombc batch_share; do
   ../../app/node_modules/.bin/esbuild $f.ts --bundle --platform=node --format=esm --outfile=OUT/$f.mjs
 done
 node OUT/similarity.mjs OUT > similarity.tsv
 for i in 0 1 2; do node OUT/run.mjs OUT OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/check.mjs OUT OUT $i 3 & done; wait
 for i in 0 1 2; do node OUT/permute.mjs OUT $i 3 & done; wait
+for i in 0 1 2; do node OUT/batch_share.mjs OUT OUT/batch$i.tsv $i 3 200 & done; wait   # one line per table; batch_share.tsv is their summary
 node OUT/export_ancombc.mjs OUT OUT
 for i in 0 1 2; do Rscript ancombc.R OUT $i 3 & done; wait
 Rscript ancombc_check.R OUT

@@ -10,7 +10,9 @@ import { dataChecks, inputChecks, openPoints, studyDesign } from '../lib/core/ch
 import { spoken, stepState } from '../app/steps';
 import { defaultSettings } from '../lib/core/defaults';
 import { diagnostics } from '../lib/core/diagnostics';
-import { resolveDesign } from '../lib/core/design';
+import { kindOf, resolveDesign } from '../lib/core/design';
+import { isId } from '../lib/core/fields';
+import { chi2Upper } from '../lib/stats/stats';
 import { relation, sharingNetwork, strainSharing } from '../lib/core/strains';
 import { parseNewick } from '../lib/core/newick';
 import { categoricalFields, groupsOf, processDataset } from '../lib/core/process';
@@ -199,6 +201,49 @@ for (const word of ['unknown', 'not collected', 'NA', 'none', '']) {
   for (const gap of ['', 'NA', 'unknown']) assert.deepEqual(check('batch', (i) => (i % 8 === 3 ? gap : i < 8 ? 'b1' : 'b2')).disjointFields, ['batch']);
   assert.deepEqual(check('dose', (i) => (i < 8 ? 'none' : 'drug' + (i % 2))).disjointFields, ['dose']);
   assert.deepEqual(check('stage', (i) => (i < 8 ? '' : 'T' + (i % 2))).disjointFields, []);
+  // fields that both groups share, in different proportions
+  const numbered = (f: string) => study(['a', 'b', 'c', 'd'], [[1, 2, 3, 4]], Object.fromEntries(['a', 'b', 'c', 'd'].map((x, i) => [x, { [f]: String((i % 3) + 1) }])));
+  const spread = (n: number, value: (i: number, b: boolean) => string, extra: (i: number, b: boolean) => Record<string, string> = () => ({}), over: Partial<Settings> = {}) => {
+    const names = Array.from({ length: 2 * n }, (_, i) => 'x' + i), ds = study(names, [names.map((_, i) => 900 + i), names.map(() => 1000)], Object.fromEntries(names.map((s, i) => [s, { group: i < n ? 'A' : 'B', f: value(i % n, i >= n), ...extra(i % n, i >= n) }])));
+    const st: Settings = { ...defaultSettings(ds), groupField: 'group', groupA: 'A', groupB: 'B', ...over };
+    const proc = processDataset(ds, st), design = resolveDesign(ds, proc, st);
+    return diagnostics({ proc, ds, st, idxA: names.map((_, i) => i).slice(0, n), idxB: names.map((_, i) => i).slice(n), design: design?.ok ? design : null });
+  };
+  const batch = (inB: number, n: number) => (i: number, b: boolean) => (b ? i < inB * n : i >= inB * n) ? 'two' : 'one';
+  const uneven = spread(50, batch(0.75, 50)), point = uneven.points.find((p) => p.kind === 'spread')!;
+  assert.deepEqual(uneven.unevenFields.map((u) => [u.field, u.strength.toFixed(3)]), [['f', '0.520']]); // 38 of 50 against 12 of 50
+  near(uneven.unevenFields[0].p, chi2Upper((27.04 * 99) / 100, 1), 1e-12);
+  assert.match(point.text, /^The groups differ in f\. “two” in 76% of B and 24% of A\./);
+  assert.match(point.detail, /If it is a possible cause.*Do not adjust for a consequence/);
+  assert.deepEqual([spread(50, batch(0.5, 50)), spread(50, batch(0.55, 50)), spread(10, batch(0.6, 10))].map((x) => x.unevenFields.length), [0, 0, 0]);
+  assert.deepEqual(spread(50, (i, b) => (b ? 'two' : 'one')).unevenFields, []); // no shared value: said as confounding, once
+  assert.deepEqual(spread(20, (i, b) => String(40 + (i % 10) + (b ? 6 : 0))).unevenFields.map((u) => u.text), ['median 50.5 in B and 44.5 in A']);
+  assert.deepEqual(spread(20, (i, b) => 'P' + (i + (b ? 20 : 0))).unevenFields, []); // one name per sample
+  // numbers whose ranges do not overlap cannot be adjusted for: the stronger message, unless so few samples do that by chance
+  assert.deepEqual([spread(20, (i, b) => String(i + (b ? 20.5 : 0.5))), spread(3, (i, b) => String(i + (b ? 3.5 : 0.5)))].map((x) => [x.disjointFields, x.unevenFields]), [[['f'], []], [[], []]]);
+  // row numbers and barcodes are labels
+  for (const f of ['index', 'Sample', 'barcode', 'id_num', 'sample_no']) assert.ok(isId({ samples: ['a', 'b', 'c'], metaFields: [f], metadata: { a: { [f]: '1' }, b: { [f]: '2' }, c: { [f]: '3' } } } as never, f, true), f);
+  // a weak imbalance matters in a large study
+  assert.deepEqual([spread(275, batch(0.59, 275)), spread(275, batch(0.55, 275)), spread(115, batch(0.6, 115))].map((x) => x.unevenFields.length), [1, 0, 1]);
+  // a measurement that differs a little at every visit is one observation of its subject, not eight
+  const visits = (i: number, b: boolean) => ({ subject_id: (b ? 'b' : 'a') + Math.floor(i / 8) });
+  assert.deepEqual(spread(48, (i, b) => (20 + ((Math.floor(i / 8) * 7 + (b ? 3 : 0)) % 12) + (i % 8) / 100).toFixed(2), visits).unevenFields, []);
+  // names with full stops stay whole; long ones are cut in the text only
+  const odd = 'Dr. Smith lab ' + 'x'.repeat(80), named = spread(50, () => 'same', (i, b) => ({ [odd]: batch(0.75, 50)(i, b) }));
+  assert.deepEqual([named.points[0].title.startsWith('The groups differ in Dr. Smith lab xxx'), named.points[0].title.length < 90, named.unevenFields[0].field], [true, true, odd]);
+  // mostly missing in one group: no statement
+  assert.deepEqual(spread(30, (i, b) => (b ? (i < 27 ? 'yes' : 'no') : i < 3 ? 'no' : 'NA')).unevenFields, []);
+  // eight samples of each of three subjects in a group are three observations, not twenty-four
+  assert.deepEqual(spread(24, (i, b) => (b || i < 8 ? 'm' : 'w'), (i, b) => ({ subject_id: (b ? 'b' : 'a') + Math.floor(i / 8) })).unevenFields, []);
+  // a field in the model is dealt with
+  assert.deepEqual(spread(50, batch(0.75, 50), undefined, { design: { enabled: true, main: 'group', covariates: ['f'], block: '', standardise: false } as Settings['design'] }).unevenFields, []);
+  assert.deepEqual(spread(50, batch(0.75, 50), () => ({ age: '40' }), { design: { enabled: true, main: 'group', covariates: [], block: '', standardise: false } as Settings['design'] }).unevenFields.length, 1);
+  // batches 1, 2, 3 are groups in the model too, and what the model already says is not asked for again
+  const coded = (inB: boolean, i: number) => (inB ? (i < 24 ? '2' : i < 32 ? '1' : '3') : i < 8 ? '2' : i < 24 ? '1' : '3');
+  const adjusted = { design: { enabled: true, main: 'group', covariates: ['batch_no'], block: '', standardise: true } as Settings['design'] };
+  const three = (over: Partial<Settings>) => spread(40, (i, b) => 'centre ' + coded(b, i), (i, b) => ({ batch_no: coded(b, i) }), over);
+  assert.deepEqual([three({}).unevenFields.map((u) => u.field).sort(), three(adjusted).unevenFields], [['batch_no', 'f'], []]);
+  assert.deepEqual([kindOf(numbered('batch_no'), 'batch_no'), kindOf(numbered('days_on_study'), 'days_on_study'), kindOf(numbered('age'), 'age')], ['code', 'number', 'number']);
   const repeated = (field: string, v = (i: number) => 'm' + (i % 8)) => check(field, v).warnings.some((w) => w.startsWith('Repeated IDs in ' + field));
   for (const f of ['mouse_id', 'host_subject_id', 'anonymized_patient', 'donor_name']) assert.ok(repeated(f), f);
   assert.ok(!repeated('host', () => 'Homo sapiens') && !repeated('pair'));
@@ -303,7 +348,7 @@ console.log('Untestable comparisons, missing values, designs and names across st
   for (const e of PUBLIC_EXAMPLES) verdict(await loadPublicExample(e.id));
   for (const t of TUTORIALS) verdict(tutorialDataset(t.id));
   const ibd = tutorialDataset('ibd');
-  assert.equal(verdict(ibd).checks.find((c) => c.id === 'confounding')?.title, 'The groups share no value of subtype');
+  assert.equal(verdict(ibd).checks.find((c) => c.id === 'confounding')?.title, 'The groups share no value of subtype and calprotectin');
   const none = verdict(ibd, { groupField: '', groupA: '', groupB: '' });
   assert.equal(none.level, 'none');
   // no comparison is a fact, a comparison that cannot be made is a point; the step, its words and the list agree in each case
@@ -312,10 +357,12 @@ console.log('Untestable comparisons, missing values, designs and names across st
   assert.equal(spoken(step(none), true), ', input checks passed, study design not assessed');
   const same = verdict(ibd, { groupA: 'IBD', groupB: 'IBD' });
   assert.deepEqual([same.level, same.points, openPoints({ input: [], design: same }).length, step(same).badge], ['none', 1, 1, 'warn']);
-  const fine = verdict(await loadPublicExample('crc_zeller'));
+  const fine = verdict(await loadPublicExample('smokers'));
   assert.deepEqual([step(fine).badge, spoken(step(fine), true)], ['passed', ', checks passed']);
+  // age and a test for the disease go along with the diagnosis there
+  assert.ok(verdict(await loadPublicExample('crc_zeller')).checks.some((c) => c.kind === 'spread' && c.title === 'The groups differ in FOBT and Age' && c.goto === 'robustness'));
   for (const d of [none, same, fine, oddDesign, verdict(ibd)]) { const p = openPoints({ input: [], design: d }); assert.equal(p.length, d.points); assert.equal(new Set(p.map((x) => x.key)).size, p.length); }
-  assert.equal(verdict(await loadPublicExample('crc_zeller')).level, 'ok');
+  assert.equal(verdict(await loadPublicExample('smokers')).level, 'ok');
 }
 
 // values that differ only in the last digit cannot be split apart: the forest must stop there, not recurse for ever

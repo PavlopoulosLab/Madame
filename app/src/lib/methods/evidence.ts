@@ -3,7 +3,8 @@
 // no score, because they are neither independent of each other nor measured on one scale.
 import { validLoad } from '../core/absolute';
 import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
-import { resolveDesign, fieldTypes } from '../core/design';
+import { resolveDesign, fieldTypes, kindOf } from '../core/design';
+import { isId } from '../core/fields';
 import { isMissing, notRecorded } from '../core/missing';
 import { groupsOf, processDataset } from '../core/process';
 import { repeatedSubjects } from '../core/repeats';
@@ -66,17 +67,6 @@ export interface Covariate {
   /** it says the same as the groups (or as another field of the design), so no model can tell the two apart */
   tied: boolean;
 }
-// batch 1, 2, 3 names a batch: fitted as a straight line, a jump in batch 2 alone would go unseen. "study_day" and "cohort_age" are measurements.
-const CODE = /(^|[^a-z])(batch|plate|run|lane|pool|cent(re|er)|site|study|cohort|project|hospital|clinic|lab|laboratory)([^a-z]*(id|no|nr|num|number|code))?[^a-z]*$/;
-/** How a field enters the model. Whole numbers in a field named like a batch or a study are names, so they are groups. */
-function kindOf(ds: Dataset, field: string): 'number' | 'code' | 'groups' {
-  if (fieldTypes({ ...ds, metaFields: [field] })[field] !== 'numeric') return 'groups';
-  return CODE.test(field.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()) && ds.samples.every((s) => { const v = ds.metadata[s]?.[field]; return notRecorded(v) || Number.isInteger(Number(v)); }) ? 'code' : 'number';
-}
-/** IDs name samples or people. As a number an ID would otherwise pass for a measurement. */
-const isId = (ds: Dataset, field: string, distinct: boolean) => (distinct && /(^|[^A-Za-z])(id|Id|ID|no|nr|number|code|accession|run)$|[a-z]I[Dd]$/.test(field)) ||
-  // the rule for subject IDs asks for repeated samples, so every sample is given twice here
-  !!repeatedSubjects({ ...ds, metaFields: [field] }, [...ds.samples, ...ds.samples]);
 /** The metadata fields beside the comparison, judged on the compared samples. IDs and fields with one value are left out. */
 export function covariatesFor(ds: Dataset, proc: Processed, st: Settings): Covariate[] {
   const main = mainOf(st), used = st.design?.enabled ? [main, st.design.block, ...st.design.covariates] : [main];

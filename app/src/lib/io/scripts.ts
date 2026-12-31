@@ -1,5 +1,5 @@
 // The R and Python example scripts, and the tables they read. No page code in here, so the tests can run them.
-import { fieldTypes } from '../core/design';
+import { kindOf } from '../core/design';
 import { isMissing, MISSING_WORDS, notRecorded } from '../core/missing';
 import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
 import { SHEET_MARK, toTsv } from './export';
@@ -72,8 +72,8 @@ export function analysisScripts({ ds, proc, st, idxA, idxB, contrast }: ScriptCo
   // Samples without a value stay in the exported tables, but take no part in the tests. "none" is a group, but not a
   // number or a block (as in buildDesign).
   const values = (f: string) => proc.samples.map((s) => ds.metadata[s]?.[f] ?? '');
-  const types = fieldTypes(ds), numeric = covariates.filter((f) => types[f] === 'numeric');
-  const noneCounts = (f: string) => f === blk || numeric.includes(f);
+  const numeric = covariates.filter((f) => kindOf(ds, f) === 'number');
+  const noneCounts = (f: string) => f === blk || (covariates.includes(f) && kindOf(ds, f) !== 'groups');
   const needed = [...fx, blk].filter(Boolean);
   const incomplete = needed.some((f) => values(f).some(noneCounts(f) ? notRecorded : isMissing));
   const dropR = incomplete ? `

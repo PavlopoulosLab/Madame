@@ -22,7 +22,7 @@ export default function DesignChecks({ctx}: {ctx: Ctx}) {
         {review.warnings.map(w => <li key={w}>{w}</li>)}
         {!!unavailable && <li>{unavailable} {rowsNoun(ds, proc, unavailable)} without a result in at least one method. That method does not count as agreeing.</li>}
       </ul>}
-      <p className="small">These checks cannot show that there were enough samples or rule out confounding. Also check that samples are independent and that batches and covariates are balanced.</p>
+      <p className="small">These checks cannot show that there were enough samples or rule out confounding. Also check that samples are independent, and think of batches and covariates that your metadata do not record.</p>
       <div className="row">
         <button type="button" className="link-btn" onClick={() => ctx.goto('help','diagnostics')}>How to read these checks</button>
         <button type="button" className="link-btn" onClick={() => ctx.goto('power')}>Were there enough samples?</button>

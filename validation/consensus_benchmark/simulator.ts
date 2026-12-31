@@ -14,6 +14,7 @@ export interface Scenario {
   depthRatio: number;                            // sequencing depth of group B divided by that of group A
   subject?: 'paired' | 'nested';                 // paired: each subject once in both groups; nested: 4 samples per subject, all in one group
   batch?: boolean;                               // 75% of group B and 25% of group A in batch 2, batch effect N(0, 1) log2 per feature
+  batchShare?: number;                           // another share than 75% (batch_share.ts)
   route: 'two-group' | 'design' | 'design-block' | 'design-batch' | 'sum-subjects' | 'rarefy';
   runs: number; label: string;
 }
@@ -23,11 +24,11 @@ export const PER_SUBJECT = 4;
 export interface Table { counts: number[][]; group: number[]; subject: number[]; batch: number[]; lfc: number[]; loadShift: number }
 
 /** counts[feature][sample]; group 0 = A, 1 = B. loadShift = mean over B samples of log2(total with effect / total without). */
-export function simulate(t: Template, s: Pick<Scenario, 'n' | 'effect' | 'share' | 'direction' | 'depthRatio' | 'subject' | 'batch'>, seed: number): Table {
+export function simulate(t: Template, s: Pick<Scenario, 'n' | 'effect' | 'share' | 'direction' | 'depthRatio' | 'subject' | 'batch' | 'batchShare'>, seed: number): Table {
   const rng = mulberry32(seed), p = t.mu.length, n = 2 * s.n;
   const group = Array.from({ length: n }, (_, j) => (j < s.n ? 0 : 1));
   const subject = group.map((g, j) => (s.subject === 'paired' ? j % s.n : s.subject === 'nested' ? Math.floor(j / PER_SUBJECT) : j));
-  const inB2 = Math.round(0.75 * s.n);
+  const inB2 = Math.round((s.batchShare ?? 0.75) * s.n);
   const batch = group.map((g, j) => (s.batch ? Number(g ? j - s.n < inB2 : j >= inB2) : 0));
 
   // imposed change

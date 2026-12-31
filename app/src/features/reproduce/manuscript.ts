@@ -32,6 +32,7 @@ export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = []) {
       ' and ' + ctx.idxA.length + ' in the reference group ' + st.groupA + '.');
     paragraphs.push('The fitted methods were ' + methods.map(m=>m.name).join(', ') + '.' +
       (methods.some(m=>m.id==='aldex' || m.id==='aldex_glm') ? ' Dirichlet sampling used 128 draws and seed 11.' : '') +
+      (!proc.isRelative ? ' Before taking logarithms, 0.5 was added to every count' + (methods.some(m=>m.id==='linda') ? ' (in LinDA only when the table contains zeros, and without imputing them from the read depth)' : '') + '.' : '') +
       (methods.length>1 ? ' Exploratory agreement required at least ' + requiredVotes(methods.length) +
         ' of ' + methods.length + ' methods with adjusted P < ' + st.alpha + ' and effects in the same direction, more methods than in the opposite direction, and a median effect in that direction.' :
         ' The significance threshold was adjusted P < ' + st.alpha + '. Hits are the calls of this one method (' +

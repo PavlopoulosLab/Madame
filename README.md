@@ -64,6 +64,7 @@ An analysis follows five steps, shown at the top of every page:
 <summary><b>More about the methods</b></summary>
 
 - **Differential abundance.** Read counts: CLR with Welch's t-test, Wilcoxon, ALDEx2-like and LinDA-like tests. A taxon is reported when at least two and at least half of the methods find it in one direction, more than in the other, and the median effect has that direction. Robust rank aggregation is shown beside the votes. Design formulas add covariates and blocks for repeated samples. ANCOM-BC2, MaAsLin 3, LinDA and ALDEx2 can be run in R on the server, after your consent.
+- **Study design and robustness.** Check data warns when sequencing depth differs, when subjects are repeated, and when a metadata field such as a batch or age is distributed unevenly between the groups. The Robustness page then shows, in one table per taxon, whether each finding holds with other methods, filters and metadata, and in other studies.
 - **Diversity.** Faith's PD, breakaway and betta; Bray–Curtis, Jaccard, Aitchison and UniFrac; PCoA, NMDS, robust Aitchison PCA and db-RDA; PERMANOVA with several terms and strata, PERMDISP, ANOSIM and MiRKAT.
 - **Three or more groups.** Kruskal–Wallis with all pairwise contrasts, pairwise PERMANOVA, indicator species (IndVal), group × time slopes.
 - **Enrichment.** BugSigDB signatures and microbial traits.
@@ -119,7 +120,7 @@ Files are checked for their extension and their contents. A spreadsheet, an arch
 Three questions are answered separately, because the first does not answer the other two:
 
 1. **Does MADAME compute the same as the reference software?** Yes, for the modules in the table below; most statistics are identical to numerical precision.
-2. **Do the methods keep their error rates?** In simulated 16S tables with 50 samples per group, equal depth and independent samples, about 4% of the calls of two votes were false, and 2 to 3% of those of three votes, which found fewer true changes. Votes do not repair a flawed design: unequal read depth, an ignored batch or several samples per subject gave many false calls. See the [reliability report](validation/RELIABILITY.md).
+2. **Do the methods keep their error rates?** In simulated 16S tables with 50 samples per group, equal depth and independent samples, about 4% of the calls of two votes were false, and 2 to 3% of those of three votes, which found fewer true changes. Votes do not repair a flawed design: unequal read depth, an ignored batch or several samples per subject gave many false calls. The limit at which MADAME warns about an uneven field comes from [9,200 further simulations](validation/consensus_benchmark/REPORT.md). See the [reliability report](validation/RELIABILITY.md).
 3. **Does a finding hold in other studies?** MADAME can predict a cohort from others and combine studies in a meta-analysis, with prediction intervals and leave-one-out, so that you can test this with your own data.
 
 What leaves the browser was tested as well: see the [privacy report](validation/PRIVACY.md). Every method and tool that MADAME cites is listed with its DOI and PubMed ID in [docs/REFERENCES.md](docs/REFERENCES.md).

@@ -1,7 +1,7 @@
 // Comparison-drawer controls for design formulas: variable of interest, covariates, pairing/blocking.
 import { useMemo } from 'react';
 import type { Dataset, Settings, DesignSettings } from '../../lib/core/types';
-import { fieldTypes } from '../../lib/core/design';
+import { fieldTypes, kindOf } from '../../lib/core/design';
 import { SUBJECT_ID } from '../../lib/core/diagnostics';
 import { isMissing } from '../../lib/core/missing';
 import { Field, Seg, AllNone } from '../../ui';
@@ -9,6 +9,7 @@ import { Field, Seg, AllNone } from '../../ui';
 export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (p: Partial<Settings>) => void; info: { formula: string; n: number; dropped: number; label: string; error?: string } | null }) {
   const { ds, st, setSt, info } = props;
   const types = useMemo(() => fieldTypes(ds), [ds]);
+  const number = useMemo(() => new Set(ds.metaFields.filter((f) => kindOf(ds, f) === 'number')), [ds]); // batches 1, 2, 3 are groups
   const d: DesignSettings = st.design ?? { enabled: false, main: '', covariates: [], block: '', standardise: true };
   const set = (p: Partial<DesignSettings>) => setSt({ design: { ...d, ...p } });
   const levels = (f: string) => [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((v) => !isMissing(v));
@@ -20,7 +21,7 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
   // the group field when it can be used, else (a table with numbers only) the first number that is not a subject ID
   const usable = (f: string) => catFields.includes(f) || numericFields.includes(f);
   const enable = () => set({ enabled: true, main: usable(main) || catFields.length ? d.main : numericFields.find((f) => !SUBJECT_ID.test(f)) ?? '' });
-  const covCandidates = ds.metaFields.filter((f) => f !== main && f !== d.block && (types[f] === 'numeric' || (levelsOf(f) >= 2 && levelsOf(f) <= 20)));
+  const covCandidates = ds.metaFields.filter((f) => f !== main && f !== d.block && (number.has(f) || (levelsOf(f) >= 2 && levelsOf(f) <= 20)));
   return (
     <>
       <Field label="Model">
@@ -57,7 +58,7 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
             {covCandidates.map((f) => (
               <label key={f} className="small">
                 <input type="checkbox" checked={d.covariates.includes(f)} onChange={(e) => set({ covariates: e.target.checked ? [...d.covariates, f] : d.covariates.filter((c) => c !== f) })} />
-                {' '}{f} <span className="muted">({types[f] === 'numeric' ? 'number' : `${levelsOf(f)} groups`})</span>
+                {' '}{f} <span className="muted">({number.has(f) ? 'number' : `${levelsOf(f)} groups`})</span>
               </label>
             ))}
           </div>
