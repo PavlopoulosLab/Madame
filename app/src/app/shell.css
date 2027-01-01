@@ -112,7 +112,7 @@ main { overflow-wrap: break-word; } /* a long address or taxon name wraps instea
 .page-head h1 { margin: 0; font-size: 27px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
 .page-head h1:has(+ .experimental) { display: inline-block; margin-right: 12px; }
 .page-head p { margin: 4px 0 0; max-width: 72ch; font-size: 15px; color: var(--muted); }
-.page-aside { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 14px; max-width: 46%; padding-top: 6px; }
+.page-aside { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 14px; max-width: 50%; padding-top: 6px; }
 .page-aside .tool-marks-label { font-size: 13px; }
 
 /* ---------- settings, said in one sentence ---------- */

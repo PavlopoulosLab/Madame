@@ -30,8 +30,10 @@ export default function Answer({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
       {against.length > 0 && <p className="small muted">{against.map((r) => r.taxon).join(', ')}: the average share moves the other way. A few samples can dominate an average{design ? ', and the model also adjusts for the covariates' : ''}; trust the methods, and look at the samples.</p>}
       <div className="row da-rule">
         <p>{methods.length > 1 ? 'An exploratory rule: it does not guarantee a false discovery rate. ' : ''}No method can rule out confounding. <Hint label="When a taxon is listed">{a.rule}</Hint></p>
-        <button className="btn small" onClick={() => ctx.goto('enrichment')}>Compare with published signatures</button>
-        <button className="btn small" onClick={() => ctx.goto('code')}>Methods &amp; exports</button>
+        <div className="row">
+          <button className="btn small" onClick={() => ctx.goto('enrichment')}>Compare with published signatures</button>
+          <button className="btn small" onClick={() => ctx.goto('code')}>Methods &amp; exports</button>
+        </div>
       </div>
     </section>
   );

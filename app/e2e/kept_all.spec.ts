@@ -35,7 +35,7 @@ async function shown(page: Page): Promise<string[]> {
     const main = document.querySelector('main')!, open = (x: Element) => !x.closest('[hidden]');
     const text = [...main.querySelectorAll('h1, h2, h3, p, td, text, .figure-sub, .stat')].filter(open).map((x) => x.textContent!.trim()).filter((t) => !/\d:\d\d/.test(t)); // not the time of the last change
     const fields = [...main.querySelectorAll<HTMLInputElement>('select, input')].filter(open).map((x) => `${x.getAttribute('aria-label') ?? x.closest('label, .field')?.textContent?.slice(0, 30) ?? ''} = ${x.type === 'checkbox' ? x.checked : x.value}`);
-    return { busy: !!main.querySelector('progress, [role=progressbar], .spinner') || /Opening the page…/.test(main.textContent!), lines: [...text, ...fields, ...[...main.querySelectorAll('[aria-pressed=true]')].filter(open).map((x) => `on: ${x.textContent}`)] };
+    return { busy: !!main.querySelector('progress, [role=progressbar], .spinner') || /Opening the page…|Computing layout…/.test(main.textContent!), lines: [...text, ...fields, ...[...main.querySelectorAll('[aria-pressed=true]')].filter(open).map((x) => `on: ${x.textContent}`)] };
   });
   let last = await read();
   for (let i = 0; i < 60; i++) {
