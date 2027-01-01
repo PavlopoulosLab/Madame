@@ -34,7 +34,7 @@ const TOPICS = [
 /** Studies that were imported and compared on the date below; each opens with the comparison named here. */
 const CHECKED_ON = '1 January 2027';
 const CHECKED = [
-  { id: 'MGYS00006394', title: 'Response to PD-1 blockade', where: 'Human gut, 47 samples', compares: 'responders and non-responders' },
+  { id: 'MGYS00006394', title: 'Response to PD-1 blockade', where: 'Mouse gut, 47 samples', compares: 'responders and non-responders' },
   { id: 'MGYS00006217', title: 'First foods of infants', where: 'Human gut, 428 samples', compares: 'early and standard introduction' },
   { id: 'MGYS00002277', title: 'Recurrent mouth ulcers', where: 'Human oral, 89 samples', compares: 'aphthous stomatitis and healthy controls' },
   { id: 'MGYS00005141', title: 'Two ocean stations', where: 'Marine, 130 metagenomes', compares: 'Sargasso Sea and North Pacific' },
