@@ -1,19 +1,21 @@
+import { groupsAmong, levelsOf } from '../../lib/core/defaults';
 import { useMemo, useState } from 'react';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept, within } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { harmonise, leftOutNames, metaAnalyse, pooledMatrix, studyEffects, type EffectKind, type MetaRow, type PoolTest, type Study, type StudyEffects } from '../../lib/methods/meta';
 import { predictionInterval } from '../../lib/methods/explorers';
 import { moveFocus, useFocusResults } from '../integrate/AddFiles';
 import { Replication } from '../review/Profiles';
+import { likelyStudyField, splitStudies, studyFields, studyLevels } from '../../lib/methods/evidence';
+import { CrossStudy } from './CrossStudy';
+import { PoolChanges } from './PoolChanges';
 import { cohortDataset, COHORT_COUNT } from '../../data/multicohort';
-import { isMissing } from '../../lib/core/missing';
-import { categoricalFields, rankLabel } from '../../lib/core/process';
+import { categoricalFields, levelWord } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Empty, Field, Figure, GROUP_COLORS, Hint, RowButton, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, useRowCap, PHONE_W, phoneName, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
+import { About, CopyButton, Empty, Field, Figure, GROUP_COLORS, Hint, RowButton, Seg, diverging, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, Pending, useRowCap, PHONE_W, phoneName, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 let nextId = 1;
-const levelsOf = (ds: Study['ds'], f: string) => [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((l) => !isMissing(l)).sort();
 
 /** Two studies can carry one name, for example two countries of the same dataset. Results are grouped by name, so the second becomes "name (2)". */
 const distinct = (names: string[]) => {
@@ -21,13 +23,22 @@ const distinct = (names: string[]) => {
   return names.map((name) => { let own = name; for (let n = 2; seen.has(own); n++) own = `${name} (${n})`; seen.add(own); return own; });
 };
 
+/** The first two studies that compare the same samples of one dataset, for example the whole of it and a part. */
+function countedTwice(studies: Study[]): { a: string; b: string; n: number } | undefined {
+  const compared = studies.map((s) => new Set(s.ds.samples.filter((x) => [s.a, s.b].includes(s.ds.metadata[x]?.[s.field] ?? ''))));
+  for (let i = 0; i < studies.length; i++) for (let k = i + 1; k < studies.length; k++) {
+    const n = studies[i].ds.name === studies[k].ds.name ? [...compared[i]].filter((x) => compared[k].has(x)).length : 0;
+    if (n) return { a: studies[i].name, b: studies[k].name, n };
+  }
+}
+
 export default function Meta({ ctx }: { ctx: Ctx }) {
   const { studies, setStudies, st } = ctx;
-  const [kind, setKind] = useKept<EffectKind>('meta effect', 'linda');
-  const [method, setMethod] = useKept<'REML' | 'DL'>('meta method', 'REML');
-  const [test, setTest] = useKept<PoolTest>('meta test', 'z');
-  const [minStudies, setMinStudies] = useKept('meta studies', 2);
-  const [minPrev, setMinPrev] = useKept('meta prevalence', 0.1);
+  const [kind, setKind] = useKept<EffectKind>('meta effect', 'linda', oneOf('linda', 'clr'));
+  const [method, setMethod] = useKept<'REML' | 'DL'>('meta method', 'REML', oneOf('REML', 'DL'));
+  const [test, setTest] = useKept<PoolTest>('meta test', 'z', oneOf('z', 'knha'));
+  const [minStudies, setMinStudies] = useKept('meta studies', 2, (v) => Number.isInteger(v) && v >= 2 && v < 1000);
+  const [minPrev, setMinPrev] = useKept('meta prevalence', 0.1, within(0, 0.5));
   const [picked, setPicked] = useState<string | null>(ctx.focused.taxa || null);
 
   const add = (list: Study[]) => { const names = distinct([...studies, ...list].map((s) => s.name)); setStudies([...studies, ...list.map((s, k) => ({ ...s, name: names[studies.length + k] }))]); };
@@ -39,15 +50,23 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
     const list: Study[] = Array.from({ length: COHORT_COUNT }, (_, k) => { const ds = cohortDataset(k); return { id: `s${nextId++}`, name: ds.name.replace(' (simulated)', ''), ds, field: 'diagnosis', a: 'Control', b: 'IBD' }; });
     add(list);
   };
+  const fields = useMemo(() => studyFields(ctx.ds, st), [ctx.ds, st]);
+  const [wanted, setSplit] = useKept('view meta split', ''), split = fields.includes(wanted) ? wanted : likelyStudyField(fields) || fields[0];
+  const addSplit = () => add(splitStudies(ctx.ds, st, split).map((s) => ({ ...s, id: `s${nextId++}` })));
+  const parts = split ? studyLevels(ctx.ds, st, split) : { used: [], small: [] };
+  // the same samples must not count twice
+  const canSplit = parts.used.length > 1 && !studies.some((s) => s.ds.name === ctx.ds.name && s.ds.samples.some((x) => ctx.ds.samples.includes(x)));
   const update = (id: string, patch: Partial<Study>) => setStudies(studies.map((s) => (s.id === id ? { ...s, ...patch } : s)));
 
-  const ready = studies.filter((s) => { const l = levelsOf(s.ds, s.field); return l.includes(s.a) && l.includes(s.b) && s.a !== s.b; });
-  const eff = useMemo(() => { const names = distinct(ready.map((s) => s.name)); return ready.map((s, k) => studyEffects({ ...s, name: names[k] }, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)); }, [studies, st, kind]);
+  const ready = useMemo(() => studies.filter((s) => { const l = levelsOf(s.ds, s.field); return l.includes(s.a) && l.includes(s.b) && s.a !== s.b; }), [studies]);
+  const named = useMemo(() => { const names = distinct(ready.map((s) => s.name)); return ready.map((s, k) => ({ ...s, name: names[k] })); }, [ready]);
+  const twice = useMemo(() => countedTwice(named), [named]);
+  const eff = useMemo(() => named.map((s) => studyEffects(s, { ...st, minPrevalence: 0, minRelAbundance: 0 }, kind)), [named, st, kind]);
   const rows = useMemo(() => (eff.length >= 2 ? metaAnalyse(eff, st.rank, method, Math.min(minStudies, eff.length), minPrev, test) : []), [eff, method, test, minStudies, minPrev, st.rank]);
   const sig = rows.filter((r) => r.q < st.alpha);
   // studies without a taxonomy have features, not taxa at a rank
   const ranked = eff.findIndex((e) => !e.proc.unranked);
-  const level = (ranked < 0 ? 'feature' : rankLabel(ready[ranked].ds, eff[ranked].proc)).toLowerCase();
+  const level = ranked < 0 ? 'feature' : levelWord(ready[ranked].ds, eff[ranked].proc);
   const pick = (t: string) => { setPicked(t); ctx.focus('taxa', t, true); };
   const pickedRow = rows.find((r) => r.taxon === picked) ?? sig[0] ?? rows[0];
 
@@ -59,6 +78,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
       {pooled && (
         <div className="card">
           <h2>Which taxa differ across the studies?</h2>
+          {twice && <p className="note" role="status">{twice.a} and {twice.b} share {twice.n} {twice.n === 1 ? 'sample, which counts' : 'samples, which count'} twice here, so the p values are too small. Remove one of them, or compare groups without common samples.</p>}
           <div className="fields">
             <Field label="Effect in each study" hint="LinDA-corrected removes each study's compositional bias before pooling (recommended)"><select value={kind} onChange={(e) => setKind(e.target.value as EffectKind)}><option value="linda">LinDA-corrected</option><option value="clr">CLR difference</option></select></Field>
             <Field label="Between-study variance"><select value={method} onChange={(e) => setMethod(e.target.value as 'REML' | 'DL')}><option value="REML">REML</option><option value="DL">DerSimonian–Laird</option></select></Field>
@@ -70,7 +90,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           {pickedRow ? (
             <div className="grid2" style={{ marginTop: 22 }}>
               <div><SummaryForest ctx={ctx} rows={rows} picked={pickedRow.taxon} onPick={pick} /></div>
-              <div><TaxonForest ctx={ctx} row={pickedRow} studies={names} names={usedNames(pickedRow, eff)} /></div>
+              <div id="meta-forest" className="meta-part"><TaxonForest ctx={ctx} row={pickedRow} studies={names} names={usedNames(pickedRow, eff)} /></div>
             </div>
           ) : <Empty text="No taxon is found in enough studies. Allow fewer studies or a lower share of samples." />}
           <div className="grid3" style={{ marginTop: 18 }}>
@@ -99,7 +119,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
                 <tr key={s.id}>
                   <td><span style={{ color: k < 0 ? 'var(--muted)' : GROUP_COLORS[k % GROUP_COLORS.length] }} aria-hidden>■</span> <input className="list-name" aria-label="Study name" value={s.name} onChange={(ev) => update(s.id, { name: ev.target.value })} /></td>
                   <td>{s.ds.samples.length}</td>
-                  <td><select className="input" aria-label={`Compare by, ${s.name}`} value={fields.includes(s.field) ? s.field : ''} onChange={(ev) => { const l = levelsOf(s.ds, ev.target.value); update(s.id, { field: ev.target.value, a: l[0] ?? '', b: l[1] ?? '' }); }}>{!fields.includes(s.field) && <option value="" disabled>choose…</option>}{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></td>
+                  <td><select className="input" aria-label={`Compare by, ${s.name}`} value={fields.includes(s.field) ? s.field : ''} onChange={(ev) => { const g = groupsAmong(levelsOf(s.ds, ev.target.value), { groupA: '', groupB: '' }); update(s.id, { field: ev.target.value, a: g.groupA, b: g.groupB }); /* the control group is the reference, as in the other studies */ }}>{!fields.includes(s.field) && <option value="" disabled>choose…</option>}{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></td>
                   <td><select className="input" aria-label={`Reference (A), ${s.name}`} value={s.a} onChange={(ev) => update(s.id, { a: ev.target.value,b:ev.target.value===s.b?s.a:s.b })}>{lv.map((l) => <option key={l} value={l}>{l}</option>)}</select></td>
                   <td><select className="input" aria-label={`Compared (B), ${s.name}`} value={s.b} onChange={(ev) => update(s.id, { b: ev.target.value,a:ev.target.value===s.a?s.b:s.a })}>{lv.map((l) => <option key={l} value={l}>{l}</option>)}</select></td>
                   <td>{e ? `${e.nA} / ${e.nB}` : <span className="muted">not ready</span>}</td>
@@ -113,18 +133,23 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
         {studies.length > ready.length && <p className="note">{studies.length - ready.length === 1 ? 'One study needs' : `${studies.length - ready.length} studies need`} two different groups to compare. Choose them in the table.</p>}
         <div className="row" style={{ marginTop: 14 }}>
           <button className={'btn' + (pooled ? '' : ' primary')} disabled={!ctx.dsAll.metaFields.length} title={ctx.dsAll.metaFields.length ? undefined : 'These data have no sample metadata, so there are no groups to compare'} onClick={addCurrent}>Add the current dataset</button>
+          {canSplit && <button className="btn" onClick={addSplit}>Split the current data by {split}</button>}
           <button className="btn" onClick={addExample}>Load 4-cohort IBD example</button>
           {studies.length > 0 && <button className="btn" onClick={(e) => { setStudies([]); moveFocus(e.currentTarget, '.row .btn'); }}>Clear all</button>}
         </div>
-        {ctx.dsAll.metaFields.length > 0 && <p className="small">The current dataset is added with its comparison, {st.groupB} vs {st.groupA}. <button className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
+        {ctx.dsAll.metaFields.length > 0 && <p className="small">{st.groupA && st.groupB && st.groupA !== st.groupB ? `The current dataset is added with its comparison, ${st.groupB} vs ${st.groupA}.` : 'The current data have no two groups to compare yet.'} <button className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
+        {canSplit && <p className="small">The current data hold {parts.used.length} values of {split} with both groups. Split them if each is a study of its own.{parts.small.length > 0 && ` Left out, with fewer than three samples in a group: ${parts.small.join(', ')}.`}</p>}
+        {canSplit && fields.length > 1 && <div className="fields"><Field label="The field that names the study"><select value={split} onChange={(e) => setSplit(e.target.value)}>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field></div>}
         <About>
-          <p>Load each study on the Load data page (upload, example or MGnify import), choose the groups to compare, then add it here. Studies stay in this browser session.</p>
+          <p>Load each study on the Load data page (your files, a published study or a public repository), choose the groups to compare, then add it here. Studies stay in this tab until you close it. A session saved with computed results keeps them.</p>
           <p>Each study is analysed on its own (same rank and filters), taxa are matched across studies by harmonised names, and per-study effects are pooled with a random-effects model (as metafor::rma; the approach of MMUPHin and of cross-cohort meta-analyses such as Wirbel et al. 2019). Heterogeneity (I², τ²) and leave-one-study-out checks show how consistent a signal is.</p>
         </About>
       </div>
+      {pooled && <CrossStudy ctx={ctx} studies={named} eff={eff} rows={rows} level={level} taxon={picked ?? pickedRow?.taxon ?? null} pick={pick} minPrev={minPrev} />}
       {rows.length > 0 && (
         <>
-          <div className="card"><StudyHeatmap ctx={ctx} rows={rows} studies={names} onPick={pick} /></div>
+          <div className="card" id="meta-effects"><StudyHeatmap ctx={ctx} rows={rows} picked={pickedRow?.taxon} studies={names} onPick={pick} /></div>
+          <div className="card"><PoolChanges ctx={ctx} eff={eff} rows={rows} groups={[...new Set(named.map((s) => `${s.b} vs ${s.a}`))].join('; ')} method={method} test={test} minStudies={Math.min(minStudies, eff.length)} minPrev={minPrev} /></div>
           <div className="card"><BatchCheck eff={eff} rows={rows} /></div>
           <Replication rows={rows} names={names} pick={pick} />
           <div className="card"><MetaTable ctx={ctx} rows={rows} level={level} eff={eff} method={method} test={test} kind={kind} minStudies={Math.min(minStudies, eff.length)} minPrev={minPrev} onPick={pick} /></div>
@@ -167,6 +192,9 @@ function MatchedNames({ eff, rank, rows }: { eff: StudyEffects[]; rank: string; 
   );
 }
 
+/** Does a finding hold when any one study is left out? A taxon that is not significant has nothing to lose. */
+const holds = (r: MetaRow, alpha: number) => (r.robust === null ? 'not assessed' : r.q >= alpha ? 'not significant' : r.robust ? 'yes' : 'no');
+
 function SummaryForest({ ctx, rows, picked, onPick }: { ctx: Ctx; rows: MetaRow[]; picked?: string; onPick: (t: string) => void }) {
   const narrow = useNarrow();
   const top = [...rows].slice(0, 30).sort((a, b) => b.fit.est - a.fit.est);
@@ -185,9 +213,9 @@ function SummaryForest({ ctx, rows, picked, onPick }: { ctx: Ctx; rows: MetaRow[
           const y = m.t + i * rh + rh / 2, sig = r.q < ctx.st.alpha, col = r.fit.est > 0 ? 'var(--coral)' : 'var(--teal)';
           return (
             <g key={r.taxon} style={{ cursor: 'pointer' }} onClick={() => onPick(r.taxon)}
-              onMouseMove={(e) => showTip(e, `<b>${esc(r.taxon)}</b><br>pooled log2FC ${r.fit.est.toFixed(2)} [${r.fit.ci[0].toFixed(2)}, ${r.fit.ci[1].toFixed(2)}]<br>p ${fmtP(r.fit.p)}, FDR ${fmtP(r.q)}, ${r.k} studies<br>I² ${r.fit.I2.toFixed(0)}%, τ² ${r.fit.tau2.toFixed(3)}${r.robust===null?'<br>Leave-one-out requires three studies':r.robust ? '' : '<br><i>not robust to leaving out a study</i>'}`)} onMouseLeave={hideTip}>
+              onMouseMove={(e) => showTip(e, `<b>${esc(r.taxon)}</b><br>pooled log2FC ${r.fit.est.toFixed(2)} [${r.fit.ci[0].toFixed(2)}, ${r.fit.ci[1].toFixed(2)}]<br>p ${fmtP(r.fit.p)}, FDR ${fmtP(r.q)}, ${r.k} studies<br>I² ${r.fit.I2.toFixed(0)}%, τ² ${r.fit.tau2.toFixed(3)}${r.robust===null?'<br>Leave-one-out requires three studies':holds(r, ctx.st.alpha) === 'no' ? '<br><i>not robust to leaving out a study</i>' : ''}`)} onMouseLeave={hideTip}>
               {r.taxon === picked && <rect x={4} y={y - rh / 2} width={W - 8} height={rh} rx={4} fill="var(--teal-soft)" />}
-              <text x={m.l - 8} y={y + 4} textAnchor="end" fontSize={11.5} fontWeight={sig ? 700 : 400}>{narrow ? phoneName(r.taxon) : trunc(r.taxon, 28)}{r.robust === false ? ' †' : r.robust === null ? ' –' : ''}</text>
+              <text x={m.l - 8} y={y + 4} textAnchor="end" fontSize={11.5} fontWeight={sig ? 700 : 400}>{narrow ? phoneName(r.taxon) : trunc(r.taxon, 28)}{holds(r, ctx.st.alpha) === 'no' ? ' †' : r.robust === null ? ' –' : ''}</text>
               <line x1={x(r.fit.ci[0])} x2={x(r.fit.ci[1])} y1={y} y2={y} stroke={col} strokeWidth={1.6} />
               <rect x={x(r.fit.est) - 4} y={y - 4} width={8} height={8} transform={`rotate(45 ${x(r.fit.est)} ${y})`} fill={sig ? col : 'var(--panel)'} stroke={col} strokeWidth={1.5} />
               <text x={W - m.r + 24} y={y + 4} fontSize={11} textAnchor="middle" style={{ fill: 'var(--muted)' }}>{r.k}</text><text x={W - 4} y={y + 4} fontSize={11} textAnchor="end" style={{ fill: r.fit.I2 > 50 ? 'var(--amber-ink)' : 'var(--muted)' }}>{r.fit.I2.toFixed(0)}%</text>
@@ -243,19 +271,22 @@ function TaxonForest({ ctx, row, studies, names }: { ctx: Ctx; row: MetaRow; stu
   );
 }
 
-function StudyHeatmap({ ctx, rows, studies, onPick }: { ctx: Ctx; rows: MetaRow[]; studies: string[]; onPick: (t: string) => void }) {
+function StudyHeatmap({ ctx, rows, picked, studies, onPick }: { ctx: Ctx; rows: MetaRow[]; picked?: string; studies: string[]; onPick: (t: string) => void }) {
   const narrow = useNarrow();
-  const top = rows.slice(0, 40).sort((a, b) => b.fit.est - a.fit.est);
+  const own = rows.filter((r) => ctx.selected.has(r.taxon)), [which, setWhich] = useKept<'top' | 'own'>('view meta heatmap', 'top'), mine = which === 'own' && own.length > 0;
+  const top = (mine ? own : rows).slice(0, 40).sort((a, b) => b.fit.est - a.fit.est);
   const m = narrow ? { l: 118, t: 118, r: 34 } : { l: 210, t: 90, r: 60 };
   const cw = narrow ? Math.max(26, (PHONE_W - m.l - m.r - 8) / (studies.length + 1)) : 100, rh = 18, gap = narrow ? 8 : 20;
   const W = m.l + (studies.length + 1) * cw + gap + m.r, H = m.t + top.length * rh + 40;
   const lim = Math.max(0.5, ...top.flatMap((r) => r.perStudy.map((p) => Math.abs(p?.effect ?? 0))));
   return (
-    <Figure title="Effects per study" name="meta_heatmap" subtitle="A row of one colour is a signal that repeats: red is higher, teal lower in the compared group. Blank means not present, or below the prevalence cut-off.">
+    <Figure title="Effects per study" name="meta_heatmap" subtitle={<>A row of one colour is a signal that repeats: red is higher, teal lower in the compared group. Blank means not present, or below the prevalence cut-off.{mine ? ` Your selected taxa are shown${own.length > 40 ? `, the 40 of ${own.length} with the smallest p` : ''}.` : rows.length > 40 ? ` The 40 of ${rows.length} taxa with the smallest p are shown.` : ''}</>}
+      tools={own.length > 0 ? <Seg value={mine ? 'own' : 'top'} options={[{ value: 'top', label: 'Strongest' }, { value: 'own', label: `Selected (${own.length})` }]} onChange={setWhich} /> : undefined}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Effects per study heatmap" className={narrow && W <= PHONE_W ? 'fit-plot' : W > 1140 ? 'fixed' : ''} width={W > 1140 ? W : undefined} style={{ maxWidth: W * 1.1 }}>
         {[...studies, 'Pooled'].map((s, k) => <text key={s} transform={`translate(${m.l + k * cw + (k === studies.length ? gap : 0) + cw / 2},${m.t - 6}) rotate(${narrow ? -60 : -30})`} fontSize={11.5} fontWeight={k === studies.length ? 700 : 400}>{trunc(s, narrow ? 18 : 22)}</text>)}
         {top.map((r, i) => (
           <g key={r.taxon} style={{ cursor: 'pointer' }} onClick={() => onPick(r.taxon)}>
+            {r.taxon === picked && <rect x={2} y={m.t + i * rh - 1} width={W - 4} height={rh} rx={4} fill="var(--teal-soft)" />}
             <text x={m.l - 6} y={m.t + i * rh + rh * 0.75} textAnchor="end" fontSize={11.5} fontWeight={r.q < ctx.st.alpha ? 700 : 400}
               {...(narrow && { onMouseMove: (e: React.MouseEvent) => showTip(e, `<b>${esc(r.taxon)}</b>`), onMouseLeave: hideTip })}>{narrow ? phoneName(r.taxon) : trunc(r.taxon, 30)}</text>
             {r.perStudy.map((p, k) => p && <rect key={k} x={m.l + k * cw} y={m.t + i * rh} width={cw - 2} height={rh - 2} fill={diverging(p.effect / lim)} onMouseMove={(e) => showTip(e, `<b>${esc(r.taxon)}</b><br>${esc(studies[k])}: ${p.effect.toFixed(2)} ± ${(1.96 * p.se).toFixed(2)}`)} onMouseLeave={hideTip} />)}
@@ -277,7 +308,7 @@ function BatchCheck({ eff, rows }: { eff: StudyEffects[]; rows: MetaRow[] }) {
     const perms = n > 250 ? 99 : 199;
     return { D, perms, labels: pm };
   }, [eff, rows]);
-  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
+  const [dims, setDims] = useKept<Dims>('view meta dims', '2d', (v) => ['2d', '3d'].includes(v)), [cover, setCover] = useKept<Cover>('view meta cover', 'none', (v) => ['hulls', 'fog', 'none'].includes(v)), turn = useTurn();
   const task = useTask('metaPermanova', () => ({ D: prep.D, study: prep.labels.study, condition: prep.labels.condition, perms: prep.perms }), String(idOf(prep)));
   if (!task.data) return <><h2>Do samples group by study or by condition?</h2><Pending task={task} label="PCoA and PERMANOVA across studies" /></>;
   const res = { ...task.data, labels: prep.labels };
@@ -320,17 +351,17 @@ function BatchCheck({ eff, rows }: { eff: StudyEffects[]; rows: MetaRow[] }) {
 
 function MetaTable({ ctx, rows, level, eff, method, test, kind, minStudies, minPrev, onPick }: { ctx: Ctx; rows: MetaRow[]; level: string; eff: StudyEffects[]; method: string; test: PoolTest; kind: string; minStudies: number; minPrev: number; onPick: (t: string) => void }) {
   const sig = rows.filter((r) => r.q < ctx.st.alpha);
-  const studies = eff.map((e) => e.study);
+  const studies = eff.map((e) => e.study), three = rows.some((r) => r.robust !== null), assessed = sig.filter((r) => r.robust !== null); // leave-one-out needs three studies
   const table = useRowCap(rows, { keep: (r) => ctx.selected.has(r.taxon) });
-  const methodsText = `Per-study differential abundance (${kind === 'linda' ? 'difference of mean CLR, corrected for compositional bias as in LinDA' : 'difference of mean CLR'}, log2 scale, Welch standard errors) was estimated for each of ${studies.length} studies at ${level} level. Taxa were matched across studies by harmonised names and meta-analysed when present in ≥ ${minStudies} studies${minPrev > 0 ? ` (each time in ≥ ${Math.round(minPrev * 100)}% of the compared samples)` : ''}, with a random-effects model (${method === 'REML' ? 'restricted maximum likelihood' : 'DerSimonian–Laird'} estimate of τ², ${test === 'knha' ? 'Hartung–Knapp–Sidik–Jonkman standard errors, t-test with k − 1 degrees of freedom; as metafor::rma with test = "knha"' : 'z-test; as metafor::rma'}). P-values were adjusted with Benjamini–Hochberg; heterogeneity was summarised by Cochran's Q, I², τ² and, for taxa in at least three studies, a 95% prediction interval (t distribution with k − 2 degrees of freedom), and robustness by leave-one-study-out analysis. ${sig.length} of ${rows.length} taxa were significant at FDR < ${ctx.st.alpha} (${sig.filter((r) => r.robust).length} robust to omitting any single study).`;
+  const methodsText = `Per-study differential abundance (${kind === 'linda' ? 'difference of mean CLR, corrected for compositional bias as in LinDA' : 'difference of mean CLR'}, log2 scale, Welch standard errors) was estimated for each of ${studies.length} studies at ${level} level. Taxa were matched across studies by harmonised names and meta-analysed when present in ≥ ${minStudies} studies${minPrev > 0 ? ` (each time in ≥ ${Math.round(minPrev * 100)}% of the compared samples)` : ''}, with a random-effects model (${method === 'REML' ? 'restricted maximum likelihood' : 'DerSimonian–Laird'} estimate of τ², ${test === 'knha' ? 'Hartung–Knapp–Sidik–Jonkman standard errors, t-test with k − 1 degrees of freedom; as metafor::rma with test = "knha"' : 'z-test; as metafor::rma'}). P-values were adjusted with Benjamini–Hochberg; heterogeneity was summarised by Cochran's Q, I² and τ²${three ? ' and, for taxa in at least three studies, a 95% prediction interval (t distribution with k − 2 degrees of freedom), and robustness by leave-one-study-out analysis' : ''}. ${sig.length} of ${rows.length} taxa were significant at FDR < ${ctx.st.alpha}${assessed.length ? ` (${assessed.filter((r) => r.robust).length} of the ${assessed.length} found in at least three studies were robust to omitting any single study)` : ''}.`;
   return (
     <>
       <div className="figure-head">
         <div><h2>Every pooled taxon</h2><p className="lede">Click a row for its forest plot.</p></div>
         <div className="figure-tools">
           <button className="btn small" onClick={() => ctx.setSelected(new Set(sig.map((r) => r.taxon)))}>Select significant ({sig.length})</button>
-          <button className="btn small" onClick={() => navigator.clipboard?.writeText(methodsText)}>Copy methods text</button>
-          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'PI_low', 'PI_high', 'SE', 'test', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, usedNames(r, eff).join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], ...(predictionInterval(r.fit) ?? ['NA', 'NA']), r.fit.se, r.fit.test === 'knha' ? `Hartung-Knapp t(${r.k - 1})` : 'z', r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust===null?'NA':r.robust ? 'yes' : 'no', ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
+          <CopyButton className="btn small" text={methodsText}>Copy methods text</CopyButton>
+          <button className="btn small" onClick={() => download('meta_analysis.tsv', toTsv(['taxon', 'names_matched', 'k', 'pooled_log2FC', 'CI_low', 'CI_high', 'PI_low', 'PI_high', 'SE', 'test', 'p', 'FDR', 'tau2', 'I2', 'Q', 'Q_p', 'consistent_sign', 'robust_LOO', ...studies.flatMap((s) => [`${s}_log2FC`, `${s}_SE`])], rows.map((r) => [r.taxon, usedNames(r, eff).join(';'), r.k, r.fit.est, r.fit.ci[0], r.fit.ci[1], ...(predictionInterval(r.fit) ?? ['NA', 'NA']), r.fit.se, r.fit.test === 'knha' ? `Hartung-Knapp t(${r.k - 1})` : 'z', r.fit.p, r.q, r.fit.tau2, r.fit.I2, r.fit.Q, r.fit.Qp, `${r.consistent}/${r.k}`, r.robust === null ? 'NA' : holds(r, ctx.st.alpha), ...r.perStudy.flatMap((p): (string | number)[] => (p ? [p.effect, p.se] : ['', '']))] as (string | number)[])))}>TSV</button>
         </div>
       </div>
       <div className="scroll">
@@ -345,7 +376,7 @@ function MetaTable({ ctx, rows, level, eff, method, test, kind, minStudies, minP
               <td>{pi ? `${pi[0].toFixed(2)} to ${pi[1].toFixed(2)}` : <span className="muted">needs 3 studies</span>}</td>
               <td>{fmtP(r.fit.p)}</td><td style={{ fontWeight: r.q < ctx.st.alpha ? 700 : 400 }}>{fmtP(r.q)}</td>
               <td style={{ color: r.fit.I2 > 50 ? 'var(--amber-ink)' : undefined }}>{r.fit.I2.toFixed(0)}%</td><td>{r.fit.tau2.toFixed(3)}</td>
-              <td>{r.consistent} of {r.k}</td><td>{r.robust === null ? 'not assessed' : r.robust ? 'yes' : 'no'}</td>
+              <td>{r.consistent} of {r.k}</td><td>{holds(r, ctx.st.alpha)}</td>
             </tr>;
           })}</tbody>
         </table>

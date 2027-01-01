@@ -14,4 +14,5 @@ echo "MADAME: two runs identical ($(ls "$work/second" | wc -l | tr -d ' ') resul
 { printf 'MADAME commit %s, files of app/src/lib changed since then: ' "$(git rev-parse --short HEAD)"; git status --porcelain ../../app/src/lib | wc -l | tr -d ' '; } > results/madame/version.txt
 Rscript scripts/reference.R
 Rscript scripts/check_export.R "$work/exports" results/madame >> "$work/log" 2>&1
+[ ! -d results/microbiomeanalyst ] || Rscript scripts/explain.R > /dev/null  # the server run itself cannot be repeated by a script
 python3 scripts/compare.py

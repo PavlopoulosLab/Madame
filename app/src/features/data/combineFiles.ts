@@ -4,7 +4,7 @@ import { datasetRef } from '../../lib/io/share';
 import type { Dataset } from '../../lib/core/types';
 import { parseNewick } from '../../lib/core/newick';
 import { matchTree } from '../../lib/stats/phylo';
-import { checkMetadata, checkTaxonomy, checkTree, type Issue } from '../../lib/core/validate';
+import { NO_TAXONOMY, checkMetadata, checkTaxonomy, checkTree, type Issue } from '../../lib/core/validate';
 import { applyVirome } from '../../lib/core/virome';
 import type { Slot } from './FormatPreview';
 import { bare } from './packCounts';
@@ -50,6 +50,8 @@ export function planUploads(u: Uploads, open: Dataset): Plan {
   const meta = readOf(u, 'meta'), taxonomy = readOf(u, 'taxonomy'), tree = readOf(u, 'tree'), viral = readOf(u, 'viral');
   if (meta) issues.meta.push(...checkMetadata(meta.text, name('meta'), meta, target?.samples, target?.features));
   if (taxonomy) issues.taxonomy.push(...checkTaxonomy(name('taxonomy'), taxonomy.taxonomy, target?.features));
+  // the table asks for a taxonomy file only until one that fits is there
+  if (table && taxonomy && table.features.some((f) => taxonomy.taxonomy[f])) issues.table = issues.table.map((i) => (i.text.startsWith(NO_TAXONOMY) ? { severity: 'info', file: i.file, text: `The taxonomy comes from ${name('taxonomy')}.` } : i));
   if (tree) issues.tree.push(...checkTree(name('tree'), tree.newick, target?.features));
   if (viral && target && !fits(target, viral)) issues.viral.push({ severity: 'warning', file: name('viral'), text: 'No ID in this file matches a row of the abundance table, so it will be left out. The vOTU or contig names must be the same in both files.', help: 'format-virome' });
 
@@ -66,7 +68,9 @@ export function combineFiles(base: Dataset, u: Uploads): Dataset {
   if (taxonomy) {
     const hits = d.features.filter((f) => taxonomy.taxonomy[f]);
     d.taxonomy = bare(d.taxonomy, Object.fromEntries(hits.map((f) => [f, taxonomy.taxonomy[f]])));
-    if (taxonomy.confidence) d.taxConfidence = bare(d.taxConfidence, taxonomy.confidence);
+    // a confidence belongs to its lineage: that of a replaced lineage goes with it
+    const sure = bare(Object.fromEntries(Object.entries(d.taxConfidence ?? {}).filter(([f]) => !taxonomy.taxonomy[f])), taxonomy.confidence ?? {});
+    d.taxConfidence = Object.keys(sure).length ? sure : undefined;
     if (hits.length) d.notes = d.notes.filter((n) => !n.startsWith('No taxonomy'));
     d.notes = replaceNote(d.notes, 'Taxonomy file matched', `Taxonomy file matched ${hits.length} of ${d.features.length} features.`);
   }

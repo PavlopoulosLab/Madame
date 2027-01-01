@@ -1,0 +1,992 @@
+{
+ "summary": {
+  "json": {
+   "dataset": "Example: IBD vs control (simulated 16S)",
+   "source": "example",
+   "isRelative": false,
+   "measure": "counts",
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ],
+   "samples": {
+    "imported": 50,
+    "kept": 50,
+    "dropped": []
+   },
+   "features": 61,
+   "taxa": {
+    "rank": "Genus",
+    "kept": 61,
+    "filteredOut": 0
+   },
+   "depth": {
+    "min": 12074,
+    "mean": 30824.3,
+    "max": 48360
+   },
+   "taxonomyCoverage": {
+    "Kingdom": 1,
+    "Phylum": 1,
+    "Class": 1,
+    "Order": 1,
+    "Family": 0.967213,
+    "Genus": 0.934426,
+    "Species": 0
+   },
+   "metadataFields": [
+    "diagnosis",
+    "subtype",
+    "sex"
+   ],
+   "groupingFields": [
+    "diagnosis",
+    "subtype",
+    "sex"
+   ],
+   "groups": {
+    "Control": 24,
+    "IBD": 26
+   },
+   "settings": {
+    "rank": "Genus",
+    "minPrevalence": 0.1,
+    "minRelAbundance": 0,
+    "minDepth": 1000,
+    "normalisation": "relative",
+    "groupField": "diagnosis",
+    "groupA": "Control",
+    "groupB": "IBD",
+    "alpha": 0.05,
+    "topN": 15,
+    "distance": "Bray–Curtis",
+    "permutations": 999
+   }
+  }
+ },
+ "checks": {
+  "json": {
+   "level": "warn",
+   "openPoints": 2,
+   "checks": [
+    {
+     "about": "input",
+     "id": "samples",
+     "level": "ok",
+     "title": "All 50 samples can be analysed",
+     "detail": "None was removed by the filters."
+    }
+   ],
+   "samplesLeftOut": [],
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "about\tid\tlevel\ttitle\tdetail\ninput\tsamples\tok\tAll 50 samples can be analysed\tNone was removed by the filters.\ninput\treads\tok\t12,074 to 48,360 reads per sample (median 32,687)\tDepth is reasonably even across the analysed samples."
+ },
+ "composition": {
+  "json": {
+   "rank": "Phylum",
+   "samples": [
+    "HC01",
+    "HC02",
+    "HC03"
+   ],
+   "scale": "relative",
+   "taxa": [
+    {
+     "taxon": "Firmicutes",
+     "lineage": [
+      "Bacteria",
+      "Firmicutes"
+     ],
+     "meanRelAbundance": 0.576565,
+     "groupMeans": {
+      "Control": 0.655979,
+      "IBD": 0.503259
+     },
+     "relAbundance": [
+      0.534297,
+      0.623751,
+      0.660105
+     ],
+     "values": [
+      0.534297,
+      0.623751,
+      0.660105
+     ]
+    }
+   ],
+   "other": [
+    0.0911648,
+    0.109929,
+    0.059431
+   ],
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "taxon\tHC01\tHC02\tHC03\tHC04\tHC05\tHC06\tHC07\tHC08\nFirmicutes\t0.534297\t0.623751\t0.660105\t0.465981\t0.755244\t0.836904\t0.690318\t0.704228\nBacteroidota\t0.334009\t0.245555\t0.25716\t0.334371\t0.163968\t0.095177\t0.250767\t0.198801"
+ },
+ "alpha": {
+  "json": {
+   "rank": "Genus",
+   "samplesWithoutGroup": [],
+   "samples": [
+    {
+     "sample": "HC01",
+     "group": "Control",
+     "Observed": 55,
+     "Shannon": 3.29713,
+     "Simpson": 0.935145,
+     "Chao1": 55,
+     "Pielou": 0.822775
+    }
+   ],
+   "tests": {
+    "Observed": {
+     "kruskalWallis": {
+      "H": 32.8862,
+      "p": 9.77131e-9
+     },
+     "wilcoxon": {
+      "comparison": "IBD vs Control",
+      "p": 1.03516e-8
+     }
+    },
+    "Shannon": {
+     "kruskalWallis": {
+      "H": 5.25038,
+      "p": 0.021942
+     },
+     "wilcoxon": {
+      "comparison": "IBD vs Control",
+      "p": 0.0225094
+     }
+    },
+    "Simpson": {
+     "kruskalWallis": {
+      "H": 1.69268,
+      "p": 0.193247
+     },
+     "wilcoxon": {
+      "comparison": "IBD vs Control",
+      "p": 0.196592
+     }
+    },
+    "Chao1": {
+     "kruskalWallis": {
+      "H": 32.8862,
+      "p": 9.77131e-9
+     },
+     "wilcoxon": {
+      "comparison": "IBD vs Control",
+      "p": 1.03516e-8
+     }
+    },
+    "Pielou": {
+     "kruskalWallis": {
+      "H": 2.47398,
+      "p": 0.115744
+     },
+     "wilcoxon": {
+      "comparison": "IBD vs Control",
+      "p": 0.11801
+     }
+    }
+   },
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "sample\tgroup\tObserved\tShannon\tSimpson\tChao1\tPielou\nHC01\tControl\t55\t3.29713\t0.935145\t55\t0.822775\nHC02\tControl\t57\t3.01611\t0.907996\t57\t0.745999"
+ },
+ "beta": {
+  "json": {
+   "distance": "Aitchison",
+   "rank": "Genus",
+   "samplesWithoutGroup": [],
+   "pcoa": {
+    "explained": [
+     0.115043,
+     0.0916057,
+     0.0890018
+    ],
+    "coordinates": [
+     {
+      "sample": "HC01",
+      "group": "Control",
+      "PCo1": 0.935646,
+      "PCo2": -5.81439,
+      "PCo3": 0.628188
+     }
+    ]
+   },
+   "permanova": {
+    "field": "diagnosis",
+    "pseudoF": 4.43587,
+    "R2": 0.0845962,
+    "p": 0.005,
+    "permutations": 199
+   },
+   "dispersion": {
+    "Control": 10.7896,
+    "IBD": 14.0994
+   },
+   "permdisp": {
+    "field": "diagnosis",
+    "F": 92.6156,
+    "df": [
+     1,
+     48
+    ],
+    "p": 0.005,
+    "pParametric": 8.75632e-13,
+    "permutations": 199,
+    "groups": [
+     {
+      "group": "Control",
+      "samples": 24,
+      "meanDistance": 10.7896,
+      "medianDistance": 10.6641
+     }
+    ],
+    "pairs": [
+     {
+      "a": "Control",
+      "b": "IBD",
+      "t": -9.6237,
+      "p": 0.005
+     }
+    ]
+   },
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "sample\tgroup\tPCo1\tPCo2\tPCo3\nHC01\tControl\t0.935646\t-5.81439\t0.628188\nHC02\tControl\t1.56094\t1.72507\t2.48801"
+ },
+ "associations": {
+  "json": {
+   "distance": "Bray–Curtis",
+   "rank": "Genus",
+   "samples": 50,
+   "permutations": 199,
+   "results": [
+    {
+     "field": "subtype",
+     "type": "categorical",
+     "samples": 50,
+     "df": 2,
+     "R2": 0.304865,
+     "pseudoF": 10.3064,
+     "p": 0.005
+    }
+   ],
+   "notTested": [],
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "field\ttype\tsamples\tdf\tR2\tpseudo_F\tp\tpermutations\tdistance\nsubtype\tcategorical\t50\t2\t0.304865\t10.3064\t0.005\t199\tBray–Curtis\ndiagnosis\tcategorical\t50\t1\t0.264288\t17.2429\t0.005\t199\tBray–Curtis"
+ },
+ "differential": {
+  "json": {
+   "comparison": {
+    "field": "diagnosis",
+    "reference": "Control",
+    "compared": "IBD",
+    "nReference": 24,
+    "nCompared": 26
+   },
+   "rank": "Family",
+   "fdr": 0.05,
+   "designChecks": {
+    "warnings": [
+     "The groups differ in antibiotics_6m. “yes” in 50% of IBD and 0% of Control. It may explain part of a difference between the groups. If it is a possible cause, such as a batch, a centre or age, compare again with it in a design formula. Do not adjust for a consequence of the condition, such as a symptom or a test result."
+    ],
+    "disjointFields": [
+     "subtype",
+     "calprotectin"
+    ],
+    "unevenFields": [
+     {
+      "field": "antibiotics_6m",
+      "strength": 0.569495,
+      "p": 0.0000670654
+     }
+    ],
+    "confounding": "The groups share no value of subtype and calprotectin. Each may simply describe the groups, for example the type of a diagnosis, and does not by itself show a batch effect. If one is a batch, a centre or another technical variable, its effect cannot be separated from that of the groups.",
+    "depth": {
+     "groups": [
+      {
+       "group": "Control",
+       "samples": 24,
+       "median": 30718,
+       "mean": 28849.2
+      }
+     ],
+     "ratioOfMeans": 1.13166,
+     "p": 0.250628,
+     "test": "Welch t-test on log10 reads",
+     "impact": "low"
+    }
+   },
+   "methods": [
+    {
+     "id": "clr_t",
+     "name": "CLR + Welch t",
+     "description": "Centred log-ratio transform (pseudocount 0.5), Welch t-test. Effect: difference of mean CLR, in log2 units.",
+     "significant": 13
+    }
+   ],
+   "consensus": {
+    "enabled": true,
+    "rule": "at least 2 of 4 methods at FDR < 0.05 in one direction, more than in the other, with the median effect in the same direction (exploratory)",
+    "up": [
+     "Enterobacteriaceae",
+     "Streptococcaceae",
+     "Bifidobacteriaceae"
+    ],
+    "down": [
+     "Christensenellaceae",
+     "Ruminococcaceae",
+     "Methanobacteriaceae"
+    ]
+   },
+   "results": [
+    {
+     "taxon": "Enterobacteriaceae",
+     "lineage": [
+      "Bacteria",
+      "Proteobacteria",
+      "Gammaproteobacteria"
+     ],
+     "meanReference": 0.0109103,
+     "meanCompared": 0.14741,
+     "prevalence": 1,
+     "methods": {
+      "clr_t": {
+       "log2FC": 4.18586,
+       "p": 2.44712e-13,
+       "q": 8.32019e-12
+      },
+      "wilcox": {
+       "log2FC": 3.75084,
+       "p": 8.5342e-9,
+       "q": 1.45081e-7
+      },
+      "aldex": {
+       "log2FC": 4.23637,
+       "p": 3.74525e-13,
+       "q": 1.27339e-11
+      },
+      "linda": {
+       "log2FC": 4.64056,
+       "p": 1.29035e-15,
+       "q": 4.38719e-14
+      }
+     },
+     "consensusLog2FC": 4.21112,
+     "nMethodsSignificant": 4,
+     "votes": {
+      "up": 4,
+      "down": 0
+     },
+     "rraRho": 0.0000478921,
+     "rraQ": 0.00162833,
+     "call": "up"
+    }
+   ],
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "taxon\tlineage\tmean_reference\tmean_compared\tprevalence\tclr_t_log2FC\tclr_t_p\tclr_t_q\twilcox_log2FC\nEnterobacteriaceae\tBacteria;Proteobacteria;Gammaproteobacteria;Enterobacterales;Enterobacteriaceae\t0.0109103\t0.14741\t1\t4.18586\t2.44712e-13\t8.32019e-12\t3.75084\nStreptococcaceae\tBacteria;Firmicutes;Bacilli;Lactobacillales;Streptococcaceae\t0.0135981\t0.0505423\t1\t2.47068\t7.85807e-9\t1.33587e-7\t1.89076"
+ },
+ "groups": {
+  "json": {
+   "field": "subtype",
+   "rank": "Genus",
+   "fdr": 0.05,
+   "groups": [
+    {
+     "group": "Control",
+     "samples": 24
+    }
+   ],
+   "groupsTooSmall": [],
+   "samplesWithoutGroup": [],
+   "significant": 25,
+   "results": [
+    {
+     "taxon": "Escherichia-Shigella",
+     "lineage": [
+      "Bacteria",
+      "Proteobacteria",
+      "Gammaproteobacteria"
+     ],
+     "p": 5.97564e-9,
+     "q": 3.64514e-7,
+     "means": {
+      "Control": 0.00865318,
+      "CD": 0.186094,
+      "UC": 0.0844746
+     },
+     "pairs": [
+      {
+       "a": "Control",
+       "b": "CD",
+       "log2FC": 4.4265,
+       "p": 4.00372e-7,
+       "q": 0.0000244227
+      }
+     ]
+    }
+   ],
+   "permanova": {
+    "distance": "Bray–Curtis",
+    "permutations": 199,
+    "pseudoF": 10.3064,
+    "R2": 0.304865,
+    "p": 0.005,
+    "pairs": [
+     {
+      "a": "Control",
+      "b": "CD",
+      "pseudoF": 15.9383,
+      "R2": 0.30687,
+      "p": 0.005,
+      "q": 0.0075
+     }
+    ]
+   },
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "taxon\tp_global\tq_global\tmean_Control\tmean_CD\tmean_UC\tlog2FC_CD_vs_Control\tp_CD_vs_Control\tq_CD_vs_Control\nEscherichia-Shigella\t5.97564e-9\t3.64514e-7\t0.00865318\t0.186094\t0.0844746\t4.4265\t4.00372e-7\t0.0000244227\n[Ruminococcus] gnavus group\t1.29588e-7\t0.00000395243\t0.0073708\t0.0527261\t0.0641339\t2.83846\t0.00000293406\t0.0000599875"
+ },
+ "heatTree": {
+  "json": {
+   "comparison": {
+    "reference": "Control",
+    "compared": "IBD"
+   },
+   "test": "Wilcoxon rank-sum per node, BH FDR; effect = log2 ratio of group medians",
+   "nodes": [
+    {
+     "id": "Bacteria",
+     "name": "Bacteria",
+     "rankDepth": 0,
+     "rank": "Kingdom",
+     "parent": null,
+     "meanRelAbundance": 0.997568,
+     "log2MedianRatio": 0.00497238,
+     "q": 0.000953441
+    }
+   ],
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  },
+  "tsv": "node\trank\tmean_rel_abundance\tlog2_median_ratio\tq\nBacteria\tKingdom\t0.997568\t0.00497238\t0.000953441\nBacteria;Firmicutes\tPhylum\t0.576565\t-0.432555\t0.000426891"
+ },
+ "report": {
+  "json": {
+   "summary": {
+    "dataset": "Example: IBD vs control (simulated 16S)",
+    "source": "example",
+    "isRelative": false,
+    "measure": "counts",
+    "notes": [
+     "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+    ],
+    "samples": {
+     "imported": 50,
+     "kept": 50,
+     "dropped": []
+    },
+    "features": 61,
+    "taxa": {
+     "rank": "Family",
+     "kept": 34,
+     "filteredOut": 0
+    },
+    "depth": {
+     "min": 12074,
+     "mean": 30824.3,
+     "max": 48360
+    },
+    "taxonomyCoverage": {
+     "Kingdom": 1,
+     "Phylum": 1,
+     "Class": 1,
+     "Order": 1,
+     "Family": 0.967213,
+     "Genus": 0.934426,
+     "Species": 0
+    },
+    "metadataFields": [
+     "diagnosis",
+     "subtype",
+     "sex"
+    ],
+    "groupingFields": [
+     "diagnosis",
+     "subtype",
+     "sex"
+    ],
+    "groups": {
+     "Control": 24,
+     "IBD": 26
+    },
+    "settings": {
+     "rank": "Family",
+     "minPrevalence": 0.1,
+     "minRelAbundance": 0,
+     "minDepth": 1000,
+     "normalisation": "relative",
+     "groupField": "diagnosis",
+     "groupA": "Control",
+     "groupB": "IBD",
+     "alpha": 0.05,
+     "topN": 15,
+     "distance": "Bray–Curtis",
+     "permutations": 199
+    }
+   },
+   "alpha": {
+    "rank": "Family",
+    "samplesWithoutGroup": [],
+    "samples": [
+     {
+      "sample": "HC01",
+      "group": "Control",
+      "Observed": 30,
+      "Shannon": 2.5985,
+      "Simpson": 0.8854,
+      "Chao1": 30,
+      "Pielou": 0.763997
+     }
+    ],
+    "tests": {
+     "Observed": {
+      "kruskalWallis": {
+       "H": 22.8069,
+       "p": 0.00000179125
+      },
+      "wilcoxon": {
+       "comparison": "IBD vs Control",
+       "p": 0.00000188119
+      }
+     },
+     "Shannon": {
+      "kruskalWallis": {
+       "H": 0.00942685,
+       "p": 0.922653
+      },
+      "wilcoxon": {
+       "comparison": "IBD vs Control",
+       "p": 0.930367
+      }
+     },
+     "Simpson": {
+      "kruskalWallis": {
+       "H": 0.16629,
+       "p": 0.683431
+      },
+      "wilcoxon": {
+       "comparison": "IBD vs Control",
+       "p": 0.690573
+      }
+     },
+     "Chao1": {
+      "kruskalWallis": {
+       "H": 22.8069,
+       "p": 0.00000179125
+      },
+      "wilcoxon": {
+       "comparison": "IBD vs Control",
+       "p": 0.00000188119
+      }
+     },
+     "Pielou": {
+      "kruskalWallis": {
+       "H": 0.544495,
+       "p": 0.460576
+      },
+      "wilcoxon": {
+       "comparison": "IBD vs Control",
+       "p": 0.466497
+      }
+     }
+    }
+   },
+   "beta": {
+    "distance": "Bray–Curtis",
+    "rank": "Family",
+    "samplesWithoutGroup": [],
+    "pcoa": {
+     "explained": [
+      0.330072,
+      0.190469,
+      0.146222
+     ],
+     "coordinates": [
+      {
+       "sample": "HC01",
+       "group": "Control",
+       "PCo1": -0.131469,
+       "PCo2": -0.109241,
+       "PCo3": 0.10816
+      }
+     ]
+    },
+    "permanova": {
+     "field": "diagnosis",
+     "pseudoF": 18.0693,
+     "R2": 0.27349,
+     "p": 0.005,
+     "permutations": 199
+    },
+    "dispersion": {
+     "Control": 0.222677,
+     "IBD": 0.269577
+    },
+    "permdisp": {
+     "field": "diagnosis",
+     "F": 6.13598,
+     "df": [
+      1,
+      48
+     ],
+     "p": 0.025,
+     "pParametric": 0.0168198,
+     "permutations": 199,
+     "groups": [
+      {
+       "group": "Control",
+       "samples": 24,
+       "meanDistance": 0.222677,
+       "medianDistance": 0.204542
+      }
+     ],
+     "pairs": [
+      {
+       "a": "Control",
+       "b": "IBD",
+       "t": -2.47709,
+       "p": 0.015
+      }
+     ]
+    }
+   },
+   "differential": {
+    "comparison": {
+     "field": "diagnosis",
+     "reference": "Control",
+     "compared": "IBD",
+     "nReference": 24,
+     "nCompared": 26
+    },
+    "rank": "Family",
+    "fdr": 0.05,
+    "designChecks": {
+     "warnings": [
+      "The groups differ in antibiotics_6m. “yes” in 50% of IBD and 0% of Control. It may explain part of a difference between the groups. If it is a possible cause, such as a batch, a centre or age, compare again with it in a design formula. Do not adjust for a consequence of the condition, such as a symptom or a test result."
+     ],
+     "disjointFields": [
+      "subtype",
+      "calprotectin"
+     ],
+     "unevenFields": [
+      {
+       "field": "antibiotics_6m",
+       "strength": 0.569495,
+       "p": 0.0000670654
+      }
+     ],
+     "confounding": "The groups share no value of subtype and calprotectin. Each may simply describe the groups, for example the type of a diagnosis, and does not by itself show a batch effect. If one is a batch, a centre or another technical variable, its effect cannot be separated from that of the groups.",
+     "depth": {
+      "groups": [
+       {
+        "group": "Control",
+        "samples": 24,
+        "median": 30718,
+        "mean": 28849.2
+       }
+      ],
+      "ratioOfMeans": 1.13166,
+      "p": 0.250628,
+      "test": "Welch t-test on log10 reads",
+      "impact": "low"
+     }
+    },
+    "methods": [
+     {
+      "id": "clr_t",
+      "name": "CLR + Welch t",
+      "description": "Centred log-ratio transform (pseudocount 0.5), Welch t-test. Effect: difference of mean CLR, in log2 units.",
+      "significant": 13
+     }
+    ],
+    "consensus": {
+     "enabled": true,
+     "rule": "at least 2 of 4 methods at FDR < 0.05 in one direction, more than in the other, with the median effect in the same direction (exploratory)",
+     "up": [
+      "Enterobacteriaceae",
+      "Streptococcaceae",
+      "Bifidobacteriaceae"
+     ],
+     "down": [
+      "Christensenellaceae",
+      "Ruminococcaceae",
+      "Methanobacteriaceae"
+     ]
+    },
+    "results": [
+     {
+      "taxon": "Enterobacteriaceae",
+      "lineage": [
+       "Bacteria",
+       "Proteobacteria",
+       "Gammaproteobacteria"
+      ],
+      "meanReference": 0.0109103,
+      "meanCompared": 0.14741,
+      "prevalence": 1,
+      "methods": {
+       "clr_t": {
+        "log2FC": 4.18586,
+        "p": 2.44712e-13,
+        "q": 8.32019e-12
+       },
+       "wilcox": {
+        "log2FC": 3.75084,
+        "p": 8.5342e-9,
+        "q": 1.45081e-7
+       },
+       "aldex": {
+        "log2FC": 4.23637,
+        "p": 3.74525e-13,
+        "q": 1.27339e-11
+       },
+       "linda": {
+        "log2FC": 4.64056,
+        "p": 1.29035e-15,
+        "q": 4.38719e-14
+       }
+      },
+      "consensusLog2FC": 4.21112,
+      "nMethodsSignificant": 4,
+      "votes": {
+       "up": 4,
+       "down": 0
+      },
+      "rraRho": 0.0000478921,
+      "rraQ": 0.00162833,
+      "call": "up"
+     }
+    ]
+   },
+   "notes": [
+    "Simulated 16S genus table (50 stool samples, 61 ASVs, SILVA 138 names). Effect directions follow the IBD literature; it is not real data."
+   ]
+  }
+ },
+ "rStatus": {
+  "json": {
+   "available": true,
+   "R": "R version 4.6.2 (2026-10-29) ",
+   "jsonlite": "2.0.0",
+   "methods": [
+    {
+     "id": "ancombc2",
+     "name": "ANCOM-BC2",
+     "pkg": "ANCOMBC",
+     "note": "bias-corrected log fold changes; sensitivity analysis for pseudo-counts (passed_ss); random intercept for the block",
+     "version": "2.14.0",
+     "available": true
+    }
+   ],
+   "queue": 0,
+   "running": 0
+  }
+ },
+ "submitRJob": {
+  "json": {
+   "id": "0J7jRoWZYrQnevzV",
+   "status": "running",
+   "position": 0
+  }
+ },
+ "exampleFile": {
+  "tsv": "sample_id\tdiagnosis\tsubtype\tsex\tage\tbmi\tantibiotics_6m\tcalprotectin\tcountry\nHC01\tControl\tControl\tF\t44\t22.5\tno\t25\tGreece\nHC02\tControl\tControl\tF\t40\t23.0\tno\t22\tGermany"
+ },
+ "createSnapshot": {
+  "json": {
+   "id": "ArGW12MJL6nnhWUwox87DGV1",
+   "path": "/s/ArGW12MJL6nnhWUwox87DGV1",
+   "url": "/#share=ArGW12MJL6nnhWUwox87DGV1",
+   "expiresAt": "2027-01-31T13:24:20.832Z",
+   "deleteToken": "the-token-of-this-snapshot",
+   "bytes": 458,
+   "days": 30
+  }
+ },
+ "index": {
+  "json": {
+   "name": "MADAME API",
+   "version": "0.1.0",
+   "apiVersion": "1.1.0",
+   "docs": "/api/v1/openapi.json",
+   "privacy": "Data sent for an analysis stay in the memory of the server until the answer is ready and are not stored. Two operations keep data for a limited time. POST /share stores a snapshot until its last day or until you delete it. POST /r/jobs writes the table, with sample, taxon and field names replaced, to a temporary folder until the job has ended, and keeps its results in memory for one hour.",
+   "endpoints": {
+    "POST /api/v1/summary": "Describe a dataset",
+    "POST /api/v1/checks": "Check the data and the design",
+    "POST /api/v1/composition": "Relative abundance"
+   },
+   "example": "curl -X POST http://localhost:8787/api/v1/differential -H \"Content-Type: application/json\" -d '{\"example\": true}'"
+  }
+ },
+ "health": {
+  "json": {
+   "status": "ok",
+   "version": "0.1.0",
+   "apiVersion": "1.1.0",
+   "revision": "unknown",
+   "uptime": 1,
+   "snapshots": {
+    "enabled": true,
+    "days": 30,
+    "maxMB": 20
+   },
+   "limits": {
+    "bodyMB": 25,
+    "tableCells": 5000000,
+    "secondsPerAnalysis": 120,
+    "analysesAtATime": 4,
+    "requestsPerMinute": 120
+   }
+  }
+ },
+ "openapiDocument": {
+  "json": {
+   "openapi": "3.1.0",
+   "info": {
+    "title": "MADAME API",
+    "version": "1.1.0"
+   },
+   "servers": [
+    {
+     "url": "/api/v1"
+    }
+   ],
+   "tags": [
+    {
+     "name": "Analysis",
+     "description": "Send a table, or use the example, and get the results back. The data are analysed in memory and not stored."
+    }
+   ],
+   "paths": {},
+   "components": {}
+  }
+ },
+ "getRJob": {
+  "json": {
+   "id": "0J7jRoWZYrQnevzV",
+   "status": "done",
+   "methods": [
+    "linda"
+   ],
+   "position": 0,
+   "elapsed_s": 2,
+   "log": [
+    "PROGRESS linda start",
+    "PROGRESS linda done 1.3s",
+    "FINISHED"
+   ],
+   "failed": {},
+   "results": {
+    "linda": [
+     {
+      "effect": -1.54142750701748,
+      "se": 0.134852358933594,
+      "p": 0.0000268968725444069,
+      "q": 0.0000672421813610172,
+      "extra": ""
+     }
+    ]
+   },
+   "features": [
+    "Bacteroides",
+    "Blautia",
+    "Roseburia"
+   ]
+  }
+ },
+ "getSnapshot": {
+  "json": {
+   "id": "ArGW12MJL6nnhWUwox87DGV1",
+   "createdAt": "2027-01-01T13:24:20.832Z",
+   "expiresAt": "2027-01-31T13:24:20.832Z",
+   "dataset": {
+    "name": "Small table",
+    "source": "upload",
+    "samples": [
+     "s1",
+     "s2"
+    ],
+    "features": [
+     "Blautia",
+     "Dorea"
+    ],
+    "counts": [
+     [
+      210,
+      190
+     ],
+     [
+      80,
+      95
+     ]
+    ],
+    "taxonomy": {},
+    "metadata": {
+     "s1": {
+      "group": "healthy"
+     },
+     "s2": {
+      "group": "ill"
+     }
+    },
+    "metaFields": [
+     "group"
+    ],
+    "notes": [],
+    "isRelative": false
+   },
+   "state": {
+    "v": 1,
+    "dataset": {
+     "kind": "upload",
+     "name": "Small table",
+     "samples": 2,
+     "features": 2
+    },
+    "settings": {},
+    "tab": "data",
+    "selected": [],
+    "lists": [],
+    "palette": "madame",
+    "created": "2027-01-01T00:00:00.000Z"
+   }
+  }
+ },
+ "deleteSnapshot": {
+  "json": {
+   "deleted": true,
+   "id": "ArGW12MJL6nnhWUwox87DGV1"
+  }
+ }
+}

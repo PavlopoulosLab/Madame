@@ -3,7 +3,7 @@ import type { DepthByGroup } from '../../lib/core/diagnostics';
 import { fmtP } from '../../ui';
 
 const reads = (v: number) => Math.round(v).toLocaleString('en');
-const fold = ({ groups, ratio, deeper }: DepthByGroup) => (ratio < 1.005 ? 'mean depth is the same in both groups' : `mean depth is ${ratio.toFixed(2)} times as high in ${deeper} as in ${groups.find((g) => g.group !== deeper)!.group}`);
+const fold = ({ groups, ratio, deeper }: DepthByGroup) => (ratio < 1.005 ? `mean depth is ${reads(groups[0].mean) === reads(groups[1].mean) ? '' : 'practically '}the same in both groups` : `mean depth is ${ratio.toFixed(2)} times as high in ${deeper} as in ${groups.find((g) => g.group !== deeper)!.group}`);
 const effect = ({ impact }: DepthByGroup) => (impact === 'review' ? 'review recommended' : 'low');
 const pText = ({ p }: DepthByGroup) => (p === null ? 'cannot be tested' : `p ${p < 1e-16 ? fmtP(p) : `= ${fmtP(p)}`}`);
 

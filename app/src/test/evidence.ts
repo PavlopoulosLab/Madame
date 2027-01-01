@@ -1,6 +1,5 @@
 // The evidence matrix: what counts as kept, which covariates are offered, and how the studies are formed.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { defaultSettings } from '../lib/core/defaults';
 import { resolveDesign } from '../lib/core/design';
 import { groupsOf, processDataset } from '../lib/core/process';
@@ -10,6 +9,7 @@ import { runDesignDA } from '../lib/methods/designDA';
 import { CHANGE, comparedData, covariatesFor, covariatesKept, evidence, filterVariants, filtersKept, heterogeneity, likelyStudyField, lostWith, percentChange, sameGroups, splitStudies, studiesLeftOut, studyFields, studyLevels, suspects, usableStudies, usualCovariates, type Evidence } from '../lib/methods/evidence';
 import { metaAnalyse, studyEffects } from '../lib/methods/meta';
 import { mean, mulberry32, randNormal } from '../lib/stats/stats';
+import { example } from './examples';
 
 const near = (a: number, b: number, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`);
 const proc = (ds: Dataset, st: Settings) => processDataset(ds, { ...st, normalisation: 'relative' });
@@ -208,7 +208,7 @@ const ds = made(), st: Settings = { ...defaultSettings(ds), groupField: 'group',
 assert.deepEqual([-0.1976, 0.1999, 0.2, 0.194, -0.55].map(percentChange), ['19.8', '19.9', '20', '19', '55']);
 // five cohorts of colorectal cancer in one table of proportions: two methods, and the numbers of the Meta-analysis page
 {
-  const crc = JSON.parse(readFileSync('public/examples/crc_multistudy.json', 'utf8')) as Dataset, base = defaultSettings(crc);
+  const crc = example('crc_multistudy'), base = defaultSettings(crc);
   const s: Settings = { ...base, groupField: 'study_condition', groupA: 'control', groupB: 'CRC' };
   assert.equal(likelyStudyField(studyFields(crc, s)), 'study');
   const offered = covariatesFor(crc, proc(crc, s), s);

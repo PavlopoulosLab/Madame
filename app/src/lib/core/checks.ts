@@ -93,7 +93,7 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
     const why = [...new Set(dropped.map((d) => d.reason))].join('; ');
     out.push({ id: 'samples', level: 'warn', title: `${dropped.length} of ${ds.samples.length} samples left out`,
       detail: `${few(dropped.map((d) => ds.isRelative ? d.sample : `${d.sample} (${num(d.reads)} reads)`))}: ${why}. The full list is below.`, ...fix });
-  } else out.push({ id: 'samples', level: 'ok', title: `All ${kept} samples can be analysed`, detail: ds.samples.length < dsAll.samples.length ? `${dsAll.samples.length - ds.samples.length} more were excluded by you.` : 'None was removed by the filters.' });
+  } else out.push({ id: 'samples', level: 'ok', title: kept === 1 ? 'The sample can be analysed' : `All ${kept} samples can be analysed`, detail: ds.samples.length < dsAll.samples.length ? `${dsAll.samples.length - ds.samples.length} more ${dsAll.samples.length - ds.samples.length === 1 ? 'was' : 'were'} excluded by you.` : 'None was removed by the filters.' });
 
   if (ds.isRelative) out.push({ id: 'reads', level: 'ok', title: `${MEASURES[measureOf(ds)].label}, not read counts`, detail: 'Read depth cannot be checked here. If one group was sequenced much more deeply, its rare taxa are found more often, and this can look like a difference. If you know the reads per sample, compare the two groups. Methods that need counts (ALDEx2, LinDA, rarefaction, richness estimates) are switched off.' });
   else if (kept) {
@@ -103,9 +103,9 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
     const per = (idx: number[]) => idx.reduce((a, j) => a + proc.depth[j], 0) / idx.length;
     const a = per(idxA), b = per(idxB), between = !st.design?.enabled && idxA.length > 1 && idxB.length > 1 && unevenDepth(a, b);
     const rarefied = st.normalisation === 'rarefy';
-    out.push({ id: 'reads', level: uneven || between ? 'warn' : 'ok', title: `${num(lo)} to ${num(hi)} reads per sample (median ${num(mid)})`,
+    out.push({ id: 'reads', level: uneven || between ? 'warn' : 'ok', title: kept === 1 ? `${num(lo)} reads in the sample` : `${num(lo)} to ${num(hi)} reads per sample (median ${num(mid)})`,
       detail: uneven ? 'The deepest sample has more than ten times the reads of the shallowest. Compare richness only on rarefied data, and prefer methods made for proportions.'
-        : between ? `${a > b ? st.groupA : st.groupB} has ${(Math.max(a, b) / Math.min(a, b)).toFixed(1)} times the reads per sample of ${a > b ? st.groupB : st.groupA} (${num(Math.max(a, b))} against ${num(Math.min(a, b))} on average). Rare taxa are easier to find in the deeper group: compare richness only on rarefied data, and expect false differences among rare taxa.` : 'Depth is reasonably even across the analysed samples.', ...((uneven || between) && !rarefied ? { settings: 'features' as const, action: 'Rarefy in Settings' } : {}) });
+        : between ? `${a > b ? st.groupA : st.groupB} has ${(Math.max(a, b) / Math.min(a, b)).toFixed(1)} times the reads per sample of ${a > b ? st.groupB : st.groupA} (${num(Math.max(a, b))} against ${num(Math.min(a, b))} on average). Rare taxa are easier to find in the deeper group: compare richness only on rarefied data, and expect false differences among rare taxa.` : kept === 1 ? 'With one sample there is no other depth to compare with.' : 'Depth is reasonably even across the analysed samples.', ...((uneven || between) && !rarefied ? { settings: 'features' as const, action: 'Rarefy in Settings' } : {}) });
   }
 
   const control = /\b(blank|ntc|negative[ _-]?control|mock)\b/i;
@@ -183,7 +183,7 @@ export function studyDesign(ctx: Parameters<typeof diagnostics>[0], checks: Data
   if (review.confoundingTitle) own.push({ id: 'confounding', level: 'warn', title: review.confoundingTitle, detail: review.confoundingDetail, ...see });
   // every point of the diagnostic counts, so that this page and Differential abundance agree; some are among the checks above
   const said = (id: DataCheck['id']) => checks.some((c) => c.id === id && c.level !== 'ok' && c.about !== 'names');
-  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.title, detail: p.detail, ...(p.kind === 'spread' ? { goto: 'robustness' as const, action: 'See what changes' } : see) });
+  for (const p of review.points) if (!(p.kind === 'repeats' ? said('repeats') : p.kind === 'missing' ? said('metadata') : ['choose', 'small'].includes(p.kind) && said('groups'))) own.push({ id: 'design', kind: p.kind, level: 'warn', title: p.title, detail: p.detail, ...(p.kind === 'spread' ? { goto: 'robustness' as const, action: 'See what changes' } : see) });
   const points = own.filter(isOpen).length;
   return { level: points ? 'warn' : 'ok', checks: own, points, depth: review.depth };
 }

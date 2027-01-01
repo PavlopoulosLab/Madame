@@ -14,4 +14,4 @@ res <- sapply(1:3, function(s) {
 })
 m <- read.delim("ml/cv_madame.tsv")
 cat(sprintf("SIAMCAT %s lasso, 5x5 CV, 3 seeds: AUROC %s (mean %.3f); AUPRC %s\n", packageVersion("SIAMCAT"), paste(round(res["auroc", ], 3), collapse = ", "), mean(res["auroc", ]), paste(round(res["auprc", ], 3), collapse = ", ")))
-cat(sprintf("MADAME  lasso, 5x5 CV, 3 seeds: AUROC %s (mean %.3f); AP %s; %s ms per run\n", paste(round(m$auroc, 3), collapse = ", "), mean(m$auroc), paste(round(m$ap, 3), collapse = ", "), paste(m$ms, collapse = "/")))
+cat(sprintf("MADAME  lasso, 5x5 CV, 3 seeds: AUROC %s (mean %.3f); AP %s\n", paste(round(m$auroc, 3), collapse = ", "), mean(m$auroc), paste(round(m$ap, 3), collapse = ", ")))

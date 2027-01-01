@@ -6,13 +6,13 @@ Decide the experimental unit, estimand, comparison, filtering policy and primary
 
 For independent groups, the CLR contrast is mean log-ratio in B minus mean log-ratio in A, converted to base 2. The uncertainty download uses a pointwise 95% Welch interval and the fraction of single-observation omissions that preserve the estimated sign. A sign can be stable even when an interval includes zero. The calculation does not refit filtering, multiple-testing corrections or the full consensus. It does not apply to a repeated-measures design. Constant groups with zero standard error have undefined tests. In a design with covariates, the PERMANOVA enters the covariates first and the variable of interest last, so only the row of that variable is adjusted for all covariates. A test that cannot be computed, for example because all samples have the same profile, has no p-value. Missing q-values cannot contribute a vote.
 
-MADAME counts methods whose effect has the median direction and whose adjusted value is below the chosen cutoff. A taxon is called when at least half of the active methods, and never fewer than two, support it and more methods find this direction than the opposite one. How often such calls are wrong was measured on simulated and permuted tables: see the [reliability report](../validation/RELIABILITY.md). The volcano score is the adjusted value at that position among directionally eligible methods. If too few methods have eligible values, the feature remains in the table and has no plotted score. Robust Rank Aggregation is a separate ranking. Neither the vote nor the plot supplies a calibrated consensus FDR.
+A method votes when its adjusted value is below the chosen cutoff, for the direction that its own test supports. A taxon is called when at least half of the active methods, and never fewer than two, vote for one direction, more methods vote for it than for the opposite one, and the median effect has the same direction. How often such calls are wrong was measured on simulated and permuted tables: see the [reliability report](../validation/RELIABILITY.md). The volcano score is the smallest cutoff at which this rule would call the taxon. A taxon that the rule cannot call at any cutoff remains in the table and is not plotted. Robust Rank Aggregation is a separate ranking. Neither the vote nor the plot supplies a calibrated consensus FDR.
 
 ## Three questions, three kinds of evidence
 
 | Question | Evidence |
 | --- | --- |
-| Does MADAME compute the same as the reference software? | Numerical agreement: this page and the reports listed in the [README](../README.md#validation) |
+| Does MADAME compute the same as the reference software? | Numerical agreement: this page and the reports listed in the [README](../README.md#how-reliable-is-it) |
 | Do the calls keep their error rates on realistic data? | Statistical calibration: [reliability report](../validation/RELIABILITY.md) |
 | Does a finding hold in other people? | Biological generalisation: [cross-cohort prediction of colorectal cancer](../validation/cross_cohort/REPORT.md) |
 
@@ -71,13 +71,33 @@ The large benchmark uses fixed seed 20261220 and separate Node processes. Approx
 | 1,000 | 25,000 | 965 ms | 87 ms | 953 MiB |
 | 2,000 | 25,000 | 2,199 ms | 190 ms | 1,732 MiB |
 
-Timing excludes generation and hashing. Memory includes input generation. The test checks retained dimensions, relative column sums and centered log ratios. SHA256 digests of CLR and alpha outputs matched those before the column summation optimization. The results describe synthetic inputs on this host. Browser rendering, differential fits, pairwise distances and ordination require separate measurements.
+Timing excludes generation and hashing. Memory includes input generation. The test checks retained dimensions, relative column sums and centred log ratios. SHA256 digests of CLR and alpha outputs matched those before the change that made the column sums faster. The results describe synthetic inputs on this host. Browser rendering, differential fits, pairwise distances and ordination require separate measurements.
 
 ## Reproducibility and privacy
 
-Open Report & export → Methods & exports. The local ZIP includes sensitive data by design, including the full loaded session, exclusions, stored lists and recent settings. Review before sharing. Manifests use SHA-256 on the extracted file bytes. A matching hash checks file integrity against the supplied manifest and does not authenticate its sender. The build records GITHUB_SHA or MADAME_REVISION where supplied. Local builds without either are labelled local-unversioned.
+Open Report & export → Methods & exports. The local ZIP includes sensitive data by design, including the full loaded session, exclusions, stored lists and recent settings. Review before sharing. Manifests use SHA-256 on the extracted file bytes. A matching hash checks file integrity against the supplied manifest and does not authenticate its sender. The build records MADAME_REVISION or GITHUB_SHA where supplied, otherwise the commit of the repository, with the ending -modified when files were changed. A build that knows none of them is labelled unknown.
 
 Use the JSON matrices for full numeric fidelity. Example scripts cover selected steps. Some designs and relative inputs only receive loading code. External package versions, random generators and treatment of ties can change results. Keep a separate environment lockfile and execution log for a publication. Optional server jobs and studies held in the meta-analysis workspace are not restored by the archive. Figure snapshots can reflect earlier settings. Confirm captions and source settings before using the printable sheet.
+
+## Where data came from, and whether they have changed
+
+Data of a repository or a published study carry a record: repository, accession, publication, date, release or commit, choices of the import, addresses that were read, and two SHA-256 checksums. "Data loaded" shows it. It is also in the session file, the methods text, items 5.1 and 9.1 of the STORMS checklist, the head of the scripts, and `provenance.json` and `README.txt` of the analysis ZIP.
+
+The checksums cover the table and the metadata as MADAME has read them, not the file, because several sources are put together in the browser. The order of samples, taxa and fields does not matter. They are computed before anything is changed. A change in a later version of MADAME that reads a file in another way therefore gives another checksum, and the message says so.
+
+A settings link carries the date and the checksums. When it is opened, the data are loaded again from their source and compared:
+
+| Message | Meaning |
+| --- | --- |
+| The data are identical to those of the sender | Both checksums agree |
+| The table has changed | The values, samples or taxa differ. The sender's settings are applied; the warning stays with the notes of the data |
+| The table is identical, but the sample metadata have changed | Check the groups before you compare results |
+| The data are not the same, with both sizes | The sender's settings are not applied. The data can be opened with default settings |
+| Made before checksums were recorded | Nothing is known about changes; the sizes agree |
+
+To check by hand, compare `sha256` in two `provenance.json` files. An identical checksum says that the data are the same. It does not say that they are right, or who made the link. A session file whose data differ from its own record, although it does not say that they were edited, opens with a warning.
+
+`app/src/test/bugs_provenance.ts` holds the tests of the record and of the comparison, with pinned checksums. `app/e2e/bugs_shared.spec.ts` holds those of the links in a browser.
 
 ## Independent review before publication
 
@@ -85,4 +105,4 @@ Use the JSON matrices for full numeric fidelity. Example scripts cover selected 
 - Compare tools on the same input and scientific question. Record supported transformations, assumptions, failures, elapsed time, memory, environment, seed and output portability. Publish discrepancies as well as agreements. No platform superiority is established here.
 - Observe first-time and experienced users loading metadata, finding a paired design, explaining the vote, reviewing exclusions and reproducing a saved result. Record completion, incorrect interpretations, assistance, time and user feedback. Use synthetic data. Obtain consent before recording.
 - Verify navigation without a pointer, screen reader labels, focus return, zoom, contrast, colour-independent cues and long tables across device sizes. Repeat in Firefox and WebKit. Document unresolved barriers before making any conformance statement.
-- Review dependencies, server configuration, retention and authorization with a deployment owner. Check the release commit, changelog, license, attribution, citation metadata and archive contents. Publish or tag only after maintainer review.
+- Review dependencies, server configuration, retention and authorisation with a deployment owner. Check the release commit, changelog, licence, attribution, citation metadata and archive contents. Publish or tag only after maintainer review.

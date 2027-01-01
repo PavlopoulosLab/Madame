@@ -37,11 +37,14 @@ import { TASKS } from '../workers/tasks';
 const ds = exampleDataset(), st = defaultSettings(ds), proc = processDataset(ds, st);
 
 // references per figure: the method behind it, and none where a figure needs none
+const MODELS = ['glmnet', 'breiman', 'svm', 'smo', 'platt', 'boosting', 'boostingsub', 'xgboost'];
 const names: Record<string, string[]> = {
   procrustes: ['vegan'], dbrda_Jaccard: ['dbrda', 'vegan'], logratio_signature: ['coda'], permanova_power: ['permanova'], differential_associations: ['aitchison'],
   nmds_Jaccard: ['kruskal', 'permanova', 'vegan'], ml_roc: ['siamcat', 'glmnet', 'delong'], ml_weights: ['siamcat', 'glmnet'], composition_bars: [], upset: ['upset'], lists_upset: ['upset'],
   'pcoa_Bray–Curtis': ['permanova', 'vegan'], pcoa_Aitchison: ['permanova', 'vegan', 'aitchison'], 'sample_tree_Weighted UniFrac': ['unifrac'],
   'pcoa_Generalised UniFrac (α=0.5)': ['permanova', 'vegan', 'unifrac', 'gunifrac'], 'alpha_Faith PD': ['faith'], alpha_Shannon: [], alpha_over_time_Shannon: ['qiime2long'], 'permdisp_Bray–Curtis': ['permdisp', 'vegan'],
+  core_upset: ['core', 'upset'], group_prevalence: ['wilson'], cross_study_overlap: ['upset'], cross_study_heatmap: [], meta_changes_test: ['metafor'], changes_covariate_age: [], samples_available: [],
+  ml_compare_roc: MODELS, ml_cross_pr: MODELS, ml_biomarkers: ['upset', ...MODELS, 'stability'], ml_stability: [...MODELS, 'stability'], // bootstrap intervals, so not DeLong
   random_forest: ['breiman'], power_curve: ['jung'], forest_Bacteroides: ['metafor'], meta_batch: ['permanova'], virus_host_network: ['iphop'], phage_host_structure: ['nodf', 'lpawb'],
   volcano_consensus: ['aitchison', 'gloor', 'aldex2', 'linda', 'bh', 'rra'], library_sizes: [], heatmap: [] };
 for (const [name, keys] of Object.entries(names)) {
@@ -193,7 +196,7 @@ assert.notEqual(key('grouped', 1, 'g'), key('grouped', 1, 'h'));
 
 // every page has a help topic, its own or that of its parent
 const topics = new Set(HELP.map((t) => t.id));
-assert.deepEqual(TABS.filter((t) => !['home', 'help', 'about'].includes(t.id) && !topics.has(t.id) && !topics.has(parentOf(t.id))).map((t) => t.id), []);
+assert.deepEqual(TABS.filter((t) => !['home', 'help', 'about', 'licences'].includes(t.id) && !topics.has(t.id) && !topics.has(parentOf(t.id))).map((t) => t.id), []);
 // postponed features are named nowhere a reader looks; old links lead to a page that exists
 {
   const names = /Lotka|gLV|CRISPR|antiSMASH|biosynthetic gene|complementarity|RNA\/DNA|cross-feeding|transmission network/i;

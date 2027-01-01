@@ -8,6 +8,8 @@ app/server-dist/
 app/server-data/
 app/tsconfig.tsbuildinfo
 app/node_modules/.cache/
+# published studies, read from their sources by app/scripts/fetch_examples.mjs
+app/.cache/
 
 # validation: local R library, compiled scripts and logs
 validation/Rlib/

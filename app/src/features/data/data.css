@@ -9,20 +9,38 @@
 .src-btn.on span { color: var(--ink); }
 .seg-panel { margin-top: 20px; }
 
+/* public repositories: those that can be searched here are tabs, the others follow as a short list */
+.repo-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.repo-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.repo-btn span { font-size: 13.5px; color: var(--muted); }
+.repo-btn .repo-how { margin-top: auto; padding-top: 4px; color: var(--teal); font-weight: 700; }
+.repo-btn:hover { background: var(--panel-2); }
+.repo-btn.on { border-color: var(--teal); background: var(--teal-soft); }
+.repo-btn.on span:not(.repo-how) { color: var(--ink); }
+.more-repos { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
+.more-repos h3 { margin: 0 0 10px; font-size: 19px; }
+.more-repos ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.more-repos p { margin: 2px 0 4px; max-width: 80ch; font-size: 14px; }
+
+/* where retrieved data came from */
+.data-source { margin: 0 0 16px; font-size: 14.5px; overflow-wrap: anywhere; }
+.data-source > p { margin: 0 0 4px; }
+.data-source summary { font-size: 14px; }
+.data-source dl { margin: 8px 0 0; }
+.data-source dt { font-weight: 700; }
+.data-source dd { margin: 0 0 8px; }
+.data-source dd ul { margin: 0; padding-left: 18px; }
+.data-source code { font-size: 12.5px; }
+
 /* one card per file; the drop boxes of a row are equally high, whatever is reported below them */
 .file-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px; }
-.main-files { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.main-files { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .file-slot { display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 0; align-items: start; min-width: 0; margin-bottom: 14px; }
 .drop-wrap { align-self: stretch; }
 .file-slot .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 34px 18px; }
 .file-slot .drop > b { font-size: 16px; }
-.drop-info { position: absolute; top: 8px; right: 10px; font-weight: 800; }
 /* the example hangs below its own box, so it never covers the one beside it; it opens from the i only, because opened from
    the whole box or by focus it hides the controls below for as long as the pointer or the focus stays */
-.fp-anchor { position: static; }
-.file-slot .drop-preview { left: auto; right: 0; top: 100%; width: min(440px, 100%); }
-.file-slot .drop-preview:not(.pinned) { display: none; }
-.file-slot .drop-info:hover + .drop-preview { display: flex; }
 .file-slot.filled .drop { border-style: solid; border-color: var(--teal); }
 .file-slot.failed .drop { border-style: solid; border-color: var(--coral); }
 .file-slot .file-name { font-weight: 700; color: var(--teal); overflow-wrap: anywhere; }
@@ -42,10 +60,15 @@
 .format-line .link-btn { padding: 0; }
 .study-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, 30%)), 1fr)); gap: 16px; } /* at most three beside each other */
 .study-cards .result { display: flex; flex-direction: column; gap: 6px; margin: 0; }
-.study-cards .result h4 { margin: 0; }
+.study-cards .result :is(h3, h4) { margin: 0; }
 .study-cards p { margin: 0; font-size: 14px; }
 /* the button above the link in every card, at the foot, so that the buttons of a row of cards stand on one line */
-.study-cards .row { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 4px; margin-top: auto; padding-top: 10px; }
+/* a long "Load and open …" has a line of its own, as a button or as a link; the short buttons stand beside each other */
+.study-cards .row { display: grid; grid-template-columns: auto auto 1fr; justify-items: start; align-items: stretch; gap: 8px; margin-top: auto; padding-top: 10px; }
+.study-cards .row:not(:has(.link-btn)) > :first-child, .study-cards .row .link-btn { grid-column: 1 / -1; }
+/* where the same study can be opened in another tab, that button stands beside the first one */
+.study-cards.checked .row:has(.btn + .btn) > :first-child { grid-column: auto; }
+.study-cards.checked .row:has(.btn + .btn) > a { grid-column: 1 / -1; }
 .study-cards .btn { text-align: left; }
 .study-cards .link-btn { min-height: 28px; margin-left: -2px; font-size: 13.5px; text-align: left; }
 .try-row { align-items: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
@@ -68,10 +91,10 @@
 .study-fields td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 .checked-head { margin: 32px 0 2px; font-size: 19px; }
 
-.loaded-data { scroll-margin-top: 80px; } /* clear of the page header, which stays in view */
 .loaded-data h2 { outline: none; }
 .data-stats { display: flex; flex-wrap: wrap; gap: 14px 56px; }
 .data-notes { margin: 14px 0 0; padding-left: 18px; }
+.data-inside { margin-top: 18px; }
 .more-pages { margin-top: 16px; font-size: 14px; }
 
 /* Data check */
@@ -96,6 +119,7 @@
   .src-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .src-btn { min-height: 48px; padding: 10px; justify-content: center; }
   .src-btn span { display: none; }
+  .repo-seg { grid-template-columns: minmax(0, 1fr); }
   .file-slot .drop { padding: 16px 30px; }
   .data-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .data-stats .stat b { font-size: 21px; }

@@ -6,6 +6,7 @@ import { processDataset } from '../../app/src/lib/core/process';
 import { consensusCall, runDA } from '../../app/src/lib/methods/da';
 import { mean, welchT } from '../../app/src/lib/stats/stats';
 import { loadTemplate, simulate, type Template } from './simulator';
+import { example } from '../../app/src/test/examples';
 
 type Case = [set: 'repeat' | 'twins', template: string, nA: number, nB: number, depthRatio: number, runs: number];
 const cases: Case[] = [
@@ -27,7 +28,7 @@ function summary(files: string[]) {
 }
 
 function run(dir: string, out: string, part: number, parts: number) {
-  const twins = JSON.parse(readFileSync('../../app/public/examples/twins.json', 'utf8')) as { samples: string[]; counts: number[][] };
+  const twins = example('twins') as { samples: string[]; counts: number[][] };
   const depth = twins.samples.map((_, j) => twins.counts.reduce((sum, r) => sum + r[j], 0)).filter((d) => d >= 900); // the default filter of the example
   const smokers = loadTemplate(dir, 'smokers'), templates: Record<string, Template> = { smokers, americangut: loadTemplate(dir, 'americangut'), wide: { ...smokers, depth } };
   const settings = { rank: 'Genus', minPrevalence: 0.1, minRelAbundance: 0, minDepth: 0, normalisation: 'relative', groupField: 'group', groupA: 'A', groupB: 'B', alpha: 0.05, topN: 15 };

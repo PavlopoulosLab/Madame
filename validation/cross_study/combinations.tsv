@@ -1,0 +1,32 @@
+member	studies	n_studies	n_genera	genera
+detected	FengQ_2015 & HanniganGD_2017 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	5	67	Acidaminococcus;Actinomyces;Adlercreutzia;Akkermansia;Alistipes;Anaerostipes;Anaerotruncus;Atopobium;Bacteroides;Barnesiella;Bifidobacterium;Bilophila;Blautia;Butyrivibrio;C2likevirus;Catenibacterium;Citrobacter;Clostridium;Collinsella;Coprobacillus;Coprococcus;Desulfovibrio;Dialister;Dorea;Eggerthella;Enterobacter;Enterococcus;Escherichia;Eubacterium;Faecalibacterium;Flavonifractor;Gemella;Gordonibacter;Granulicatella;Haemophilus;Holdemania;Intestinibacter;Klebsiella;Lactobacillus;Lactococcus;Leuconostoc;Mediterraneibacter;Megamonas;Methanobrevibacter;Odoribacter;Oscillibacter;Oxalobacter;Parabacteroides;Paraprevotella;Parasutterella;Parvimonas;Peptostreptococcus;Phascolarctobacterium;Porphyromonas;Prevotella;Pseudoflavonifractor;Pseudomonas;Roseburia;Rothia;Ruminococcus;Saccharomyces;Solobacterium;Streptococcus;Subdoligranulum;Sutterella;Turicibacter;Veillonella
+detected	FengQ_2015 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	4	12	Alloscardovia;Butyricimonas;Coprobacter;Deinococcus;Fusobacterium;Megasphaera;Mitsuokella;Olsenella;Oribacterium;Pantoea;Potyvirus;Scardovia
+detected	FengQ_2015 & HanniganGD_2017 & VogtmannE_2016 & ZellerG_2014	4	1	Propionibacterium
+prevalent	FengQ_2015 & HanniganGD_2017 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	5	37	Actinomyces;Adlercreutzia;Akkermansia;Alistipes;Anaerostipes;Bacteroides;Barnesiella;Bifidobacterium;Bilophila;Blautia;Clostridium;Collinsella;Coprobacillus;Coprococcus;Dialister;Dorea;Eggerthella;Escherichia;Eubacterium;Faecalibacterium;Flavonifractor;Gordonibacter;Holdemania;Intestinibacter;Lactobacillus;Mediterraneibacter;Methanobrevibacter;Oscillibacter;Parabacteroides;Porphyromonas;Roseburia;Rothia;Ruminococcus;Streptococcus;Subdoligranulum;Turicibacter;Veillonella
+prevalent	FengQ_2015 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	4	27	Acidaminococcus;Anaerotruncus;Atopobium;Butyrivibrio;Catenibacterium;Coprobacter;Deinococcus;Desulfovibrio;Fusobacterium;Gemella;Granulicatella;Haemophilus;Klebsiella;Megasphaera;Mitsuokella;Odoribacter;Olsenella;Oxalobacter;Paraprevotella;Parasutterella;Parvimonas;Peptostreptococcus;Phascolarctobacterium;Prevotella;Pseudoflavonifractor;Solobacterium;Sutterella
+prevalent	FengQ_2015 & YuJ_2015 & ZellerG_2014	3	5	Citrobacter;Megamonas;Pantoea;Saccharomyces;Scardovia
+prevalent	FengQ_2015 & ZellerG_2014	2	3	Alloscardovia;Leuconostoc;Propionibacterium
+prevalent	VogtmannE_2016 & YuJ_2015 & ZellerG_2014	3	2	Butyricimonas;Enterobacter
+prevalent	FengQ_2015 & YuJ_2015	2	1	Potyvirus
+prevalent	FengQ_2015 & VogtmannE_2016	2	1	Pseudomonas
+prevalent	FengQ_2015 & VogtmannE_2016 & ZellerG_2014	3	1	C2likevirus
+prevalent	FengQ_2015 & VogtmannE_2016 & YuJ_2015	3	1	Oribacterium
+prevalent	FengQ_2015 & HanniganGD_2017 & YuJ_2015 & ZellerG_2014	4	1	Enterococcus
+prevalent	FengQ_2015 & HanniganGD_2017 & VogtmannE_2016 & ZellerG_2014	4	1	Lactococcus
+significant	FengQ_2015	1	7	Alistipes;Anaerotruncus;Dialister;Methanobrevibacter;Potyvirus;Prevotella;Pseudomonas
+significant	YuJ_2015	1	4	Eubacterium;Faecalibacterium;Gemella;Haemophilus
+significant	ZellerG_2014	1	3	Anaerostipes;Enterococcus;Flavonifractor
+significant	FengQ_2015 & YuJ_2015 & ZellerG_2014	3	3	Parvimonas;Peptostreptococcus;Porphyromonas
+significant	FengQ_2015 & ZellerG_2014	2	2	Ruminococcus;Streptococcus
+significant	YuJ_2015 & ZellerG_2014	2	1	Solobacterium
+significant	FengQ_2015 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	4	1	Fusobacterium
+up	FengQ_2015	1	5	Alistipes;Anaerotruncus;Dialister;Methanobrevibacter;Prevotella
+up	FengQ_2015 & YuJ_2015 & ZellerG_2014	3	3	Parvimonas;Peptostreptococcus;Porphyromonas
+up	ZellerG_2014	1	1	Flavonifractor
+up	YuJ_2015	1	1	Gemella
+up	YuJ_2015 & ZellerG_2014	2	1	Solobacterium
+up	FengQ_2015 & VogtmannE_2016 & YuJ_2015 & ZellerG_2014	4	1	Fusobacterium
+down	YuJ_2015	1	3	Eubacterium;Faecalibacterium;Haemophilus
+down	ZellerG_2014	1	2	Anaerostipes;Enterococcus
+down	FengQ_2015	1	2	Potyvirus;Pseudomonas
+down	FengQ_2015 & ZellerG_2014	2	2	Ruminococcus;Streptococcus

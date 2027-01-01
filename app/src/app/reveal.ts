@@ -9,6 +9,7 @@ let stop = () => {};
 export function reveal(page: () => HTMLElement | null, { subtab, section }: Omit<Place, 'tab'>) {
   stop();
   if (!subtab && !section) return;
+  const tabs = [subtab ?? []].flat();
   const begun = performance.now();
   let title: HTMLElement | null = null, found = 0;
   const show = (h: HTMLElement) => {
@@ -23,8 +24,8 @@ export function reveal(page: () => HTMLElement | null, { subtab, section }: Omit
     const root = page(), now = performance.now();
     if (now - begun > WAIT || (found && now - found > SETTLE)) return stop();
     if (!root) return;
-    if (subtab) {
-      const tab = [...root.querySelectorAll<HTMLElement>('.subtab-list [role=tab]')].find((t) => t.textContent === subtab);
+    for (const name of tabs) {
+      const tab = [...root.querySelectorAll<HTMLElement>('.subtab-list [role=tab]')].find((t) => t.textContent === name && !t.closest('[hidden]'));
       if (!tab) return;
       if (tab.getAttribute('aria-selected') !== 'true') { tab.click(); return; }
     }

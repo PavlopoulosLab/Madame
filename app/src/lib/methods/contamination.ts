@@ -3,6 +3,7 @@
 import type { Dataset, Processed, Rank } from '../core/types';
 import { RANKS } from '../core/types';
 import { chi2Upper, ibeta, lgamma } from '../stats/stats';
+import { isMissing } from '../core/missing';
 import { labelAt } from '../core/taxonomy';
 
 export type DecontamMethod = 'prevalence' | 'frequency' | 'combined' | 'either' | 'both';
@@ -136,18 +137,24 @@ export function featuresForTaxa(ds: Dataset, rank: Rank, taxa: { lineage: string
   });
 }
 
+/** Names are read as words: "NegCtrl", "pcr_blank" and "NTC-2" are controls, "Freshwater" and "blanket" are not. */
+const words = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').trim().toLowerCase();
+const CONTROL = '(ctrl|control)s?', NEG = new RegExp(`\\bblanks?\\d*\\b|\\bntcs?\\d*\\b|\\bno template\\b|\\bneg(ative)? ?${CONTROL}|\\b(extraction|pcr|kit|library) neg(ative)?s?\\b|\\b(extraction|kit|reagent|buffer|water) ${CONTROL}|^(buffer|reagents?)$|\\b(pcr|free|sterile|molecular|ultrapure|milli ?q|distilled|grade) water\\b`);
+const MOCK = new RegExp(`\\bmock\\b(?! (infect|treat|vaccin|inocul|surg|transplant))|\\bzymo|\\bpos(itive)? ?${CONTROL}|\\b(dna|microbial|community|sequencing) standard`);
+/** These alone also name the result of a test or a diet: they count only in a column of sample types that has other values, too. */
+const BARE_NEG = /^(neg|negative)( ?\d+)?$/, BARE_MOCK = /^(pos|positive|standard|even|staggered)( ?\d+)?$/;
+const TYPE = /type|control|kind|class/i;
 /** Guess the sample-type field and which of its values are negative controls / mock communities. */
 export function detectControls(ds: Dataset): { field: string; negValues: string[]; mockValues: string[]; concField: string; batchField: string } {
-  const NEG = /blank|negative|neg[_ -]?ctrl|ntc|no[_ -]?template|extraction[_ -]?control|kit[_ -]?control|water|buffer|reagent/i;
-  const MOCK = /mock|zymo|positive|pos[_ -]?ctrl|standard|even|staggered/i;
   let best = { field: '', negValues: [] as string[], mockValues: [] as string[] };
   for (const f of ds.metaFields) {
-    const vals = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))];
-    if (vals.length < 2 || vals.length > 10) continue;
-    const neg = vals.filter((v) => NEG.test(v)), mock = vals.filter((v) => MOCK.test(v));
-    if ((neg.length || mock.length) && (neg.length + mock.length > best.negValues.length + best.mockValues.length || /type|control|kind|class/i.test(f))) best = { field: f, negValues: neg, mockValues: mock };
+    const vals = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))], name = words(f);
+    if (vals.length < 2 || vals.length > 10 || /\b(kit|protocol)\b/.test(name)) continue;
+    const bare = TYPE.test(f) && vals.some((v) => !isMissing(v) && !BARE_NEG.test(words(v)) && !BARE_MOCK.test(words(v)));
+    const neg = vals.filter((v) => NEG.test(words(v)) || (bare && BARE_NEG.test(words(v)))), mock = vals.filter((v) => !neg.includes(v) && (MOCK.test(words(v)) || (bare && BARE_MOCK.test(words(v)))));
+    if ((neg.length || mock.length) && (neg.length + mock.length > best.negValues.length + best.mockValues.length || TYPE.test(f))) best = { field: f, negValues: neg, mockValues: mock };
   }
-  const concField = ds.metaFields.find((f) => /conc|dna|qubit|ng|quant|biomass|yield/i.test(f) && ds.samples.every((s) => { const v = ds.metadata[s]?.[f]; return !v || !isNaN(Number(v)); })) ?? '';
-  const batchField = ds.metaFields.find((f) => /batch|plate|run|extraction|lane|kit/i.test(f) && f !== concField && f !== best.field) ?? '';
+  const concField = ds.metaFields.find((f) => /conc|dna|qubit|\bng\b|quant|biomass|yield/.test(words(f)) && ds.samples.every((s) => { const v = ds.metadata[s]?.[f]; return !v || !isNaN(Number(v)); })) ?? '';
+  const batchField = ds.metaFields.find((f) => /batch|plate(?!let)|run\b|extraction|\b(lane|kit)\b/.test(words(f)) && f !== concField && f !== best.field) ?? '';
   return { ...best, concField, batchField };
 }

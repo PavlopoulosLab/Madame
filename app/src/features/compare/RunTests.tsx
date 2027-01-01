@@ -16,7 +16,7 @@ function Ticks() {
 }
 
 /** What stops the tests, with the button that opens the setting to change. */
-function Blocked({ ctx, why }: { ctx: Ctx; why?: ReactNode }) {
+export function Blocked({ ctx, why }: { ctx: Ctx; why?: ReactNode }) {
   const design = !!ctx.st.design?.enabled && ctx.dsAll.metaFields.length > 0;
   if (!design && !twoGroups(ctx)) return <NoGroups ctx={ctx}>{why}</NoGroups>;
   return (

@@ -8,6 +8,8 @@ export const DECIMAL_COMMA = /^-?\d*,\d+(e[+-]?\d+)?\s*%?$/i;
 export const THOUSANDS = /^-?[1-9]\d{0,2}(,\d{3})+\s*%?$/;
 /** 1.234 and 2.345.678; with one point it can also be a decimal point */
 export const THOUSANDS_POINT = /^-?[1-9]\d{0,2}(\.\d{3})+\s*%?$/;
+/** 1 234 or 1'234, as spreadsheets in some languages write it; the space is often one that does not break the line */
+const THOUSANDS_SPACE = /^-?[1-9]\d{0,2}([\s\u00a0\u202f'’]\d{3})+([.,]\d+)?\s*%?$/;
 /** also 1e-05, which R writes beside 0,5 */
 const WHOLE = /^-?\d+(e[+-]?\d+)?\s*%?$/i;
 const TWO_WAYS = 'contain commas that can be read in two ways (1,234 is either 1.234 or 1234). Save the file with a dot as the decimal separator and no thousands separator.';
@@ -21,8 +23,9 @@ const short = (v: string) => (v.length > 30 ? v.slice(0, 28) + '…' : v);
 /** Name of a column as the user sees it: a row when the grid was turned after reading. */
 const place = (g: Grid, c: number, of: 'column' | 'Column') => `${g.turned ? (of === 'Column' ? 'Row' : 'row') : of} ${g.header[c] || c + 1}`;
 
-/** What to do about a number with a comma; '' for other cells. */
+/** What to do about a number with a comma or with spaces; '' for other cells. */
 export function commaHint(v: string): string {
+  if (THOUSANDS_SPACE.test(v)) return 'Remove the signs that separate thousands, so that 1 234 becomes 1234.';
   if (THOUSANDS.test(v)) return 'Remove the thousands separators; if the comma is a decimal comma, write a dot instead.';
   return /^-?[\d.]*,\d+(e[+-]?\d+)?\s*%?$/i.test(v) ? 'Use a dot as the decimal separator, not a comma.' : '';
 }
@@ -83,7 +86,7 @@ export function numberReader(g: Grid) {
 }
 
 /** A number, also one that is written in a way that `numberReader` refuses. */
-const looksLikeNumber = (v: string) => finite(withoutPercent(v)) || commaHint(v) !== '';
+export const looksLikeNumber = (v: string) => finite(withoutPercent(v)) || commaHint(v) !== '';
 
 /** Whether a column that is known by its name, such as a score, holds numbers. Most of its values decide: a few cells
  *  that cannot be read must be reported by the reader and not make the column disappear. */

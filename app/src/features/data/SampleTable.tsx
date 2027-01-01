@@ -35,7 +35,7 @@ export default function SampleTable({ ctx }: { ctx: Ctx }) {
   return (
     <section className="card">
       <h2>Samples and metadata</h2>
-      <p className="lede">{proc.samples.length} of {dsAll.samples.length} samples are analysed. Untick a sample to leave it out of every analysis, for example a failed library or a duplicate. <button className="link-btn" onClick={() => ctx.openSettings('data')}>Keep only some groups</button></p>
+      <p className="lede">{dsAll.samples.length === 1 ? (proc.samples.length ? 'The sample is analysed' : 'The sample is not analysed') : `${proc.samples.length} of ${dsAll.samples.length} samples are analysed`}. Untick a sample to leave it out of every analysis, for example a failed library or a duplicate. <button className="link-btn" onClick={() => ctx.openSettings('data')}>Keep only some groups</button></p>
       <div className="scroll">
         <table className="data sample-table">
           <thead><tr><th title="Include in the analysis" data-nosort>Use <AllNone onAll={() => setSt({ excluded: [] })} extra={[{ label: 'invert', title: 'Swap used and unticked samples (at least one stays in)', on: invert }]} /></th><th>Sample</th><th>Reads</th>{dsAll.metaFields.map((f) => <th key={f}>{f}</th>)}</tr></thead>

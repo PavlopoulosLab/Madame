@@ -7,7 +7,7 @@
 import { leftOutNote, numberColumns, numberReader } from '../core/numbers';
 import { transposeGrid, type Grid } from '../core/parse';
 import type { OmicsLayer } from '../core/types';
-import { bh, mulberry32, tTwoSided } from '../stats/stats';
+import { bh, maxOf, minOf, mulberry32, tTwoSided } from '../stats/stats';
 import { reportProgress } from '../progress';
 
 // ---------- reading a second table ----------
@@ -36,7 +36,7 @@ export type Transform = 'log' | 'none' | 'clr';
 export function transformLayer(values: number[][], how: Transform): number[][] {
   if (how === 'none') return values;
   const pos = values.flat().filter((v) => Number.isFinite(v) && v > 0);
-  const half = pos.length ? Math.min(...pos) / 2 : 1;
+  const half = pos.length ? minOf(pos) / 2 : 1;
   if (how === 'log') return values.map((r) => r.map((v) => (Number.isFinite(v) ? Math.log10(Math.max(v, 0) + half) : NaN)));
   const n = values[0]?.length ?? 0;
   const logs = values.map((r) => r.map((v) => (Number.isFinite(v) ? Math.log(Math.max(v, 0) + half) : NaN)));
@@ -52,6 +52,8 @@ function rank(v: number[]): number[] {
   return r;
 }
 function pearson(x: number[], y: number[]): number {
+  // a constant has no correlation; its rounded mean would leave a tiny spread to correlate with
+  if (x.every((v) => v === x[0]) || y.every((v) => v === y[0])) return NaN;
   const n = x.length; const mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n;
   let sxy = 0, sxx = 0, syy = 0;
   for (let i = 0; i < n; i++) { const a = x[i] - mx, b = y[i] - my; sxy += a * b; sxx += a * a; syy += b * b; }
@@ -221,7 +223,7 @@ function softKeep(x: number[], keep: number): number[] {
   const thr = sorted[nx - 1];
   const sel = abs.map((a) => a > thr);
   if (sel.every(Boolean)) return x;
-  const maxDrop = Math.max(...abs.filter((_, i) => !sel[i]));
+  const maxDrop = maxOf(abs.filter((_, i) => !sel[i]));
   return x.map((v, i) => (sel[i] ? Math.sign(v) * (abs[i] - maxDrop) : 0));
 }
 const l2 = (v: number[]) => { const s = Math.sqrt(v.reduce((a, b) => a + b * b, 0)) || 1; return v.map((x) => x / s); };
@@ -240,6 +242,7 @@ export function spls(Xraw: number[][], Yraw: number[][], ncomp: number, keepX: n
     for (let it = 0; it < 1000; it++) {
       const w = C[0].map((_, j) => C.reduce((s, r, i) => s + r[j] * u[i], 0));
       const nu = l2(C.map((r) => r.reduce((s, x, j) => s + x * w[j], 0)));
+      if (!it && !nu.some(Boolean)) { const top = u.indexOf(maxOf(u)); u = u.map((_, i) => Number(i === top)); continue; } // two taxa that mirror each other, as in every CLR of two taxa, cancel out: start from one of them
       const d = nu.reduce((s, x, i) => s + Math.abs(x - u[i]), 0);
       u = nu;
       if (d < 1e-14) break;

@@ -2,7 +2,6 @@ import { checklistKey, hideNamesInKeys } from '../lib/io/checklistKeys';
 // Statistics: tests without an answer, samples without a value, adjusted designs, taxon names across studies.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { makeExample } from '../data/example';
 import { timecourseDataset } from '../data/timecourse';
 import { TUTORIALS, tutorialDataset } from '../features/data/tutorials';
@@ -19,7 +18,8 @@ import { categoricalFields, groupsOf, processDataset } from '../lib/core/process
 import { repeatedSubjects, repeatsNote } from '../lib/core/repeats';
 import { subsetDataset } from '../lib/core/subset';
 import { RANKS, type Dataset, type Processed, type Settings } from '../lib/core/types';
-import { loadPublicExample, PUBLIC_EXAMPLES } from '../lib/io/publicExamples';
+import { PUBLIC_EXAMPLES } from '../lib/io/publicExamples';
+import { example } from './examples';
 import { harmonise, leftOutNames, metaAnalyse, studyEffects, type Study } from '../lib/methods/meta';
 import { foldWarning, makeFolds } from '../lib/methods/ml';
 import { pairwisePermanova } from '../lib/methods/multigroup';
@@ -130,7 +130,7 @@ for (const x of tested) near(x.q, Math.min(worst, 2 * x.p));
   const y = X.map((x) => (x[0] + x[1] > 1 ? 'A' : 'B'));
   const votes = (blocks?: string[]) => createHash('sha1').update(JSON.stringify(randomForest(X, y, { trees: 60, seed: 9, blocks }).votes)).digest('hex').slice(0, 12);
   assert.deepEqual([votes(), votes(X.map((_, i) => (i < 20 ? 'big' : 's' + i))), votes(X.map((_, i) => 'b' + Math.floor(i / 3)))], ['8a9376b459d9', '530eacb80619', 'f6ff7b5f690b']);
-  near(nmds(grid(40, (i, j) => Math.hypot(...X[i].map((v, k) => v - X[j][k]))), 2, { tries: 4, iters: 100, seed: 3 }).stress, 0.2637182733, 1e-6);
+  near(nmds(grid(40, (i, j) => Math.hypot(...X[i].map((v, k) => v - X[j][k]))), 2, { tries: 4, iters: 100, seed: 3 }).stress, 0.2550001019, 1e-6);
 }
 
 // samples without a value: left out by the page, the API and the default groups, never a group of their own
@@ -287,13 +287,12 @@ const checkOf = (ds: Dataset, over: Partial<Settings> = {}) => {
   assert.doesNotMatch(repeatsNote({ field: 'subject', subjects: 12, samples: 24, crossed: true }), /too small/);
 }
 
-// the bundled studies, read from disk
-globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync('public/' + url.slice(2), 'utf8')) })) as unknown as typeof fetch;
-const real = Object.fromEntries(await Promise.all(PUBLIC_EXAMPLES.map(async ({ id }) => [id, await loadPublicExample(id)] as const)));
+// the published studies, as they are opened
+const real = Object.fromEntries(PUBLIC_EXAMPLES.map(({ id }) => [id, example(id)] as const));
 for (const [id, ds] of Object.entries(real)) for (const rank of RANKS) {
   const { taxa } = processDataset(ds, { ...defaultSettings(ds), rank, minPrevalence: 0 });
   assert.equal(new Set(taxa).size, taxa.length, `${id}: two rows share a name at ${rank}`);
-  if (id === 'americangut' && rank === 'Species') assert.ok(taxa.includes('unclassified Clostridium (Lachnospiraceae)'));
+  if (id === 'globalpatterns' && rank === 'Species') assert.ok(taxa.includes('unclassified Clostridium (Lachnospiraceae)'));
 }
 {
   const ds = real.crc_zeller, st = defaultSettings(ds), proc = processDataset(ds, st), g = groupsOf(ds, proc.samples, st.groupField);
@@ -345,7 +344,7 @@ console.log('Untestable comparisons, missing values, designs and names across st
   const odd = { ...tutorialDataset('ibd'), name: 'odd', samples: names.map(([s]) => s), features: ['t1', 't2'], counts: [one.map((v, i) => v + i), one.map((v, i) => v + (i * 7) % 5)], taxonomy: {}, metadata: Object.fromEntries(names), metaFields: ['g'], isRelative: false } as unknown as Dataset;
   const oddDesign = verdict(odd, { groupField: 'g', groupA: '1', groupB: '2', minPrevalence: 0, minDepth: 0, minRelAbundance: 0 });
   assert.ok(oddDesign.checks.some((c) => /fewer than six/.test(c.title + c.detail)), JSON.stringify(oddDesign));
-  for (const e of PUBLIC_EXAMPLES) verdict(await loadPublicExample(e.id));
+  for (const ds of Object.values(real)) verdict(ds);
   for (const t of TUTORIALS) verdict(tutorialDataset(t.id));
   const ibd = tutorialDataset('ibd');
   assert.equal(verdict(ibd).checks.find((c) => c.id === 'confounding')?.title, 'The groups share no value of subtype and calprotectin');
@@ -357,12 +356,12 @@ console.log('Untestable comparisons, missing values, designs and names across st
   assert.equal(spoken(step(none), true), ', input checks passed, study design not assessed');
   const same = verdict(ibd, { groupA: 'IBD', groupB: 'IBD' });
   assert.deepEqual([same.level, same.points, openPoints({ input: [], design: same }).length, step(same).badge], ['none', 1, 1, 'warn']);
-  const fine = verdict(await loadPublicExample('smokers'));
+  const fine = verdict(real.smokers);
   assert.deepEqual([step(fine).badge, spoken(step(fine), true)], ['passed', ', checks passed']);
   // age and a test for the disease go along with the diagnosis there
-  assert.ok(verdict(await loadPublicExample('crc_zeller')).checks.some((c) => c.kind === 'spread' && c.title === 'The groups differ in FOBT and Age' && c.goto === 'robustness'));
+  assert.ok(verdict(real.crc_zeller).checks.some((c) => c.kind === 'spread' && c.title === 'The groups differ in FOBT and Age' && c.goto === 'robustness'));
   for (const d of [none, same, fine, oddDesign, verdict(ibd)]) { const p = openPoints({ input: [], design: d }); assert.equal(p.length, d.points); assert.equal(new Set(p.map((x) => x.key)).size, p.length); }
-  assert.equal(verdict(await loadPublicExample('smokers')).level, 'ok');
+  assert.equal(verdict(real.smokers).level, 'ok');
 }
 
 // values that differ only in the last digit cannot be split apart: the forest must stop there, not recurse for ever

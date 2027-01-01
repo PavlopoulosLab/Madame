@@ -1,4 +1,5 @@
 import type { Processed } from '../core/types';
+import { symEigen } from './eigen';
 import { mulberry32, reaches } from './stats';
 import type { PhyloDistance } from './phylo';
 import { reportProgress } from '../progress';
@@ -86,7 +87,9 @@ export function distanceMatrix(p: Processed, kind: BasicDistance): number[][] {
   return D;
 }
 
-/** Classical MDS (PCoA): top-k eigenpairs of the double-centred matrix via power iteration with deflation. */
+/** Up to this many samples all axes are computed exactly; above it, power iteration finds the largest ones much faster. */
+const EXACT_AXES = 300;
+/** Classical MDS (PCoA): the eigenpairs of the double-centred matrix with the largest eigenvalues. */
 export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: number[] } {
   const n = D.length;
   // Center and deflate one private matrix. The input may be shared by multiple plots.
@@ -95,27 +98,35 @@ export function pcoa(D: number[][], k = 3): { coords: number[][]; explained: num
   const all = rowM.reduce((s, x) => s + x, 0) / n;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++)
     M[i][j] = M[i][j] - rowM[i] - rowM[j] + all;
-  const trace = M.reduce((s, r, i) => s + Math.max(0, r[i]), 0);
+  const trace = M.reduce((s, r, i) => s + r[i], 0); // the sum of all eigenvalues, as in vegan: single terms can be negative
   const rng = mulberry32(7);
-  const vecs: number[][] = [], vals: number[] = [];
-  for (let c = 0; c < Math.min(k, n - 1); c++) {
-    let v = Array.from({ length: n }, () => rng() - 0.5);
-    let lambda = 0;
+  const start = () => Array.from({ length: n }, () => rng() - 0.5);
+  const vecs: number[][] = [], vals: number[] = [], axes = Math.min(k, n - 1);
+  if (n <= EXACT_AXES) {
+    const { d, V } = symEigen(Float64Array.from(M.flat()), n), order = Array.from(d.keys()).sort((a, b) => d[b] - d[a]);
+    for (let c = 0; c < axes; c++) {
+      const v = Array.from(V.subarray(order[c] * n, order[c] * n + n)), s = start();
+      const way = v.reduce((t, x, i) => t + x * s[i], 0) < 0 ? -1 : 1; // an axis can point either way: the one that power iteration gives
+      vals.push(d[order[c]]);
+      vecs.push(v.map((x) => way * x));
+    }
+  } else for (let negative = 0; vals.length < axes;) {
+    let v = start();
     for (let it = 0; it < 500; it++) {
       const w = M.map((r) => r.reduce((s, x, j) => s + x * v[j], 0));
       const norm = Math.hypot(...w) || 1;
       const nv = w.map((x) => x / norm);
       const diff = nv.reduce((s, x, i) => s + Math.abs(x - v[i]), 0);
       v = nv;
-      lambda = norm;
       if (diff < 1e-10) break;
     }
     // sign of eigenvalue (Rayleigh quotient)
     const Mv = M.map((r) => r.reduce((s, x, j) => s + x * v[j], 0));
-    lambda = Mv.reduce((s, x, i) => s + x * v[i], 0);
+    const lambda = Mv.reduce((s, x, i) => s + x * v[i], 0);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i][j] -= lambda * v[i] * v[j];
+    if (lambda < 0 && negative++ < 20) continue; // the largest by size, but not an axis (the distance is not Euclidean): look for the next
     vals.push(lambda);
     vecs.push(v);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i][j] -= lambda * v[i] * v[j];
   }
   const coords = Array.from({ length: n }, (_, i) => vecs.map((v, c) => v[i] * Math.sqrt(Math.max(0, vals[c]))));
   return { coords, explained: vals.map((l) => (trace > 0 ? Math.max(0, l) / trace : 0)) };

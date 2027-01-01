@@ -4,8 +4,8 @@
 //     features, and off-target kingdoms (eukaryotes in a 16S table, non-fungi in an ITS table)
 //   · a classification-confidence filter (QIIME 2 / naive Bayes "Confidence"): below the threshold the deepest
 //     assigned rank is dropped, so the feature is reported one level up (e.g. "unclassified Lachnospiraceae")
-//   · 16S copy-number correction with rrnDB 5.10 means (Stoddard et al. 2015): reads ÷ copies of the lowest
-//     matching rank, rescaled to each sample's original depth
+//   · 16S copy-number correction with rrnDB means (Stoddard et al. 2015): reads ÷ copies of the lowest matching
+//     rank, rescaled to each sample's original depth; the user opens the table (lib/io/referenceCopyNumbers.ts)
 //   · ASV identifiers: DADA2 tables name ASVs by their sequence, QIIME 2 by the MD5 of that sequence; sequences are
 //     converted to MD5 IDs on import so tables from either pipeline (same primers) match ASV by ASV.
 import { isNumberColumn, numberReader } from './numbers';
@@ -79,8 +79,12 @@ export function dropDeepest(l: string[]): string[] {
 }
 
 // ---------- 16S copy numbers ----------
-export interface CopyNumberTable { version: string; citation: string; ranks: string[]; table: Record<string, [number, number]>[] }
+export interface CopyNumberSource { /** of rrnDB, such as 5.10 */ release: string; /** of the table, unpacked */ sha256?: string }
+/** `table`: for each rank from domain to genus, name → mean copy number and number of taxa below it */
+export interface CopyNumberTable extends CopyNumberSource { table: Record<string, [number, number]>[] }
 export interface CopyNumber { cn: number; rank: string; name: string }
+/** Files saved before the release was recorded hold copy numbers of release 5.10, the only one that MADAME had. */
+export const copyNumberRelease = (ds: Dataset) => String(ds.copyNumberTable?.release ?? '5.10');
 
 /** NCBI renamed many phyla (2021); rrnDB uses the new names, SILVA ≤138 and Greengenes the old ones. */
 const PHYLUM_SYNONYMS: Record<string, string> = {
@@ -92,12 +96,6 @@ const PHYLUM_SYNONYMS: Record<string, string> = {
   Desulfobacterota: 'Thermodesulfobacteriota', Campylobacterota: 'Campylobacterota', Bacillota: 'Bacillota', Bacteroidota: 'Bacteroidota',
 };
 const RANK_LABEL = ['Domain', 'Phylum', 'Class', 'Order', 'Family', 'Genus'];
-
-let tableCache: Promise<CopyNumberTable> | null = null;
-export function loadCopyNumberTable(base = './'): Promise<CopyNumberTable> {
-  tableCache ??= fetch(`${base}data/rrndb_copy_numbers.json`).then((r) => { if (!r.ok) throw new Error(`Could not load the rrnDB table (${r.status}).`); return r.json(); });
-  return tableCache;
-}
 
 /** Copy number of the lowest rank of the lineage found in rrnDB (genus → domain); bacterial mean as a last resort. */
 export function copyNumberFor(lineage: string[] | undefined, t: CopyNumberTable): CopyNumber {
@@ -117,6 +115,14 @@ export function copyNumbers(ds: Dataset, t: CopyNumberTable): Record<string, Cop
   return Object.fromEntries(ds.features.map((f) => [f, copyNumberFor(ds.taxonomy[f], t)]));
 }
 
+/** Copy numbers belong to the taxonomy they were looked up with. When that has changed they are looked up again in the table that
+ *  is open, or taken away when there is none. */
+export function renewCopyNumbers(old: Dataset, d: Dataset, t: CopyNumberTable | null): Dataset {
+  const lineage = (x: Dataset, f: string) => (x.taxonomy[f] ?? []).join('\t');
+  if (!d.copyNumbers || d.copyNumbers !== old.copyNumbers || d.taxonomy === old.taxonomy || d.features.every((f) => lineage(d, f) === lineage(old, f))) return d;
+  return { ...d, ...(t?.release === copyNumberRelease(d) ? { copyNumbers: copyNumbers(d, t) } : { copyNumbers: undefined, copyNumberTable: undefined }) };
+}
+
 /** reads ÷ copy number, rescaled so every sample keeps its original total (rounded for count data). */
 export function correctCopyNumbers(ds: Dataset, cn: Record<string, CopyNumber>): number[][] {
   const out = ds.features.map((f, i) => ds.counts[i].map((v) => v / (cn[f]?.cn || 1)));
@@ -128,11 +134,13 @@ export function correctCopyNumbers(ds: Dataset, cn: Record<string, CopyNumber>):
   return out;
 }
 
-/** Non-target removal, confidence filter and copy-number correction, in that order. Same object when off. */
-export function applyMarker(ds: Dataset, ms: MarkerSettings | undefined): Dataset {
+/** Non-target removal, confidence filter and copy-number correction, in that order. Same object when off. Features in `stay`, the
+ *  spike-ins that the load is computed from, are not removed. */
+export function applyMarker(ds: Dataset, ms: MarkerSettings | undefined, stay: readonly string[] = []): Dataset {
   if (!ms || !(ms.organelles || ms.unassigned || ms.offTarget || ms.minConfidence || (ms.copyNumber && ds.copyNumbers))) return ds;
   let out = ds;
   const drop = nonTargetFeatures(ds, ms);
+  for (const f of stay) drop.delete(f);
   if (drop.size) {
     const keep = ds.features.map((f, i) => [f, i] as const).filter(([f]) => !drop.has(f));
     out = { ...out, features: keep.map(([f]) => f), counts: keep.map(([, i]) => ds.counts[i]) };
@@ -163,7 +171,7 @@ export function parseConfidence(g: Grid): Record<string, number> | null {
   const c = g.header.findIndex((h) => /^(confidence|consensus|bootstrap)$/i.test(h.trim()));
   if (c < 0 || !isNumberColumn(g, c)) return null;
   const num = numberReader(g);
-  const out: Record<string, number> = {};
+  const out: Record<string, number> = Object.create(null);
   // bootstrap values out of 100: then a 1 in the same column is 1 of 100
   const percent = g.rows.some((r) => (num(r, c) ?? 0) > 1);
   for (const r of g.rows) { const v = num(r, c); if (r[0] && v !== undefined) out[r[0]] = percent ? v / 100 : v; }
@@ -212,13 +220,13 @@ export function hashTips(newick: string, tips: string[]): string {
 }
 
 export function parseFasta(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   let id = '';
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r\n?|\n/)) {
     if (line.startsWith('>')) { id = line.slice(1).trim().split(/\s+/)[0]; out[id] = ''; }
     else if (id) out[id] += line.trim().toUpperCase();
   }
-  return out;
+  return { ...out };
 }
 
 export function toFasta(seqs: Record<string, string>, ids: string[]): string {

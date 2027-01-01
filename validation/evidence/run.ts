@@ -1,12 +1,13 @@
 // The evidence matrix on two colorectal cancer examples, as the page "robustness" calls it, written as JSON for check.R.
 // Usage (from validation/, done by check.R): node run.mjs OUT.json
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { processDataset } from '../../app/src/lib/core/process';
 import type { Dataset, Settings } from '../../app/src/lib/core/types';
 import { direction } from '../../app/src/lib/methods/da';
 import { covariatesFor, covariatesKept, evidence, filterVariants, filtersKept, heterogeneity, likelyStudyField, lostWith, studiesLeftOut, studyFields, suspects, usualCovariates } from '../../app/src/lib/methods/evidence';
 import type { PoolTest } from '../../app/src/lib/methods/meta';
+import { example } from '../../app/src/test/examples';
 
 const CASES: { name: string; file: string; patch?: Partial<Settings>; test?: PoolTest }[] = [
   { name: 'zeller', file: 'crc_zeller' },
@@ -18,7 +19,7 @@ const CASES: { name: string; file: string; patch?: Partial<Settings>; test?: Poo
   { name: 'zeller_species', file: 'crc_zeller', patch: { rank: 'Species' } },
 ];
 const out = CASES.map(({ name, file, patch, test = 'z' }) => {
-  const ds = JSON.parse(readFileSync(`../app/public/examples/${file}.json`, 'utf8')) as Dataset, st: Settings = { ...defaultSettings(ds), ...patch };
+  const ds = example(file) as Dataset, st: Settings = { ...defaultSettings(ds), ...patch };
   // what the page offers and ticks at the start
   const offered = covariatesFor(ds, processDataset(ds, { ...st, normalisation: 'relative' }), st), covariates = usualCovariates(offered), studies = likelyStudyField(studyFields(ds, st));
   const e = evidence({ ds, st, variants: filterVariants(st, ds.isRelative), covariates, studies, test });

@@ -1,4 +1,6 @@
 // Loading files as a user does: odd layouts, wrong files beside good ones, and names that repeat.
+import { zipSync } from 'fflate';
+import { newBiom, oldBiom } from '../src/test/biomFiles';
 import { choose, expect, slot, study, test, textFile } from './helpers';
 
 const load = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Load data', exact: true });
@@ -48,6 +50,7 @@ test('the taxonomy browser selects the right one of two genera with the same nam
   await choose(page, 'Abundance table', textFile('t.tsv', [['id', ...samples, 'taxonomy'], ...counts.map((c, i) => [`o${i}`, ...c, lineages[i]])].map((r) => r.join('\t')).join('\n')));
   await choose(page, 'Sample metadata', metadata);
   await load(page).click();
+  await expect(page.getByRole('heading', { name: 'Data loaded' })).toBeFocused();
   await page.goto('/#check');
   await page.getByText('Taxonomy browser').click();
   await page.getByPlaceholder('Name or part of it').fill('Twin');
@@ -77,4 +80,20 @@ test('a taxonomy and a tree with underscores are added to the open table', async
   await page.getByRole('button', { name: 'Add the taxonomy and tree to the current data' }).click();
   await expect(page.locator('.loaded-data')).toContainText('Taxonomy file matched 2 of 2 features');
   await expect(page.locator('.loaded-data')).toContainText('Tree: 2 of 2 features matched a tip');
+});
+
+test('a BIOM 2 file (HDF5) is read, also inside a ZIP archive, and the user chooses among several', async ({ page }) => {
+  await page.goto('/#data');
+  const table = slot(page, 'Abundance table'), zip = (files: Record<string, Uint8Array>) => ({ name: 'tables.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) });
+  await choose(page, 'Abundance table', { name: 'feature-table.biom', mimeType: 'application/octet-stream', buffer: Buffer.from(newBiom()) });
+  await expect(table).toContainText('Read 6 features × 12 samples');
+  await choose(page, 'Abundance table', zip({ 'a/old.biom': oldBiom(), 'b/new.biom': newBiom() }));
+  await expect(table).toContainText('Choose one');
+  await expect(load(page)).toBeDisabled();
+  await table.getByRole('button', { name: 'Use a/old.biom' }).click();
+  await expect(table).toContainText('✓ old.biom');
+  await load(page).click();
+  await expect(page.locator('.loaded-data .data-stats')).toContainText('12samples');
+  await choose(page, 'Abundance table', { name: 'cut.biom', mimeType: 'application/octet-stream', buffer: Buffer.from(oldBiom().subarray(0, 9000)) });
+  await expect(table).toContainText('damaged or incomplete');
 });

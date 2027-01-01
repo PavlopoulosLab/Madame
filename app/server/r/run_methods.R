@@ -3,8 +3,8 @@
 #   counts.tsv  features (F1..Fn) x samples (S1..Sm), integer counts
 #   meta.tsv    sample + model variables V1..Vk (categorical levels recoded to L1..Lj)
 #   spec.json   {methods: [...], main: "V1", main_type: "categorical"|"numeric", reference: "L1", contrast: "L2",
-#                covariates: ["V2", ...], block: "V3" | null, alpha: 0.05}
-# Outputs: results/<method>.tsv (feature, effect [log2], se, p, q, extra) and progress lines on stdout.
+#                covariates: ["V2", ...], block: "V3" | null, alpha: 0.05, standardise: true}
+# Outputs: results/<method>.tsv (feature, effect [log2; maaslin3_prev: log-odds], se, p, q, extra) and progress lines on stdout.
 args <- commandArgs(trailingOnly = TRUE)
 wd <- args[1]
 lib <- Sys.getenv("MADAME_R_LIBS")
@@ -14,10 +14,14 @@ spec <- fromJSON(file.path(wd, "spec.json"))
 x <- as.matrix(read.delim(file.path(wd, "counts.tsv"), row.names = 1, check.names = FALSE))
 md <- read.delim(file.path(wd, "meta.tsv"), row.names = 1, check.names = FALSE, stringsAsFactors = FALSE, colClasses = "character")
 md <- md[colnames(x), , drop = FALSE]
+features <- rownames(x)
+x <- x[rowSums(x) > 0, , drop = FALSE] # a taxon without a read in these samples has no result
 dir.create(file.path(wd, "results"), showWarnings = FALSE)
 say <- function(...) { cat(..., "\n", sep = ""); flush.console() }
 
-# types: main numeric -> scaled (effects per SD); covariates: numeric if all values parse, else factor
+# types: main numeric -> scaled; covariates: numeric if all values parse, else factor
+# The models see scaled numbers, which fits reliably; without standardise the effects are turned into effects per unit.
+per <- if (spec$main_type == "numeric" && identical(spec$standardise, FALSE)) sd(as.numeric(md[[spec$main]])) else 1
 num_ok <- function(v) all(!is.na(suppressWarnings(as.numeric(v))))
 for (v in c(spec$main, spec$covariates)) {
   if ((v == spec$main && spec$main_type == "numeric") || (v != spec$main && num_ok(md[[v]]))) md[[v]] <- as.numeric(scale(as.numeric(md[[v]])))
@@ -28,8 +32,8 @@ if (!is.null(spec$block) && nzchar(spec$block)) md[[spec$block]] <- factor(md[[s
 has_block <- !is.null(spec$block) && nzchar(spec$block)
 fixed <- paste(c(spec$main, spec$covariates), collapse = " + ")
 coef <- if (spec$main_type == "categorical") paste0(spec$main, spec$contrast) else spec$main
-out <- function(name, df) write.table(df, file.path(wd, "results", paste0(name, ".tsv")), sep = "\t", quote = FALSE, row.names = FALSE)
-blank <- function() data.frame(feature = rownames(x), effect = NA_real_, se = NA_real_, p = NA_real_, q = NA_real_, extra = "")
+out <- function(name, df) write.table(transform(df, effect = effect / per, se = se / per), file.path(wd, "results", paste0(name, ".tsv")), sep = "\t", quote = FALSE, row.names = FALSE)
+blank <- function() data.frame(feature = features, effect = NA_real_, se = NA_real_, p = NA_real_, q = NA_real_, extra = "")
 
 for (m in spec$methods) {
   say("PROGRESS ", m, " start")
@@ -55,7 +59,7 @@ for (m in spec$methods) {
                       normalization = "TSS", transform = "LOG", standardize = FALSE, plot_summary_plot = FALSE, plot_associations = FALSE,
                       save_models = FALSE, save_plots_rds = FALSE, verbosity = "ERROR", cores = 1)
       pick <- function(tab) {
-        tab <- tab[tab$metadata == spec$main & (spec$main_type == "numeric" | tab$value == spec$contrast), ]
+        tab <- tab[tab$metadata == spec$main & (if (spec$main_type == "numeric") TRUE else tab$value == spec$contrast), ] # contrast is NULL for a number
         r <- blank(); k <- match(r$feature, tab$feature)
         r$effect <- tab$coef[k]; r$se <- tab$stderr[k]; r$p <- tab$pval_individual[k]; r$q <- tab$qval_individual[k]
         r$extra <- ifelse(is.na(tab$error[k]) | tab$error[k] == "", "", as.character(tab$error[k]))

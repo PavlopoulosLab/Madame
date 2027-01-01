@@ -3,16 +3,9 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// MGnify does not send CORS headers, so the dev/preview server relays these public,
-// read-only API calls. User data never goes through this proxy.
-const proxy = {
-  '/proxy/mgnify/': { target: 'https://www.ebi.ac.uk', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/proxy\/mgnify/, '/metagenomics/api/v1') },
-  '/proxy/mgnify2': { target: 'https://www.ebi.ac.uk', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/proxy\/mgnify2/, '/metagenomics/api/v2') },
-  '/proxy/mgnify-files': { target: 'https://ftp.ebi.ac.uk', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/proxy\/mgnify-files/, '/pub/databases/metagenomics/mgnify_results') },
-};
-
-// /api goes to the MADAME API server (`npm run api`, port 8787) during development.
-const api = { '/api': { target: 'http://localhost:8787', changeOrigin: true } };
+// /api (analyses) and /relay (sources that do not answer browsers) go to the MADAME server (`npm run api`, port 8787) during development.
+const target = { target: 'http://localhost:8787', changeOrigin: true };
+const proxy = { '/api': target, '/relay': target };
 
 // What the About page, the health address and every exported file say about the build: the version of package.json, the commit
 // and its date. In an image without the repository the commit comes from MADAME_REVISION (see deploy/README.md).
@@ -31,4 +24,4 @@ export default defineConfig({ define: {
   __UPDATED__: JSON.stringify(updated),
   __APP_VERSION__: JSON.stringify(version),
   __REVISION__: JSON.stringify(revision || 'unknown'),
-}, plugins: [react(), release], base: './', worker: { format: 'es' }, server: { port: 5178, proxy: { ...proxy, ...api } }, preview: { port: 5179, proxy: { ...proxy, ...api } } });
+}, plugins: [react(), release], base: './', worker: { format: 'es' }, server: { port: 5178, proxy }, preview: { port: 5179, proxy } });

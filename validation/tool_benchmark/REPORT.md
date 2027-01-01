@@ -109,19 +109,19 @@ Each tool is compared with the same test on the same transformation in R.
 
 | Data | Test | Tool | Largest difference in P | Largest difference in effect | Same direction | Hits: tool / R / shared |
 |---|---|---|---|---|---|---|
-| Smokers | Wilcoxon on proportions | MADAME | 1.4e-7 | below 1e-15 | 460/460 | 0 / 0 / 0 |
+| Smokers | Wilcoxon on proportions | MADAME | 1.7e-15 | below 1e-15 | 460/460 | 0 / 0 / 0 |
 | Smokers | Wilcoxon on proportions | MetaTree | 0.016 | below 1e-15 | 460/460 | 0 / 0 / 0 |
 | Smokers | Welch t on proportions | MetaTree | 1.5e-8 | below 1e-15 | 460/460 | 0 / 0 / 0 |
-| Smokers | Welch t on CLR | MADAME | 7.5e-13 | below 1e-15 | 460/460 | 0 / 0 / 0 |
+| Smokers | Welch t on CLR | MADAME | 6.5e-13 | below 1e-15 | 460/460 | 0 / 0 / 0 |
 | Smokers | Wilcoxon on CLR | Microbiome Report | 1.4e-7 | below 1e-15 | 460/460 | 0 / 0 / 0 |
 | Smokers | LinDA | MADAME | 9.4e-9 | 5.6e-10 | 460/460 | 0 / 0 / 0 |
 | Smokers | LinDA | BioInCode | 5.2e-8 | 4.3e-9 | 460/460 | 0 / 0 / 0 |
 | Smokers | ALDEx2 | MADAME | 0.10 | 0.30 | 415/460 | 0 / 0 / 0 |
 | Smokers | ALDEx2 | ALDEx2, other seed | 0.14 | 0.31 | 410/460 | 0 / 0 / 0 |
-| Twins | Wilcoxon on proportions | MADAME | 1.4e-7 | below 1e-15 | 129/129 | 17 / 17 / 17 |
+| Twins | Wilcoxon on proportions | MADAME | 1.8e-15 | below 1e-15 | 129/129 | 17 / 17 / 17 |
 | Twins | Wilcoxon on proportions | MetaTree | 1.4e-7 | below 1e-15 | 129/129 | 17 / 17 / 17 |
 | Twins | Welch t on proportions | MetaTree | 2.0e-8 | below 1e-15 | 129/129 | 10 / 10 / 10 |
-| Twins | Welch t on CLR | MADAME | 6.5e-13 | below 1e-15 | 129/129 | 28 / 28 / 28 |
+| Twins | Welch t on CLR | MADAME | 5.1e-14 | below 1e-15 | 129/129 | 28 / 28 / 28 |
 | Twins | Wilcoxon on CLR | Microbiome Report | 1.4e-7 | below 1e-15 | 129/129 | 14 / 14 / 14 |
 | Twins | LinDA | MADAME | 2.2e-8 | 9.8e-10 | 129/129 | 24 / 24 / 24 |
 | Twins | LinDA | BioInCode | 3.1e-9 | 1.2e-10 | 129/129 | 16 / 16 / 16 |

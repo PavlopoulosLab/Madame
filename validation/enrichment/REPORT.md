@@ -14,3 +14,14 @@ Generated 2026-11-30. Reproduce: `node build/enrich_run.mjs && Rscript enrichmen
 | FDR | 1.0e-15 |
 
 The exact KS implementation was also checked directly against R's `ks.test` on 7 cases with and without ties (identical D and p).
+
+## Libraries
+
+MADAME holds no copy of BugSigDB and of the traits. The browser reads the two files below and builds the libraries itself. Checked on 1 January 2027 with `python3 enrichment/build_libraries.py` and `libraries_check.ts`: the result is identical to that of the Python script and to the libraries that MADAME shipped before, in every signature, taxon, condition, site and host and in their order (11,918 signatures, 937 conditions, 2,159 genera and 5,135 species; 10 trait sets with 7,558 genera). The comparison with TaxSEA was repeated with them: the same values.
+
+| File | Version | SHA-256 |
+|---|---|---|
+| full_dump.csv (waldronlab/BugSigDBExports) | tag v1.4.0 | 2e92ba5fedef8629b122b1388070f212e9f9be6402f71425343407daf9d9d6fa |
+| condensed_species.csv (jmadin/bacteria_archaea_traits) | commit 96fb61689de98e877f11f42f6a270b64d1973463 | f55cd6243762d1e802b310418f254fa2931e71a4ce6c7559df5c78ae674376c8 |
+
+Reproduce from `validation/`: put the two files in `../enrichment/raw/` (the second as `madin_condensed_species.csv`), run the Python script, then bundle `enrichment/libraries_check.ts` with esbuild into `build/` and start it with node.

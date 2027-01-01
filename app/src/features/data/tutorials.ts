@@ -1,5 +1,6 @@
 // The simulated datasets, each built to demonstrate one part of MADAME. No React here: shared links open them too.
 import type { TabId } from '../../app/navigation';
+import type { Incoming } from '../../app/workspace/types';
 import { exampleDataset } from '../../data/example';
 import { functionsDataset } from '../../data/functions';
 import { lowBiomassDataset } from '../../data/lowbiomass';
@@ -27,6 +28,9 @@ export const TUTORIALS: { id: TutorialId; title: string; what: string; open: Tab
   { id: 'crispr', title: 'Virome + host CRISPR arrays', what: 'Cas subtypes, spacer–virus matches as an immunity network, spacer sharing between samples, proviruses.', open: 'crispr', make: () => { const v = viromeExample(); const c = crisprExample(v); return { ...v, name: 'Example: IBD virome with host CRISPR arrays (simulated)', sequences: c.sequences, crispr: c.crispr }; } },
   { id: 'mags', title: 'Genome-resolved (MAGs)', what: 'CheckM2 quality, GTDB lineages, DRAM modules, growth rates, breadth of coverage and assembly QC.', open: 'mags', make: magsExample },
 ];
+
+/** The request that opens a tutorial; without `tab` the page stays. */
+export const openTutorial = (id: TutorialId, tab?: TabId): Incoming => ({ name: TUTORIALS.find((t) => t.id === id)!.title, tab, elsewhere: { kind: 'example', example: id }, loading: 'Opening the tutorial…', get: () => ({ dataset: tutorialDataset(id) }) });
 
 export function tutorialDataset(id: TutorialId): Dataset {
   const tutorial = TUTORIALS.find((t) => t.id === id);

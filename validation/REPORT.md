@@ -2,7 +2,7 @@
 
 Generated 2026-12-31 by `make_report.R` from the files in `results/`. Reproduce everything with `./run_all.sh`.
 
-MADAME runs four differential-abundance methods in the browser. Two are textbook tests; two ("ALDEx2-like", "LinDA-like") re-implement published R packages in JavaScript. This report compares each browser method with its reference R implementation on the same count tables, using the same code that runs in the app (`app/src/lib/da.ts`).
+MADAME runs four differential-abundance methods in the browser. Two are textbook tests; two ("ALDEx2-like", "LinDA-like") re-implement published R packages in JavaScript. This report compares each browser method with its reference R implementation on the same count tables, using the same code that runs in the app (`app/src/lib/methods/da.ts`).
 
 Reference software: R version 4.6.2 (2026-10-29); ALDEx2 1.44.0; MicrobiomeStat 1.4; ANCOMBC 2.14.0; modeest 2.5.0.
 

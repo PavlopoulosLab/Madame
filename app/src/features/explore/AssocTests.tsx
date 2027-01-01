@@ -2,11 +2,13 @@
 // and MiRKAT (Zhao et al. 2015, AJHG 96:797; MiRKAT::MiRKAT, method = "permutation", omnibus = "permutation") for a
 // binary or numeric outcome adjusted for covariates, with one kernel per distance and the min-p omnibus over kernels.
 // The distance matrices are built in the worker (lib/stats/assoc assocTests), only for the samples the tests use.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { DISTANCES, type Distance } from '../../lib/stats/diversity';
 import { PHYLO_DISTANCES } from '../../lib/stats/phylo';
 import type { DistSource } from '../../lib/stats/assoc';
+import { kindOfValues, termOf } from '../../lib/core/design';
 import { isMissing } from '../../lib/core/missing';
 import { buildDesign, fieldType } from '../../lib/stats/lm';
 import { download, toTsv } from '../../lib/io/export';
@@ -14,18 +16,20 @@ import { idOf, useTask } from '../../workers/useTask';
 import { unadjusted } from './diversityControls';
 import { Hint, About, Empty, Figure, Seg, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, RunButton, PHONE_W, phoneName, useNarrow } from '../../ui';
 
-const PHYLO = new Set<string>(PHYLO_DISTANCES);
+const PHYLO = new Set<string>(PHYLO_DISTANCES), PERMS = [199, 999, 4999, 9999];
 
 export default function AssocTests({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, ds, st, levels, groups } = ctx;
-  const [outcome, setOutcome] = useState<'group' | 'numeric'>('group');
-  const [numField, setNumField] = useState('');
-  const [covs, setCovs] = useState<string[] | null>(null); // null = the covariates of the design formula, if it is on
-  const [dists, setDists] = useState<Distance[] | null>(null); // null = Bray–Curtis, Jaccard, Aitchison (UniFrac on request: slower)
-  const [perms, setPerms] = useState(999);
-  const [scope, setScope] = useState<'ab' | 'all'>('ab');
-  const [boxD, setBoxD] = useState<Distance | ''>('');
+  const [outcome, setOutcome] = useKept<'group' | 'numeric'>('association outcome', 'group', (v) => ['group', 'numeric'].includes(v));
+  const [numField, setNumField] = useKept('association field', '');
+  // null = the covariates of the design formula, if it is on
+  const [covs, setCovs] = useKept<string[] | null>('association covariates', null, (v) => v === null || (Array.isArray(v) && v.every((f) => ds.metaFields.includes(f))));
+  // null = Bray–Curtis, Jaccard, Aitchison (UniFrac on request: slower)
+  const [dists, setDists] = useKept<Distance[] | null>('association distances', null, (v) => v === null || Array.isArray(v));
+  const [perms, setPerms] = useKept('association permutations', 999, (v) => PERMS.includes(v));
+  const [scope, setScope] = useKept<'ab' | 'all'>('association scope', 'ab', (v) => ['ab', 'all'].includes(v));
+  const [boxD, setBoxD] = useKept<Distance | ''>('view association distance', '');
   const val = (j: number, f: string) => ds.metadata[proc.samples[j]]?.[f];
   const numFields = useMemo(() => ds.metaFields.filter((f) => fieldType(proc.samples.map((s) => ds.metadata[s]?.[f] ?? '')) === 'numeric'), [ds, proc]);
   const nf = numFields.includes(numField) ? numField : numFields[0] ?? '';
@@ -36,10 +40,11 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
     if (f === outField) return false;
     const v = proc.samples.map((s) => ds.metadata[s]?.[f]).filter((x) => !isMissing(x));
     const u = new Set(v).size;
-    return u >= 2 && (fieldType(v as string[]) === 'numeric' || u < v.length);
+    return u >= 2 && (kindOfValues(f, v as string[]) === 'number' || u < v.length);
   }), [ds, proc, outField]);
   const covSel = (covs ?? (ctx.design && st.design?.covariates) ?? []).filter((c) => covOpts.includes(c));
-  const dSel = (dists ?? DISTANCES).filter((d) => ctx.div.distances.includes(d));
+  const offered = (l: readonly Distance[]) => l.filter((d) => ctx.div.distances.includes(d));
+  const dSel = offered(!dists || (dists.length && !offered(dists).length) ? DISTANCES : dists); // the usual ones when the tree of the chosen ones is gone
 
   // MiRKAT input: outcome, then drop samples with a missing covariate; covariates dummy-coded as in the design formula
   const mk = useMemo(() => {
@@ -49,8 +54,8 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
     const n0 = idx.length;
     if (!covSel.length || !idx.length) return { idx, y, X: null as number[][] | null, n0, dropped: 0, err: '' };
     try {
-      const type = (f: string) => fieldType(idx.map((j) => val(j, f) ?? ''));
-      const d = buildDesign(idx.map((j) => proc.samples[j]), ds.metadata, { main: { name: covSel[0], type: type(covSel[0]) }, covariates: covSel.slice(1).map((c) => ({ name: c, type: type(c) })), standardise: false });
+      const term = (f: string) => termOf(f, idx.map((j) => val(j, f) ?? ''));
+      const d = buildDesign(idx.map((j) => proc.samples[j]), ds.metadata, { main: term(covSel[0]), covariates: covSel.slice(1).map(term), standardise: false });
       return { idx: d.samples.map((r) => idx[r]), y: d.samples.map((r) => y[r]), X: d.X.map((r) => r.slice(1)), n0, dropped: d.dropped, err: '' };
     } catch (e) { return { idx: [], y: [], X: null, n0, dropped: 0, err: (e as Error).message }; }
   }, [outcome, hasAB, ctx.idxA, ctx.idxB, nf, proc, ds, covSel.join('\u0001')]);
@@ -132,7 +137,7 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
           <Seg value={outcome} options={[{ value: 'group', label: hasAB ? `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` : 'Groups' }, { value: 'numeric', label: 'Numeric field' }]} onChange={setOutcome} />
           {outcome === 'numeric' && (numFields.length ? <select value={nf} onChange={(e) => setNumField(e.target.value)} aria-label="Numeric outcome">{numFields.map((f) => <option key={f} value={f}>{f}</option>)}</select> : <span className="small muted">The metadata have no numeric field.</span>)}
           {realLv.length > 2 && hasAB && <Seg value={scope} options={[{ value: 'ab', label: 'ANOSIM: 2 groups' }, { value: 'all', label: 'ANOSIM: all groups' }]} onChange={setScope} />}
-          <select value={perms} onChange={(e) => setPerms(+e.target.value)} aria-label="Permutations">{[199, 999, 4999, 9999].map((v) => <option key={v} value={v}>{v} permutations</option>)}</select>
+          <select value={perms} onChange={(e) => setPerms(+e.target.value)} aria-label="Permutations">{PERMS.map((v) => <option key={v} value={v}>{v} permutations</option>)}</select>
         </>}
         onCsv={an || mr ? csv : undefined}>
         <div className="fields">
@@ -204,7 +209,7 @@ export default function AssocTests({ ctx }: { ctx: Ctx }) {
             <div className="scroll" style={{ marginTop: 16 }}><table className="data">
               <thead><tr><th>Distance</th><th>ANOSIM R</th><th>ANOSIM p</th><th title="Kernel R²: squared correlation between the kernel and the outcome similarity (no covariates)">MiRKAT kernel R²</th><th>MiRKAT p</th></tr></thead>
               <tbody>
-                {rows.map((r) => <tr key={r.d}><td>{r.d}{r.m && r.m.negEigen > 0 ? <span className="muted" title={`${r.m.negEigen} negative eigenvalues (${(r.m.negShare * 100).toFixed(1)}% of the total) set to 0 to make a valid kernel`}> *</span> : null}</td>
+                {rows.map((r) => <tr key={r.d}><td>{r.d}{r.m && r.m.negEigen > 0 ? <span className="muted" title={`${r.m.negEigen} negative ${r.m.negEigen === 1 ? 'eigenvalue' : 'eigenvalues'} (${(r.m.negShare * 100).toFixed(1)}% of the total) set to 0 to make a valid kernel`}> *</span> : null}</td>
                   <td>{num(r.a?.R, 3)}</td><td style={{ fontWeight: (r.a?.p ?? 1) < 0.05 ? 700 : 400 }}>{pTxt(r.a?.p)}</td>
                   <td>{num(r.m?.R2, 4)}</td><td style={{ fontWeight: (r.m?.p ?? 1) < 0.05 ? 700 : 400 }}>{pTxt(r.m?.p)}</td></tr>)}
                 {mr && mr.kernels.length > 1 && <tr><td><b>Omnibus (all kernels)</b></td><td /><td /><td /><td style={{ fontWeight: mr.omnibusP < 0.05 ? 700 : 400 }}>{pTxt(mr.omnibusP)}</td></tr>}

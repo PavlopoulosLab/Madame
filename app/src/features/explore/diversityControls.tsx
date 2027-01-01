@@ -7,8 +7,9 @@ import { ALPHA_METRICS, alphaDiversity, type AlphaMetric, type Distance } from '
 
 /** Beside a test of the groups alone, while a design formula with other variables is on */
 export function unadjusted(ctx: Ctx): string {
-  const others = ctx.design?.d.terms.map((t) => t.name).filter((f) => f !== ctx.st.groupField) ?? [];
-  return others.length ? ` Not adjusted for ${others.join(', ')}.` : '';
+  const main = ctx.contrast.numeric ? ctx.st.design?.main : undefined;
+  const others = ctx.design?.d.terms.map((t) => t.name).filter((f) => f !== ctx.st.groupField && f !== main) ?? [];
+  return (main ? ` This compares the groups, not the change with ${main} of your design formula.` : '') + (others.length ? ` Not adjusted for ${others.join(', ')}.` : '');
 }
 
 // A new distance replaces the figure by a status line and then by the new figure, and each brings its own picker.

@@ -1,8 +1,8 @@
 // The read depth of the compared groups is always shown for read counts, and a difference that goes along with them is a point to read.
-import { readFileSync } from 'node:fs';
+import { example } from '../src/test/examples';
 import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
 
-const twins = JSON.parse(readFileSync('public/examples/twins.json', 'utf8'));
+const twins = example('twins');
 const lean = { groupField: 'phenotype', groupA: 'Lean', groupB: 'Obese', rank: 'Genus', minDepth: 900, minPrevalence: 0.1 };
 const open = (settings: object) => ({ madame: 'session', version: 1, created: '2026-01-01T00:00:00.000Z', tab: 'check', dataset: twins, settings: { ...lean, ...settings } });
 const heading = { name: 'Read depth of the groups' };
@@ -26,7 +26,7 @@ for (const width of [390, 1280]) test(`lean and obese twins: depth goes along wi
 
 test('a long group name leaves the numbers in view on a phone', async ({ page }) => {
   const long = 'Patients with a long history of inflammatory bowel disease';
-  const metadata = Object.fromEntries(Object.entries<{ phenotype: string }>(twins.metadata).map(([s, m]) => [s, { phenotype: m.phenotype === 'Lean' ? long : m.phenotype }]));
+  const metadata = Object.fromEntries(Object.entries(twins.metadata).map(([s, m]) => [s, { phenotype: m.phenotype === 'Lean' ? long : m.phenotype }]));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#data');
   await openSession(page, { ...open({ groupA: long }), dataset: { ...twins, metadata } });

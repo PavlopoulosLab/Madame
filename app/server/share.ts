@@ -1,5 +1,6 @@
 // Opt-in snapshot links: the parsed dataset + analysis state, stored as JSON on disk under an unguessable ID.
-// Only the SHA-256 of the delete token is stored. Snapshots expire (MADAME_SHARE_DAYS, default 30).
+// Only for data of the user: what was retrieved from a repository or a published study is refused, so that MADAME neither
+// stores nor passes on data of others. Only the SHA-256 of the delete token is stored. Snapshots expire (MADAME_SHARE_DAYS, default 30).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -33,7 +34,7 @@ async function storageUsed(): Promise<{ files: number; bytes: number }> {
 const ID_RE = /^[A-Za-z0-9_-]{24}$/; // 18 random bytes = 144 bits
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const file = (id: string) => join(SHARE_DIR, `${id}.json`);
-const tooBig = (bytes: number) => new ApiError(413, `Snapshot is ${(bytes / 1048576).toFixed(1)} MB; the limit is ${SHARE_MAX_BYTES / 1048576} MB. Use a settings link instead.`);
+export const shareTooBig = () => new ApiError(413, `The snapshot is larger than ${SHARE_MAX_BYTES / 1048576} MB, the limit of this server. Use a settings link instead.`);
 
 // A stored file is {header fields…,"payload":{"dataset":…,"state":…}}. The header is short and comes first, so a snapshot
 // is opened, deleted or expired without reading its data into memory.
@@ -52,20 +53,24 @@ async function readHeader(path: string): Promise<{ header: Header; dataStart: nu
   } finally { await f.close(); }
 }
 
+const RETRIEVED = ['mgnify', 'curated', 'public'];
+/** Whether a dataset, as its own record or the state beside it says, was retrieved and is not the user's own. */
+const isRetrieved = (ds: any, state: any) => !!ds.provenance || RETRIEVED.includes(ds.ref?.kind) || RETRIEVED.includes(state.dataset?.kind);
+
 /** In turn also because simultaneous uploads must not pass the storage check together. */
 export const createShare = (body: Buffer, ip: string) => storeInTurn(() => store(body, ip));
 
 async function store(body: Buffer, ip: string) {
   if (!SHARE_ENABLED) throw new ApiError(503, 'Snapshot links are disabled on this server; use a settings link instead.');
-  if (body.length > SHARE_MAX_BYTES) throw tooBig(body.length);
   const j = parseJson(body, 'Body must be JSON {dataset, state}.');
   const ds = j?.dataset;
   if (!ds || !Array.isArray(ds.samples) || !Array.isArray(ds.features) || !Array.isArray(ds.counts) || typeof ds.taxonomy !== 'object')
     throw new ApiError(422, 'dataset must have samples, features, counts and taxonomy.');
   if (!j.state || j.state.v !== 1) throw new ApiError(422, 'state must be a MADAME share state (v: 1).');
+  if (isRetrieved(ds, j.state)) throw new ApiError(422, 'These data come from a public repository or a published study. MADAME does not store or pass on such data. Share a settings link, which loads them again from their source, or a session file.');
   // checked again as it will be stored: 1e20 is written back as 100000000000000000000
   const payload = Buffer.from(JSON.stringify({ dataset: ds, state: j.state }));
-  if (payload.length > SHARE_MAX_BYTES) throw tooBig(payload.length);
+  if (payload.length > SHARE_MAX_BYTES) throw shareTooBig();
 
   const id = randomBytes(18).toString('base64url');
   const deleteToken = randomBytes(24).toString('base64url');

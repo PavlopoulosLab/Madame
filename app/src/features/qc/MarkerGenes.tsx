@@ -3,15 +3,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import {
-  copyNumbers, correctCopyNumbers, detectMarker, hashKeys, idKind, isOrganelle, kingdomShares, loadCopyNumberTable,
-  matchAsvs, nonTargetFeatures, parseFasta, toFasta, type MarkerSettings,
+  copyNumberRelease, copyNumbers, correctCopyNumbers, detectMarker, hashKeys, idKind, isOrganelle, kingdomShares,
+  matchAsvs, nonTargetFeatures, parseFasta, toFasta, type CopyNumberTable, type MarkerSettings,
 } from '../../lib/core/marker';
-import { parseAnyAbundance, parseTaxonomyConfidence, parseTaxonomyFile } from '../../lib/core/parse';
+import { parseTaxonomyConfidence, parseTaxonomyFile } from '../../lib/core/parse';
+import { parseAnyAbundance } from '../../lib/core/parseAny';
 import { RANKS, type Dataset } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
+import { openCopyNumbers, openedCopyNumbers, RRNDB } from '../../lib/io/referenceCopyNumbers';
 import { quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Empty, Figure, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
+import { About, Empty, Figure, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton, shade } from '../../ui';
+import { FormatPreview } from '../data/FormatPreview';
 
 const MARKER_TEXT: Record<string, string> = {
   '16S': '16S rRNA gene of bacteria and archaea',
@@ -20,6 +23,9 @@ const MARKER_TEXT: Record<string, string> = {
   unknown: 'Marker gene not recognised',
 };
 const reads = (row: number[]) => row.reduce((a, b) => a + b, 0);
+const features = (n: number) => `${n.toLocaleString('en-US')} feature${n === 1 ? '' : 's'}`;
+/** Sequences of the features in the table; an attached FASTA file can hold more. */
+const sequencesOf = (ds: Dataset): string[] => (ds.sequences ? ds.features.flatMap((f) => ds.sequences![f] ?? []) : []);
 
 export default function MarkerGenes({ ctx }: { ctx: Ctx }) {
   const { dsAll, st, setSt } = ctx;
@@ -31,15 +37,15 @@ export default function MarkerGenes({ ctx }: { ctx: Ctx }) {
   if (dsAll.kind === 'functions' || dsAll.kind === 'virome' || dsAll.mags) {
     return <section className="card"><h2>Not a marker-gene table</h2><Empty text={`The loaded data are ${dsAll.kind === 'functions' ? 'functional profiles' : dsAll.kind === 'virome' ? 'a virome' : 'genomes (MAGs)'}. This page needs a 16S, 18S or ITS table from QIIME 2, DADA2 or a BIOM file.`}><button className="btn primary" onClick={() => ctx.goto('data')}>Load another table</button></Empty></section>;
   }
-  const nSeq = dsAll.sequences ? Object.keys(dsAll.sequences).length : 0;
-  const colour = (s: (typeof shares)[number], i: number) => (s.kingdom === 'Unassigned' ? 'var(--line-strong)' : TAXON_COLORS[i % TAXON_COLORS.length]);
+  const nSeq = sequencesOf(dsAll).length;
+  const colour = (s: (typeof shares)[number], i: number) => (s.kingdom === 'Unassigned' ? 'var(--line-strong)' : shade(TAXON_COLORS, i));
   return (
     <>
       <section className="card">
         <h2>{MARKER_TEXT[marker]}</h2>
-        <p className="lede">Share of the reads per kingdom, for {dsAll.features.length.toLocaleString('en-US')} {idKind(dsAll) === 'md5' ? 'ASVs (named by QIIME 2 MD5)' : 'features'} {dsAll.taxConfidence ? 'with' : 'without'} classification confidence and {nSeq ? `with ${nSeq.toLocaleString("en-US")} sequences` : "without sequences"}. The choices on this page act on every page and are written into the methods text.</p>
+        <p className="lede">Share of the reads per kingdom, for {idKind(dsAll) === 'md5' ? `${dsAll.features.length.toLocaleString('en-US')} ASV${dsAll.features.length === 1 ? '' : 's'} (named by QIIME 2 MD5)` : features(dsAll.features.length)} {dsAll.taxConfidence ? 'with' : 'without'} classification confidence and {nSeq === dsAll.features.length ? 'with sequences' : nSeq ? `with a sequence for ${nSeq.toLocaleString('en-US')} of them` : 'without sequences'}. The choices on this page act on every page and are written into the methods text.</p>
         <div className="kbar" role="img" aria-label={'Reads per kingdom: ' + shares.map((s) => `${s.kingdom} ${fmtPct(s.reads / total)}`).join(', ')}>{shares.map((s, i) => <i key={s.kingdom} style={{ width: `${(s.reads / total) * 100}%`, background: colour(s, i) }}
-          onMouseMove={(e) => showTip(e, `<b>${esc(s.kingdom)}</b><br>${fmtPct(s.reads / total)} of reads<br>${s.features} features`)} onMouseLeave={hideTip} />)}</div>
+          onMouseMove={(e) => showTip(e, `<b>${esc(s.kingdom)}</b><br>${fmtPct(s.reads / total)} of reads<br>${features(s.features)}`)} onMouseLeave={hideTip} />)}</div>
         <div className="legend">{shares.slice(0, 8).map((s, i) => <span key={s.kingdom}><i style={{ background: colour(s, i) }} />{s.kingdom} {fmtPct(s.reads / total)}</span>)}</div>
       </section>
       {(marker === 'ITS' || marker === '18S') && <EukGuide ctx={ctx} marker={marker} />}
@@ -58,7 +64,7 @@ function EukGuide({ ctx, marker }: { ctx: Ctx; marker: 'ITS' | '18S' }) {
     const sums = dsAll.counts.map(reads), tot = reads(sums) || 1;
     const unid = (r: number) => dsAll.features.reduce((s, f, i) => { const v = dsAll.taxonomy[f]?.[r] ?? ''; return s + (!v || /unidentified|unclassified|incertae|(^|\s)sp\.?$/i.test(v) ? sums[i] : 0); }, 0) / tot;
     const sh = dsAll.features.filter((f) => /SH\d{6,}\.\d+FU/i.test(f + ' ' + (dsAll.taxonomy[f] ?? []).join(' '))).length;
-    const lens = dsAll.sequences ? Object.values(dsAll.sequences).map((x) => x.length).sort((a, b) => a - b) : [];
+    const lens = sequencesOf(dsAll).map((x) => x.length).sort((a, b) => a - b);
     const q = (p: number) => Math.round(quantile(lens, p));
     return { phylum: unid(1), genus: unid(5), species: unid(6), sh, lens: lens.length ? { min: lens[0], med: q(0.5), max: lens[lens.length - 1], p5: q(0.05), p95: q(0.95) } : null };
   }, [dsAll]);
@@ -122,7 +128,7 @@ function NonTarget({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType<t
       <p className="lede">Primers also amplify chloroplasts and mitochondria, and some features stay unassigned. It is standard to remove them before diversity and differential abundance.</p>
       {listed.map((r) => <label className="check-row" key={r.key}>
         <input type="checkbox" checked={!!ms[r.key]} onChange={(e) => set({ [r.key]: e.target.checked })} />
-        <span>Remove {r.name} ({sums.kinds[r.kind].f} features, {fmtPct(sums.kinds[r.kind].r / sums.tot)} of reads)<br /><span className="small muted">{r.hint}</span></span>
+        <span>Remove {r.name} ({features(sums.kinds[r.kind].f)}, {fmtPct(sums.kinds[r.kind].r / sums.tot)} of reads)<br /><span className="small muted">{r.hint}</span></span>
       </label>)}
       {absent.length > 0 && <p className="small muted">{listed.length ? 'Not found' : 'Looked for'}: {absent.join(', ')}.</p>}
       {top.length > 0 && <>
@@ -160,13 +166,13 @@ function Confidence({ ctx, ms, set }: PanelProps) {
   const thr = ms.minConfidence ?? 0;
   const below = conf ? dsAll.features.filter((f) => conf[f] !== undefined && conf[f] < thr).length : 0;
   const W = narrow ? PHONE_W : 560, H = 210, m = { l: 10, r: 10, t: 18, b: 40 };
-  const file = <FileButton kind="taxonomy" className={'btn' + (conf ? '' : ' primary')} onFiles={([f]) => upload(f)}>{conf ? 'Replace taxonomy.tsv' : 'Add taxonomy.tsv'}</FileButton>;
+  const file = <FileButton kind="taxonomy" hint={<FormatPreview place="confidence" />} className={'btn' + (conf ? '' : ' primary')} onFiles={([f]) => upload(f)}>{conf ? 'Replace taxonomy.tsv' : 'Add taxonomy.tsv'}</FileButton>;
   return (
     <section className="card">
       {!conf || !hist ? <>
         <h2>How sure is the classification?</h2>
         <Empty text="These data have no confidence values. The QIIME 2 file taxonomy.tsv has them (columns Feature ID, Taxon and Confidence).">{file}</Empty>
-      </> : <Figure title={thr ? `${below} features are reported one rank higher` : 'How sure is the classification?'} name="classification_confidence" subtitle="Confidence of the deepest rank of each feature. Below the minimum, that rank is dropped."
+      </> : <Figure title={thr ? `${features(below)} ${below === 1 ? 'is' : 'are'} reported one rank higher` : 'How sure is the classification?'} name="classification_confidence" subtitle="Confidence of the deepest rank of each feature. Below the minimum, that rank is dropped."
         tools={<select aria-label="Minimum confidence" value={thr} onChange={(e) => set({ minConfidence: +e.target.value })}>{[0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95].map((v) => <option key={v} value={v}>{v === 0 ? 'Any confidence' : `Confidence of at least ${v}`}</option>)}</select>}
         onCsv={() => download('classification_confidence.tsv', toTsv(['feature', 'confidence'], dsAll.features.filter((f) => conf[f] !== undefined).map((f) => [f, conf[f]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label="Histogram of classification confidence">
@@ -198,11 +204,15 @@ function CopyNumbers({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType
   const ready = !!dsAll.copyNumbers;
   // the button makes way for the chart: the keyboard focus moves to the checkbox that takes its place
   useEffect(() => { if (ready && asked.current) { asked.current = false; box.current?.focus(); } }, [ready]);
-  const lookup = async () => {
+  const opened = openedCopyNumbers();
+  const correct = ({ release, sha256, table }: CopyNumberTable) => {
     asked.current = true;
+    ctx.patchDataset({ ...dsAll, copyNumbers: copyNumbers(dsAll, { release, table }), copyNumberTable: { release, sha256 } });
+    set({ copyNumber: true });
+  };
+  const open = async (f: File) => {
     setBusy(true); setErr('');
-    try { const t = await loadCopyNumberTable(); ctx.patchDataset({ ...dsAll, copyNumbers: copyNumbers(dsAll, t) }); set({ copyNumber: true }); }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { correct(await openCopyNumbers(f)); } catch (e) { setErr(fileMessage(f, e)); } finally { setBusy(false); }
   };
   const cn = dsAll.copyNumbers;
   const rankIdx = Math.min(5, RANKS.indexOf(ctx.st.rank));
@@ -237,16 +247,26 @@ function CopyNumbers({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType
   const x = lin(0, mx, x0, W - (narrow ? 34 : 60));
   const known = marker !== 'unknown' || dsAll.features.some((f) => /bacteria|archaea/i.test(dsAll.taxonomy[f]?.[0] ?? ''));
   const caveat = <p className="small muted">The correction is approximate, above all for poorly characterised clades (Louca et al. 2018). Report results with and without it.</p>;
+  const file = (label: string, className: string) => <FileButton kind="copynumbers" hint={<FormatPreview place="copynumbers" />} className={className} disabled={busy} onFiles={([f]) => open(f)}>{busy ? 'Reading the table' : label}</FileButton>;
   return (
     <section className="card">
       {!cn || !effect ? <>
         <h2>Correct for 16S copy number</h2>
         <p className="lede">Genomes carry 1 to 15 copies of the 16S gene, so taxa with many copies (for example Enterobacteriaceae and Clostridia) look more abundant than they are.</p>
-        <div className="row"><button className="btn primary" disabled={busy || !known} onClick={lookup}>{busy ? 'Looking up' : 'Look up copy numbers and correct'}</button></div>
-        {!known && <p className="small muted">The taxonomy names no bacteria or archaea, so there is nothing to look up.</p>}
+        {!known ? <p className="small muted">The taxonomy names no bacteria or archaea, so there is nothing to look up.</p> : <>
+          <p>The copy numbers are in a table of rrnDB (University of Michigan). No licence says that MADAME may pass it on, so you download it there and open it here.</p>
+          <ol>
+            <li>Open <a href={RRNDB.page} target="_blank" rel="noreferrer">the downloads of rrnDB</a> and save <b style={{ overflowWrap: 'anywhere' }}>{RRNDB.file}</b> ({RRNDB.size}), or the same table of a later release.</li>
+            <li>Choose the file here, as .zip or unpacked as .tsv. It is read in your browser and not sent anywhere.</li>
+          </ol>
+          <div className="row">
+            {opened && <button className="btn primary" onClick={() => correct(opened)}>Correct with rrnDB {opened.release}</button>}
+            {file(opened ? 'Open another table' : 'Open the table and correct', opened ? 'btn' : 'btn primary')}
+          </div>
+        </>}
         {caveat}
       </> : (
-        <Figure title={ms.copyNumber ? 'Abundances are corrected for 16S copy number' : 'What a copy-number correction would change'} name="copy_number_effect" subtitle={`Share of all reads at ${ctx.st.rank.toLowerCase()} level, before and after the correction. The number is the mean copy number.`}
+        <Figure title={ms.copyNumber ? 'Abundances are corrected for 16S copy number' : 'What a copy-number correction would change'} name="copy_number_effect" subtitle={`Share of all reads at ${RANKS[rankIdx].toLowerCase()} level, before and after the correction. The number is the mean copy number.`}
           tools={<label className="check-row"><input ref={box} type="checkbox" checked={!!ms.copyNumber} onChange={(e) => set({ copyNumber: e.target.checked })} /><span>Correct abundances for 16S copy number</span></label>}
           onCsv={() => download('copy_numbers.tsv', toTsv(['feature', 'copy_number', 'matched_rank', 'matched_name'], dsAll.features.map((f) => [f, cn[f].cn, cn[f].rank, cn[f].name])))}>
           <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label="Relative abundance before and after copy-number correction">
@@ -262,12 +282,13 @@ function CopyNumbers({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType
           </svg>
           <div className="legend"><span><i style={{ background: 'var(--line-strong)' }} />before</span><span><i style={{ background: 'var(--teal)' }} />after</span></div>
           {caveat}
+          <div className="row"><span className="small muted">Copy numbers of rrnDB {copyNumberRelease(dsAll)}.</span>{file('Use another release', 'btn small')}</div>
         </Figure>
       )}
       {err && <p className="note" role="alert">{err}</p>}
       <About>
         <p>Reads are divided by the copy number of the lowest matching rank, which estimates the proportion of cells.{effect && ` Here ${effect.genus} of ${dsAll.features.length} features match at genus level and ${effect.matched} at genus to phylum level. The rest use the bacterial or archaeal mean.`}</p>
-        <p>Copy numbers: rrnDB 5.10 pan-taxa means (Stoddard et al. 2015, NAR), NCBI taxonomy. Old phylum names (Firmicutes, Bacteroidetes and others) are mapped to the new ones.</p>
+        <p>Copy numbers: pan-taxa means of rrnDB{cn && ` ${copyNumberRelease(dsAll)}`} (Stoddard et al. 2015, NAR), NCBI taxonomy. Old phylum names (Firmicutes, Bacteroidetes and others) are mapped to the new ones.</p>
       </About>
     </section>
   );
@@ -292,7 +313,7 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
     try { const other: Dataset = parseAnyAbundance(await readFile(f, 'table'), f.name); setMatch({ ...matchAsvs(dsAll, other), name: f.name }); }
     catch (e) { setErr(fileMessage(f, e)); }
   };
-  const nSeq = dsAll.sequences ? dsAll.features.filter((x) => dsAll.sequences![x]).length : 0;
+  const nSeq = sequencesOf(dsAll).length;
   return (
     <section className="card">
       <h2>{match ? `${match.shared.toLocaleString('en-US')} ASVs shared with ${trunc(match.name, 30)}` : 'Compare ASVs with another study'}</h2>
@@ -304,15 +325,15 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
           <div className="stat"><b>{fmtPct(match.fracB)}</b><span>of the reads there</span></div>
         </div>
         <div className="scroll">
-          <table className="data"><thead><tr><th>ASV</th><th>Taxonomy</th><th>Share here</th><th>Share there</th></tr></thead>
+          <table className="data" {...(match.rows.length > 200 ? { 'data-nosort': true } : {})}><thead><tr><th>ASV</th><th>Taxonomy</th><th>Share here</th><th>Share there</th></tr></thead>
             <tbody>{match.rows.slice(0, 200).map((r) => <tr key={r.id}><td><code>{trunc(r.id, 13)}</code></td><td>{r.taxonomy}</td><td>{fmtPct(r.a)}</td><td>{fmtPct(r.b)}</td></tr>)}</tbody></table>
         </div>
         {match.rows.length > 200 && <p className="small muted">The first 200 of {match.rows.length.toLocaleString('en-US')} shared ASVs are listed.</p>}
       </>)}
       <div className="row">
-        <FileButton kind="table" className={'btn' + (match ? '' : ' primary')} onFiles={([f]) => compare(f)}>{match ? 'Choose another table' : 'Choose the other table'}</FileButton>
+        <FileButton kind="table" hint={<FormatPreview place="asvs" />} className={'btn' + (match ? '' : ' primary')} onFiles={([f]) => compare(f)}>{match ? 'Choose another table' : 'Choose the other table'}</FileButton>
         {match && match.shared > 0 && <button className="btn" onClick={() => download('shared_asvs.tsv', toTsv(['asv', 'taxonomy', 'share_here', 'share_there'], match.rows.map((r) => [r.id, r.taxonomy, r.a, r.b])))}>Download shared ASVs (TSV)</button>}
-        <FileButton kind="fasta" onFiles={([f]) => attach(f)}>Attach sequences (FASTA)</FileButton>
+        <FileButton kind="fasta" hint={<FormatPreview place="fasta" />} onFiles={([f]) => attach(f)}>Attach sequences (FASTA)</FileButton>
         {nSeq > 0 && <button className="btn" onClick={() => download('dna-sequences.fasta', toFasta(dsAll.sequences ?? {}, ctx.ds.features))}>Download sequences of kept features</button>}
       </div>
       {err && <p className="note" role="alert">{err}</p>}

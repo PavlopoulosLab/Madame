@@ -22,8 +22,9 @@ for (nm in names(cases)) {
   av <- anova(bd)
   set.seed(1); pt <- permutest(bd, permutations = 999, pairwise = nlevels(grp) > 2)
   set.seed(2); pt2 <- permutest(bd, permutations = 99999)
+  # numbers for the smokers: the names of their samples are not part of this repository
   out[[nm]] <- list(
-    samples = colnames(X), group = as.character(grp), levels = levels(grp),
+    samples = if (nm == "smokers") paste0("person", seq_len(ncol(X))) else colnames(X), group = as.character(grp), levels = levels(grp),
     distances = unname(bd$distances), group_distances = unname(bd$group.distances),
     eig = unname(bd$eig), n_neg = sum(bd$eig < 0),
     F = av$`F value`[1], df1 = av$Df[1], df2 = av$Df[2], p_param = av$`Pr(>F)`[1],

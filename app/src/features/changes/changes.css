@@ -1,0 +1,10 @@
+.slope { cursor: pointer; outline: none; }
+.slope-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.slope-name { fill: transparent; }
+.slope:is(:hover, :focus-visible) .slope-line { stroke-width: 4; opacity: 1; }
+.slope:is(:hover, :focus-visible) .slope-name { fill: var(--teal-soft); }
+.slope:focus-visible .slope-name { stroke: var(--teal); stroke-width: 1.5; }
+.changes-apart .taglist { max-height: 200px; margin: 4px 0 10px; overflow: auto; }
+.changes-apart .chip { text-align: left; overflow-wrap: anywhere; }
+.changes-counts { display: flex; flex-wrap: wrap; gap: 2px 26px; margin: 10px 0 14px; font-size: 14.5px; }
+.changes-counts b { font-size: 18px; font-variant-numeric: tabular-nums; }

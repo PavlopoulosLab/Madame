@@ -1,18 +1,19 @@
 import { useTask, idOf } from '../../workers/useTask';
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, type MouseEvent } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import type { AlphaMetric, Distance } from '../../lib/stats/diversity';
 import { useMatrix } from '../../app/useMatrix';
 import { MatrixStatus, DistancePick, depthNote, useAlpha } from '../explore/diversityControls';
-import {
+import { SEVERAL_GROUPS,
   controlLimits, detectLongitudinal, distanceToBaseline, firstDistances, groupMeans, metricSeries, structure, taxonDynamics,
   type LongSpec, type LongStructure, type TimePoint,
 } from '../../lib/methods/longitudinal';
 import { fieldTypes } from '../../lib/core/design';
 import { isMissing } from '../../lib/core/missing';
 import { mean } from '../../lib/stats/stats';
-import { tutorialDataset } from '../data/tutorials';
+import { openTutorial } from '../data/tutorials';
 import { useFocusResults } from '../integrate/AddFiles';
 import NoGroups from '../compare/NoGroups';
 import { levelName } from '../explore/names';
@@ -20,13 +21,19 @@ import { download, toTsv } from '../../lib/io/export';
 import { offered } from '../../app/postponed';
 import { Interactions, Stability, TrajectoryClusters, timeName } from './CommunityDynamics';
 import { Mark, shapeClip } from '../explore/chart';
-import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, roomFor, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
+import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, axisLabels, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims, shade } from '../../ui';
 
 export default function Longitudinal({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
   const guess = useMemo(() => detectLongitudinal(ds), [ds]);
-  const [spec, setSpec] = useState<LongSpec>({ subject: guess.subject ?? '', time: guess.time ?? '', group: guess.group ?? '', baseline: '' });
-  useEffect(() => { setSpec({ subject: guess.subject ?? '', time: guess.time ?? '', group: guess.group ?? '', baseline: '' }); }, [ds]);
+  // only what the user chose is kept; the rest, and a field that these data do not have, is the guess
+  const [own, setOwn] = useKept<Partial<LongSpec>>('longitudinal design', {}, (v) => Object.values(v).every((x) => typeof x === 'string'));
+  const choose = (patch: Partial<LongSpec>) => setOwn((old) => ({ ...old, ...patch }));
+  const spec = useMemo<LongSpec>(() => {
+    const field = (k: 'subject' | 'time' | 'group') => { const f = own[k]; return f === '' || (f && ds.metaFields.includes(f)) ? f : guess[k] ?? ''; };
+    const time = field('time');
+    return { subject: field('subject'), time, group: field('group'), baseline: own.time === time ? own.baseline ?? '' : '' };
+  }, [own, guess, ds]);
   const L = useMemo(() => (spec.subject && spec.time ? structure(ds, proc.samples, spec) : null), [ds, proc, spec]);
   const baseTime = L && spec.baseline !== '' ? L.times[L.timeLabels.indexOf(spec.baseline)] ?? null : null;
   const gcol = (g: string) => (L && L.groups.length > 1 ? isMissing(g) ? OTHER_COLOR : GROUP_COLORS[L.groups.indexOf(g) % GROUP_COLORS.length] : 'var(--teal)');
@@ -34,7 +41,7 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
   const fields = ds.metaFields;
   const ok = L && L.subjects.filter((s) => s.samples.length >= 2).length >= 2;
   useFocusResults(!!ok);
-  const example = <button className="btn" onClick={() => { ctx.loadDataset(tutorialDataset('timecourse')); ctx.goto('longitudinal'); }}>Load the time-course example</button>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('timecourse', 'longitudinal'))}>Load the time-course example</button>;
   return (
     <>
       <div className="card">
@@ -42,12 +49,14 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
         {!ok && <p className="lede">Follow each person, animal or site through time: what changed after the start, how fast it recovered, and which taxa moved.</p>}
         {!fields.length ? <NoGroups ctx={ctx} what="Following subjects over time" /> : (
           <div className="fields">
-            <Field label="Subject or individual"><select value={spec.subject} onChange={(e) => setSpec({ ...spec, subject: e.target.value })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            <Field label="Time"><select value={spec.time} onChange={(e) => setSpec({ ...spec, time: e.target.value, baseline: '' })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => setSpec({ ...spec, group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            {L && <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => setSpec({ ...spec, baseline: e.target.value })}><option value="">first of each subject</option>{L.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>}
+            <Field label="Subject or individual"><select value={spec.subject} onChange={(e) => choose({ subject: e.target.value })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+            <Field label="Time"><select value={spec.time} onChange={(e) => choose({ time: e.target.value, baseline: '' })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+            <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => choose({ group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+            {L && <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => choose({ time: spec.time, baseline: e.target.value })}><option value="">first of each subject</option>{L.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>}
           </div>
         )}
+        {ok && !L.numericTime && <p className="small">The times are not numbers. Their order is {L.timeLabels.length > 8 ? `${L.timeLabels.slice(0, 8).join(', ')}, …` : L.timeLabels.join(', ')}. If that is not right, <button type="button" className="link-btn" onClick={() => ctx.goto('metadata')}>clean up the values</button> so that they start with a number, such as “1 before”.</p>}
+        {ok && L.groups.includes(SEVERAL_GROUPS) && <p className="small">Subjects with samples in more than one group are shown as “{SEVERAL_GROUPS}”.</p>}
         {fields.length > 0 && !ok && (
           <Empty text={!spec.subject || !spec.time
             ? 'This needs two columns in your metadata: one that says who each sample comes from, and one that says when it was taken. Choose them above, or see the page with an example.'
@@ -94,7 +103,7 @@ function SamplingDesign({ L, gcol }: { L: LongStructure; gcol: (g: string) => st
         <summary>Show every sample</summary>
         <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Sampling design" style={{ maxWidth: W * 1.1, minWidth: narrow ? 0 : 600 }}>
-          {roomFor(L.times.map(x), L.timeLabels).map((k) => <text key={k} x={x(L.times[k])} y={12} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
+          {axisLabels(L.times.map(x), L.timeLabels, W).map((t) => <text key={t.k} x={t.x} y={12} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t.text}</text>)}
           {L.subjects.map((s, i) => (
             <g key={s.id}>
               <text x={m.l - 6} y={m.t + i * rh + 10} textAnchor="end" fontSize={11}>{trunc(s.id, narrow ? 12 : 16)}</text>
@@ -126,8 +135,8 @@ function TimeLines({ L, pts, gcol, yLabel, W: wide = 500, H: high = 300, refLine
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title ?? yLabel} className={narrow && !compact ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2, minWidth: compact ? 0 : undefined }}>
       {title && <text x={m.l} y={13} fontSize={12} fontWeight={700}>{trunc(title, 40)}</text>}
-      {niceTicks(lo - pad, hi + pad, compact ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{+t.toFixed(2)}</text></g>)}
-      {roomFor(L.times.map(x), L.timeLabels).map((k) => <text key={L.times[k]} x={x(L.times[k])} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
+      {niceTicks(lo - pad, hi + pad, compact ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{t}</text></g>)}
+      {axisLabels(L.times.map(x), L.timeLabels, W).map((t) => <text key={t.k} x={t.x} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t.text}</text>)}
       {!compact && <text transform={`translate(12,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}>{yLabel}</text>}
       {refLine !== undefined && <line x1={m.l} x2={W - m.r} y1={y(refLine)} y2={y(refLine)} stroke="var(--ink)" strokeOpacity={0.4} />}
       {limits && <>
@@ -158,15 +167,16 @@ function GroupLegend({ L, gcol, lines = true, marks = false }: { L: LongStructur
 
 function TaxaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string; baseTime: number | null }) {
   const { proc, selected } = ctx;
-  const [scale, setScale] = useState<'clr' | 'rel' | 'change'>('clr');
+  const [scale, setScale] = useKept<'clr' | 'rel' | 'change'>('longitudinal taxa scale', 'clr', (v) => ['clr', 'rel', 'change'].includes(v));
   const dyn = useMemo(() => taxonDynamics(proc, L, baseTime), [proc, L, baseTime]);
+  // the selected taxa of this table: one can be of another level, or left out by the filters
+  const sel = useMemo(() => proc.taxa.flatMap((t, i) => (selected.has(t) ? [i] : [])), [selected, proc]);
   const chosen = useMemo(() => {
-    const sel = proc.taxa.map((t, i) => [t, i] as const).filter(([t]) => selected.has(t)).map(([, i]) => i);
     return (sel.length ? sel : [...dyn].sort((a, b) => Math.abs(b.maxChange) - Math.abs(a.maxChange)).map((d) => d.index)).slice(0, 6);
-  }, [selected, dyn, proc]);
+  }, [sel, dyn]);
   return (
     <Figure title="Taxa over time" name={`taxa_over_time_${scale}`}
-      subtitle={<>{selected.size ? 'The first six of your selected taxa' : 'The six taxa that change most from baseline'}. To see others, <button type="button" className="link-btn" onClick={() => ctx.openSettings('selected')}>choose taxa</button>.</>}
+      subtitle={<>{sel.length > 6 ? 'The first six of your selected taxa' : sel.length ? 'Your selected taxa' : 'The taxa that change most from baseline'}. To see others, <button type="button" className="link-btn" onClick={() => ctx.openSettings('selected')}>choose taxa</button>.</>}
       tools={<Seg value={scale} options={[{ value: 'clr', label: 'CLR' }, { value: 'rel', label: 'Relative (%)' }, { value: 'change', label: 'Change from baseline (log2)' }]} onChange={setScale} />}
       onCsv={() => download('taxa_over_time.tsv', toTsv(['taxon', 'subject', 'group', 'time', 'value'], chosen.flatMap((i) => metricSeries(scale === 'rel' ? proc.rel[i].map((v) => v * 100) : proc.clr[i].map((v) => v / Math.LN2), L, scale === 'change' ? 'baseline' : 'value', baseTime).map((p) => [proc.taxa[i], p.subject, p.group, timeName(L, p.time), p.value]))))}>
       <div className="smallmult" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
@@ -182,7 +192,7 @@ function TaxaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
 }
 
 function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string }) {
-  const [choice, setMetric] = useState<AlphaMetric>('Shannon');
+  const [choice, setMetric] = useKept<AlphaMetric>('longitudinal index', 'Shannon');
   const { values: a, metrics, depth } = useAlpha(ctx);
   const metric = metrics.includes(choice) ? choice : 'Shannon';
   const pts = metricSeries(a[metric], L, 'value', null);
@@ -197,9 +207,9 @@ function AlphaOverTime({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g:
 }
 
 function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string; baseTime: number | null }) {
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [wanted, setDist] = useKept<Distance>('longitudinal distance', 'Bray–Curtis'), dist = ctx.div.distances.includes(wanted) ? wanted : 'Bray–Curtis';
   const matrix = useMatrix(ctx.div, dist);
-  const [mode, setMode] = useState<'baseline' | 'first'>('baseline');
+  const [mode, setMode] = useKept<'baseline' | 'first'>('longitudinal change', 'baseline', (v) => ['baseline', 'first'].includes(v));
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   const D = matrix.data;
   const pts = mode === 'baseline' ? distanceToBaseline(D, L, baseTime) : firstDistances(D, L);
@@ -217,10 +227,10 @@ function BetaOverTime({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructure; 
 
 function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: string) => string }) {
   const narrow = useNarrow();
-  const [dist, setDist] = useState<Distance>('Aitchison');
+  const [wanted, setDist] = useKept<Distance>('trajectories distance', 'Aitchison'), dist = ctx.div.distances.includes(wanted) ? wanted : 'Aitchison';
   const matrix = useMatrix(ctx.div, dist);
-  const [show, setShow] = useState<'subjects' | 'means'>('subjects');
-  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
+  const [show, setShow] = useKept<'subjects' | 'means'>('view trajectories show', 'subjects', (v) => ['subjects', 'means'].includes(v));
+  const [dims, setDims] = useKept<Dims>('view trajectories dims', '2d', (v) => ['2d', '3d'].includes(v)), [cover, setCover] = useKept<Cover>('view trajectories cover', 'none', (v) => ['hulls', 'fog', 'none'].includes(v)), turn = useTurn();
   const ord = useTask('ordination', () => matrix.data ? { D: matrix.data, k: 3 } : null, JSON.stringify([idOf(matrix.data), 3]), { cache: true });
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} />;
   if (!ord.data) return <><h2>Trajectories in ordination space</h2><p role="status">{ord.error || 'Computing principal coordinates…'}</p></>;
@@ -243,7 +253,7 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
   const means = (at: At) => centroids.map(({ g, path }) => { const ps = path.map((c) => ({ ...at([c.cx, c.cy, c.cz]), t: c.t })); return (
     <g key={g}>
       <path d={'M' + ps.map((p) => `${p.x},${p.y}`).join('L')} fill="none" stroke={gcol(g)} strokeWidth={3} markerEnd={`url(#arr${L.groups.indexOf(g)})`} />
-      {ps.map((p) => <g key={p.t}><circle cx={p.x} cy={p.y} r={6} fill={gcol(g)} /><text x={p.x + 8} y={p.y - 6} fontSize={11.5} fontWeight={700} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{L.numericTime ? p.t : L.timeLabels[p.t]}</text></g>)}
+      {ps.map((p) => <g key={p.t}><circle cx={p.x} cy={p.y} r={6} fill={gcol(g)} /><text x={p.x + (p.x > W / 2 ? -8 : 8)} y={p.y - 6} textAnchor={p.x > W / 2 ? 'end' : undefined} fontSize={11.5} fontWeight={700} style={{ paintOrder: 'stroke', stroke: 'var(--panel)', strokeWidth: 3 }}>{L.numericTime ? p.t : L.timeLabels[p.t]}</text></g>)}
     </g>); });
   return (
     <Figure title="Trajectories in ordination space" name={`trajectories_${dist}`}
@@ -259,8 +269,8 @@ function Trajectories({ ctx, L, gcol }: { ctx: Ctx; L: LongStructure; gcol: (g: 
       </> :
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="PCoA trajectories" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
         {markers}
-        {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{+t.toFixed(1)}</text></g>)}
-        {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{+t.toFixed(1)}</text></g>)}
+        {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 14} textAnchor="middle">{t}</text></g>)}
+        {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{t}</text></g>)}
         <text x={(m.l + W) / 2} y={H - 6} textAnchor="middle" fontSize={12}>PCo1 ({(pc.explained[0] * 100).toFixed(1)}%)</text>
         <text transform={`translate(12,${(H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>PCo2 ({(pc.explained[1] * 100).toFixed(1)}%)</text>
         <Covers kind={cover} frame={{ x0: m.l, x1: W - m.r, y0: m.t, y1: H - m.b }} sets={sets.map((s) => ({ ...s, pts: s.idx.map((j) => [x(pc.coords[j][0]), y(pc.coords[j][1])] as [number, number]) }))} />
@@ -275,7 +285,7 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
   const narrow = useNarrow();
   const { proc, st } = ctx;
   const top = useMemo(() => proc.rel.map((r, i) => [mean(r), i] as [number, number]).sort((a, b) => b[0] - a[0]).slice(0, Math.min(st.topN, 12)).map(([, i]) => i), [proc, st.topN]);
-  const taxonColor = (k: number) => TAXON_COLORS[(k + L.groups.length) % TAXON_COLORS.length]; // the first colours are those of the groups
+  const taxonColor = (k: number) => shade(TAXON_COLORS, k + L.groups.length); // the first colours are those of the groups
   const small = narrow || L.groups.length > 2; // narrow enough for a phone
   const W = small ? 340 : 500, H = small ? 240 : 300, m = { l: 40, r: 12, t: 22, b: 24 };
   const x = (k: number) => m.l + (k / Math.max(1, L.times.length - 1)) * (W - m.l - m.r);
@@ -300,7 +310,7 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
                   <path key={k} d={(d3.area<d3.SeriesPoint<number[]>>().x((_, idx) => drawn[idx].px).y0((d) => y(d[0])).y1((d) => y(d[1])).curve(d3.curveMonotoneX))(layer) ?? ''} fill={taxonColor(k)} fillOpacity={0.9}
                     onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(levelName(g))}<br>${L.timeLabels.map((t, idx) => `${esc(String(t))}: ${rows[idx] ? fmtPct(rows[idx]![k]) : 'no samples'}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
                 ))}
-                {roomFor(L.timeLabels.map((_, k) => x(k)), L.timeLabels).map((k) => <text key={k} x={x(k)} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
+                {axisLabels(L.timeLabels.map((_, k) => x(k)), L.timeLabels, W).map((t) => <text key={t.k} x={t.x} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t.text}</text>)}
               </svg>
             </div>
           );
@@ -314,7 +324,7 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
 function Dynamics({ ctx, L, baseTime, spec }: { ctx: Ctx; L: LongStructure; baseTime: number | null; spec: LongSpec }) {
   const { proc } = ctx;
   const dyn = useMemo(() => taxonDynamics(proc, L, baseTime), [proc, L, baseTime]);
-  const [sort, setSort] = useState<'change' | 'icc' | 'volatility'>('change');
+  const [sort, setSort] = useKept<'change' | 'icc' | 'volatility'>('view longitudinal sort', 'change', (v) => ['change', 'icc', 'volatility'].includes(v));
   const rows = useMemo(() => [...dyn].sort((a, b) => (sort === 'change' ? Math.abs(b.maxChange) - Math.abs(a.maxChange) : sort === 'icc' ? b.icc - a.icc : b.volatility - a.volatility)), [dyn, sort]);
   const table = useRowCap(rows, { keep: (d) => ctx.selected.has(d.taxon) });
   const meanIcc = mean(dyn.map((d) => d.icc));

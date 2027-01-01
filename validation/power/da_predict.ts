@@ -1,10 +1,12 @@
 // Step 1: MADAME's predictions for the power of single taxa. "before" is the formula used until 2026-12-31
 // (normal approximation at the fixed level alpha * share); "after" is the code now in app/src/lib/methods/power.ts.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { bhLevel, bhLevels, daPower, daSampleSize, pooledSD, qnorm } from '../../app/src/lib/methods/power';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { bhLevel, bhLevels, daPower, daSampleSize, pooledSD } from '../../app/src/lib/methods/power';
+import { qnorm } from './qnorm';
 import { mulberry32, normCdf, randNormal } from '../../app/src/lib/stats/stats';
 import { processDataset } from '../../app/src/lib/core/process';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
+import { example } from '../../app/src/test/examples';
 mkdirSync('work', { recursive: true });
 const beforePower = (sd: number, fc: number, n: number, a: number) => normCdf(Math.log(fc) / (sd * Math.sqrt(2 / n)) - qnorm(1 - a / 2));
 const beforeN = (sd: number, fc: number, a: number, t: number) => Math.max(2, Math.ceil(2 * (((qnorm(1 - a / 2) + qnorm(t)) * sd) / Math.log(fc)) ** 2));
@@ -20,7 +22,7 @@ tsv('grid_power', ['sd', 'fc', 'alpha', 'n', 'before', 'after'], g);
 tsv('grid_n', ['sd', 'fc', 'alpha', 'target', 'before', 'after'], s);
 
 // b. whole tables: spread of the taxa, number of taxa, share changed, fold change
-const ds = JSON.parse(readFileSync('../../app/public/examples/crc_zeller.json', 'utf8'));
+const ds = example('crc_zeller');
 const p = processDataset(ds, { ...defaultSettings(ds), rank: 'Genus' }), idx = (g0: string) => p.samples.flatMap((x, j) => (ds.metadata[x].Group === g0 ? [j] : []));
 const realSd = pooledSD(p.clr, idx('Control'), idx('CRC'));
 const rng = mulberry32(1);

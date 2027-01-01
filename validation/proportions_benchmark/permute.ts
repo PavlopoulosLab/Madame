@@ -1,15 +1,16 @@
 // From this folder: node permute.mjs OUT PART PARTS   null without a simulator: random group labels on the real tables of proportions.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { processDataset } from '../../app/src/lib/core/process';
 import { runDA } from '../../app/src/lib/methods/da';
 import { mulberry32 } from '../../app/src/lib/stats/stats';
 import { analyse } from './analyse';
 import { shuffled } from './simulator';
+import { example } from '../../app/src/test/examples';
 
 const [out, part, parts] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
 const RUNS = 1000;
-const load = (f: string) => JSON.parse(readFileSync(`../../app/public/examples/${f}.json`, 'utf8'));
+const load = (f: string) => example(f);
 const french = load('crc_zeller'), five = load('crc_multistudy');
 const studies = [...new Set<string>(five.samples.map((s: string) => five.metadata[s].study))].sort();
 const subset = (study: string) => { const keep = five.samples.flatMap((s: string, j: number) => (five.metadata[s].study === study ? [j] : [])); return { ...five, samples: keep.map((j: number) => five.samples[j]), counts: five.counts.map((r: number[]) => keep.map((j: number) => r[j])) }; };

@@ -1,0 +1,93 @@
+1. GlobalPatterns, 26 samples. Chao1 is a lower bound for every mixed Poisson model.
+
+sample      seen  Chao1   here           estimate       SE     95% interval   R                  estimate      SE  below Chao1
+CL3         6964   8592   Kemp 1/1          11149     1021       9576-13668   Kemp 1/1              11149    2139  
+CC1         7679   9240   Kemp 1/1          15168     5160       9886-33089   Kemp 1/1              12334    1985  
+SV1         5729   7270   Kemp 1/1          10905     2651       7739-19060   Kemp 1/1               8904    1063  
+M31Fcsw     2667   4095   Kemp 1/1          12330    10589       4362-57764   Poisson                2947      21  R
+M11Fcsw     2574   4185   Kemp 1/1          16871    28671      3760-174987   Poisson                2860      22  R
+M31Plmr     3214   4639   Chao–Bunge         7321      726        6126-9006   Poisson                3382      15  R
+M11Plmr     4134   5341   Kemp 1/1           9648     4648       5446-27316   Kemp 1/1               6388     591  
+F21Plmr     2757   3998   Kemp 1/1           6629     2241       4107-13861   Kemp 1/1               6629    5276  
+M31Tong     2966   5126   Kemp 1/1          32379    70198      4937-441831   Poisson                3398      28  R
+M11Tong     2067   3807   Kemp 1/1           8454     7212       3148-39825   Poisson                2385      24  R
+LMEpi24M    3569   5332   Kemp 1/1          14480    11658       5542-63921   Poisson                3883      22  R
+SLEpi20M    3289   4808   Kemp 1/1          13044    20313      4061-126521   Negative Binomial     67041  238912  
+AQC1cm      6290   8552   Kemp 1/1          14586     4076       9625-26930   Kemp 1/1              14587    8820  
+AQC4cm      6582   8329   Kemp 1/1          15968     7683       8888-44782   Kemp 1/1               8445     349  
+AQC7cm      6386   8283   Kemp 1/1          11258     1061       9581-13814   Kemp 1/1              11258    2271  
+NP2         2547   3951   Kemp 1/1          46586   384286     3287-2622591   Poisson                2814      21  R
+NP3         3893   5696   Kemp 1/1          24326    56185      5049-365010   Poisson                4131      18  R
+NP5         3427   5404   Kemp 1/1          52291   243319     4854-1676791   Poisson                3787      24  R
+TRRsed1     2995   4515   Kemp 1/1          14057    19227      4091-114669   Poisson                3224      18  R
+TRRsed2     4841   7034   Kemp 1/1          12889     3712       8244-23876   Poisson                5203      23  R
+TRRsed3     4581   7121   Kemp 1/1          25026    30110      7072-172371   Poisson                5012      26  R
+TS28        2679   4548   Kemp 1/1           8921     4061       4627-22678   Kemp 1/1               8921    8402  
+TS29        2629   4231   Kemp 1/1          86376  1161853     3562-7521629   Poisson                2926      22  R
+Even1       4213   6649   Kemp 1/1          15232     8788       6999-47803   Poisson                4673      27  R
+Even2       3130   5264   Kemp 1/1          18797    19887      5426-110019   Poisson                3596      29  R
+Even3       2776   4657   Kemp 1/1          18789    21528      4962-120079   Kemp 1/1              13697   10310  
+
+Same estimate (0.1%): 5 of 26. Below the Chao1 lower bound: 0 here, 15 in R.
+
+2. Single estimators, estimate here / in R
+
+CL3      straight line    20484.3 / 20484.3  log line    < Chao1 / 7408.8   Chao-Bunge     9436.3 / 9436.3   Chao1     8591.8 / 8591.8   SE 115.10 / 115.10
+CC1      straight line    16042.6 / 16042.6  log line    < Chao1 / 8072.4   Chao-Bunge    10491.8 / 10491.8  Chao1     9239.7 / 9239.7   SE 107.10 / 107.10
+SV1      straight line    12946.4 / 12946.4  log line    < Chao1 / 6279.3   Chao-Bunge     9191.3 / 9191.3   Chao1     7269.6 / 7269.6   SE 109.19 / 109.19
+M31Fcsw  straight line       none / none     log line    < Chao1 / 3420.9   Chao-Bunge    17968.1 / 17968.1  Chao1     4095.2 / 4095.2   SE 123.60 / 123.60
+M11Fcsw  straight line       none / none     log line    < Chao1 / 3342.7   Chao-Bunge    refused / 56202.5  Chao1     4184.5 / 4184.5   SE 139.76 / 139.76
+M31Plmr  straight line       none / none     log line    < Chao1 / 3816.9   Chao-Bunge     7320.7 / 7320.7   Chao1     4638.6 / 4638.6   SE 122.47 / 122.47
+M11Plmr  straight line    11582.0 / 11582.0  log line    < Chao1 / 4540.5   Chao-Bunge     6419.2 / 6419.2   Chao1     5340.9 / 5340.9   SE 98.94 / 98.94
+F21Plmr  straight line       none / none     log line    < Chao1 / 3442.3   Chao-Bunge     6314.3 / 6314.3   Chao1     3998.0 / 3998.0   SE 108.86 / 108.86
+"< Chao1": a log line below the lower bound is refused here. "refused": error larger than the estimate.
+
+3. Published values: log line (Rocchetti et al. 2011, Tables 7 and 10), Chao-Bunge (the same; Wang 2011)
+
+methamphetamine   log line 61133 (17059.6)  published 61133 (17089)   Chao-Bunge none          published fails
+polyps, low dose  log line 495 (37.3)       published 495 (37.2)      Chao-Bunge 668 (141.4)   published 668 (141.4)
+scrapie           log line 459 (116.6)      published 459 (112.0)     Chao-Bunge -             published -
+butterflies       log line -                published -               Chao-Bunge 757 (32.4)    published 757 (32.4)
+
+4. betta
+
+R estimates and errors of the 26 samples, human against other:
+  here  coefficients 5703.4, -2153.0  SE 610.0, 1009.1  between-sample variance 4.609e+6  log-likelihood -210.630  global p 0.0329
+  R     coefficients 10808.2, -6382.0  SE 3205.1, 5341.8  between-sample variance 1.559e+8  log-likelihood -233.376  global p 0.0004
+  best log-likelihood on a fine grid -210.630
+  with the estimates of this module: coefficients 11499.0, -4111.0  SE 672.8, 949.0  p 1.5e-5
+8 samples: difference 49.0423 (R 49.0418), SE 9.33162, 13.31513 (R 9.33159, 13.31508)
+30 samples: largest relative difference from R: coefficients 2.0e-6, SE 5.8e-8; variance 8.001 (R 8.001); homogeneity p 0.2245 (R 0.2221)
+30 samples: largest relative difference from R: coefficients 1.1e-6, SE 6.8e-7; variance 12.954 (R 12.954); homogeneity p 0.0486 (R 0.0486)
+30 samples: largest relative difference from R: coefficients 6.9e-6, SE 4.9e-6; variance 52.967 (R 52.966); homogeneity p 0.0019 (R 0.0007)
+30 samples: largest relative difference from R: coefficients 3.9e-5, SE 2.3e-6; variance 37.574 (R 37.573); homogeneity p 0.0143 (R 0.0122)
+30 samples: largest relative difference from R: coefficients 1.3e-6, SE 4.3e-7; variance 6.687 (R 6.687); homogeneity p 0.2177 (R 0.2176)
+150 random data sets: betta is at most 0.0e+0 below the best log-likelihood of a fine grid
+ 8 samples in two groups, SE about 10, SD between samples  0: false positives 0.051 (nominal 0.05), power for a difference of 20: 0.80
+ 8 samples in two groups, SE about 10, SD between samples 20: false positives 0.113 (nominal 0.05), power for a difference of 20: 0.29
+40 samples in two groups, SE about 10, SD between samples  0: false positives 0.043 (nominal 0.05), power for a difference of 20: 1.00
+40 samples in two groups, SE about 10, SD between samples 20: false positives 0.062 (nominal 0.05), power for a difference of 20: 0.77
+
+5. Simulated communities of known richness, 100 samples each: Poisson reads per taxon, abundances as named
+
+abundances           richness    reads   seen  Chao1  estimate     SE  coverage  models
+equal                    1000     1000    633   1002      1037    157      0.84  Kemp 1/1 61, WLRM (untransformed) 35, Kemp 2/1 4
+equal                    5000    25000   4966   4999      4999     12      0.96  Kemp 1/1 98, WLRM (untransformed) 2
+gamma, shape 1           1000     1000    500    753       962    145      0.95  WLRM (untransformed) 48, Kemp 1/1 35, Kemp 2/1 17
+gamma, shape 1           5000    25000   4166   4574      4978     52      0.93  Kemp 1/1 75, WLRM (untransformed) 22, Kemp 2/1 3
+gamma, shape 0.5         1000     5000    699    798       896     39      0.43  Kemp 1/1 84, WLRM (untransformed) 14, Kemp 2/1 2
+gamma, shape 0.5         5000     2500   1464   2639      4024    692      0.59  Kemp 1/1 66, WLRM (untransformed) 28, Kemp 2/1 6
+log-normal, SD 1         2000     4000   1335   1745      2175     85      0.40  Kemp 1/1 95, WLRM (untransformed) 5
+log-normal, SD 2         2000    16000   1200   1503      1896    180      0.83  Kemp 1/1 98, WLRM (untransformed) 1, Chao–Bunge 1
+log-normal, SD 2        10000    10000   2662   4568     10122   4413      0.98  Kemp 1/1 99, Kemp 2/1 1
+log-normal, SD 2         5000   200000   4161   4551      5002    127      0.89  Kemp 1/1 100
+log-normal, SD 2.5      10000    50000   3633   5186      9939   3689      0.88  Kemp 1/1 100
+geometric series         2000    10000    899   1102      1545    598      0.74  Kemp 1/1 90, Chao–Bunge 5, WLRM (untransformed) 3, Kemp 2/1 2
+geometric series         5000   250000   3388   3868      5021   1156      0.98  Kemp 1/1 98, WLRM (untransformed) 2
+(seen, Chao1, estimate, SE: medians; coverage: share of 95% intervals that hold the true richness)
+Coverage by model: Kemp 1/1 0.78 of 1099; WLRM (untransformed) 0.89 of 160; Kemp 2/1 0.97 of 35; Chao–Bunge 0.17 of 6
+
+6. Same richness (3000), log-normal SD 2, 10 against 10 samples, 40 repeats: share of p < 0.05
+
+equal depth: 0.05
+one group sequenced 3 times deeper: 0.55 (groups of unequal depth must be rarefied to the same depth first)

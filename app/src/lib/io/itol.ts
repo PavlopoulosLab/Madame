@@ -6,6 +6,9 @@ import type { PhyloTree } from '../core/newick';
 /** Labels are made safe for Newick and iTOL (no brackets, separators or quotes); datasets must use the same ids. */
 export const itolId = (s: string) => s.replace(/[(),:;'"[\]\t\r\n]/g, '_').replace(/\s+/g, '_');
 
+/** A name that is only shown, in a field of a line: it keeps its spaces and brackets. */
+const shown = (s: string) => s.replace(/[\t\r\n]+/g, ' ');
+
 /** Newick from a TreeNode: branch length = parent height − child height (`heights`) or 1 per level (`unit`). */
 export function treeNodeNewick(t: TreeNode, mode: 'heights' | 'unit', internalNames = true): string {
   const rec = (n: TreeNode, parentH: number | null): string => {
@@ -37,15 +40,15 @@ export function prunedNewick(t: PhyloTree, keep: Set<number>, rename?: (tip: num
 
 export interface ItolFile { name: string; content: string }
 
-const head = (kind: string, label: string, color: string, extra: string[] = []) => [kind, 'SEPARATOR TAB', `DATASET_LABEL\t${label}`, `COLOR\t${color}`, ...extra];
+const head = (kind: string, label: string, color: string, extra: string[] = []) => [kind, 'SEPARATOR TAB', `DATASET_LABEL\t${shown(label)}`, `COLOR\t${color}`, ...extra];
 
 /** Coloured strip next to the leaves (one category per leaf), with a legend. */
 export function colorStrip(label: string, rows: { id: string; color: string; cat: string }[]): string {
   const cats = [...new Map(rows.map((r) => [r.cat, r.color])).entries()];
   return [...head('DATASET_COLORSTRIP', label, cats[0]?.[1] ?? '#888888', [
-    `LEGEND_TITLE\t${label}`, `LEGEND_SHAPES\t${cats.map(() => 1).join('\t')}`, `LEGEND_COLORS\t${cats.map((c) => c[1]).join('\t')}`, `LEGEND_LABELS\t${cats.map((c) => itolId(c[0])).join('\t')}`,
+    `LEGEND_TITLE\t${shown(label)}`, `LEGEND_SHAPES\t${cats.map(() => 1).join('\t')}`, `LEGEND_COLORS\t${cats.map((c) => c[1]).join('\t')}`, `LEGEND_LABELS\t${cats.map((c) => shown(c[0])).join('\t')}`,
     'STRIP_WIDTH\t25', 'MARGIN\t5',
-  ]), 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${r.color}\t${r.cat}`)].join('\n') + '\n';
+  ]), 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${r.color}\t${shown(r.cat)}`)].join('\n') + '\n';
 }
 
 /** Bar chart outside the tree (one value per leaf). */
@@ -57,7 +60,7 @@ export function simpleBar(label: string, color: string, rows: { id: string; valu
 /** Heatmap with one column per field (e.g. group means). */
 export function heatmap(label: string, fields: string[], rows: { id: string; values: number[] }[], colors: { min: string; mid?: string; max: string }): string {
   return [...head('DATASET_HEATMAP', label, colors.max, [
-    `FIELD_LABELS\t${fields.map(itolId).join('\t')}`, `COLOR_MIN\t${colors.min}`, `COLOR_MAX\t${colors.max}`,
+    `FIELD_LABELS\t${fields.map(shown).join('\t')}`, `COLOR_MIN\t${colors.min}`, `COLOR_MAX\t${colors.max}`,
     ...(colors.mid ? ['USE_MID_COLOR\t1', `COLOR_MID\t${colors.mid}`, 'USER_MID_VALUE\t0'] : []), 'STRIP_WIDTH\t25', 'MARGIN\t10',
   ]), 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${r.values.map((v) => (Number.isFinite(v) ? +v.toPrecision(6) : 'X')).join('\t')}`)].join('\n') + '\n';
 }
@@ -66,12 +69,12 @@ export function heatmap(label: string, fields: string[], rows: { id: string; val
 export function treeColors(rows: { id: string; color: string; kind?: 'label' | 'range' | 'branch'; label?: string }[]): string {
   return ['TREE_COLORS', 'SEPARATOR TAB', 'DATA', ...rows.map((r) => (r.kind ?? 'label') === 'label'
     ? `${itolId(r.id)}\tlabel\t${r.color}\tbold`
-    : r.kind === 'branch' ? `${itolId(r.id)}\tbranch\t${r.color}\tnormal\t2` : `${itolId(r.id)}\trange\t${r.color}\t${r.label ?? ''}`)].join('\n') + '\n';
+    : r.kind === 'branch' ? `${itolId(r.id)}\tbranch\t${r.color}\tnormal\t2` : `${itolId(r.id)}\trange\t${r.color}\t${shown(r.label ?? '')}`)].join('\n') + '\n';
 }
 
 /** Display labels replacing leaf ids (e.g. ASV hash → genus). */
 export function labels(rows: { id: string; label: string }[]): string {
-  return ['LABELS', 'SEPARATOR TAB', 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${r.label.replace(/\t/g, ' ')}`)].join('\n') + '\n';
+  return ['LABELS', 'SEPARATOR TAB', 'DATA', ...rows.map((r) => `${itolId(r.id)}\t${shown(r.label)}`)].join('\n') + '\n';
 }
 
 // ---------- minimal zip (stored, no compression) ----------
@@ -81,9 +84,13 @@ function crc32(b: Uint8Array) { let c = 0xffffffff; for (let i = 0; i < b.length
 export function zip(files: ItolFile[]): Blob {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [], central: Uint8Array[] = [];
+  const taken = new Set<string>(); // two fields can give the same file name, and programs that unpack would keep only one
   let offset = 0;
   for (const f of files) {
-    const name = enc.encode(f.name), data = enc.encode(f.content), crc = crc32(data);
+    let as = f.name;
+    for (let k = 2; taken.has(as.toLowerCase()); k++) as = f.name.replace(/(\.\w+)?$/, `_${k}$1`);
+    taken.add(as.toLowerCase());
+    const name = enc.encode(as), data = enc.encode(f.content), crc = crc32(data);
     const local = new Uint8Array(30 + name.length);
     const v = new DataView(local.buffer);
     v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(8, 0, true);

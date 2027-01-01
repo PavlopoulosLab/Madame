@@ -1,10 +1,12 @@
-// Send a network (and its node groups) to Arena3D and NORMA: open it there directly (through their APIs) or download
-// their input files.
+// A network (and its node groups) for Arena3D and NORMA: sent from the browser to the tool after a question, or as files.
 import { useState, type ReactNode } from 'react';
 import { download } from '../../lib/io/export';
 import { arena3dTsv, normaAnnotationTsv, normaJson, normaNetworkTsv, type XEdge } from '../../lib/io/networkExport';
-import { sendTo, TOOL_INFO, type Tool } from '../../lib/io/sendTo';
+import { sendToArena3d, sendToNorma, tooLargeForArena3d, TOOL_INFO, type Tool } from '../../lib/io/sendTo';
 import { ToolLogo } from '../../ui';
+
+interface Status { busy?: boolean; url?: string; error?: string; expires?: string }
+const NORMA_NODES = 10_000;
 
 export default function LabExports({ name, edges, groupings, layered, children, note }: {
   name: string;
@@ -16,31 +18,30 @@ export default function LabExports({ name, edges, groupings, layered, children, 
 }) {
   const first = groupings ? Object.entries(groupings)[0] : undefined;
   const disabled = edges.length === 0;
-  const [state, setState] = useState<Partial<Record<Tool, { busy?: boolean; url?: string; error?: string; expires?: string }>>>({});
-  const open = async (tool: Tool) => {
-    const info = TOOL_INFO[tool];
-    if (!window.confirm(`Send this network (${edges.length.toLocaleString('en')} edges with node names${tool === 'norma' && first ? ' and groups' : ''}) to ${info.name} at ${info.host}? It leaves your browser and is stored by ${info.name} for a limited time.`)) return;
-    setState((s) => ({ ...s, [tool]: { busy: true } }));
-    try {
-      const payload = tool === 'arena3d'
-        ? { edges, layout: 'Fruchterman-Reingold' }
-        : { name, edges: edges.filter((e) => e.source !== e.target), groups: first?.[1] ?? {} };
-      const r = await sendTo(tool, payload);
-      setState((s) => ({ ...s, [tool]: { url: r.url, expires: r.expires } }));
-    } catch (e) { setState((s) => ({ ...s, [tool]: { error: (e as Error).message } })); }
+  const [state, setState] = useState<Partial<Record<Tool, Status>>>({});
+  const open = async (tool: 'arena3d' | 'norma') => {
+    const { name: toolName, host } = TOOL_INFO[tool], set = (x: Status) => setState((s) => ({ ...s, [tool]: x }));
+    if (state[tool]?.busy) return;
+    const problem = tool === 'arena3d' && tooLargeForArena3d(edges.length);
+    if (problem) return set({ error: problem });
+    const cut = tool === 'norma' && new Set(edges.flatMap((e) => [e.source, e.target])).size > NORMA_NODES ? ` NORMA shows the first ${NORMA_NODES.toLocaleString('en')} nodes only.` : '';
+    if (!window.confirm(`Send this network (${edges.length.toLocaleString('en')} edges with node names${tool === 'norma' && first ? ' and groups' : ''}) to ${toolName} at ${host}? It goes straight from your browser to ${toolName}, which sees your internet address and stores the network for a limited time. Anyone with the link can open it.${cut}`)) return;
+    set({ busy: true });
+    try { set(tool === 'arena3d' ? await sendToArena3d(edges) : await sendToNorma(name, edges, first?.[1] ?? {})); }
+    catch (e) { set({ error: (e as Error).message }); }
   };
   const status = (tool: Tool) => {
     const st = state[tool];
     if (!st) return null;
     if (st.busy) return <span className="small muted">Sending to {TOOL_INFO[tool].name}…</span>;
-    if (st.error) return <span className="small" role="alert" style={{ color: 'var(--coral-ink)' }}>{TOOL_INFO[tool].name}: {st.error}</span>;
-    return <a className="btn small primary" href={st.url} target="_blank" rel="noreferrer noopener">Open the network in {TOOL_INFO[tool].name}</a>;
+    if (st.error) return <span className="small" role="alert" style={{ color: 'var(--coral-ink)' }}>{st.error}</span>;
+    return <><a className="btn small primary" href={st.url} target="_blank" rel="noreferrer noopener">Open the network in {TOOL_INFO[tool].name}</a>{st.expires && <span className="small muted">The link works for {st.expires}.</span>}</>;
   };
   return (
     <div className="lab-exports" style={{ marginTop: 14 }}>
       <div className="row">
-        <button className="btn small" disabled={disabled} onClick={() => open('arena3d')} title="Send to Arena3D (its API returns a link, valid about 1 hour)"><ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="" /> Open in Arena3D</button>
-        <button className="btn small" disabled={disabled} onClick={() => open('norma')} title="Send to NORMA (its API returns a session link, valid 24 hours)"><ToolLogo src={TOOL_INFO.norma.logo} alt="" /> Open in NORMA</button>
+        <button className="btn small" disabled={disabled} onClick={() => open('arena3d')} title="Send to Arena3D, which returns a link that works for about 1 hour"><ToolLogo src={TOOL_INFO.arena3d.logo} srcDark={TOOL_INFO.arena3d.logoDark} alt="" /> Open in Arena3D</button>
+        <button className="btn small" disabled={disabled} onClick={() => open('norma')} title="Send to NORMA, which returns a link that works for about 24 hours"><ToolLogo src={TOOL_INFO.norma.logo} alt="" /> Open in NORMA</button>
         {children}
         {status('arena3d')}{status('norma')}
       </div>

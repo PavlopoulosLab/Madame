@@ -1,12 +1,16 @@
-// Comparison-drawer controls for design formulas: variable of interest, covariates, pairing/blocking.
+// Comparison-drawer controls for design formulas: variable of interest, covariates, pairing/blocking, and the samples that are left.
+import { referenceOf, sortLevels } from '../../lib/core/defaults';
 import { useMemo } from 'react';
 import type { Dataset, Settings, DesignSettings } from '../../lib/core/types';
-import { fieldTypes, kindOf } from '../../lib/core/design';
+import { completeness, losses, lossNotes, tally, tallyBy } from '../../lib/core/completeness';
+import { covariateFields, fieldTypes, kindOf } from '../../lib/core/design';
 import { SUBJECT_ID } from '../../lib/core/diagnostics';
 import { isMissing } from '../../lib/core/missing';
+import { likelyStudyField, studyFields } from '../../lib/methods/evidence';
 import { Field, Seg, AllNone } from '../../ui';
+import '../data/completeness.css';
 
-export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (p: Partial<Settings>) => void; info: { formula: string; n: number; dropped: number; label: string; error?: string } | null }) {
+export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (p: Partial<Settings>) => void; info: { formula: string; n: number; dropped: number; label: string; error?: string } | null; /** the samples that pass the filters */ samples?: string[] }) {
   const { ds, st, setSt, info } = props;
   const types = useMemo(() => fieldTypes(ds), [ds]);
   const number = useMemo(() => new Set(ds.metaFields.filter((f) => kindOf(ds, f) === 'number')), [ds]); // batches 1, 2, 3 are groups
@@ -21,7 +25,7 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
   // the group field when it can be used, else (a table with numbers only) the first number that is not a subject ID
   const usable = (f: string) => catFields.includes(f) || numericFields.includes(f);
   const enable = () => set({ enabled: true, main: usable(main) || catFields.length ? d.main : numericFields.find((f) => !SUBJECT_ID.test(f)) ?? '' });
-  const covCandidates = ds.metaFields.filter((f) => f !== main && f !== d.block && (number.has(f) || (levelsOf(f) >= 2 && levelsOf(f) <= 20)));
+  const covCandidates = covariateFields(ds, main, d.block);
   return (
     <>
       <Field label="Model">
@@ -35,8 +39,8 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
               // what was set for the variable before does not carry over: its levels, or the new variable as the block
               const next = { ...d, main: f, mainAsFactor: false, block: d.block === f ? '' : d.block, covariates: d.covariates.filter((c) => c !== f) };
               if (types[f] === 'categorical') {
-                const lv = levels(f).sort();
-                setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '', design: next });
+                const lv = sortLevels(levels(f));
+                setSt({ groupField: f, groupA: referenceOf(lv), groupB: lv.find((l) => l !== referenceOf(lv)) ?? '', design: next });
               } else set(next);
             }}>
               {!usable(main) && <option value="" disabled>Choose a field</option>}
@@ -77,8 +81,24 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
             </div>
           )}
           {info?.error && <div className="note">{info.error}</div>}
+          {main && <Left ds={ds} st={st} design={d} samples={props.samples ?? ds.samples} />}
         </div>
       )}
     </>
+  );
+}
+
+/** How many samples have a value for every field of the model, and who is lost. */
+function Left({ ds, st, design, samples }: { ds: Dataset; st: Settings; design: DesignSettings; samples: string[] }) {
+  const { whole, notes } = useMemo(() => {
+    const proc = { samples }, count = completeness(ds, ds, proc, st, design), whole = tally(count, st, ''), field = likelyStudyField(studyFields(ds, st)) || st.groupField, rows = tallyBy(count, ds, st, field);
+    return { whole, notes: lossNotes(count, rows, whole, losses(count, rows, whole, ds, proc, design.block), ds, st, field) };
+  }, [ds, st, design, samples]);
+  if (!whole.n.missing && !notes.length) return null;
+  return (
+    <div className="small" role="status">
+      <div className="avail-bar" aria-hidden><i style={{ width: `${(100 * whole.n.used) / Math.max(1, whole.eligible)}%` }} /></div>
+      <b>{whole.n.used} of {whole.eligible} samples</b> have a value for every field of the model. {notes.filter((n) => n.id !== 'population').map((n) => n.text).join(' ')}
+    </div>
   );
 }

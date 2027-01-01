@@ -1,0 +1,23 @@
+arm	dataset	quantity	value
+common	smokers	samples_kept	68
+common	smokers	taxa_tested	85
+common	smokers	permanova_F	2.8029
+common	smokers	permanova_R2	0.040738
+common	smokers	permanova_p	0.011
+common	smokers	permutations	not shown
+common	smokers	shannon_p	0.26889
+closest	smokers	samples_kept	68
+closest	smokers	taxa_tested	59
+closest	smokers	permanova_F	2.7859
+closest	smokers	permanova_R2	0.040501
+closest	smokers	permanova_p	0.013
+closest	smokers	permutations	not shown
+closest	smokers	shannon_p	0.2286
+default	smokers	samples_kept	73
+default	smokers	taxa_tested	22
+default	smokers	permanova_F	3.0787
+default	smokers	permanova_R2	0.04156
+default	smokers	permanova_p	0.013
+default	smokers	permutations	not shown
+default	smokers	shannon_p	0.22423
+default	smokers	normalisation	total sum scaling

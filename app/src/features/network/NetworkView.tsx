@@ -1,5 +1,6 @@
 // Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useKept } from '../../app/kept';
 import { DimsPick, TurnButtons, em, esc, hideTip, look, showTip, trunc, useTurn, type Dims, type Seen } from '../../ui';
 import { layout3D, layoutD3, layoutKey, type Layout, type Pos, type Pos3 } from './layouts';
 import { runTask } from '../../workers/pool';
@@ -122,7 +123,7 @@ export default function NetworkView(props: {
   useEffect(() => { props.onPositions?.(pos); }, [pos]);
   const [view, setView] = useState({ k: 1, x: 0, y: 0 });
   // given positions belong to two networks that are compared side by side, which stay in 2D
-  const [dims, setDims] = useState<Dims>('2d'), in3 = dims === '3d' && !props.positions, turn = useTurn();
+  const [dims, setDims] = useKept<Dims>(`view ${props.title ?? 'Network'} dims`, '2d', (v) => ['2d', '3d'].includes(v)), in3 = dims === '3d' && !props.positions, turn = useTurn();
   const pos3 = useLayout3D(nodes, edges, in3);
   const seen = useMemo(() => pos3 && new Map<string, Seen>([...pos3].map(([id, p]) => [id, look(p, turn.view, Math.min(H, NET_W) / 2.5, NET_W / 2, H / 2)])), [pos3, turn.view, H]);
   const [hover, setHover] = useState<string | null>(null);

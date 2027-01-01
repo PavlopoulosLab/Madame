@@ -16,19 +16,22 @@ export function studyEffects(st: Study, settings: Settings, kind: EffectKind): S
   const p = processDataset(st.ds, { ...settings, normalisation: 'relative' });
   const g = groupsOf(st.ds, p.samples, st.field);
   const A = g.get(st.a) ?? [], B = g.get(st.b) ?? [];
-  const L2 = Math.LN2;
-  const eff: number[] = [], se: number[] = [];
-  p.clr.forEach((r) => {
-    const a = A.map((j) => r[j]), b = B.map((j) => r[j]);
-    eff.push((mean(b) - mean(a)) / L2);
-    se.push(Math.sqrt(variance(a) / Math.max(1, a.length) + variance(b) / Math.max(1, b.length)) / L2);
-  });
-  if (kind === 'linda' && eff.length > 2) {
-    const n = A.length + B.length;
-    const bias = meanShiftMode(eff.map((e) => Math.sqrt(n) * e)) / Math.sqrt(n);
-    for (let i = 0; i < eff.length; i++) eff[i] -= bias;
+  const L2 = Math.LN2, both = [...A, ...B];
+  const prevalence = p.rel.map((r) => both.filter((j) => r[j] > 0).length / Math.max(1, both.length));
+  // taxa without a read in the two groups have no effect, and the CLR is taken without them (see testFound)
+  const found = prevalence.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0), mid = p.samples.map((_, j) => mean(found.map((i) => p.clr[i][j])));
+  const eff = new Array<number>(p.taxa.length).fill(NaN), se = [...eff];
+  for (const i of found) {
+    const a = A.map((j) => p.clr[i][j] - mid[j]), b = B.map((j) => p.clr[i][j] - mid[j]);
+    eff[i] = (mean(b) - mean(a)) / L2;
+    se[i] = Math.sqrt(variance(a) / Math.max(1, a.length) + variance(b) / Math.max(1, b.length)) / L2;
   }
-  return { study: st.name, taxa: p.taxa, effect: eff, se, prevalence: p.rel.map(r=>[...A,...B].filter(j=>r[j]>0).length/Math.max(1,A.length+B.length)), nA: A.length, nB: B.length, proc: p, idxA: A, idxB: B };
+  if (kind === 'linda' && found.length > 2) {
+    const n = both.length;
+    const bias = meanShiftMode(found.map((i) => Math.sqrt(n) * eff[i])) / Math.sqrt(n);
+    for (const i of found) eff[i] -= bias;
+  }
+  return { study: st.name, taxa: p.taxa, effect: eff, se, prevalence, nA: A.length, nB: B.length, proc: p, idxA: A, idxB: B };
 }
 
 /** One taxon across studies: its row in each study (null = absent or not decidable) and every matched label per study. */

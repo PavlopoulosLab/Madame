@@ -1,3 +1,11 @@
+# No access log is written. Messages about failed requests would hold the whole address, with search words or the id of a
+# snapshot, and the address of the visitor; remove the block only while you look for a fault.
+{
+	log {
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
 {$MADAME_DOMAIN} {
 	encode zstd gzip
 	# a little above the server's own limits; raise it together with MADAME_SHARE_MAX_MB

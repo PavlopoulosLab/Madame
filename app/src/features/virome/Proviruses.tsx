@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import type { Dataset } from '../../lib/core/types';
 import { isMissing } from '../../lib/core/missing';
+import { percentText } from '../../lib/core/subset';
 import { levelName } from '../explore/names';
 import { download, toTsv } from '../../lib/io/export';
 import { median } from '../../lib/stats/stats';
@@ -30,7 +31,7 @@ export default function Proviruses({ ctx }: { ctx: Ctx }) {
       <Figure title="Proviruses: integrated and induced" name="proviruses" subtitle={`Share of viral reads from vOTUs integrated in a host genome (${nPro} proviral vOTUs, from CheckV or geNomad), per sample.${act ? ' Darker dots: reads from prophages PropagAtE calls active (induced).' : ''}`}
         onCsv={() => download('provirus_fraction.tsv', toTsv(['sample', 'group', 'proviral_fraction', 'active_fraction'], rows.map((r) => [r.s, r.g, r.frac, r.act])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Proviral fraction by group" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
-          {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{Math.round(t * 100)}%</text></g>)}
+          {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{percentText(t)}%</text></g>)}
           {levels.map((l, k) => {
             const vals = rows.filter((r) => r.g === l);
             const cx = m.l + (k + 0.5) * bw, col = ctx.groupColor(l);

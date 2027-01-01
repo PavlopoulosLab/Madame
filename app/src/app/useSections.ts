@@ -22,9 +22,10 @@ export function useSections(body: RefObject<HTMLElement | null>, tab: string): S
         for (const card of root.querySelectorAll<HTMLElement>('.card')) {
           if (card.parentElement!.closest('.card') || card.closest('[hidden]')) continue; // not the closed tabs inside a page
           // a card is one section, unless parts of it are marked as sections of their own
+          const named = new Set<Element>(); // a part whose heading is the first of its card is the card itself
           for (const el of [card, ...card.querySelectorAll<HTMLElement>('[data-section]')]) {
-            const label = [...el.querySelectorAll('h2')].find((h) => !h.closest('.fold'))?.textContent?.replace(/\s+/g, ' ').trim();
-            if (label) next.push({ el, label });
+            const h2 = [...el.querySelectorAll('h2')].find((h) => !h.closest('.fold')), label = h2?.textContent?.replace(/\s+/g, ' ').trim();
+            if (label && !named.has(h2!)) { named.add(h2!); next.push({ el, label }); }
           }
         }
         setItems((old) => (old.length === next.length && old.every((o, i) => o.el === next[i].el && o.label === next[i].label) ? old : next));

@@ -9,12 +9,13 @@
 // looked up and each hit is then verified over the whole spacer.
 import { numberReader } from './numbers';
 import { parseGrid, type Grid } from './parse';
+import { matchSample } from './strains';
 import { parseLineage } from './taxonomy';
 import type { Dataset } from './types';
 import { reportProgress } from '../progress';
 
-export interface CrisprArray { id: string; contig: string; host: string; sample?: string; start?: number; end?: number; repeat?: string; subtype?: string; spacers: string[]; tool: string }
-export interface CasOperon { contig: string; host: string; subtype: string; sample?: string }
+export interface CrisprArray { id: string; contig: string; host: string; sample?: string; start?: number; end?: number; repeat?: string; subtype?: string; spacers: string[]; tool: string; /** the file it was read from */ source?: string }
+export interface CasOperon { contig: string; host: string; subtype: string; sample?: string; source?: string }
 export interface CrisprData { arrays: CrisprArray[]; cas: CasOperon[]; hostLineage: Record<string, string[]>; sources: string[] }
 export interface SpacerMatch { array: string; host: string; spacer: number; virus: string; mismatches: number; strand: '+' | '-'; pos: number }
 
@@ -46,7 +47,7 @@ export function parseMinced(text: string, tool = 'MinCED'): CrisprArray[] {
   const out: CrisprArray[] = [];
   let contig = '', cur: CrisprArray | null = null, repeats: string[] = [];
   const close = () => { if (cur) { cur.repeat = mode(repeats); out.push(cur); } cur = null; repeats = []; };
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r\n?|\n/)) {
     const s = line.match(/^Sequence '(.+?)'/);
     if (s) { close(); contig = s[1].split(/\s/)[0]; continue; }
     const c = line.match(/^CRISPR (\d+)\s+Range:\s*(\d+)\s*-\s*(\d+)/);
@@ -72,7 +73,7 @@ export function parseCctyperCrisprs(text: string): CrisprArray[] {
   const iC = col(g.header, /^contig$/), iA = col(g.header, /^crispr$/), iS = col(g.header, /^start$/), iE = col(g.header, /^end$/);
   const iR = col(g.header, /consensus_repeat/), iT = col(g.header, /^subtype$/, /^prediction$/), iX = col(g.header, /^sample$/);
   return g.rows.filter((r) => r[iC]).map((r) => ({
-    id: r[iA] || `${r[iC]}_${r[iS]}`, contig: r[iC], host: r[iC], sample: iX >= 0 ? r[iX] : undefined, start: num(r, iS, true), end: num(r, iE, true),
+    id: r[iA] || `${r[iC]}_${r[iS]}`, contig: r[iC], host: r[iC], sample: (iX >= 0 && r[iX]) || undefined, start: num(r, iS, true), end: num(r, iE, true),
     repeat: iR >= 0 ? clean(r[iR] ?? '') : undefined, subtype: iT >= 0 && r[iT] && !/unknown|ambiguous/i.test(r[iT]) ? r[iT] : undefined, spacers: [], tool: 'CRISPRCasTyper',
   }));
 }
@@ -82,21 +83,27 @@ export function parseProphageActivity(g: Grid): { records: Record<string, { acti
   const iP = col(g.header, /prophage/), iA = col(g.header, /^active|activity/), iR = col(g.header, /ratio/);
   if (iP < 0 || iA < 0) return null;
   const num = numberReader(g);
-  const records = Object.fromEntries(g.rows.filter((r) => r[iP]).map((r) => [r[iP].split('|')[0], { active: /^(active|yes|true|1)/i.test(r[iA] ?? ''), ratio: num(r, iR) }]));
+  const records: Record<string, { active: boolean; ratio?: number }> = Object.create(null);
+  for (const r of g.rows) {
+    if (!r[iP]) continue;
+    const contig = r[iP].split('|')[0], now = { active: /^(active|yes|true|1)/i.test(r[iA] ?? ''), ratio: num(r, iR) }, old = records[contig];
+    // a contig with more than one provirus is active when one of them is
+    if (!old || Number(now.active) - Number(old.active) > 0 || (now.active === old.active && (now.ratio ?? 0) > (old.ratio ?? 0))) records[contig] = now;
+  }
   return { records, n: g.rows.length };
 }
 
 export function parseCasOperons(text: string): CasOperon[] {
   const g = parseGrid(text);
   const iC = col(g.header, /^contig$/), iT = col(g.header, /^best_type$/, /^prediction$/, /^subtype$/), iX = col(g.header, /^sample$/);
-  return g.rows.filter((r) => r[iC] && r[iT] && !/^(false|unknown|ambiguous)/i.test(r[iT])).map((r) => ({ contig: r[iC], host: r[iC], subtype: r[iT], sample: iX >= 0 ? r[iX] : undefined }));
+  return g.rows.filter((r) => r[iC] && r[iT] && !/^(false|unknown|ambiguous)/i.test(r[iT])).map((r) => ({ contig: r[iC], host: r[iC], subtype: r[iT], sample: (iX >= 0 && r[iX]) || undefined }));
 }
 
 /** Spacer FASTA: headers name the array and the spacer index (e.g. contig_1@1:3, arrayA_spacer_3, arrayA:3). */
 export function parseSpacerFasta(text: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   let key = '';
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r\n?|\n/)) {
     if (line.startsWith('>')) {
       const id = line.slice(1).trim().split(/\s/)[0];
       key = id.replace(/([_:@.|-]?(spacer)?[_:@.|-]?\d+)$/i, '') || id;
@@ -116,9 +123,10 @@ export function parseGenericSpacers(text: string): CrisprArray[] {
     const contig = r[iC >= 0 ? iC : iA] ?? '';
     const id = (iA >= 0 ? r[iA] : '') || contig;
     if (!id || !r[iSp]) continue;
-    const a = by.get(id) ?? { id, contig, host: (iH >= 0 && r[iH]) || contig, sample: iX >= 0 ? r[iX] : undefined, subtype: iT >= 0 ? r[iT] || undefined : undefined, spacers: [], tool: 'spacer table' };
+    const sample = iX >= 0 ? r[iX] || undefined : undefined, key = `${sample ?? ''}\t${id}`; // A1 of one sample is not A1 of another
+    const a = by.get(key) ?? { id, contig, host: (iH >= 0 && r[iH]) || contig, sample, subtype: iT >= 0 ? r[iT] || undefined : undefined, spacers: [], tool: 'spacer table' };
     a.spacers.push(clean(r[iSp]));
-    by.set(id, a);
+    by.set(key, a);
   }
   return [...by.values()];
 }
@@ -135,38 +143,61 @@ export function parseGtdbtk(text: string): Record<string, string[]> {
   return Object.fromEntries(g.rows.filter((r) => r[iG]).map((r) => [r[iG].replace(/\.(fa|fasta|fna)$/i, ''), parseLineage(r[iC] ?? '')]));
 }
 
-/** Add a parsed file to the CRISPR data (arrays, spacers, Cas operons, host map or host lineages). */
+/** Add a parsed file to the CRISPR data (arrays, spacers, Cas operons, host map or host lineages). `kind` also says which arrays were
+ *  renamed or replaced. */
 export function addCrisprFile(d: CrisprData, text: string, name: string, samples: string[] = []): { data: CrisprData; kind: string; n: number } {
   const kind = sniffCrispr(text, name);
-  const data: CrisprData = { arrays: [...d.arrays], cas: [...d.cas], hostLineage: { ...d.hostLineage }, sources: [...d.sources, name] };
+  const data: CrisprData = { arrays: d.arrays.map((a) => ({ ...a })), cas: d.cas.map((o) => ({ ...o })), hostLineage: Object.assign(Object.create(null), d.hostLineage), sources: d.sources.includes(name) ? d.sources : [...d.sources, name] };
   const sampleOf = (contig: string) => { const p = contig.split(/[|]/)[0]; return samples.includes(p) ? p : undefined; };
-  let n = 0;
+  // assemblers give every sample the same contig names, so a file named after a sample speaks of the contigs of that sample only
+  const own = matchSample(name, samples);
+  const mine = (x: { sample?: string; source?: string }) => { const its = x.sample ?? (x.source && matchSample(x.source, samples)); return !own || !its || its === own; };
+  let n = 0, renamed = 0, replaced = 0;
   if (kind === 'minced' || kind === 'cctyper-crisprs' || kind === 'generic-spacers') {
     const arr = kind === 'minced' ? parseMinced(text) : kind === 'cctyper-crisprs' ? parseCctyperCrisprs(text) : parseGenericSpacers(text);
-    for (const a of arr) { a.sample ??= sampleOf(a.contig); const old = data.arrays.findIndex((x) => x.id === a.id); if (old >= 0) data.arrays[old] = { ...data.arrays[old], ...a, spacers: a.spacers.length ? a.spacers : data.arrays[old].spacers }; else data.arrays.push(a); }
+    for (const a of arr) {
+      a.sample ??= sampleOf(a.contig); a.source = name;
+      const twin = data.arrays.find((x) => x.id === a.id);
+      if (twin && isOther(twin, a)) { a.id = `${a.sample ?? name.replace(/\.[a-z]+$/i, '')}|${a.id}`; renamed++; }
+      const old = data.arrays.findIndex((x) => x.id === a.id);
+      if (old < 0) { data.arrays.push(a); continue; }
+      data.arrays[old] = { ...data.arrays[old], ...a, spacers: a.spacers.length ? a.spacers : data.arrays[old].spacers };
+      replaced++;
+    }
     n = arr.length;
   } else if (kind === 'cctyper-cas') {
-    const ops = parseCasOperons(text).map((o) => ({ ...o, sample: o.sample ?? sampleOf(o.contig) }));
-    data.cas.push(...ops); n = ops.length;
+    const ops = parseCasOperons(text).map((o) => ({ ...o, sample: o.sample ?? sampleOf(o.contig), source: name }));
+    data.cas = [...data.cas.filter((o) => o.source !== name), ...ops]; n = ops.length;
     // arrays on the same contig without a subtype inherit the operon's
-    for (const a of data.arrays) if (!a.subtype) { const o = ops.find((x) => x.contig === a.contig); if (o) a.subtype = o.subtype; }
+    for (const a of data.arrays) if (!a.subtype && mine(a)) { const o = ops.find((x) => x.contig === a.contig && (!x.sample || !a.sample || x.sample === a.sample)); if (o) a.subtype = o.subtype; }
   } else if (kind === 'spacers') {
-    const sp = parseSpacerFasta(text);
+    const sp = parseSpacerFasta(text), arrays = data.arrays.filter(mine);
     for (const [key, seqs] of sp) {
-      const a = data.arrays.find((x) => x.id === key) ?? data.arrays.find((x) => x.contig === key);
-      if (a) { a.spacers = seqs; n++; }
-      else { data.arrays.push({ id: key, contig: key, host: key, sample: sampleOf(key), spacers: seqs, tool: 'spacer FASTA' }); n++; }
+      const id = key.replace(/_CRISPR_(\d+)$/, '_CRISPR$1'); // MinCED writes contig_CRISPR_1_spacer_1
+      const a = arrays.find((x) => x.id === id) ?? arrays.find((x) => x.id.endsWith(`|${id}`) && x.contig === id.replace(/_CRISPR\d+$/, '')) ?? arrays.find((x) => x.contig === key);
+      if (a) a.spacers = seqs;
+      else data.arrays.push({ id: key, contig: key, host: key, sample: sampleOf(key), spacers: seqs, tool: 'spacer FASTA', source: name });
+      n++;
     }
   } else if (kind === 'contig2bin') {
     const m = parseContig2Bin(text);
-    for (const a of data.arrays) if (m[a.contig]) { a.host = m[a.contig]; n++; }
-    for (const o of data.cas) if (m[o.contig]) o.host = m[o.contig];
+    for (const a of data.arrays) if (mine(a) && m[a.contig]) { a.host = m[a.contig]; n++; }
+    for (const o of data.cas) if (mine(o) && m[o.contig]) o.host = m[o.contig];
   } else if (kind === 'gtdbtk') {
     const m = parseGtdbtk(text); Object.assign(data.hostLineage, m); n = Object.keys(m).length;
   } else {
     throw new Error(`${name}: not recognised as MinCED output, a CRISPRCasTyper table, a spacer FASTA or table, a contig-to-genome table or a GTDB-Tk summary.`);
   }
-  return { data, kind: kind!, n };
+  const of = (k: number) => `${k} ${k === 1 ? 'array' : 'arrays'}`;
+  const notes = [renamed && `${of(renamed)} renamed, because other arrays have the same names`, replaced && `${of(replaced)} replaced`].filter(Boolean);
+  return { data, kind: [kind, ...notes].join('; '), n };
+}
+
+/** Whether two arrays with the same name are different ones: of other samples, or of two files that do not agree. */
+function isOther(x: CrisprArray, a: CrisprArray): boolean {
+  if (x.sample && a.sample && x.sample !== a.sample) return true;
+  const differ = <T,>(p: T | undefined, q: T | undefined) => p !== undefined && q !== undefined && p !== q;
+  return x.source !== a.source && (differ(x.start, a.start) || differ(x.end, a.end) || (!!x.spacers.length && !!a.spacers.length && x.spacers.join() !== a.spacers.join()));
 }
 
 /** Subtype of each host: from its arrays or Cas operons. */
@@ -186,7 +217,8 @@ export function matchSpacers(arrays: { id: string; host: string; spacers: string
   arrays.forEach((a, ai) => a.spacers.forEach((s, k) => { if (s.length >= minLen) sp.push({ a: ai, k, seq: s }); }));
   if (!sp.length) return [];
   const pieces = maxMm + 1;
-  const L = Math.max(8, Math.floor(Math.min(...sp.map((s) => s.seq.length)) / pieces));
+  // no longer than a piece of the shortest spacer, or its last piece would not fit and matches would be missed
+  const L = Math.floor(sp.reduce((n, s) => Math.min(n, s.seq.length), Infinity) / pieces);
   const seed = new Map<string, { s: number; off: number }[]>();
   sp.forEach((s, si) => { for (let p = 0; p < pieces; p++) { const off = p * L; const key = s.seq.slice(off, off + L); if (key.length === L) { const l = seed.get(key) ?? []; l.push({ s: si, off }); seed.set(key, l); } } });
   const best = new Map<string, SpacerMatch>();

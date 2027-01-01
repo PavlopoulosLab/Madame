@@ -19,6 +19,7 @@
 .crowd-ask button { min-width: 0; padding: 10px clamp(12px, 1.6vw, 26px) 12px; border: 0; border-radius: 12px 12px 0 0; background: none; color: var(--on-bottle); font-size: clamp(17px, 2.1vw, 32px); font-weight: 900; letter-spacing: -.02em; line-height: 1.15; text-align: left; cursor: pointer; }
 .crowd-ask button:hover:not(:disabled) { background: rgb(255 255 255 / .14); }
 .crowd-ask button[aria-pressed=true], .crowd-ask button[aria-pressed=true]:hover { background: var(--bench); color: var(--bench-ink); }
+@media (max-width: 360px) { .crowd-ask { gap: 2px; } .crowd-ask button { padding-inline: 7px; } } /* no word of a question is cut */
 .crowd-ask small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0; }
 .crowd-ask button:disabled { opacity: .55; cursor: not-allowed; }
 .crowd-stage { padding: 14px var(--edge) 20px; background: var(--bench); color: var(--bench-ink); color-scheme: light; }

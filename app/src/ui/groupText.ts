@@ -18,6 +18,9 @@ export const contrast = (a: number[], b: number[]) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
+/** dark ink or white, whichever can be read better on a coloured mark */
+export const inkOn = (fill: string) => (contrast(channels(fill), [15, 23, 42]) >= contrast(channels(fill), [255, 255, 255]) ? '#0F172A' : '#fff');
+
 /** the colour, moved towards black or white in small steps until it can be read on these backgrounds */
 export function readable(color: string, backgrounds: string[], towards: 0 | 255): string {
   const from = channels(color), on = backgrounds.map(channels);

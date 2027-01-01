@@ -1,70 +1,78 @@
-// Interactive, Swagger-style explorer for the MADAME REST API, generated from server/openapi.ts.
-import { useEffect, useMemo, useState } from 'react';
+// Interactive explorer for the MADAME REST API, built from server/openapi.ts: what the document says is what the page shows.
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { openapi } from '../../../server/openapi';
-import { buildState } from '../../lib/io/share';
+import { API_VERSION, PRIVACY, openapi, type Schema } from '../../../server/openapi';
+import { buildState, listsOf } from '../../lib/io/share';
+import { repositoryOf } from '../../lib/io/provenance';
 import { fileMessage, readFile } from '../../lib/core/files';
 import { About, Field, FileButton, Seg } from '../../ui';
-import { curlFile, lit, sh } from './quote';
+import { FILES, LANGUAGES, codeOf, type ApiRequest, type FileField, type Language } from './apiCode';
+import './api.css';
+import { FormatPreview } from '../data/FormatPreview';
 
-// ---------- spec → endpoint list ----------
-type Group = 'analysis' | 'example' | 'public' | 'share' | 'meta';
-interface Param { name: string; in: 'query' | 'path' | 'header'; enum?: string[]; type: string; description?: string; required?: boolean; default?: string }
-interface Endpoint { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; description?: string; group: Group; params: Param[]; body: boolean; jsonBody?: boolean }
+// ---------- what the document says ----------
+interface Param { name: string; in: 'query' | 'path'; description: string; schema: Schema; example?: string }
+interface Operation {
+  id: string; tag: string; method: ApiRequest['method']; path: string; summary: string; description: string; params: Param[];
+  /** takes a table and settings */
+  analysis: boolean;
+  /** takes one JSON document: the name of its file in the code, and a body to start from */
+  document?: { file: string; start: string };
+  needsToken: boolean;
+  responses: { code: string; description: string; schema?: Schema; example?: unknown }[];
+}
+/** Follows a reference within the document. */
+const deref = (x: any): any => (x?.$ref ? deref(x.$ref.slice(2).split('/').reduce((o: any, k: string) => o[k], openapi)) : x);
+const SETTINGS: Record<string, Schema> = openapi.components.schemas.Settings.properties;
+const IN_FORM = ['measure', 'relativeInput', 'example', ...Object.keys(SETTINGS)];
 
-const GROUPS: { id: Group; title: string; text: string }[] = [
-  { id: 'analysis', title: 'Analysis', text: 'Send a table, or use the example, and get the results back. Nothing is stored.' },
-  { id: 'example', title: 'Example data', text: 'The files of the built-in simulated IBD and control dataset.' },
-  { id: 'public', title: 'Public data', text: 'Passes your search on to SRAscout and MGnify, which web pages cannot call directly (they send no CORS headers).' },
-  { id: 'share', title: 'Shared links', text: 'The only endpoints that store data, and only for a limited time. Links that hold settings alone need no server.' },
-  { id: 'meta', title: 'About the API', text: 'Index, status and the machine-readable description of this API.' },
-];
+const OPERATIONS: Operation[] = Object.entries(openapi.paths).flatMap(([path, item]) => Object.entries(item as Record<string, any>).map(([method, op]) => {
+  const id: string = op.operationId, analysis = op.tags[0] === 'Analysis', body = deref(op.requestBody);
+  return {
+    id, tag: op.tags[0], method: method.toUpperCase() as ApiRequest['method'], path, summary: op.summary, description: op.description, analysis, needsToken: !!op.security,
+    params: (op.parameters ?? []).map(deref).filter((p: Param) => !IN_FORM.includes(p.name) && !(p.in === 'query' && p.schema.enum?.length === 1)),
+    document: body && !analysis ? { file: id === 'createSnapshot' ? 'snapshot.json' : 'job.json', start: id === 'createSnapshot' ? '' : JSON.stringify(body.content['application/json'].example) } : undefined,
+    responses: Object.entries(op.responses).map(([code, r]) => { const { description, content } = deref(r), { schema, example } = content['application/json'] ?? {}; return { code, description, schema, example }; }),
+  };
+}));
 
-const SRASCOUT_PARAMS: Param[] = [
-  ['assay_type', 'AMPLICON', 'AMPLICON, WGS, RNA-Seq'], ['tissue', 'feces', 'tissue or body site'], ['organism', '', 'e.g. human gut metagenome'],
-  ['disease_state', '', "e.g. Crohn's disease"], ['tag', '', 'tag word (all must match)'], ['accession', '', 'PRJ…, SRP…, ERP…'],
-  ['min_experiments', '', 'minimum number of experiments'], ['sort', 'release_desc', 'release_desc, experiments_desc, publications_desc, …'],
-  ['limit', '5', '1–100'], ['offset', '0', 'paging offset'],
-].map(([name, def, description]) => ({ name, in: 'query', type: 'string', default: def, description }));
-
-// endpoints that take one JSON document instead of files and settings: the name of the file in the code, and a body to start from
-const R_JOB = {
-  taxa: ['Faecalibacterium', 'Blautia', 'Dorea', 'Roseburia'], samples: ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'],
-  counts: [[520, 610, 480, 555, 130, 95, 160, 120], [210, 190, 250, 230, 260, 215, 240, 205], [80, 95, 70, 88, 170, 210, 150, 185], [300, 280, 330, 310, 290, 320, 305, 275]],
-  metadata: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`s${i}`, { group: i < 5 ? 'control' : 'case' }])),
-  main: 'group', mainType: 'categorical', reference: 'control', contrast: 'case', methods: ['linda'],
-};
-const JSON_BODIES: Record<string, { file: string; start: string }> = { '/share': { file: 'snapshot.json', start: '' }, '/r/jobs': { file: 'job.json', start: JSON.stringify(R_JOB) } };
-
-function buildEndpoints(): Endpoint[] {
-  const out: Endpoint[] = [];
-  for (const [path, item] of Object.entries(openapi.paths as Record<string, any>)) {
-    for (const method of ['get', 'post', 'delete'] as const) {
-      const op = item[method];
-      if (!op) continue;
-      const group: Group = path.startsWith('/share') ? 'share' : path.startsWith('/public') ? 'public' : path.startsWith('/example') ? 'example' : method === 'post' ? 'analysis' : 'meta';
-      let params: Param[] = (op.parameters || []).map((p: any) => ({ name: p.name, in: p.in, enum: p.schema?.enum, type: p.schema?.type || 'string', description: p.description, required: p.required }));
-      if (path === '/public/srascout/projects') params = SRASCOUT_PARAMS;
-      if (path === '/public/mgnify/{accession}') params = params.map((p) => ({ ...p, default: 'PRJEB1220', description: 'BioProject, SRA study or MGYS accession' }));
-      if (path === '/example/{file}') params = params.map((p) => ({ ...p, default: 'metadata' }));
-      if (method === 'delete') params = [...params, { name: 'token', in: 'header', type: 'string', required: true, description: 'Delete token returned when the snapshot was created' }];
-      out.push({ id: `${method} ${path}`, method: method.toUpperCase() as Endpoint['method'], path, summary: op.summary, description: op.description, group, params, body: !!op.requestBody && !JSON_BODIES[path], jsonBody: !!JSON_BODIES[path] });
-    }
-  }
-  return out;
+/** The fields of an answer, one row each; what is in a list or a record stands below it. */
+function rowsOf(schema: Schema, prefix = ''): { name: string; type: string; about: string }[] {
+  const s: Schema = deref(schema);
+  return Object.entries(s.properties ?? {}).flatMap(([k, x]) => {
+    const v: Schema = deref(x), name = prefix + k, inner = v.items ? deref(v.items) : typeof v.additionalProperties === 'object' ? deref(v.additionalProperties) : undefined;
+    const row = { name, type: [v.type].flat().join(' or '), about: [v.description, v.enum && `One of ${v.enum.join(', ')}.`, !s.required?.includes(k) && 'Not in every answer.'].filter(Boolean).join(' ') };
+    return [row, ...(inner?.properties ? rowsOf(inner, `${name}${v.items ? '[]' : '{}'}.`) : x.$ref ? [] : rowsOf(v, `${name}.`))];
+  });
 }
 
-// settings form, from the JSON schema in the spec
-const SETTINGS_SCHEMA: Record<string, { type: string; enum?: string[]; description?: string }> =
-  (openapi.paths['/differential'] as any).post.requestBody.content['application/json'].schema.properties.settings.properties;
+// ---------- settings ----------
 const EXAMPLE_FIELDS = ['diagnosis', 'subtype', 'sex', 'antibiotics_6m', 'country'];
-const SETTING_ORDER = ['rank', 'groupField', 'groupA', 'groupB', 'alpha', 'minPrevalence', 'minRelAbundance', 'minDepth', 'normalisation', 'topN', 'distance', 'permutations'];
-const RELEVANT: Record<string, string[]> = { '/beta': ['distance', 'permutations'], '/composition': ['topN'], '/report': ['distance', 'permutations'] };
-const NUMERIC = (k: string) => ['number', 'integer'].includes(SETTINGS_SCHEMA[k]?.type);
+const MORE = ['filters', 'excluded', 'removedFeatures', 'design', 'marker', 'absolute', 'minCount', 'minCountPrev', 'varFilter', 'varDrop', 'minBreadth', 'lengthNorm', 'tree'];
+/** settings that only some operations use; all others concern every analysis */
+const ONLY: Record<string, string[]> = {
+  distance: ['beta', 'associations', 'groups', 'report'], permutations: ['beta', 'associations', 'groups', 'report'], topN: ['composition'], normalisation: ['composition'], absolute: ['composition'],
+  groupField: ['summary', 'checks', 'composition', 'alpha', 'beta', 'differential', 'groups', 'heatTree', 'report'],
+  groupA: ['summary', 'checks', 'alpha', 'beta', 'differential', 'heatTree', 'report'], groupB: ['summary', 'checks', 'alpha', 'beta', 'differential', 'heatTree', 'report'],
+  alpha: ['differential', 'groups', 'report'], design: ['checks', 'differential', 'report'],
+};
+const isNumber = (k: string) => ['number', 'integer'].includes(SETTINGS[k].type as string);
+const filled = (v: unknown) => !(v === undefined || v === null || v === '' || v === false || v === 0 || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Object.keys(v as object).length));
+
+/** The settings of the app as the API names them, for the form and for the field with more settings. */
+function current(ctx: Ctx, keys: string[], id: string): { form: Record<string, string>; more: Record<string, unknown> } {
+  const st = ctx.st as unknown as Record<string, unknown>, has = (k: string) => !ONLY[k] || ONLY[k].includes(id);
+  const named = (k: string) => (k === 'distance' ? String(st[k] ?? '').toLowerCase().replace(/[^a-z]/g, '') : String(st[k] ?? '')); // 'Bray–Curtis' is braycurtis there
+  const form = Object.fromEntries(keys.map((k) => [k, named(k)]).filter(([k, v]) => v !== '' && SETTINGS[k].enum?.includes(v) !== false));
+  const more = Object.fromEntries(MORE.filter((k) => has(k) && filled(st[k]) && !(k === 'design' && !ctx.st.design?.enabled) && !(k === 'varFilter' && !filled(st.varDrop)) && !(k === 'minCountPrev' && !filled(st.minCount)) && SETTINGS[k].enum?.includes(String(st[k])) !== false).map((k) => [k, st[k]]));
+  return { form, more };
+}
 
 // ---------- helpers ----------
+const MAX_MB = 25;
 const prettyBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`);
 const apiOrigin = () => (typeof location === 'undefined' || ['5178', '5179'].includes(location.port) ? 'http://localhost:8787' : location.origin);
+const linkTo = (id: string) => `${location.origin}${location.pathname}#api/${id}`;
 const OFFLINE = 'The MADAME API server is not reachable.';
 
 function download(name: string, text: string, type = 'text/plain') {
@@ -74,8 +82,22 @@ function download(name: string, text: string, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function copy(text: string, set?: (s: string) => void) {
-  navigator.clipboard?.writeText(text).then(() => { set?.('Copied'); setTimeout(() => set?.(''), 1200); }, () => set?.('Copy failed'));
+function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const [done, setDone] = useState('');
+  return <button className="btn small" onClick={() => (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { setDone('Copied'); setTimeout(() => setDone(''), 1200); }, () => setDone('Copy failed'))}>{done || label}</button>;
+}
+
+/** One input with its explanation below it, as text: a tooltip is out of reach on a phone. */
+function Input({ name, schema, hint, value, onChange, list, required }: { name: string; schema: Schema; hint?: string; value: string; onChange: (v: string) => void; list?: string; required?: boolean }) {
+  const id = useId(), choices = schema.type === 'boolean' ? ['false', 'true'] : schema.enum, more = { id, 'aria-describedby': hint ? `${id}-hint` : undefined, value };
+  return (
+    <div className="field">
+      <label htmlFor={id}>{name}</label>
+      {choices ? <select {...more} onChange={(e) => onChange(e.target.value)}>{!required && <option value="">default</option>}{choices.map((o) => <option key={o}>{o}</option>)}</select>
+        : <input {...more} type={['number', 'integer'].includes(schema.type as string) ? 'number' : 'text'} step="any" list={list} onChange={(e) => onChange(e.target.value)} />}
+      {hint && <span id={`${id}-hint`} className="small muted">{hint}</span>}
+    </div>
+  );
 }
 
 // ---------- JSON tree ----------
@@ -100,240 +122,193 @@ function JsonNode({ k, v, depth }: { k?: string; v: unknown; depth: number }) {
   );
 }
 
-// ---------- one endpoint ----------
-interface Resp { status: number; statusText: string; ms: number; size: number; headers: [string, string][]; text: string; json?: unknown; tsv?: string[][]; contentType: string; url: string }
+// ---------- one operation ----------
+interface Resp { status: number; statusText: string; ms: number; size: number; headers: [string, string][]; text: string; json?: unknown; tsv?: string[][]; contentType: string }
+/** what earlier answers returned: the id of a job or snapshot, for the operations that ask for it */
+type Made = Record<string, string>;
+interface CardProps { op: Operation; ctx: Ctx; online: boolean | null; days?: number; open: boolean; onToggle: () => void; language: Language; setLanguage: (l: Language) => void; made: Made; setMade: (m: Made) => void }
 
-function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx; online: boolean | null; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(!!defaultOpen);
+function OperationCard({ op, ctx, online, days, open, onToggle, language, setLanguage, made, setMade }: CardProps) {
+  const share = op.id === 'createSnapshot', keys = useMemo(() => Object.keys(SETTINGS).filter((k) => !MORE.includes(k) && (!ONLY[k] || ONLY[k].includes(op.id))), [op]);
   const [useExample, setUseExample] = useState(true);
-  const [files, setFiles] = useState<Record<'table' | 'taxonomy' | 'metadata', File | null>>({ table: null, taxonomy: null, metadata: null });
+  const [files, setFiles] = useState<Partial<Record<FileField, File>>>({});
   const [refused, setRefused] = useState(''); // why the last chosen file cannot be sent
-  const choose = async (k: 'table' | 'taxonomy' | 'metadata', file: File) => {
-    try { await readFile(file, k); setFiles((f) => ({ ...f, [k]: file })); setRefused(''); } catch (e) { setRefused(fileMessage(file, e)); }
-  };
+  const [measure, setMeasure] = useState('');
   const [settings, setSettings] = useState<Record<string, string>>({});
-  const [params, setParams] = useState<Record<string, string>>(() => Object.fromEntries(ep.params.map((p) => [p.name, p.default ?? (p.enum && p.required ? p.enum[0] : '')])));
-  const share = ep.path === '/share', bodyFile = JSON_BODIES[ep.path]?.file;
-  const [jsonText, setJsonText] = useState(JSON_BODIES[ep.path]?.start ?? '');
-  useEffect(() => {
-    const on = (e: Event) => { const d = (e as CustomEvent).detail as { id: string; token: string }; setParams((p) => ({ ...p, ...('id' in p ? { id: d.id } : {}), ...('token' in p ? { token: d.token } : {}) })); };
-    window.addEventListener('madame-share-created', on);
-    return () => window.removeEventListener('madame-share-created', on);
-  }, []);
+  const [moreText, setMoreText] = useState('');
+  const [params, setParams] = useState<Record<string, string>>({});
+  const [jsonText, setJsonText] = useState(op.document?.start ?? '');
+  const [agree, setAgree] = useState(false);
   const [resp, setResp] = useState<Resp | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [lang, setLang] = useState<'curl' | 'python' | 'r'>('curl');
   const [view, setView] = useState<'pretty' | 'raw' | 'headers'>('pretty');
-  const [flash, setFlash] = useState('');
+  const asked = useRef<AbortController | null>(null);
+  useEffect(() => () => asked.current?.abort(), []);
 
-  const pathParams = ep.params.filter((p) => p.in === 'path');
-  const queryParams = ep.params.filter((p) => p.in === 'query');
-  const settingKeys = SETTING_ORDER.filter((k) => SETTINGS_SCHEMA[k] && (!['distance', 'permutations', 'topN'].includes(k) || RELEVANT[ep.path]?.includes(k)));
-  const cleanSettings = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== '').map(([k, v]) => [k, NUMERIC(k) ? Number(v) : v]));
+  const choose = async (k: FileField, file: File) => {
+    try {
+      const read = await readFile(file, k);
+      if (typeof read !== 'string' || /\.(zip|qza|qzv)$/i.test(file.name)) throw new Error('The API takes text files: TSV, CSV or BIOM 1.0. Unpack or convert this file first.');
+      if (file.size > MAX_MB * 1048576) throw new Error(`This file is ${prettyBytes(file.size)}. The API takes up to ${MAX_MB} MB in one request.`);
+      setFiles((f) => ({ ...f, [k]: file })); setRefused('');
+    } catch (e) { setRefused(fileMessage(file, e)); }
+  };
 
-  // the settings of the app that this form has and the API can use on its own (absolute abundances need the loads as well)
-  const current = () => Object.fromEntries(settingKeys.map((k) => [k, k === 'distance' ? (ctx.st.distance ?? '').toLowerCase().replace(/[^a-z]/g, '') : String(ctx.st[k as keyof typeof ctx.st] ?? '')]) // 'Bray–Curtis' is braycurtis there
-    .filter(([k, v]) => v !== '' && !(k === 'normalisation' && v === 'absolute') && SETTINGS_SCHEMA[k].enum?.includes(v) !== false));
+  let more: Record<string, unknown> = {}, badMore = '';
+  if (moreText.trim()) try {
+    more = JSON.parse(moreText);
+    if (!more || typeof more !== 'object' || Array.isArray(more)) throw new Error();
+    const unknown = Object.keys(more).find((k) => !(k in SETTINGS));
+    if (unknown) badMore = `There is no setting “${unknown}”.`;
+  } catch { badMore = 'This is not a JSON object. Write for example {"excluded": ["s1"]}.'; }
+  const chosen = { ...Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== '').map(([k, v]) => [k, isNumber(k) ? Number(v) : v])), ...(badMore ? {} : more) };
 
-  const path = pathParams.reduce((p, x) => p.replace(`{${x.name}}`, encodeURIComponent(params[x.name] || '')), ep.path);
-  const qs = new URLSearchParams(queryParams.filter((p) => params[p.name] && params[p.name] !== 'false' && !(p.name === 'format' && params[p.name] === 'json')).map((p) => [p.name, params[p.name]])).toString();
-  const relUrl = `/api/v1${path === '/' ? '' : path}${qs ? '?' + qs : ''}`;
-  const absUrl = apiOrigin() + relUrl;
-  const token = ep.params.some((p) => p.in === 'header') ? params.token || '' : null;
-  const multipart = ep.body && !useExample;
-  const missingTable = (ep.body && !useExample && !files.table) || (!!ep.jsonBody && !jsonText.trim());
+  const value = (p: Param) => params[p.name] ?? (p.in === 'path' ? made[`${op.tag} ${p.name}`] ?? (p.schema.enum ? p.example! : '') : '');
+  const path = op.params.filter((p) => p.in === 'path').reduce((s, p) => s.replace(`{${p.name}}`, value(p) ? encodeURIComponent(value(p)) : `{${p.name}}`), op.path);
+  const query = new URLSearchParams(op.params.filter((p) => p.in === 'query' && value(p)).map((p) => [p.name, value(p)])).toString();
+  const address = `/api/v1${path === '/' ? '' : path}${query ? `?${query}` : ''}`, token = op.needsToken ? (params.token ?? made['Shared links token'] ?? '').trim() : undefined;
+  const own = op.analysis && !useExample;
+  const rest = { ...(own && measure ? { measure } : {}), ...(Object.keys(chosen).length ? { settings: chosen } : {}) };
+  const request: ApiRequest = {
+    method: op.method, url: apiOrigin() + address, token: token === '' ? 'the-delete-token' : token, text: value({ name: 'format', in: 'query' } as Param) === 'tsv' || op.id === 'exampleFile', bodyFile: op.document?.file,
+    ...(own ? { files: files.table ? Object.fromEntries(FILES.filter((k) => files[k]).map((k) => [k, files[k]!.name])) : { table: 'feature-table.tsv', metadata: 'metadata.tsv' }, json: rest } : op.analysis ? { json: { example: true, ...rest } } : {}),
+  };
+  const code = codeOf(language, request);
 
-  const snippet = useMemo(() => {
-    if (lang === 'curl') {
-      if (ep.method === 'GET') return `curl ${sh(absUrl)}`;
-      if (ep.method === 'DELETE') return `curl -X DELETE ${sh(absUrl)} \\\n  -H ${sh(`Authorization: Bearer ${token || '<deleteToken>'}`)}`;
-      if (ep.jsonBody) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d @${bodyFile}`;
-      if (!multipart) return `curl -X POST ${sh(absUrl)} \\\n  -H "Content-Type: application/json" \\\n  -d ${sh(JSON.stringify({ example: true, ...(Object.keys(cleanSettings).length ? { settings: cleanSettings } : {}) }))}`;
-      const parts = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => curlFile(k, files[k]!.name));
-      const sets = Object.entries(cleanSettings).map(([k, v]) => `--form-string ${sh(`${k}=${v}`)}`);
-      return `curl -X POST ${sh(absUrl)} \\\n  ${[...parts, ...sets].join(' \\\n  ') || '-F table=@feature-table.tsv'}`;
-    }
-    const q = Object.fromEntries(new URLSearchParams(qs));
-    if (lang === 'python') {
-      const base = `import requests\n\nurl = ${lit(`${apiOrigin()}/api/v1${path === '/' ? '' : path}`)}\n`;
-      const pq = Object.keys(q).length ? `params = ${JSON.stringify(q)}\n` : '';
-      const pqArg = Object.keys(q).length ? ', params=params' : '';
-      const out = params.format === 'tsv' || ep.path.startsWith('/example') ? 'print(r.text)' : 'print(r.json())';
-      if (ep.method === 'GET') return `${base}${pq}r = requests.get(url${pqArg})\nr.raise_for_status()\n${out}`;
-      if (ep.method === 'DELETE') return `${base}${pq}r = requests.delete(url${pqArg}, headers={"Authorization": ${lit(`Bearer ${token || '<deleteToken>'}`)}})\nr.raise_for_status()\nprint(r.json())`;
-      if (ep.jsonBody) return `import json\n${base}with open("${bodyFile}") as f:\n    body = json.load(f)${share ? '  # {"dataset": {...}, "state": {...}}' : ''}\nr = requests.post(url, json=body)\nr.raise_for_status()\nprint(r.json())${share ? '  # keep deleteToken safe' : ''}`;
-      if (!multipart) return `${base}${pq}body = ${JSON.stringify({ example: true, settings: cleanSettings }, null, 4).replace('true', 'True')}\nr = requests.post(url, json=body${pqArg})\nr.raise_for_status()\n${out}`;
-      const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `    "${k}": open(${lit(files[k]!.name)}, "rb"),`).join('\n') || '    "table": open("feature-table.tsv", "rb"),';
-      return `${base}${pq}files = {\n${f}\n}\ndata = ${JSON.stringify(Object.fromEntries(Object.entries(cleanSettings).map(([k, v]) => [k, String(v)])))}\nr = requests.post(url, files=files, data=data${pqArg})\nr.raise_for_status()\n${out}`;
-    }
-    const rq = Object.entries(q).map(([k, v]) => `${k} = ${lit(v)}`).join(', ');
-    const base = `library(httr2)\n\nreq <- request(${lit(`${apiOrigin()}/api/v1${path === '/' ? '' : path}`)})${rq ? ` |>\n  req_url_query(${rq})` : ''}`;
-    const tail = params.format === 'tsv' || ep.path.startsWith('/example') ? 'resp_body_string()' : 'resp_body_json()';
-    if (ep.method === 'GET') return `${base}\nres <- req |> req_perform() |> ${tail}`;
-    if (ep.method === 'DELETE') return `${base}\nres <- req |> req_method("DELETE") |> req_auth_bearer_token(${lit(token || '<deleteToken>')}) |> req_perform() |> resp_body_json()`;
-    if (ep.jsonBody) return `${base}\nres <- req |>\n  req_body_file("${bodyFile}", type = "application/json") |>\n  req_perform() |> resp_body_json()`;
-    if (!multipart) {
-      const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${typeof v === 'number' ? v : lit(v)}`).join(', ');
-      return `${base}\nres <- req |>\n  req_body_json(list(example = TRUE${s ? `, settings = list(${s})` : ''})) |>\n  req_perform() |> ${tail}`;
-    }
-    const f = (['table', 'taxonomy', 'metadata'] as const).filter((k) => files[k]).map((k) => `${k} = curl::form_file(${lit(files[k]!.name)})`);
-    const s = Object.entries(cleanSettings).map(([k, v]) => `${k} = ${lit(v)}`);
-    return `${base}\nres <- req |>\n  req_body_multipart(${[...(f.length ? f : ['table = curl::form_file("feature-table.tsv")']), ...s].join(',\n                     ')}) |>\n  req_perform() |> ${tail}`;
-  }, [lang, absUrl, multipart, files, JSON.stringify(cleanSettings), qs, path, token]);
+  const repository = share ? repositoryOf(ctx.ds) : undefined;
+  const missing = own && !files.table ? 'Choose a table, or use the example dataset.' : badMore ? 'Correct the field with more settings first.' : op.document && !jsonText.trim() ? 'Fill in the JSON body first.'
+    : path.includes('{') ? 'Fill in the id first.' : token === '' ? 'Fill in the delete token first.' : share && !agree ? 'Tick the box above first.' : '';
 
   const send = async () => {
-    setBusy(true); setErr(''); setResp(null);
-    const init: RequestInit = { method: ep.method };
-    if (token !== null) init.headers = { Authorization: `Bearer ${token.trim()}` };
-    if (ep.jsonBody) {
+    const init: RequestInit = { method: op.method, signal: (asked.current = new AbortController()).signal };
+    if (token !== undefined) init.headers = { Authorization: `Bearer ${token}` };
+    if (own) {
+      const form = new FormData();
+      for (const k of FILES) if (files[k]) form.append(k, files[k]!, files[k]!.name);
+      for (const [k, v] of Object.entries(rest)) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+      init.body = form;
+    } else if (op.method === 'POST') {
       init.headers = { 'Content-Type': 'application/json' };
-      init.body = jsonText;
-    } else if (ep.method === 'POST') {
-      if (multipart) {
-        const fd = new FormData();
-        (['table', 'taxonomy', 'metadata'] as const).forEach((k) => files[k] && fd.append(k, files[k]!, files[k]!.name));
-        Object.entries(cleanSettings).forEach(([k, v]) => fd.append(k, String(v)));
-        init.body = fd;
-      } else {
-        init.headers = { 'Content-Type': 'application/json' };
-        init.body = JSON.stringify({ example: true, settings: cleanSettings });
-      }
+      init.body = op.document ? jsonText : JSON.stringify(request.json);
     }
-    const t0 = performance.now();
+    setErr(''); setResp(null);
+    if (share) try {
+      const from = repositoryOf(JSON.parse(jsonText).dataset);
+      if (from) return setErr(`These data come from ${from}. MADAME does not store data of public repositories or published studies. Share a settings link instead.`);
+    } catch { return setErr('The body is not valid JSON, or has no dataset. Use the button above to fill it in.'); }
+    setBusy(true);
+    const start = performance.now();
     try {
-      const r = await fetch(relUrl, init);
-      const text = await r.text();
-      const ms = performance.now() - t0;
-      const contentType = r.headers.get('content-type') || '';
-      if (contentType.includes('text/html') && /<!doctype html/i.test(text)) throw new Error(OFFLINE);
-      if (r.status >= 500 && !contentType.includes('json')) throw new Error(OFFLINE);
-      let json: unknown, tsv: string[][] | undefined;
-      if (contentType.includes('json')) { try { json = JSON.parse(text); } catch { /* raw */ } }
-      else if (contentType.includes('tab-separated')) tsv = text.split('\n').slice(0, 101).map((l) => l.split('\t'));
-      if (share && r.ok && json && typeof json === 'object' && 'id' in json) window.dispatchEvent(new CustomEvent('madame-share-created', { detail: { id: (json as any).id, token: (json as any).deleteToken } }));
-      setResp({ status: r.status, statusText: r.statusText, ms, size: new Blob([text]).size, headers: [...r.headers.entries()], text, json, tsv, contentType, url: relUrl });
+      const r = await fetch(address, init), text = await r.text(), contentType = r.headers.get('content-type') || '';
+      if ((contentType.includes('text/html') && /<!doctype html/i.test(text)) || (r.status >= 500 && !contentType.includes('json'))) throw new Error(OFFLINE);
+      let json: any;
+      if (contentType.includes('json')) try { json = JSON.parse(text); } catch { /* shown as it is */ }
+      if (r.ok && op.document && json?.id) setMade({ ...made, [`${op.tag} id`]: json.id, ...(json.deleteToken ? { [`${op.tag} token`]: json.deleteToken } : {}) });
+      setResp({ status: r.status, statusText: r.statusText, ms: performance.now() - start, size: new Blob([text]).size, headers: [...r.headers.entries()], text, json, tsv: contentType.includes('tab-separated') ? text.split('\n').slice(0, 101).map((l) => l.split('\t')) : undefined, contentType });
       setView('pretty');
     } catch (e) {
-      setErr((e as Error).message === 'Failed to fetch' ? OFFLINE : (e as Error).message);
+      setErr((e as Error).name === 'AbortError' ? 'You cancelled the request.' : e instanceof TypeError ? OFFLINE : (e as Error).message);
     }
     setBusy(false);
   };
 
+  const answer = op.responses.find((r) => r.code[0] === '2')!, rows = answer.schema ? rowsOf(answer.schema) : [];
+  const failure = resp && resp.status >= 400 && (resp.json as { error?: string } | undefined)?.error;
   const ext = resp?.contentType.includes('json') ? 'json' : resp?.contentType.includes('tab-separated') ? 'tsv' : 'txt';
-  const fileName = `madame_${(ep.path.replace(/[{}]/g, '').split('/').filter(Boolean).join('_') || 'index')}.${ext}`;
 
   return (
-    <div className={'api-ep' + (open ? ' open' : '')}>
-      <button className="api-ep-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className={`api-method ${ep.method.toLowerCase()}`}>{ep.method}</span>
-        <code className="api-path">{ep.path}</code>
-        <span className="api-summary">{ep.summary}</span>
-        <span className="api-chev">{open ? '▾' : '▸'}</span>
+    <div className={'api-ep' + (open ? ' open' : '')} id={`api-${op.id}`}>
+      <button className="api-ep-head" onClick={onToggle} aria-expanded={open}>
+        <span className={`api-method ${op.method.toLowerCase()}`}>{op.method}</span>
+        <code className="api-path">{op.path}</code>
+        <span className="api-summary">{op.summary}</span>
+        <span className="api-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
       </button>
       {open && (
         <div className="api-ep-body">
-          {ep.description && <p className="lede">{ep.description}</p>}
+          <p className="lede">{op.description}</p>
+          <div className="row small"><a href={`#api/${op.id}`}>Link to this operation</a><CopyButton text={linkTo(op.id)} label="Copy link" /></div>
           <div className="api-cols">
             <div className="api-inputs">
-              {ep.jsonBody && (
+              {op.document && (
                 <fieldset className="api-fs">
                   <legend>JSON body</legend>
-                  {share && <><p className="note">This endpoint stores the dataset on the server for 30 days by default. Only send data you are allowed to share.</p>
-                  <div className="row">
-                    <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: { ...ctx.ds, hostOf: undefined } /* as in a shared link */, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: ctx.lists, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
-                    {jsonText && <span className="small muted">{prettyBytes(new Blob([jsonText]).size)}</span>}
-                  </div></>}
-                  <textarea className="input api-body" style={{ marginTop: 8 }} rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
-                    aria-label="JSON body" placeholder={share ? '{"dataset": {...}, "state": {...}}' : '{"taxa": [...], "samples": [...], "counts": [[...]], ...}'} onChange={(e) => setJsonText(e.target.value)} />
-                  {jsonText.length > 20000 && <div className="small muted">Only the first part is shown. The full JSON is sent.</div>}
+                  {share && (repository
+                    ? <p className="note" role="status">The open data come from {repository}. MADAME does not store data of public repositories or published studies, so they cannot be filled in here. Share a settings link instead: it loads them again from their source.</p>
+                    : <>
+                      <p className="note">This uploads the data and stores them on this server{days ? ` for ${days === 1 ? '1 day' : `${days} days`}` : ' for a limited time'}. Anyone with the link can see them.</p>
+                      <button className="btn small" onClick={() => setJsonText(JSON.stringify({ dataset: { ...ctx.ds, hostOf: undefined } /* as in a shared link */, state: buildState({ ds: ctx.ds, st: ctx.st, tab: 'differential', selected: ctx.selected, lists: listsOf(ctx.ds, ctx.lists).here, palette: ctx.palette }) }))}>Fill in the current data and settings</button>
+                    </>)}
+                  <textarea className="input api-body" rows={6} value={jsonText.length > 20000 ? jsonText.slice(0, 20000) + '…' : jsonText} readOnly={jsonText.length > 20000}
+                    aria-label="JSON body" placeholder='{"dataset": {…}, "state": {…}}' onChange={(e) => setJsonText(e.target.value)} />
+                  {jsonText.length > 20000 && <p className="small muted">Only the first part is shown. All of it is sent.</p>}
+                  {jsonText && <div className="row"><button className="btn small" onClick={() => download(op.document!.file, jsonText, 'application/json')}>Save as {op.document.file}</button><span className="small muted">{prettyBytes(new Blob([jsonText]).size)}. The code reads this file.</span></div>}
+                  {share && <label className="api-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I am allowed to share these data and want to upload them.</label>}
                 </fieldset>
               )}
-              {ep.body && (
+              {op.analysis && (
                 <fieldset className="api-fs">
                   <legend>Data</legend>
                   <label className="api-toggle"><input type="checkbox" checked={useExample} onChange={(e) => setUseExample(e.target.checked)} /> Use the example dataset</label>
                   {!useExample && (
                     <div className="api-files">
-                      {(['table', 'taxonomy', 'metadata'] as const).map((k) => (
+                      {FILES.map((k) => (
                         <div key={k} className="row">
-                          <FileButton kind={k} className="btn small" onFiles={([file]) => choose(k, file)}>Choose {k}</FileButton>
+                          <FileButton kind={k} hint={<FormatPreview place={k === 'metadata' ? 'meta' : k} />} className="btn small" onFiles={([file]) => choose(k, file)}>Choose {k}</FileButton>
                           <span className="small muted">{files[k] ? `${files[k]!.name} (${prettyBytes(files[k]!.size)})` : k === 'table' ? 'Required' : 'Optional'}</span>
+                          {files[k] && <button className="link-btn" aria-label={`Remove ${k}`} onClick={() => setFiles({ ...files, [k]: undefined })}>Remove</button>}
                         </div>
                       ))}
                       {refused && <p className="note" role="alert">{refused}</p>}
-                      <span className="small muted">The files are sent to this MADAME server, analysed in memory and not stored. The limit is 25 MB per request.</span>
+                      <span className="small muted">The files are sent to this MADAME server, analysed in memory and not stored. One request can hold up to {MAX_MB} MB.</span>
+                      <Input name="measure" schema={deref(openapi.components.parameters.measure).schema} hint="What the values are. The server finds out when you leave this at default." value={measure} onChange={setMeasure} />
                     </div>
                   )}
                 </fieldset>
               )}
-              {ep.body && (
+              {op.analysis && (
                 <fieldset className="api-fs">
                   <legend>Settings</legend>
-                  <p className="small muted" style={{ marginTop: 0 }}>Leave a field empty to use the default of the server.</p>
+                  <p className="small muted api-first">An empty field takes the default of the server.</p>
                   <div className="api-grid">
-                    {settingKeys.map((k) => {
-                      const sch = SETTINGS_SCHEMA[k];
-                      return (
-                        <label key={k} className="field" title={sch.description}>
-                          <span className="lbl">{k}</span>
-                          {sch.enum ? (
-                            <select value={settings[k] ?? ''} onChange={(e) => setSettings({ ...settings, [k]: e.target.value })}>
-                              <option value="">default</option>
-                              {sch.enum.map((o) => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          ) : (
-                            <input type={NUMERIC(k) ? 'number' : 'text'} step="any" value={settings[k] ?? ''} placeholder={sch.description?.match(/default ([^)]+)\)/)?.[1] ?? ''}
-                              list={k === 'groupField' && useExample ? 'api-example-fields' : undefined}
-                              onChange={(e) => setSettings({ ...settings, [k]: e.target.value })} />
-                          )}
-                        </label>
-                      );
-                    })}
+                    {keys.map((k) => <Input key={k} name={k} schema={SETTINGS[k]} hint={SETTINGS[k].description} value={settings[k] ?? ''} list={k === 'groupField' && useExample ? 'api-example-fields' : undefined} onChange={(v) => setSettings({ ...settings, [k]: v })} />)}
                   </div>
+                  <Field label="More settings (JSON)"><textarea className="input api-body" rows={moreText ? 4 : 2} spellCheck={false} value={moreText} placeholder='{"excluded": ["s1"], "minCount": 5}' onChange={(e) => setMoreText(e.target.value)} /></Field>
+                  {badMore && <p className="note" role="alert">{badMore}</p>}
+                  <details className="about"><summary>Which other settings there are</summary><dl className="api-more">{MORE.filter((k) => !ONLY[k] || ONLY[k].includes(op.id)).map((k) => <div key={k}><dt><code>{k}</code></dt><dd>{SETTINGS[k].description}</dd></div>)}</dl><p>They are added to the fields above and win over them.</p></details>
                   <div className="row">
-                    <button className="btn small" onClick={() => setSettings(current())}>Use the current settings</button>
-                    <button className="btn small" onClick={() => setSettings({})}>Reset</button>
+                    <button className="btn small" onClick={() => { const now = current(ctx, keys, op.id); setSettings(now.form); setMoreText(Object.keys(now.more).length ? JSON.stringify(now.more) : ''); }}>Use the current settings</button>
+                    <button className="btn small" onClick={() => { setSettings({}); setMoreText(''); }}>Reset</button>
                   </div>
                 </fieldset>
               )}
-              {ep.params.length > 0 && (
+              {(op.params.length > 0 || op.needsToken) && (
                 <fieldset className="api-fs">
-                  <legend>{ep.path.includes('srascout') ? 'SRAscout filters' : 'Parameters'}</legend>
+                  <legend>Parameters</legend>
                   <div className="api-grid">
-                    {ep.params.map((p) => (
-                      <label key={p.name} className="field" title={p.description}>
-                        <span className="lbl">{p.name}{p.in === 'path' ? ' (path)' : ''}</span>
-                        {p.type === 'boolean' ? (
-                          <select value={params[p.name] || 'false'} onChange={(e) => setParams({ ...params, [p.name]: e.target.value })}><option>false</option><option>true</option></select>
-                        ) : p.enum ? (
-                          <select value={params[p.name] || ''} onChange={(e) => setParams({ ...params, [p.name]: e.target.value })}>
-                            {!p.required && <option value="">{p.name === 'format' ? 'json' : 'default'}</option>}
-                            {p.enum.filter((o) => !(p.name === 'format' && o === 'json')).map((o) => <option key={o} value={o}>{o}</option>)}
-                          </select>
-                        ) : (
-                          <input type="text" value={params[p.name] || ''} placeholder={p.description} onChange={(e) => setParams({ ...params, [p.name]: e.target.value })} />
-                        )}
-                      </label>
-                    ))}
+                    {op.params.map((p) => <Input key={p.name} name={p.name} schema={p.schema} hint={p.description} required={p.in === 'path'} value={value(p)} onChange={(v) => setParams({ ...params, [p.name]: v })} />)}
+                    {op.needsToken && <Input name="token" schema={{ type: 'string' }} hint="The delete token that came with the snapshot." value={token ?? ''} onChange={(v) => setParams({ ...params, token: v })} />}
                   </div>
-                  {ep.path.includes('srascout') && <div className="small muted">SRAscout allows 1 request every 5 s; the relay queues and caches calls for 10 minutes.</div>}
                 </fieldset>
               )}
               <div className="row api-send">
-                <button className="btn primary" disabled={busy || missingTable} onClick={send}>{busy ? 'Sending' : 'Send request'}</button>
-                <code className="api-url" title={absUrl}>{ep.method} {relUrl}</code>
+                <button className="btn primary" disabled={busy || !!missing} onClick={send}>{busy ? 'Sending' : 'Send request'}</button>
+                {busy && <button className="btn" onClick={() => asked.current?.abort()}>Cancel</button>}
+                <code className="api-url" title={apiOrigin() + address}>{op.method} {address}</code>
               </div>
-              {missingTable && <div className="small muted">{ep.jsonBody ? 'Fill in the JSON body first.' : 'Choose a table, or use the example dataset.'}</div>}
-              {online === false && !err && !resp && <div className="small muted">The API is not running. The note at the top of the page says how to start it.</div>}
+              {busy && <div role="status" className="small muted api-wait"><progress aria-label="Waiting for the answer" /> Waiting for the answer</div>}
+              {missing && <p className="small muted">{missing}</p>}
+              {online === false && !err && !resp && <p className="small muted">The API is not running. The note at the top of the page says how to start it.</p>}
             </div>
 
             <div className="api-code">
               <div className="row">
-                <Seg value={lang} options={[{ value: 'curl', label: 'curl' }, { value: 'python', label: 'Python' }, { value: 'r', label: 'R' }]} onChange={setLang} />
-                <button className="btn small" onClick={() => copy(snippet, setFlash)}>{flash || 'Copy'}</button>
+                <Seg value={language} options={LANGUAGES} onChange={setLanguage} />
+                <CopyButton text={code} label="Copy code" />
               </div>
-              <pre className="api-pre">{snippet}</pre>
+              <pre className="api-pre" tabIndex={0} aria-label="Code of this request">{code}</pre>
+              <p className="small muted">{LANGUAGES.find((l) => l.value === language)!.needs}</p>
             </div>
           </div>
 
@@ -346,17 +321,18 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
           {resp && (
             <div className="api-resp">
               <div className="api-resp-head">
-                <span className={`api-status s${String(resp.status)[0]}`}>{resp.status} {resp.statusText}</span>
+                <span role="status" className={`api-status s${String(resp.status)[0]}`}>{resp.status} {resp.statusText}</span>
                 <span className="small muted">{prettyBytes(resp.size)} in {resp.ms.toFixed(0)} ms, {resp.contentType.split(';')[0]}</span>
                 <Seg value={view} options={[{ value: 'pretty', label: resp.tsv ? 'Table' : 'Tree' }, { value: 'raw', label: 'Raw' }, { value: 'headers', label: 'Headers' }]} onChange={setView} />
-                <button className="btn small" onClick={() => copy(resp.text, setFlash)}>{flash || 'Copy'}</button>
-                <button className="btn small" onClick={() => download(fileName, resp.text, resp.contentType)}>Download</button>
+                <CopyButton text={resp.text} label="Copy answer" />
+                <button className="btn small" onClick={() => download(`madame_${op.id}.${ext}`, resp.text, resp.contentType)}>Download</button>
               </div>
-              <div className="api-resp-body">
+              {failure && <p className="note" role="alert">{failure}</p>}
+              <div className="api-resp-body" tabIndex={0} role="group" aria-label="Answer">
                 {view === 'headers' ? (
-                  <table className="data"><tbody>{resp.headers.map(([k, v]) => <tr key={k}><td><code>{k}</code></td><td style={{ whiteSpace: 'normal' }}>{v}</td></tr>)}</tbody></table>
+                  <table className="data" data-nosort><tbody>{resp.headers.map(([k, v]) => <tr key={k}><th scope="row"><code>{k}</code></th><td className="api-wrap">{v}</td></tr>)}</tbody></table>
                 ) : view === 'raw' || (!resp.json && !resp.tsv) ? (
-                  <pre className="api-pre" style={resp.json ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{resp.text.length > 200000 ? resp.text.slice(0, 200000) + '\n… (shortened, download it for the rest)' : resp.text}</pre>
+                  <pre className={'api-pre' + (resp.json ? ' api-wrap' : '')}>{resp.text.length > 200000 ? resp.text.slice(0, 200000) + '\n… (shortened, download it for the rest)' : resp.text}</pre>
                 ) : resp.tsv ? (
                   <div className="scroll"><table className="data">
                     <thead><tr>{resp.tsv[0].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
@@ -368,6 +344,12 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
               </div>
             </div>
           )}
+
+          {rows.length > 0 && <About title="Fields of the answer"><div className="scroll" tabIndex={0} role="group" aria-label="Fields of the answer"><table className="data api-fields" data-nosort>
+            <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.name}><td><code>{r.name}</code></td><td>{r.type}</td><td>{r.about}</td></tr>)}</tbody>
+          </table></div>{answer.example !== undefined && <><p>A real answer, with shortened lists:</p><pre className="api-pre" tabIndex={0} aria-label="Example of an answer">{JSON.stringify(answer.example, null, 2)}</pre></>}</About>}
+          <About title="Status codes"><dl className="api-more">{op.responses.map((r) => <div key={r.code}><dt><code>{r.code}</code></dt><dd>{r.description}</dd></div>)}</dl></About>
         </div>
       )}
     </div>
@@ -375,32 +357,52 @@ function EndpointCard({ ep, ctx, online, defaultOpen }: { ep: Endpoint; ctx: Ctx
 }
 
 // ---------- page ----------
+const operationFromHash = () => location.hash.match(/^#api\/(.+)/)?.[1] ?? '';
+
 export default function ApiTab({ ctx }: { ctx: Ctx }) {
-  const endpoints = useMemo(buildEndpoints, []);
   const [online, setOnline] = useState<boolean | null>(null);
-  const [version, setVersion] = useState('');
+  const [health, setHealth] = useState<{ version?: string; snapshots?: { days: number } }>({});
   const [filter, setFilter] = useState('');
+  const [language, setLanguage] = useState<Language>('curl');
+  const [made, setMade] = useState<Made>({});
+  const [target, setTarget] = useState(operationFromHash);
+  const known = OPERATIONS.some((o) => o.id === target);
+  const [open, setOpen] = useState<Set<string>>(() => new Set([known ? target : 'differential']));
 
   const check = async () => {
     setOnline(null);
     try {
-      const r = await fetch('/api/v1/health');
-      const j = await r.json();
-      setOnline(j.status === 'ok');
-      setVersion(j.version || '');
+      const j = await (await fetch('/api/v1/health')).json();
+      setOnline(j.status === 'ok'); setHealth(j);
     } catch { setOnline(false); }
   };
   useEffect(() => { check(); }, []);
+  useEffect(() => {
+    const on = () => setTarget(operationFromHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  useEffect(() => {
+    if (!known) return;
+    setFilter(''); setOpen((o) => new Set([...o, target]));
+    // once the page around it is laid out
+    const frame = requestAnimationFrame(() => {
+      const card = document.getElementById(`api-${target}`);
+      card?.scrollIntoView(); card?.querySelector('button')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target, known]);
 
-  const shown = endpoints.filter((e) => !filter || `${e.method} ${e.path} ${e.summary} ${e.description || ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const toggle = (id: string) => setOpen((o) => { const next = new Set(o); if (!next.delete(id)) next.add(id); return next; });
+  const shown = OPERATIONS.filter((o) => !filter || `${o.method} ${o.path} ${o.id} ${o.summary} ${o.description}`.toLowerCase().includes(filter.toLowerCase()));
 
   return (
     <>
       <section className="card">
-        <h2>Choose an endpoint</h2>
+        <h2>Choose an operation</h2>
         <p className="lede">Open one, set its inputs, send the request and copy the code for your script. The API runs the same code as this app, so the numbers match.</p>
         <div className="row">
-          <span role="status" className={'api-online ' + (online === null ? 'wait' : online ? 'up' : 'down')}>{online === null ? 'Checking the API' : online ? `The API is running${version ? ` (version ${version})` : ''}` : 'The API is not running'}</span>
+          <span role="status" className={'api-online ' + (online === null ? 'wait' : online ? 'up' : 'down')}>{online === null ? 'Checking the API' : online ? `The API is running (version ${API_VERSION}${health.version ? `, app ${health.version}` : ''})` : 'The API is not running'}</span>
           <button className="link-btn" onClick={check}>Check again</button>
         </div>
         {online === false && (
@@ -409,24 +411,26 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
             or run <code>npm run build && npm start</code> to serve the web app and the API together. Then check again.
           </p>
         )}
-        <div className="fields"><Field label="Filter endpoints"><input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></Field></div>
-        {!shown.length && <p className="small muted">No endpoint matches.</p>}
-        <About title="Address, limits and formats">
-          <p>The base URL is <code>{apiOrigin()}/api/v1</code>. Analysis data are never stored, and a request can hold up to 25 MB. Add <code>?format=tsv</code> for flat tables.</p>
-          <p><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">Open the OpenAPI description (openapi.json)</a></p>
-        </About>
+        {target && !known && <p className="note" role="status">There is no operation called “{target}”. Choose one below.</p>}
+        <p>The API does the main analyses. Networks, machine learning, meta-analysis, taxon sets and the specialised profiles are in the web app only. It passes on no public data: ask the repositories themselves, and send the table that you get.</p>
+        <p className="small muted">{PRIVACY} One request can hold up to {MAX_MB} MB and 5 million table cells. No key is needed; each address can send a limited number of requests per minute.</p>
+        <div className="fields"><Field label="Filter operations"><input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></Field></div>
+        {!shown.length && <p className="small muted">No operation matches.</p>}
+        <div className="row">
+          <button className="btn" onClick={() => download('madame-openapi.json', JSON.stringify({ ...openapi, servers: [{ url: `${apiOrigin()}/api/v1` }] }, null, 2), 'application/json')}>Download openapi.json</button>
+          <span className="small muted">The description of the API for programs such as Postman. The address of the API is <code>{apiOrigin()}/api/v1</code>.</span>
+        </div>
       </section>
 
       <datalist id="api-example-fields">{EXAMPLE_FIELDS.map((f) => <option key={f} value={f} />)}</datalist>
 
-      {GROUPS.map((g) => {
-        const eps = shown.filter((e) => e.group === g.id);
-        if (!eps.length) return null;
-        return (
-          <section key={g.id} className="card">
-            <h2>{g.title}</h2>
-            <p className="lede">{g.text}</p>
-            {eps.map((ep) => <EndpointCard key={ep.id} ep={ep} ctx={ctx} online={online} defaultOpen={ep.path === '/differential'} />)}
+      {openapi.tags.map((g) => {
+        const some = shown.filter((o) => o.tag === g.name);
+        return some.length > 0 && (
+          <section key={g.name} className="card">
+            <h2>{g.name}</h2>
+            <p className="lede">{g.description}</p>
+            {some.map((op) => <OperationCard key={op.id} op={op} ctx={ctx} online={online} days={health.snapshots?.days} open={open.has(op.id)} onToggle={() => toggle(op.id)} language={language} setLanguage={setLanguage} made={made} setMade={setMade} />)}
           </section>
         );
       })}

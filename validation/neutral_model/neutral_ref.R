@@ -1,46 +1,35 @@
-# Reference: Burns et al. 2016 (ISME J 10:655) sncm.fit, transcribed from the authors' supplementary R code:
-# nlsLM fit of m, R-squared = 1 - SSE/SST, Wilson CI with
-# Hmisc::binconf. Fits the exact input tables MADAME wrote (in_<id>.tsv) and compares with madame_<id>.tsv.
+# Reference for the neutral model (Sloan et al. 2006) with the fitting procedure that Burns et al. 2016 (ISME J 10:655) describe:
+# the share of samples in which a taxon occurs is fitted by nonlinear least squares (minpack.lm::nlsLM, start m = 0.1) to the upper tail of a
+# beta distribution, with a Wilson interval (Hmisc::binconf) around the curve. Written for this comparison from that description.
+# Fits the exact input tables MADAME wrote (in_<id>.tsv) and compares with madame_<id>.tsv.
 # Run from validation/: Rscript neutral_model/neutral_ref.R
 .libPaths(c(normalizePath("Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(minpack.lm); library(Hmisc) })
 setwd("neutral_model")
 
-# tight = TRUE refits with ftol = ptol = 1e-15: nlsLM's defaults (sqrt(eps)) stop up to ~1e-4 (relative) short of the
-# least-squares optimum on these data, which is enough to move borderline taxa across the band.
-sncm.fit <- function(spp, pool = NULL, stats = TRUE, taxon = NULL, tight = FALSE) {
-  options(warn = -1)
-  N <- mean(apply(spp, 1, sum))
-  if (is.null(pool)) { p.m <- apply(spp, 2, mean); p.m <- p.m[p.m != 0]; p <- p.m / N }
-  else { p.m <- apply(pool, 2, mean); p.m <- p.m[p.m != 0]; p <- p.m / N }
-  spp.bi <- 1 * (spp > 0)
-  freq <- apply(spp.bi, 2, mean)
-  freq <- freq[freq != 0]
-  C <- merge(p, freq, by = 0)
-  C <- C[order(C[, 2]), ]
-  C <- as.data.frame(C)
-  C.0 <- C[!(apply(C, 1, function(y) any(y == 0))), ]
-  p <- C.0[, 2]; freq <- C.0[, 3]
-  names(p) <- C.0[, 1]; names(freq) <- C.0[, 1]
-  d <- 1 / N
-  m.fit <- nlsLM(freq ~ pbeta(d, N * m * p, N * m * (1 - p), lower.tail = FALSE), start = list(m = 0.1),
-                 control = if (tight) nls.lm.control(ftol = 1e-15, ptol = 1e-15, maxiter = 500) else nls.lm.control())
-  freq.pred <- pbeta(d, N * coef(m.fit) * p, N * coef(m.fit) * (1 - p), lower.tail = FALSE)
-  Rsqr <- 1 - (sum((freq - freq.pred)^2)) / (sum((freq - mean(freq))^2))
-  RMSE <- sqrt(sum((freq - freq.pred)^2) / (length(freq) - 1))
-  pred.ci <- binconf(freq.pred * nrow(spp), nrow(spp), alpha = 0.05, method = "wilson", return.df = TRUE)
-  list(m = unname(coef(m.fit)), mSE = summary(m.fit)$coefficients[1, 2], N = N, Nm = N * unname(coef(m.fit)), Rsqr = Rsqr, RMSE = RMSE,
-       conv = m.fit$convInfo$isConv, iter = m.fit$convInfo$finIter,
-       tab = data.frame(taxon = names(p), p = p, freq = freq, pred = freq.pred, lwr = pred.ci[, 2], upr = pred.ci[, 3]))
+# spp: samples in rows, taxa in columns. tight = TRUE continues to 1e-15: the default tolerances of nlsLM stop up to ~1e-4 (relative)
+# short of the least-squares optimum on these data, which is enough to move borderline taxa across the band.
+fit_neutral <- function(spp, tight = FALSE) {
+  spp <- spp[, colSums(spp) > 0, drop = FALSE]
+  n <- nrow(spp); N <- sum(spp) / n
+  tab <- data.frame(taxon = colnames(spp), p = colSums(spp) / n / N, freq = colSums(spp > 0) / n)
+  tab <- tab[order(tab$p), ]
+  curve <- function(m) pbeta(1 / N, N * m * tab$p, N * m * (1 - tab$p), lower.tail = FALSE)
+  control <- if (tight) nls.lm.control(ftol = 1e-15, ptol = 1e-15, maxiter = 500) else nls.lm.control()
+  fit <- suppressWarnings(nlsLM(freq ~ curve(m), data = tab, start = list(m = 0.1), control = control))
+  m <- unname(coef(fit)); tab$pred <- curve(m); sse <- sum((tab$freq - tab$pred)^2)
+  band <- binconf(tab$pred * n, n, method = "wilson"); tab$lwr <- band[, 2]; tab$upr <- band[, 3]
+  list(m = m, mSE = summary(fit)$coefficients[1, 2], N = N, Rsqr = 1 - sse / sum((tab$freq - mean(tab$freq))^2), RMSE = sqrt(sse / (nrow(tab) - 1)),
+       conv = fit$convInfo$isConv, iter = fit$convInfo$finIter, tab = tab)
 }
 
 ms <- read.delim("madame_summary.tsv", check.names = FALSE)
 out <- c()
 for (id in ms$id) {
   x <- as.matrix(read.delim(paste0("in_", id, ".tsv"), row.names = 1, check.names = FALSE))
-  spp <- t(x)  # samples x taxa, as sncm.fit expects
-  r0 <- sncm.fit(spp, stats = FALSE)              # Burns et al. as published (default nlsLM tolerances)
-  r <- sncm.fit(spp, stats = FALSE, tight = TRUE)  # same model, converged
+  spp <- t(x)  # samples x taxa
+  r0 <- fit_neutral(spp)               # default tolerances
+  r <- fit_neutral(spp, tight = TRUE)  # the same model, converged
   # above / below the Wilson band; tol = 1e-9 (as MADAME) so that freq = 1 against upr = 1 - 1e-16 is a tie, not "above"
   cls <- function(t, tol = 1e-9) ifelse(t$freq > t$upr + tol, "above", ifelse(t$freq < t$lwr - tol, "below", "within"))
   strict_above <- sum(cls(r$tab, 0) == "above")

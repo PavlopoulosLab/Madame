@@ -29,3 +29,18 @@ r.svg               R project, The R Foundation — https://www.r-project.org/lo
 phyloseq.png        phyloseq, P. McMurdie — https://joey711.github.io/phyloseq/phyloseq.png
 siamcat.png         SIAMCAT, Zeller lab (EMBL) — https://raw.githubusercontent.com/zellerlab/siamcat/master/man/figures/logo.png
 krona.png           Krona, Ondov et al. (marbl) — https://raw.githubusercontent.com/marbl/Krona/master/KronaTools/img/logo-med.png
+
+What is known about the use of these logos (read on 1 January 2027; this is information, not legal advice)
+
+Rules for the logo itself
+  R                   CC BY-SA 4.0 or GPL-2 (https://www.r-project.org/logo/)
+  Bioconductor        CC BY-SA 4.0 (https://www.bioconductor.org/about/logo/)
+  QIIME 2             BSD-3-Clause (https://github.com/qiime2/logos)
+  SILVA               academic, non-commercial use, unchanged; logo courtesy of SILVA (https://www.arb-silva.de/silva-license-information/)
+
+From the repository of the software; its licence does not name the logo
+  NORMA MIT, Arena3D AGPL-3.0 (both Pavlopoulos lab), PR2 MIT, bioBakery MIT, Kraken 2 MIT, SIAMCAT GPL-3.0, DRAM GPL-3.0,
+  GTDB-Tk GPL-3.0, geNomad (non-commercial licence of Berkeley Lab)
+
+No statement found; ask the owner
+  iTOL, Cytoscape, MGnify, UNITE, BugSigDB, DADA2, phyloseq, Krona (its name is a trademark with conditions of its own)

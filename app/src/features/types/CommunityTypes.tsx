@@ -1,16 +1,19 @@
 // Community types (enterotypes / community state types) with Dirichlet-multinomial mixtures (DirichletMultinomial::dmn
 // port): fit K = 1 … maxK, choose K by the Laplace approximation, describe each type by its driver taxa, relate types
 // to the metadata, and add the type to the metadata for use as a variable anywhere.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
-import { chi2Upper } from '../../lib/stats/stats';
+import { association } from '../../lib/stats/contingency';
 import { widest } from '../explore/chart';
 import { leftText, pText, testedGroups } from '../explore/names';
 import { rowsName } from '../compare/wording';
 import { About, Empty, Figure, RunButton, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
+
+const MOST = [3, 4, 5, 6, 8];
 
 export default function CommunityTypes({ ctx }: { ctx: Ctx }) {
   if(ctx.proc.isRelative) return <section className="card"><h2>Fit community types</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button></Empty></section>;
@@ -20,13 +23,15 @@ export default function CommunityTypes({ ctx }: { ctx: Ctx }) {
 function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, st } = ctx;
-  const [maxK, setMaxK] = useState(5);
+  const [maxK, setMaxK] = useKept('community types most', 5, (v) => MOST.includes(v));
   // under two seconds up to this size: it runs by itself
   const auto = proc.samples.length * proc.taxa.length * maxK <= 60_000;
   const task = useTask('dmm', () => ({ X: proc.samples.map((_, j) => proc.counts.map((r) => Math.round(r[j]))), maxK, seed: 1 }), JSON.stringify([idOf(proc), maxK]), { auto, cache: true });
   const res = task.data;
-  const [pick, setPick] = useState<{ res: typeof res; k: number } | null>(null); // a K chosen in the chart holds for that fit only
-  const K = (pick && pick.res === res ? pick.k : res?.bestLaplace) ?? 1;
+  // a K chosen in the chart holds for that fit only, which is known by its Laplace value: [K, Laplace]
+  const [pick, setPick] = useKept<[k: number, laplace: number] | null>('community types number', null, Array.isArray);
+  const held = pick && res?.fits.find((f) => f.k === pick[0] && Math.abs(f.laplace - pick[1]) < 0.01);
+  const K = held?.k ?? res?.bestLaplace ?? 1;
   const fit = res?.fits[K - 1];
   const drivers = useMemo(() => {
     if (!fit || !res) return [];
@@ -43,10 +48,8 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
     const lv = tested.levels;
     const tab = lv.map((l) => Array.from({ length: K }, (_, k) => ctx.groups.get(l)!.filter((j) => fit.assignment[j] === k).length));
     const n = tab.flat().reduce((a, b) => a + b, 0);
-    const rs = tab.map((r) => r.reduce((a, b) => a + b, 0)), cs = Array.from({ length: K }, (_, k) => tab.reduce((s, r) => s + r[k], 0));
-    let chi = 0; tab.forEach((r, i) => r.forEach((o, k) => { const e = (rs[i] * cs[k]) / n; if (e > 0) chi += (o - e) ** 2 / e; }));
-    const df = (lv.length - 1) * (K - 1);
-    return { tab, p: df > 0 ? chi2Upper(chi, df) : NaN, df, chi };
+    // a type without a tested sample says nothing about them; small expected counts are tested by permutation
+    return { tab, n, ...association(tab) };
   }, [fit, st.groupField, tested, ctx.groups, K]);
   // new metadata brings a new fit, and the button is drawn again: give the focus back to it
   const addButton = useRef<HTMLButtonElement>(null), refocus = useRef(false);
@@ -65,7 +68,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const typeColor = (k: number) => TAXON_COLORS[k % TAXON_COLORS.length];
   // the choice of K
   const W = narrow ? PHONE_W : 660, H = 260, m = { l: 72, r: 24, t: 14, b: 44 };
-  const lap = res?.fits.map((f) => f.laplace) ?? [];
+  const fitted = (res?.fits ?? []).filter((f) => Number.isFinite(f.laplace)), lap = fitted.map((f) => f.laplace); // a number of types that could not be fitted has no point
   const lo = Math.min(...lap, Infinity), hi = Math.max(...lap, -Infinity);
   const y = lin(lo, hi, H - m.b - 8, m.t + 6);
   const x = lin(1, Math.max(2, maxK), m.l + 16, W - m.r);
@@ -75,12 +78,12 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
       <div className="card">
         {res && fit ? (
           <Figure title={`${K} community type${K > 1 ? 's' : ''}`} name={`dmm_types_K${K}`}
-            subtitle={<>{cross && (cross.df > 0 ? <>The types {cross.p < st.alpha ? 'go' : 'do not clearly go'} with {st.groupField}: χ² = {cross.chi.toFixed(1)}, df = {cross.df}, {pText(cross.p)}. </> : <>Association with {st.groupField} cannot be computed: it needs at least two types and two groups. </>)}The chart shows the taxa whose share differs most from the average of all samples.{leftText(tested, st.groupField)}</>}
+            subtitle={<>{cross && (cross.df > 0 ? <>The types {cross.p < st.alpha ? 'go' : 'do not clearly go'} with {st.groupField}: χ² = {cross.chi.toFixed(1)}, df = {cross.df}, {pText(cross.p)}{cross.permuted ? ` from ${cross.draws.toLocaleString('en')} permutations of the labels, because some expected counts are below 5` : ''}. </> : <>Association with {st.groupField} cannot be computed: it needs at least two groups, and two types that hold their samples. </>)}The chart shows the taxa whose share differs most from the average of all samples.{leftText(tested, st.groupField)}</>}
             onCsv={() => download(`dmm_assignment_K${K}.tsv`, toTsv(['sample', 'group', 'type', ...Array.from({ length: K }, (_, k) => `p_type${k + 1}`)], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), fit.assignment[j] + 1, ...fit.z[j]])))}>
             <div className="split">
               <div>
                 <svg viewBox={`0 0 ${DW} ${DH}`} className={narrow ? 'fit-plot' : undefined} width={DW} role="group" aria-label="Share of the driver taxa in each community type">
-                  {niceTicks(0, top * 1.05, narrow ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={sx(t)} x2={sx(t)} y1={4} y2={DH - 38} /><text x={sx(t)} y={DH - 24} textAnchor="middle">{+(t * 100).toFixed(1)}%</text></g>)}
+                  {niceTicks(0, top * 1.05, narrow ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={sx(t)} x2={sx(t)} y1={4} y2={DH - 38} /><text x={sx(t)} y={DH - 24} textAnchor="middle">{+(t * 100).toPrecision(6)}%</text></g>)}
                   {drivers.map((d, r) => {
                     const taxon = proc.taxa[d.i], cy = 4 + r * rowH + rowH / 2, sel = ctx.selected.has(taxon);
                     return (
@@ -109,7 +112,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
           <p className="lede">You get the number of types that fits best, the taxa that mark each type, and how the types relate to {st.groupField || 'a grouping'}.</p>
         </>}
         <div className="row" style={{ marginTop: 14 }}>
-          <select value={maxK} onChange={(e) => setMaxK(+e.target.value)} aria-label="Largest number of types to try">{[3, 4, 5, 6, 8].map((v) => <option key={v} value={v}>Try up to {v} types</option>)}</select>
+          <select value={maxK} onChange={(e) => { setMaxK(+e.target.value); if (pick) setPick(null); }} aria-label="Largest number of types to try">{MOST.map((v) => <option key={v} value={v}>Try up to {v} types</option>)}</select>
           {(!auto || !res) && <RunButton className="btn primary" task={task}>{res ? 'Refit' : 'Fit community types'}</RunButton>}
           {fit && <button ref={addButton} className="btn" onClick={addToMetadata} title="Adds a community_type field: group, test or model it like any other variable">Add the types to the metadata</button>}
         </div>
@@ -130,14 +133,14 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
                 {niceTicks(lo, hi, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t.toLocaleString('en-US')}</text></g>)}
                 <text transform={`translate(12,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>Laplace</text>
                 <text x={(m.l + W - m.r) / 2} y={H - 5} textAnchor="middle" fontSize={12}>number of types (K)</text>
-                <path d={'M' + res.fits.map((f) => `${x(f.k)},${y(f.laplace)}`).join('L')} fill="none" stroke="var(--teal)" strokeWidth={2} />
-                {res.fits.map((f) => <g key={f.k} {...press(() => setPick({ res, k: f.k }))} aria-label={`Show ${f.k} types`} aria-pressed={f.k === K}>
+                <path d={'M' + fitted.map((f) => `${x(f.k)},${y(f.laplace)}`).join('L')} fill="none" stroke="var(--teal)" strokeWidth={2} />
+                {fitted.map((f) => <g key={f.k} {...press(() => setPick([f.k, f.laplace]))} aria-label={`Show ${f.k} ${f.k === 1 ? 'type' : 'types'}`} aria-pressed={f.k === K}>
                   <circle cx={x(f.k)} cy={y(f.laplace)} r={14} fill="transparent" />
                   <circle cx={x(f.k)} cy={y(f.laplace)} r={f.k === K ? 7 : 5} fill={f.k === res.bestLaplace ? 'var(--coral)' : 'var(--teal)'} /><text x={x(f.k)} y={H - 24} textAnchor="middle" fontSize={12} fontWeight={f.k === K ? 700 : 400}>{f.k}</text></g>)}
               </svg>
               <table className="data">
                 <thead><tr><th>Types</th><th>Laplace</th><th>BIC</th><th>AIC</th></tr></thead>
-                <tbody>{res.fits.map((f) => <tr key={f.k} className={f.k === K ? 'sel' : ''}><td>{f.k}</td>{[f.laplace, f.bic, f.aic].map((v, c) => <td key={c}>{v.toFixed(1)}</td>)}</tr>)}</tbody>
+                <tbody>{res.fits.map((f) => <tr key={f.k} className={f.k === K ? 'sel' : ''}><td>{f.k}</td>{[f.laplace, f.bic, f.aic].map((v, c) => <td key={c}>{Number.isFinite(v) ? v.toFixed(1) : '–'}</td>)}</tr>)}</tbody>
               </table>
             </div>
           </Figure>

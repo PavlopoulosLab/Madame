@@ -2,8 +2,9 @@
 .libPaths(c("Rlib", .libPaths()))
 suppressMessages({ library(glmnet); library(pROC) })
 out <- commandArgs(TRUE)[1]
-# the shared species table, rebuilt here from the shipped file, must be the table of the app
-j <- jsonlite::fromJSON("../app/public/examples/crc_multistudy.json")
+source("examples.R") # example_path
+# the shared species table, rebuilt here from the study, must be the table of the app
+j <- jsonlite::fromJSON(example_path("crc_multistudy"))
 X <- t(j$counts); dimnames(X) <- list(j$samples, sub("^s__", "", j$features)); X <- X / rowSums(X)
 study <- vapply(j$metadata[j$samples], function(m) m$study, "")
 X <- X[, Reduce(`&`, lapply(split(seq_along(study), study), function(i) colSums(X[i, ] > 0) > 0))]

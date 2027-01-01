@@ -1,15 +1,22 @@
 // Save the whole analysis as one file and open it again later: the data (as loaded, with every annotation), the
-// settings, the selection, taxon lists, palette, and each figure's style and colours. The file stays on the user's
-// computer; nothing is uploaded.
+// settings, the selection, taxon lists, palette, and each figure's style and colours, the choices made on pages and the
+// texts of the user (sessionParts.ts). The file stays on the user's computer; nothing is uploaded.
+import type { RResults } from '../../app/context';
+import type { Workspace } from '../../app/workspace/types';
+import { MAX_MB } from '../core/files';
 import { checkFields, checkSettings } from '../core/settings';
-import { MEASURES, type Dataset, type DatasetRef, type Settings } from '../core/types';
+import type { Dataset, DatasetRef, Settings } from '../core/types';
+import type { Study } from '../methods/meta';
+import { sessionName } from './saveText';
+import { cleanTexts, isObj, leftOutWords, MADE, packResults, packStudies, SESSION_VERSION, sortKept, type Made, type SavedResults, type SavedStudy, type Texts } from './sessionParts';
 import type { SharedList } from './share';
+import { changePrefs, readPrefs } from './tabPrefs';
 
 export interface SavedBranch { name: string; settings: Settings; summary: string }
 export interface SessionFile {
   snapshots?: SavedBranch[];
   madame: 'session';
-  version: 1;
+  version: 2;
   created: string;
   tab: string;
   dataset: Dataset;
@@ -19,29 +26,73 @@ export interface SessionFile {
   palette: string;
   figureStyles?: unknown;
   figureColors?: unknown;
+  // since version 2; in a file that was opened all of them are checked
+  made?: Made;
+  kept?: Record<string, unknown>;
+  texts?: Texts;
+  scales?: { seq: string; div: string };
+  studies?: SavedStudy[];
+  results?: SavedResults;
+  /** what was there and is not in this file, in words */
+  leftOut?: string[];
 }
+const readWord = (k: string) => { try { return localStorage.getItem(k) ?? 'madame'; } catch { return 'madame'; } };
 
-const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+export interface SessionInput {
+  ds: Dataset; st: Settings; tab: string; selected: Iterable<string>; lists: readonly unknown[]; palette: string; snapshots?: readonly SavedBranch[];
+  kept?: Readonly<Record<string, unknown>>; texts?: Texts;
+  /** these three are read from the browser's storage when they are not given */
+  figureStyles?: unknown; figureColors?: unknown; scales?: { seq: string; div: string };
+  /** R results of the analysis that is open now, not of an earlier one */
+  studies?: readonly Study[]; rResults?: RResults | null;
+  /** false (default): studies and R results are only named as left out */
+  withResults?: boolean;
+}
+/** Whether "Save data, settings and computed results" would save more than "Save data and settings". */
+export const hasResults = (w: Pick<Workspace, 'studies' | 'rResults'>) => w.studies.length > 0 || !!w.rResults;
 
-export function buildSession(p: { ds: Dataset; st: Settings; tab: string; selected: Set<string>; lists: unknown[]; palette: string; snapshots?: SavedBranch[] }): SessionFile {
+/** Why these settings could not be opened again with these data, for example a range that ends before it starts. Null: they can. */
+const refused = (st: Settings, ds: Dataset): string | null => { try { checkSettings(st, ds); checkFields(ds, st); return null; } catch (e) { return (e as Error).message; } };
+
+export function buildSession(p: SessionInput): SessionFile {
+  const { kept, left } = sortKept(p.kept), { texts, notes } = cleanTexts(p.texts), studies = p.studies ?? [], scales = p.scales ?? { seq: readWord('madame-seq-scale'), div: readWord('madame-div-scale') };
+  const branches = p.snapshots?.filter((b) => !refused(b.settings, p.ds)), lost = p.snapshots?.filter((b) => !branches!.includes(b)) ?? []; // one of them would close the whole file
+  const leftOut = [...lost.map((b) => `the branch “${b.name}”, whose settings are not valid`), ...(p.withResults ? [] : leftOutWords(studies.length, !!p.rResults)), ...left.map((k) => `the choice “${k}”`), ...(notes.length ? ['texts that are too long'] : [])];
   // a derived table keeps a link to the one it came from (virome → hosts); that copy is not needed in the file
   const { hostOf: _h, ...dataset } = p.ds;
   return {
-    madame: 'session', version: 1, created: new Date().toISOString(), tab: p.tab, dataset: dataset as Dataset, settings: p.st,
-    selected: [...p.selected], snapshots: p.snapshots, lists: p.lists, palette: p.palette,
-    figureStyles: read('madame-figure-style') ?? undefined, figureColors: read('madame-figure-colors') ?? undefined,
+    madame: 'session', version: SESSION_VERSION, made: MADE, created: new Date().toISOString(), tab: p.tab, dataset: dataset as Dataset, settings: p.st,
+    selected: [...p.selected], snapshots: branches, lists: [...p.lists], palette: p.palette,
+    figureStyles: p.figureStyles ?? readPrefs('madame-figure-style'), figureColors: p.figureColors ?? readPrefs('madame-figure-colors'), scales,
+    ...(Object.keys(kept).length ? { kept } : {}), ...(Object.keys(texts).length ? { texts } : {}),
+    ...(p.withResults && studies.length ? { studies: packStudies(studies, p.ds) } : {}),
+    ...(p.withResults && p.rResults ? { results: packResults(p.ds, p.st, p.rResults) } : {}),
+    ...(leftOut.length ? { leftOut } : {}),
   };
 }
 
-export function sessionFileName(ds: Dataset) {
-  const base = ds.name.replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 60) || 'analysis';
-  return `${base}_${new Date().toISOString().slice(0, 10)}.madame.json`;
+/** The text of the file. Throws when MADAME could not open it again, so that nobody keeps a file that is of no use. */
+export function sessionText(s: SessionFile, max = MAX_MB): string {
+  const text = JSON.stringify(s), mb = new Blob([text]).size / 1048576;
+  if (mb > max) throw new Error(`the file would have ${Math.ceil(mb)} MB, and MADAME opens files of up to ${max} MB.${s.studies || s.results ? ' Save it without the computed results.' : ''}`);
+  return text;
 }
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
-const isStrArr = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
+/** The file of a workspace. `rResults` must be those of the open analysis. Throws when MADAME would refuse to open it again. */
+export function sessionOf(w: Workspace, withResults = false): SessionFile {
+  const why = refused(w.settings, w.dataset);
+  if (why) throw new Error(`MADAME could not open it again. ${why}`);
+  return buildSession({
+    ds: w.dataset, st: w.settings, tab: w.tab, selected: w.selected, lists: w.lists, palette: w.palette, snapshots: w.branches,
+    kept: w.kept, texts: w.texts, figureStyles: w.figureStyles ?? {}, figureColors: w.figureColors ?? {}, scales: w.scales, studies: w.studies, rResults: w.rResults, withResults });
+}
 
-const isText = (x: unknown): x is string => typeof x === 'string';
+/** Saved settings over the defaults of their data. A load that was taken off stays off, although an example may start with one. */
+export const settingsOver = ({ absolute: _, ...defaults }: Settings, saved: Partial<Settings>): Settings => ({ ...defaults, ...saved });
+
+export const sessionFileName = (ds: Pick<Dataset, 'name'>, at?: Date) => sessionName(ds.name, at);
+
+const isText = (x: unknown): x is string => typeof x === 'string'; // without the limit of sessionParts.ts, as `filter` gives the index as a second argument
 
 /** Taxon lists { id, name, taxa, source } of a session, a link or the browser's storage; malformed ones are dropped. */
 export const cleanLists = (lists: unknown): SharedList[] => (Array.isArray(lists) ? lists : [])
@@ -49,12 +100,13 @@ export const cleanLists = (lists: unknown): SharedList[] => (Array.isArray(lists
   .map((l) => ({ id: l.id as string, name: isText(l.name) ? l.name : (l.id as string), taxa: (l.taxa as unknown[]).filter(isText), source: isText(l.source) ? l.source : '', ...(isText(l.group) ? { group: l.group } : {}) }));
 
 /** Where the data come from, if every part of it is as expected; anything else counts as the user's own file. */
-function cleanRef(r: unknown): DatasetRef | undefined {
+export function cleanRef(r: unknown): DatasetRef | undefined {
   if (r === undefined) return undefined; // older files are recognised by their source
   if (isObj(r)) {
     if (r.kind === 'example' && (r.example === undefined || isText(r.example))) return r as DatasetRef;
     if (r.kind === 'public' && isText(r.id)) return r as DatasetRef;
     if (r.kind === 'mgnify' && [r.accession, r.studyName, r.tableUrl, r.label].every(isText) && isText(r.mgys) && /^MGYS\d+$/.test(r.mgys)) return r as DatasetRef;
+    if (r.kind === 'curated' && isText(r.site) && /^[a-z_]{0,40}$/.test(r.site) && Array.isArray(r.studies) && r.studies.length > 0 && r.studies.length <= 100 && r.studies.every((x) => isText(x) && /^[\w-]{1,60}$/.test(x))) return r as DatasetRef;
   }
   return { kind: 'upload' };
 }
@@ -74,82 +126,13 @@ export const cleanColors = (all: unknown) => cleanPrefs(all, (one) => {
   return { ...(isText(one.palette) ? { palette: one.palette } : {}), ...(Object.keys(custom).length ? { custom } : {}) };
 });
 
-// optional parts that whole pages are built on, by field: what it holds and the shape its page needs
-const isTable = (x: unknown, rows: number) => Array.isArray(x) && x.length === rows && x.every(Array.isArray);
-const eachObj = (x: unknown) => isObj(x) && Object.values(x).every(isObj);
-const PARTS: [keyof Dataset, string, (x: any, d: Dataset) => boolean][] = [
-  ['rankNames', 'names of the levels', isStrArr],
-  ['omics', 'second table', (x) => Array.isArray(x) && x.every((l) => isObj(l) && isStrArr(l.features) && isStrArr(l.samples) && isTable(l.values, l.features.length))],
-  ['growth', 'growth rates', (x) => isObj(x) && isStrArr(x.samples) && isObj(x.values)],
-  ['mags', 'genome quality', eachObj],
-  ['magFunctions', 'functions of the genomes', (x) => isObj(x) && isStrArr(x.names) && isObj(x.values)],
-  ['assembly', 'assembly statistics', eachObj],
-  ['copyNumbers', 'copy numbers', eachObj],
-  ['resistome', 'resistance genes', (x) => isObj(x) && Array.isArray(x.hits)],
-  ['strains', 'strain comparisons', (x) => isObj(x) && isObj(x.species)],
-  ['batchCorrection', 'batch correction', (x, d) => isObj(x) && isText(x.field) && isStrArr(x.covariates) && isTable(x.original, d.features.length)],
-];
-
-/** Parse and check a session file (throws a readable error). Checks every dataset field the app reads before anything
- *  is loaded, fills safe defaults for missing optional parts, and drops malformed taxon lists. */
-export function parseSession(text: string): SessionFile {
-  let j: SessionFile;
-  try { j = JSON.parse(text); } catch { throw new Error('This is not a MADAME session file (not JSON).'); }
-  if (j?.madame !== 'session') throw new Error('This JSON file is not a MADAME session (saved with “Save session”).');
-  if (j.version !== 1) throw new Error(`Session format version ${j.version} is not supported by this MADAME.`);
-  const d = j.dataset as Dataset & Record<string, unknown>;
-  const damaged = (what: string) => new Error(`The session file is damaged: ${what}.`);
-  if (!isObj(d) || !isStrArr(d.samples) || !isStrArr(d.features) || !Array.isArray(d.counts) || d.counts.length !== d.features.length) throw damaged('the data table is incomplete');
-  if (!d.counts.every((r) => Array.isArray(r) && r.length === d.samples.length)) throw damaged('rows have the wrong number of samples');
-  if (!d.counts.every((r) => r.every((v) => Number.isFinite(v)))) throw damaged('the data table holds values that are not numbers');
-  if (new Set(d.samples).size !== d.samples.length || d.samples.some(s=>!s.trim())) throw damaged('sample names must be distinct and nonempty');
-  if (d.isRelative !== undefined && typeof d.isRelative !== 'boolean') throw damaged('invalid measurement type');
-  if (d.measure !== undefined && !(Object.keys(MEASURES).includes(d.measure) && (d.measure === 'counts') === !d.isRelative)) throw damaged('invalid measurement type');
-  if (d.counts.some(r=>r.some(v=>v<0))) throw damaged('negative abundances');
-  const fractional = d.counts.some(r=>r.some(v=>!Number.isInteger(v)));
-  if (d.isRelative === false && fractional) throw damaged('fractional values cannot be restored as raw counts');
-  if (d.taxonomy !== undefined && !isObj(d.taxonomy)) throw damaged('the taxonomy is not a table');
-  if (d.metadata !== undefined && !isObj(d.metadata)) throw damaged('the sample metadata is not a table');
-  if (d.metaFields !== undefined && !isStrArr(d.metaFields)) throw damaged('the metadata variables are not a list of names');
-  if (d.notes !== undefined && !isStrArr(d.notes)) throw damaged('the notes are not a list of text');
-  for (const [field, name, ok] of PARTS) if (d[field] != null && !ok(d[field], d)) throw damaged(`the part with the ${name} is incomplete`);
-  // keep only well-formed lineages and metadata rows (processDataset and the metadata views index them directly)
-  const taxonomy: Record<string, string[]> = Object.create(null);
-  for (const [k, v] of Object.entries(d.taxonomy ?? {})) if (isStrArr(v)) taxonomy[k] = v;
-  const metadata: Record<string, Record<string, string>> = Object.create(null);
-  for (const [k, v] of Object.entries(d.metadata ?? {})) if (isObj(v)) metadata[k] = Object.fromEntries(Object.entries(v).map(([f, x]) => [f, x == null ? '' : String(x)]));
-  const metaFields = d.metaFields ?? [...new Set(Object.values(metadata).flatMap((r) => Object.keys(r)))];
-  j.dataset = {
-    ...d, name: typeof d.name === 'string' && d.name ? d.name : 'Session', source: typeof d.source === 'string' ? d.source : '',
-    taxonomy, metadata, metaFields, notes: d.notes ?? [], isRelative: d.isRelative ?? fractional, ref: cleanRef(d.ref),
-  };
-  delete j.dataset.hostOf; // never part of a saved file (see buildSession)
-  checkSettings(j.settings, j.dataset);
-  checkFields(j.dataset, j.settings);
-  if (j.snapshots !== undefined) {
-    if (!Array.isArray(j.snapshots) || j.snapshots.length > 20) throw damaged('invalid branch list');
-    const names = new Set<string>();
-    for (const branch of j.snapshots) {
-      if (!branch || typeof branch.name !== 'string' || !branch.name.trim() ||
-          names.has(branch.name.trim()) || typeof branch.summary !== 'string') throw damaged('invalid branch');
-      names.add(branch.name.trim());
-      checkSettings(branch.settings, j.dataset);
-      checkFields(j.dataset, branch.settings);
-    }
-  }
-  j.selected = isStrArr(j.selected) ? j.selected : [];
-  j.lists = cleanLists(j.lists);
-  if (typeof j.palette !== 'string') j.palette = '';
-  if (typeof j.tab !== 'string') j.tab = 'data';
-  return j;
-}
-
 /** Put the saved figure styles and colours back (figures pick them up when they are drawn). */
-export function restoreFigurePrefs(j: SessionFile) {
-  try {
-    if (j.figureStyles) localStorage.setItem('madame-figure-style', JSON.stringify(cleanStyles(j.figureStyles)));
-    if (j.figureColors) localStorage.setItem('madame-figure-colors', JSON.stringify(cleanColors(j.figureColors)));
-  } catch { /* private mode */ }
+export function restoreFigurePrefs(j: Pick<SessionFile, 'figureStyles' | 'figureColors'>) {
+  const { figureStyles: s, figureColors: c } = j;
+  if (s) changePrefs('madame-figure-style', () => cleanStyles(s));
+  if (c) changePrefs('madame-figure-colors', () => cleanColors(c));
   window.dispatchEvent(new Event('madame-figure-style'));
   window.dispatchEvent(new Event('madame-figure-colors'));
 }
+
+export { parseSession, readDataset, workspaceOf, type OpenedSession } from './readSession'; // the app imports that file only when something is opened

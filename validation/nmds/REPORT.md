@@ -4,10 +4,10 @@ MADAME's non-metric multidimensional scaling was compared with `vegan::metaMDS` 
 
 | Dataset | Samples | MADAME stress | metaMDS stress | Difference |
 |---|---|---|---|---|
-| Diet swap | 222 | 0.1443 | 0.1429 | 0.0014 |
-| Colorectal cancer (Zeller) | 141 | 0.2512 | 0.2430 | 0.0082 |
-| GlobalPatterns | 26 | 0.1747 | 0.1721 | 0.0026 |
-| Twins | 278 | 0.1692 | 0.1668 | 0.0024 |
+| Diet swap | 222 | 0.1429 | 0.1429 | 0.0000 |
+| Colorectal cancer (Zeller) | 141 | 0.2437 | 0.2430 | 0.0007 |
+| GlobalPatterns | 26 | 0.1721 | 0.1721 | 0.0000 |
+| Twins | 278 | 0.1668 | 0.1668 | 0.0000 |
 
 Bray-Curtis was computed on the proportions of all features, without the filters of the application, so these values differ from those shown in MADAME after filtering.
 

@@ -1,0 +1,65 @@
+one value of each parameter: largest difference for 1,000 new samples (probability; decision value relative to the largest one)
+  lasso       12 fits  9.8e-06
+  ridge       12 fits  4.9e-07
+  enet        24 fits  5.0e-07
+  svm_linear  12 fits  1.5e-02
+  svm_rbf     36 fits  2.1e-03
+search in the inner folds: chosen values
+  overlap  lasso       lambda             setting  4 of  5, reference  4 (mean AUROC of the two: 0.53000 and 0.53000); scores of new samples within 3.5e-10
+  overlap  lasso       penalties          setting  4 of 60, reference  4 (mean AUROC of the two: 0.53050 and 0.53050); scores of new samples within 1.9e-09
+  overlap  enet        alpha, lambda      setting  3 of 16, reference  3 (mean AUROC of the two: 0.53000 and 0.53000); scores of new samples within 1.7e-10
+  overlap  ridge       lambda             setting  5 of  5, reference  5 (mean AUROC of the two: 0.49750 and 0.49750); scores of new samples within 8.5e-08
+  overlap  svm_linear  C                  setting  4 of  5, reference  4 (mean AUROC of the two: 0.50950 and 0.50950); scores of new samples within 6.6e-03
+  overlap  svm_rbf     C, gamma           setting  9 of  9, reference  9 (mean AUROC of the two: 0.57950 and 0.57950); scores of new samples within 5.0e-04
+  overlap  svm_rbf     C, gammaScale      setting  6 of  6, reference  3 (mean AUROC of the two: 0.58950 and 0.58950); scores of new samples within 8.3e-07
+  wide     lasso       lambda             setting  3 of  5, reference  3 (mean AUROC of the two: 0.58367 and 0.58367); scores of new samples within 8.1e-10
+  wide     lasso       penalties          setting  9 of 60, reference  9 (mean AUROC of the two: 0.60408 and 0.60408); scores of new samples within 2.0e-09
+  wide     enet        alpha, lambda      setting 16 of 16, reference 16 (mean AUROC of the two: 0.65306 and 0.65306); scores of new samples within 3.0e-07
+  wide     ridge       lambda             setting  5 of  5, reference  5 (mean AUROC of the two: 0.66531 and 0.66531); scores of new samples within 2.9e-07
+  wide     svm_linear  C                  setting  4 of  5, reference  4 (mean AUROC of the two: 0.69388 and 0.69388); scores of new samples within 1.3e-03
+  wide     svm_rbf     C, gamma           setting  8 of  9, reference  8 (mean AUROC of the two: 0.66122 and 0.66122); scores of new samples within 5.3e-04
+  wide     svm_rbf     C, gammaScale      setting  4 of  6, reference  4 (mean AUROC of the two: 0.62857 and 0.62857); scores of new samples within 6.9e-04
+  rare     lasso       lambda             setting  4 of  5, reference  4 (mean AUROC of the two: 0.59380 and 0.59380); scores of new samples within 1.2e-10
+  rare     lasso       penalties          setting  2 of 60, reference  2 (mean AUROC of the two: 0.63628 and 0.63628); scores of new samples within 7.8e-11
+  rare     enet        alpha, lambda      setting 13 of 16, reference 13 (mean AUROC of the two: 0.61709 and 0.61709); scores of new samples within 1.3e-12
+  rare     ridge       lambda             setting  5 of  5, reference  5 (mean AUROC of the two: 0.60126 and 0.60126); scores of new samples within 9.5e-10
+  rare     svm_linear  C                  setting  1 of  5, reference  3 (mean AUROC of the two: 0.59638 and 0.61237); scores of new samples within 2.6e-03
+  rare     svm_rbf     C, gamma           setting  4 of  9, reference  9 (mean AUROC of the two: 0.59297 and 0.61434); scores of new samples within 4.6e-03
+  rare     svm_rbf     C, gammaScale      setting  5 of  6, reference  5 (mean AUROC of the two: 0.59319 and 0.59319); scores of new samples within 4.2e-04
+number of penalties until 99.9% of the deviance is explained
+  overlap   alpha 1.0  MADAME 60 of 60, glmnet 60
+  overlap   alpha 0.5  MADAME 60 of 60, glmnet 60
+  wide      alpha 1.0  MADAME 49 of 60, glmnet 49
+  wide      alpha 0.5  MADAME 55 of 60, glmnet 55
+  rare      alpha 1.0  MADAME 60 of 60, glmnet 60
+  rare      alpha 0.5  MADAME 60 of 60, glmnet 60
+  separable alpha 1.0  MADAME 50 of 60, glmnet 50
+  separable alpha 0.5  MADAME 57 of 60, glmnet 57
+one value of each parameter: largest difference for 1,000 new samples
+  ridge                                12 fits  largest 1.2e-09, middle 1.6e-10
+  svm_linear                           12 fits  largest 1.5e-02, middle 5.8e-04
+  svm_rbf                              36 fits  largest 2.1e-03, middle 2.0e-04
+  boosting, one split per tree         21 fits  largest 1.2e-08, middle 2.4e-09
+  boosting, five levels per tree        6 fits  largest 4.3e-01, middle 2.0e-01
+  boosting, AUROC minus scikit-learn: {'depth 1': '+0.0000 to +0.0000', 'depth 5': '-0.0136 to +0.0002'}
+trees of 5 and 8 levels, every node against all possible splits: {'splits': 7645, 'leaves': 8185, 'gain': 1.3e-13, 'leaf': 1.3e-14, 'unsplit': 0.0}
+shares of samples and features, 12 ensembles of 60 one-split trees: largest difference of a probability 2.2e-15, in 12 of them below 1e-9
+random forest: mean AUROC of new samples over 20 seeds, MADAME and trees of scikit-learn on samples drawn with replacement
+  overlap  {'trees': 50}                    0.6142  0.6183  difference -0.0041 (SE 0.0046)
+  overlap  {'trees': 1000}                  0.6460  0.6455  difference +0.0005 (SE 0.0012)
+  overlap  {'trees': 300, 'mtry': 1}        0.6237  0.6242  difference -0.0006 (SE 0.0032)
+  overlap  {'trees': 300, 'mtry': 20}       0.6426  0.6409  difference +0.0018 (SE 0.0019)
+  overlap  {'trees': 300, 'minLeaf': 10}    0.6403  0.6399  difference +0.0004 (SE 0.0021)
+  overlap  {'trees': 300, 'minLeaf': 40}    0.6430  0.6467  difference -0.0037 (SE 0.0023)
+  wide     {'trees': 50}                    0.5793  0.5774  difference +0.0018 (SE 0.0065)
+  wide     {'trees': 1000}                  0.6204  0.6196  difference +0.0008 (SE 0.0024)
+  wide     {'trees': 300, 'mtry': 1}        0.5560  0.5525  difference +0.0035 (SE 0.0053)
+  wide     {'trees': 300, 'mtry': 20}       0.6229  0.6255  difference -0.0026 (SE 0.0030)
+  wide     {'trees': 300, 'minLeaf': 10}    0.6157  0.6096  difference +0.0061 (SE 0.0043)
+  wide     {'trees': 300, 'minLeaf': 40}    0.6072  0.6116  difference -0.0044 (SE 0.0043)
+  rare     {'trees': 50}                    0.7352  0.7356  difference -0.0004 (SE 0.0040)
+  rare     {'trees': 1000}                  0.7629  0.7636  difference -0.0007 (SE 0.0007)
+  rare     {'trees': 300, 'mtry': 1}        0.7335  0.7313  difference +0.0022 (SE 0.0026)
+  rare     {'trees': 300, 'mtry': 20}       0.7481  0.7491  difference -0.0010 (SE 0.0010)
+  rare     {'trees': 300, 'minLeaf': 10}    0.7618  0.7624  difference -0.0006 (SE 0.0015)
+  rare     {'trees': 300, 'minLeaf': 40}    0.7679  0.7681  difference -0.0002 (SE 0.0012)

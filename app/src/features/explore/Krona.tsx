@@ -1,4 +1,5 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useKept } from '../../app/kept';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import type { Processed } from '../../lib/core/types';
@@ -6,20 +7,28 @@ import { mean } from '../../lib/stats/stats';
 import { ON_TINT, tint } from './chart';
 import { levelName } from './names';
 import { meanAbundance, taxTree, type TaxNode as Node } from './taxonomyTree';
-import { Figure, TAXON_COLORS, em, esc, fitName, fmtPct, hideTip, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { About, Figure, TAXON_COLORS, em, esc, fitName, fmtPct, hideTip, showTip, trunc, PHONE_W, RowButton, shade, useNarrow, useRowCap } from '../../ui';
 
 type Source = { kind: 'group' | 'sample'; key: string };
 
 const sourceTree = (proc: Processed, groups: Map<string, number[]>, s: Source): Node =>
-  taxTree(proc.lineage, meanAbundance(proc, s.kind === 'group' ? groups.get(s.key) ?? [] : [proc.samples.indexOf(s.key)].filter((j) => j >= 0)));
+  taxTree(proc.lineage, meanAbundance(proc, s.kind === 'group' ? groups.get(s.key) ?? [] : [proc.samples.indexOf(s.key)].filter((j) => j >= 0)), proc.taxa);
+/** the compared group, until another one or a sample is chosen; no group has this name */
+const COMPARED: Source = { kind: 'group', key: '\0compared' };
+
+/** The choices of the page are kept; those of two samples side by side (`pair`) start from the samples each time. */
+function useChoice<T>(keep: boolean, name: string, initial: T) {
+  const plain = useState(initial), kept = useKept(name, initial);
+  return keep ? kept : plain;
+}
 
 export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] }) {
   const { proc, st, levels } = ctx;
-  const [focus, setFocus] = useState('');
-  const [chosenLeft, setLeft] = useState<Source>(pair ? {kind:'sample',key:pair[0]} : { kind: 'group', key: st.groupA || levels[0] });
-  const [chosenRight, setRight] = useState<Source>(pair ? {kind:'sample',key:pair[1]} : { kind: 'group', key: st.groupB || levels[1] || levels[0] });
-  const [single, setSingle] = useState(!!pair && pair[0]===pair[1]);
-  // a group or a sample can be gone after another grouping field, comparison or filter was chosen
+  const [wanted, setFocus] = useState('');
+  const [chosenLeft, setLeft] = useChoice<Source>(!pair, 'krona left', pair ? {kind:'sample',key:pair[0]} : COMPARED);
+  const [chosenRight, setRight] = useChoice<Source>(!pair, 'krona right', pair ? {kind:'sample',key:pair[1]} : COMPARED);
+  const [single, setSingle] = useChoice(!pair, 'krona single', !!pair && pair[0]===pair[1]);
+  // the compared groups can change while the page is open, and a group or a sample can be gone after another grouping field, comparison or filter was chosen
   const shown = (s: Source, level: string): Source => ((s.kind === 'group' ? ctx.groups.has(s.key) : proc.samples.includes(s.key)) ? s : { kind: 'group', key: level });
   const left = shown(chosenLeft, st.groupA || levels[0]), right = shown(chosenRight, st.groupB || levels[1] || levels[0]);
 
@@ -28,13 +37,19 @@ export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] 
     const total = new Map<string, number>();
     proc.lineage.forEach((p, i) => { const ph = p.slice(0, 2).join('|'); total.set(ph, (total.get(ph) ?? 0) + mean(proc.rel[i])); });
     const order = [...total].sort((a, b) => b[1] - a[1]).map(([ph]) => ph);
-    return new Map(order.map((ph, k) => [ph, TAXON_COLORS[k % TAXON_COLORS.length]]));
+    return new Map(order.map((ph, k) => [ph, shade(TAXON_COLORS, k)]));
   }, [proc, ctx.palette]);
 
   const leftTree = useMemo(() => sourceTree(proc, ctx.groups, left), [proc, ctx.groups, left.kind, left.key]);
   const rightTree = useMemo(() => (single ? null : sourceTree(proc, ctx.groups, right)), [proc, ctx.groups, right.kind, right.key, single]);
 
-  const path = focus ? focus.split('|') : [];
+  // after a change of the rank or the filters the zoom goes back to the nearest clade that still has something in it
+  const zoom = useMemo(() => {
+    const path = wanted ? wanted.split('|') : [];
+    while (path.length && !proc.lineage.some((l) => l.length > path.length && path.every((p, k) => l[k] === p))) path.pop();
+    return path.join('|');
+  }, [wanted, proc]);
+  const path = zoom ? zoom.split('|') : [];
   const title = (s: Source) => (s.kind === 'group' ? levelName(s.key) : s.key);
   const sourceSelect = (s: Source, set: (s: Source) => void, name: string) => (
     <select className="input" aria-label={name} value={`${s.kind}:${s.key}`} onChange={(e) => { const [k, ...rest] = e.target.value.split(':'); set({ kind: k as Source['kind'], key: rest.join(':') }); }}>
@@ -61,17 +76,40 @@ export default function Krona({ ctx, pair }: { ctx: Ctx; pair?: [string,string] 
         <div className={single ? undefined : 'grid2'}>
           <div data-panel={title(left)}>
             <div className="figure-tools">{sourceSelect(left, setLeft, 'Left panel')}</div>
-            <Sunburst ctx={ctx} tree={leftTree} focus={focus} setFocus={setFocus} color={phylumColor} />
+            <Sunburst ctx={ctx} tree={leftTree} focus={zoom} setFocus={setFocus} color={phylumColor} />
           </div>
           {rightTree && (
             <div data-panel={title(right)}>
               <div className="figure-tools">{sourceSelect(right, setRight, 'Right panel')}</div>
-              <Sunburst ctx={ctx} tree={rightTree} focus={focus} setFocus={setFocus} color={phylumColor} />
+              <Sunburst ctx={ctx} tree={rightTree} focus={zoom} setFocus={setFocus} color={phylumColor} />
             </div>
           )}
         </div>
       </Figure>
+      <Shares ctx={ctx} trees={rightTree ? [leftTree, rightTree] : [leftTree]} names={(rightTree ? [left, right] : [left]).map(title)} zoom={zoom} setFocus={setFocus} />
     </div>
+  );
+}
+
+/** The same numbers for the keyboard and the screen reader: what is inside the clade in view. */
+function Shares({ ctx, trees, names, zoom, setFocus }: { ctx: Ctx; trees: Node[]; names: string[]; zoom: string; setFocus: (s: string) => void }) {
+  const rows = useMemo(() => {
+    const [first, ...others] = trees.map((t) => new Map(d3.hierarchy(t).sum((d) => d.value || 0).descendants().map((d) => [d.data.id, d])));
+    return (first.get(zoom)?.children ?? []).map((d) => ({ id: d.data.id, name: d.data.name, inner: !!d.children, shares: [d.value ?? 0, ...others.map((o) => o.get(d.data.id)?.value ?? 0)] }))
+      .sort((a, b) => Math.max(...b.shares) - Math.max(...a.shares));
+  }, [trees, zoom]);
+  const table = useRowCap(rows, { first: 20, keep: (r) => !r.inner && ctx.selected.has(r.name) });
+  const cells = (shares: number[]): ReactNode => shares.map((v, k) => <td key={k}>{fmtPct(v)}</td>);
+  return (
+    <About title="The same as a table">
+      <div className="scroll"><table className="data" {...table.nosort}>
+        <thead><tr><th>{zoom ? `In ${zoom.split('|').pop()}` : 'Top level'}</th>{names.map((n, k) => <th key={k}>{trunc(n, 24)}</th>)}</tr></thead>
+        <tbody>{table.shown.map((r) => <tr key={r.id} className={!r.inner && ctx.selected.has(r.name) ? 'sel' : ''}>
+          <td>{r.inner ? <RowButton title={`Zoom in on ${r.name}`} onClick={() => setFocus(r.id)}>{r.name} <span aria-hidden>›</span></RowButton> : <RowButton pressed={ctx.selected.has(r.name)} title={`Select ${r.name}`} onClick={() => ctx.toggle(r.name)}>{r.name}</RowButton>}</td>{cells(r.shares)}</tr>)}</tbody>
+      </table></div>
+      {table.note}
+      <p className="small muted">Share of all. Choose a name with › to zoom in{zoom && ', and a name above the figure to go back'}; any other name is selected on every page.</p>
+    </About>
   );
 }
 
@@ -105,8 +143,7 @@ function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node;
     const h = d3.hierarchy(tree).sum((d) => d.value || 0).sort((a, b) => (b.value || 0) - (a.value || 0));
     return d3.partition<Node>().size([2 * Math.PI, 1])(h);
   }, [tree]);
-  let f = root.descendants().find((d) => d.data.id === focus) || root;
-  if (!f.value) f = root;
+  const f = root.descendants().find((d) => d.data.id === focus) || root, absent = !f.value && f !== root;
   const maxDepth = root.height - f.depth;
   const ring = (R - HOLE) / Math.max(1, maxDepth);
   const angle = (x: number) => ((x - f.x0) / (f.x1 - f.x0 || 1)) * 2 * Math.PI;
@@ -161,6 +198,7 @@ function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node;
       <circle r={HOLE - 2} fill="var(--panel-2)" style={{ cursor: f.parent ? 'pointer' : 'default' }} onClick={() => f.parent && setFocus(f.parent.data.id)} />
       <text textAnchor="middle" dy="-0.2em" fontSize={13} fontWeight={700} style={{ pointerEvents: 'none' }}>{trunc(f.data.name, narrow ? 10 : 13)}</text>
       <text textAnchor="middle" dy="1.2em" fontSize={12} style={{ pointerEvents: 'none', fill: 'var(--muted)' }}>{f.parent ? 'go up' : '100%'}</text>
+      {absent && <text textAnchor="middle" y={HOLE + 24} fontSize={13}>Not found here</text>}
     </svg>
   );
 }

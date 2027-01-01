@@ -2,6 +2,8 @@
 
 Generated 2026-12-31, checked and rerun the same day with the present agreement rule. App code: `app/src/lib/methods/da.ts` (`runDA`, `consensusCall`) and `designDA.ts` (`runDesignDA`), used unchanged, with the app's default prevalence filter (10%), FDR 0.05 per method and the app's fixed seed. R 4.6.2, ANCOMBC 2.14.0.
 
+Repeated on 1 January 2027, after taxa without a read in the compared samples had been left out of the tests. All 9,400 simulated tables, the 2,500 permutations, the 6,300 tables of `check.ts` and the 9,200 tables with a batch were analysed again, and every percentage is the same. Of the 23,600 tables with unequal depth, every tenth and all with an adjusted P near 0.05 were analysed again; one percentage changed (stool, 100 per group, ratio 1.5: 7.7% to 8.0%), because small Wilcoxon P values are now computed more exactly. No simulated table has a taxon without reads in the compared samples, so the correction itself changes nothing here.
+
 **Result.** With equal depth, independent samples and no batch, the default of two of four votes keeps the false discovery proportion (FDR below) near or below 5% (1.2% to 6.0%), except for 8-fold changes in the simulated throat tables (8.3%). That excess is a change of relative abundance: against this truth the FDR is 2.0%. With changes imposed on real tables, without the simulator, two votes have 2.5% to 4.2%. The rule is then almost the same as CLR-t alone: it is not more powerful. It is better controlled than LinDA-like alone, and than Wilcoxon alone in most settings with a large effect. Three votes have a lower FDR (0% to 6.4%) and find 14% to 35% fewer changes than two (4-fold or larger changes, 34 or more samples per group). No vote rule repairs a flawed design: unequal depth, a batch, or several samples per subject in one group give false calls under two and three votes alike, because the methods agree on them.
 
 **Recommendation.** The numbers support two of four votes as the default when read depth is similar. They do not show that three is the better default. Three is the stricter choice when a false lead costs more than a missed taxon, or when depths differ and the table cannot be rarefied. For design formulas keep the present rule. Checking depth, batch and subjects matters far more than the number of votes. The app was not changed.
@@ -243,7 +245,7 @@ False alarms of the rule itself (fields unrelated to the groups, 1,500 for each 
 | Stool | 10 | 5.3 | 5.0 |  |  | 3.3 | 4.3 | 5.7 | 5.7 | 8.0 |
 | Stool | 25 | 4.3 | 6.3 |  |  | 4.0 | 5.7 | 6.7 | 4.3 | 6.0 |
 | Stool | 50 | 5.3 | 4.3 |  |  | 3.0 | 5.7 | 4.3 | 4.0 | 7.7 |
-| Stool | 100 | 3.0 | 3.0 |  |  | 4.0 | 7.0 | 7.7 | 7.3 | 7.0 |
+| Stool | 100 | 3.0 | 3.0 |  |  | 4.0 | 7.0 | 8.0 | 7.3 | 7.0 |
 
 Judged on the 56 planned cells, of which 9 are harmful, all in the throat template:
 

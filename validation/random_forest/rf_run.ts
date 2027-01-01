@@ -1,10 +1,11 @@
 // Step 1 of the random forest validation. Writes the data sets, the outer folds and MADAME's results to work/.
 // Run from validation/random_forest (see REPORT.md): node work/rf_run.mjs
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { processDataset } from '../../app/src/lib/core/process';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { mulberry32, randNormal } from '../../app/src/lib/stats/stats';
 import { forestVotes, growForest, randomForest } from '../../app/src/lib/methods/rf';
+import { example } from '../../app/src/test/examples';
 
 const SEEDS = 20, TREES = 500, FOLDS = 5;
 mkdirSync('work', { recursive: true });
@@ -14,7 +15,7 @@ interface Set_ { name: string; X: number[][]; y: number[]; features: string[] }
 
 /** Relative abundances as the Prediction page makes them (default filters of the app). */
 function real(name: string, id: string, rank: 'Species' | 'Genus', field: string, pos: string, only?: [string, string]): Set_ {
-  const ds = JSON.parse(readFileSync(`../../app/public/examples/${id}.json`, 'utf8'));
+  const ds = example(id);
   if (only) {
     const keep = ds.samples.map((s: string, j: number) => (ds.metadata[s][only[0]] === only[1] ? j : -1)).filter((j: number) => j >= 0);
     ds.samples = keep.map((j: number) => ds.samples[j]);

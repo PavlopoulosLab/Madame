@@ -2,7 +2,7 @@
 import { viewOf } from '../../app/navigation';
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import * as d3 from 'd3';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { manyDistances, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
 import { useMatrix } from '../../app/useMatrix';
@@ -14,14 +14,14 @@ import { DbrdaCard, RpcaCard } from './Ordinations';
 import { idOf, useTask } from '../../workers/useTask';
 import { colorStrip, simpleBar, treeNodeNewick, type ItolFile } from '../../lib/io/itol';
 import { isMissing } from '../../lib/core/missing';
-import { categoricalFields, rankLabel } from '../../lib/core/process';
+import { categoricalFields, levelWord } from '../../lib/core/process';
 import { repeatedSubjects, repeatsNote } from '../../lib/core/repeats';
 import { kruskalWallis, mannWhitney, quantile } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { distanceLines } from '../../lib/io/scripts';
 import { leaves, type Linkage, type TreeNode } from '../../lib/stats/cluster';
 import { arrangements, autoPermutations, groupings, groupsTable, PERMANOVA_SEED, permanovaRows, PERMUTATIONS, permutationsFor, type PermResult, type PermTest } from '../../lib/stats/permanova';
-import { Hint, About, Empty, Figure, Pending, RowButton, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, placeLabels, PHONE_W, useFigureStyle, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
+import { Hint, About, Empty, Figure, Pending, RowButton, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, lin, niceTicks, shortNames, showTip, trunc, placeLabels, PHONE_W, useFigureStyle, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 import { GroupLegend, Mark, PAGE_W, tooWide, widest } from './chart';
 import DispersionTest from './DispersionTest';
 import { useRan } from './diversityRuns';
@@ -135,12 +135,12 @@ function Alpha({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Alpha diversity" name={`alpha_${metric}`}
-      subtitle={`${metric}${metric === 'Faith PD' ? " (Faith's phylogenetic diversity)" : ''} of each sample${metric === 'Faith PD' ? '' : `, at ${rankLabel(ctx.ds, proc).toLowerCase()} level`}.${pair ? ` ${ctx.st.groupA} vs ${ctx.st.groupB}: ${pText(tests[metric].pair)} (Wilcoxon).` : ''}${testable(tested) && !(pair && tested.levels.length === 2) ? ` Across all groups: ${pText(tests[metric].kw)} (Kruskal–Wallis).` : ''}${pair || testable(tested) ? unadjusted(ctx) : ''}${depthNote(metric, depth)}${leftText(tested, ctx.st.groupField)}${treeNote(ctx, metric)}`}
+      subtitle={`${metric}${metric === 'Faith PD' ? " (Faith's phylogenetic diversity)" : ''} of each sample${metric === 'Faith PD' ? '' : `, at ${levelWord(ctx.ds, proc)} level`}.${pair ? ` ${ctx.st.groupA} vs ${ctx.st.groupB}: ${pText(tests[metric].pair)} (Wilcoxon).` : ''}${testable(tested) && !(pair && tested.levels.length === 2) ? ` Across all groups: ${pText(tests[metric].kw)} (Kruskal–Wallis).` : ''}${pair || testable(tested) ? unadjusted(ctx) : ''}${depthNote(metric, depth)}${leftText(tested, ctx.st.groupField)}${treeNote(ctx, metric)}`}
       tools={<Seg value={metrics.includes(metric) ? metric : 'Shannon'} options={metrics} onChange={setMetric} />}
       onCsv={() => download('alpha_diversity.tsv', toTsv(['sample', 'group', ...metrics.map((mm) => (mm === 'Faith PD' && depth !== null ? 'Faith PD (not rarefied)' : mm)), ...(depth === null ? [] : ['rarefied_to_reads'])], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...metrics.map((mm) => alpha[mm][j]), ...(depth === null ? [] : [depth])])))}>
       <div className={beside ? 'split' : undefined}>
         <svg className={(narrow ? W === PHONE_W : beside) ? 'fit-plot' : tooWide(W)} width={W} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Alpha diversity boxplots">
-          {niceTicks(lo, hi).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{+t.toFixed(3)}</text></g>)}
+          {niceTicks(lo, hi).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
           <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>{metric}</text>
           {levels.map((l, k) => {
             const idx = groups.get(l) ?? [];
@@ -201,10 +201,10 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useTestDistance(ctx);
   const matrix = useMatrix(ctx.div, dist);
   const perms = permutationsFor(ctx.st, 'groups', proc.samples.length);
-  const [axes, setAxes] = useKept<'12' | '13' | '23'>('diversity axes', '12');
-  const [method, setMethod] = useKept<'pcoa' | 'nmds'>('diversity method', 'pcoa');
-  const [cover, setCover] = useKept<Cover>('diversity cover', 'hulls');
-  const [dims, setDims] = useKept<Dims>('diversity dims', '2d');
+  const [axes, setAxes] = useKept<'12' | '13' | '23'>('diversity axes', '12', oneOf('12', '13', '23'));
+  const [method, setMethod] = useKept<'pcoa' | 'nmds'>('diversity method', 'pcoa', oneOf('pcoa', 'nmds'));
+  const [cover, setCover] = useKept<Cover>('diversity cover', 'hulls', oneOf('hulls', 'fog', 'none'));
+  const [dims, setDims] = useKept<Dims>('diversity dims', '2d', oneOf('2d', '3d'));
   const turn = useTurn();
   const D = matrix.data;
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, groups]);
@@ -266,8 +266,8 @@ function Beta({ ctx }: { ctx: Ctx }) {
           <TurnButtons turn={turn} />
         </> :
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label={isN ? "NMDS ordination" : "PCoA ordination"}>
-          {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
-          {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{+t.toFixed(2)}</text></g>)}
+          {niceTicks(x0, x1).map((t) => <g key={'x' + t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{t}</text></g>)}
+          {niceTicks(y0, y1).map((t) => <g key={'y' + t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
           <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize={12}>{axLabel(ax)}</text>
           <text transform={`translate(14,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>{axLabel(ay)}</text>
           <Covers kind={cover} frame={frame} sets={levels.map((l) => ({ name: l, color: ctx.groupColor(l), pts: (ctx.groups.get(l) ?? []).map((j) => [x(pts[j][ax]), y(pts[j][ay])] as [number, number]) }))} />
@@ -290,10 +290,10 @@ function Beta({ ctx }: { ctx: Ctx }) {
 /** Hierarchical clustering of samples on a beta-diversity distance, drawn as a rectangular or circular dendrogram. */
 function SampleTree({ ctx }: { ctx: Ctx }) {
   const { proc } = ctx;
-  const [dist, setDist] = useKept<Distance>('clustering distance', ctx.st.distance ?? 'Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('clustering distance', ctx.st.distance ?? 'Bray–Curtis', (v) => ctx.div.distances.includes(v));
   const matrix = useMatrix(ctx.div, dist);
-  const [link, setLink] = useKept<Linkage>('diversity linkage', 'average');
-  const [layout, setLayout] = useKept<'rect' | 'radial'>('diversity layout', 'rect');
+  const [link, setLink] = useKept<Linkage>('diversity linkage', 'average', oneOf('average', 'complete', 'single', 'ward'));
+  const [layout, setLayout] = useKept<'rect' | 'radial'>('diversity layout', 'rect', oneOf('rect', 'radial'));
   const task = useTask('clusterSamples', () => matrix.data ? { D: matrix.data, samples: proc.samples, link } : null, JSON.stringify([idOf(matrix.data), link]), { cache: true });
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} title="Sample clustering" />;
   if (!task.data) return <><h2>Sample clustering</h2><p role="status">{task.error || 'Clustering samples…'}</p></>;
@@ -312,14 +312,14 @@ function TreeView({ ctx, proc, dist, setDist, link, setLink, layout, setLayout, 
     fields.forEach((f) => {
       const vals = proc.samples.map((sm) => ctx.ds.metadata[sm]?.[f] || 'NA');
       const lvls = [...new Set(vals)];
-      files.push({ name: `madame_samples_itol_${f.replace(/\W+/g, '_')}_strip.txt`, content: colorStrip(f, proc.samples.map((sm, j) => ({ id: sm, cat: vals[j], color: f === ctx.st.groupField ? ctx.groupColor(ctx.sampleGroup(j)) : TAXON_COLORS[lvls.indexOf(vals[j]) % TAXON_COLORS.length] }))) });
+      files.push({ name: `madame_samples_itol_${f.replace(/[^\p{L}\p{N}]+/gu, '_')}_strip.txt`, content: colorStrip(f, proc.samples.map((sm, j) => ({ id: sm, cat: vals[j], color: f === ctx.st.groupField ? ctx.groupColor(ctx.sampleGroup(j)) : TAXON_COLORS[lvls.indexOf(vals[j]) % TAXON_COLORS.length] }))) });
     });
     files.push({ name: 'madame_samples_itol_shannon_bars.txt', content: simpleBar(depth === null ? 'Shannon diversity' : `Shannon diversity (rarefied to ${depth} reads)`, '#7C3AED', proc.samples.map((sm, j) => ({ id: sm, value: alphaV.Shannon[j] }))) });
     return { newick: treeNodeNewick(tree, 'heights', false), files };
   }, [tree, proc, ctx.ds, ctx.st.groupField, alphaV, depth, ctx.palette]);
   // purity: how often a sample's nearest neighbour in the tree shares its group
   const n = lv.length;
-  const names = proc.samples.map((x) => trunc(x, 16));
+  const names = shortNames(proc.samples, 16);
   const labelH = 16 + widest(names) * 0.94;
   const W = layout === 'rect' ? Math.max(PAGE_W, n * 14 + 80) : 720;
   const H = layout === 'rect' ? Math.round(270 + labelH) : 720;
@@ -407,7 +407,7 @@ function TreeView({ ctx, proc, dist, setDist, link, setLink, layout, setLayout, 
             </g>
           );
         })}
-        {layout === 'rect' && <g className="axis">{[0, 0.25, 0.5, 0.75, 1].map((f) => { const yy = 20 + 240 * (1 - f); return <g key={f}><line x1={40} x2={46} y1={yy} y2={yy} /><text x={36} y={yy + 4} textAnchor="end">{(maxH * f).toFixed(2)}</text></g>; })}</g>}
+        {layout === 'rect' && <g className="axis">{[0, 0.25, 0.5, 0.75, 1].map((f) => { const yy = 20 + 240 * (1 - f); return <g key={f}><line x1={40} x2={46} y1={yy} y2={yy} /><text x={36} y={yy + 4} textAnchor="end">{+(maxH * f).toPrecision(maxH < 100 ? 2 : 3)}</text></g>; })}</g>}
       </svg>
       <GroupLegend ctx={ctx} marks />
       <details className="about">
@@ -478,7 +478,7 @@ function PermTable({ res, adjusted }: { res: PermResult; adjusted: boolean }) {
 function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, ds } = ctx;
-  const [dist, setDist] = useKept<Distance>('variance distance', ctx.st.distance ?? 'Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('variance distance', ctx.st.distance ?? 'Bray–Curtis', (v) => ctx.div.distances.includes(v));
   const matrix = useMatrix(ctx.div, dist);
   // the smallest p-value a permutation test can give is 1 / (permutations + 1)
   const n = proc.samples.length, perms = permutationsFor(ctx.st, 'fields', n), floor = 1 / (perms + 1);
@@ -505,7 +505,7 @@ function VarianceExplained({ ctx }: { ctx: Ctx }) {
         : rows.length === 0 ? <Empty text={task.data.length ? 'This cannot be computed: the samples all have the same profile.' : 'The metadata have no variable that can be tested.'} /> : (
         <div className="split">
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label="Variance explained by metadata">
-          {niceTicks(0, maxR * 1.1, narrow ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{(t * 100).toFixed(t < 0.1 ? 1 : 0)}%</text></g>)}
+          {niceTicks(0, maxR * 1.1, narrow ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{+(t * 100).toPrecision(6)}%</text></g>)}
           {rows.map((r, i) => {
             const y = m.t + i * rh;
             const sig = r.p < 0.05;

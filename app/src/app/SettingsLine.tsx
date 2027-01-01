@@ -1,7 +1,7 @@
 // The settings of the open page as one sentence: which samples, what is compared, which taxa, which cut-off. The marked
 // words are buttons; each opens its part of the settings drawer. Only the settings a page uses are mentioned.
 import { useId, useState, type ReactNode } from 'react';
-import { categoricalFields, rankLabel } from '../lib/core/process';
+import { categoricalFields, levelWord } from '../lib/core/process';
 import type { Dataset, Settings } from '../lib/core/types';
 import type { Ctx, SettingsSection, TabId } from './context';
 import { samplesOf, useNarrow } from '../ui';
@@ -38,19 +38,18 @@ export function SettingsLine({ tab, ctx, design, open }: { tab: TabId; ctx: Ctx;
   );
   const n = proc.samples.length, all = dsAll.samples.length;
   const compared = !!st.groupField && !!st.groupA && !!st.groupB && st.groupA !== st.groupB;
-  const level = rankLabel(ds, proc);
   // each part gets the mark that follows it: a comma, or the full stop at the end
   const parts: ((after: string) => ReactNode)[] = [(after) => tape('data', 'the samples', n === all ? (n === 1 ? '1 sample' : `All ${n} samples`) : `${n} of ${all} samples`, after)];
   if (dsAll.batchCorrection) parts.push((after) => <>corrected for {dsAll.batchCorrection!.field}{after}</>);
   if (ALL_GROUPS.includes(tab)) parts.push((after) => st.groupField ? <>grouped by {tape('compare', 'the groups', st.groupField, after)}</> : tape('compare', 'the groups', categoricalFields(ds).length ? 'choose a field to group by' : 'no groups', after, true));
   else if (!NO_GROUPS.includes(tab)) {
-    if (design?.error) parts.push((after) => <>design formula: {tape('compare', 'the design formula', design.error!, after, true)}</>);
+    if (design?.error) parts.push((after) => <>design formula: {tape('compare', 'the design formula', design.error!.replace(/\.$/, ''), after, true)}</>);
     else if (design) parts.push((after) => <>modelled as {tape('compare', 'the design formula', design.formula, '')} ({samplesOf(design.n)}){after}</>);
     else if (compared) parts.push((after) => <>comparing {tape('compare', 'the groups', `${st.groupB} with ${st.groupA}`, '')} ({ctx.idxB.length} and {ctx.idxA.length} samples){after}</>);
     else parts.push((after) => tape('compare', 'the groups', categoricalFields(ds).length ? 'choose two groups to compare' : 'no groups to compare', after, true));
   }
   if (!NO_FEATURES.includes(tab)) {
-    parts.push((after) => proc.unranked ? tape('features', 'the filters', `${proc.taxa.length} features as supplied`, after) : <>at {tape('features', 'the taxonomic level and filters', `${ds.rankNames ? level : level.toLowerCase()} level`, after)}</>);
+    parts.push((after) => proc.unranked ? tape('features', 'the filters', `${proc.taxa.length} features as supplied`, after) : <>at {tape('features', 'the taxonomic level and filters', `${levelWord(ds, proc)} level`, after)}</>);
     parts.push((after) => <>present in {tape('features', 'the prevalence filter', `at least ${Number((st.minPrevalence * 100).toFixed(4))}% of samples`, after)}</>);
     if (st.normalisation !== 'relative' && (USES_SCALE.includes(tab) || (tab === 'diversity' && st.normalisation === 'rarefy'))) parts.push((after) => <>plotted as {tape('features', 'the scale', scaleLabel(st, ds), after)}</>);
   }
@@ -58,7 +57,7 @@ export function SettingsLine({ tab, ctx, design, open }: { tab: TabId; ctx: Ctx;
   if (USES_TOPN.includes(tab)) parts.push((after) => <>showing the {tape('results', 'the number of taxa shown', `top ${st.topN} taxa`, after)}</>);
   const missing = !!design?.error || (!NO_GROUPS.includes(tab) && !(ALL_GROUPS.includes(tab) ? st.groupField : design || compared)); // a choice to make is never folded away
   const fold = narrow && !missing;
-  const short = [samplesOf(n), NO_GROUPS.includes(tab) ? '' : ALL_GROUPS.includes(tab) ? `by ${st.groupField}` : design ? design.formula : `${st.groupB} with ${st.groupA}`, NO_FEATURES.includes(tab) ? '' : level.toLowerCase()].filter(Boolean).join(', ');
+  const short = [samplesOf(n), NO_GROUPS.includes(tab) ? '' : ALL_GROUPS.includes(tab) ? `by ${st.groupField}` : design ? design.formula : `${st.groupB} with ${st.groupA}`, NO_FEATURES.includes(tab) ? '' : levelWord(ds, proc)].filter(Boolean).join(', ');
   return (
     <section aria-label="Settings of this page">
       {fold && <button type="button" className="settings-fold" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}><span><b>Settings</b> {short}</span><Chevron /></button>}

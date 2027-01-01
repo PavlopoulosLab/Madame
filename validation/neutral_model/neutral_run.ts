@@ -1,5 +1,5 @@
 // Runs MADAME's neutral-model fit (app/src/lib/methods/neutral.ts) on real tables; neutral_ref.R fits the same
-// inputs with Burns et al. 2016 sncm.fit (minpack.lm::nlsLM + Hmisc::binconf) and compares.
+// inputs with nlsLM and binconf, as Burns et al. 2016 describe, and compares.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { neutralModel, neutralRun, rarefyTo, rhyper } from '../../app/src/lib/methods/neutral';
 import { rarefy } from '../../app/src/lib/core/process';

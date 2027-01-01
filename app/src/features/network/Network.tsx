@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { idOf, useTask } from '../../workers/useTask';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept, within } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { ASSOC_LABEL, NO_TEST, cytoscapeJson, edgeListTsv, graphml, networkTaxa, type Assoc, type Net, type NetEdge } from '../../lib/methods/network';
 import { hitDirection, hitName } from '../../lib/methods/da';
@@ -9,9 +9,10 @@ import { Stability } from '../review/Explorers';
 import LabExports from './LabExports';
 import { CYTOSCAPE_LOGO } from '../../lib/io/sendTo';
 import LayoutPick from './LayoutPick';
+import { isLayout } from './layouts';
 import { download, toTsv } from '../../lib/io/export';
 import NetworkView, { useLayout, type Layout, type Pos, type VEdge, type VNode } from './NetworkView';
-import { Experimental, Hint, About, Empty, Field, Figure, RowButton, TaskProgress, ToolLogo, TAXON_COLORS, esc, fmtP, fmtPct, trunc, Pending, useRowCap } from '../../ui';
+import { Experimental, Hint, About, Empty, Field, Figure, RowButton, TaskProgress, ToolLogo, TAXON_COLORS, esc, fmtP, fmtPct, trunc, Pending, useRowCap, shade } from '../../ui';
 import { groupText } from '../../ui/groupText';
 import { hitSide } from '../compare/wording';
 
@@ -19,7 +20,7 @@ type ColorBy = 'phylum' | 'module' | 'call';
 /** a taxon in no module, or without a difference */
 const NONE = '#CBD5E1';
 /** modules leave out the first two colours: those are the colours of the compared groups, used by the rings */
-const moduleColor = (module: number) => TAXON_COLORS[2 + (module % (TAXON_COLORS.length - 2))];
+const moduleColor = (module: number) => shade(TAXON_COLORS.slice(2), module);
 type Scope = 'all' | 'A' | 'B' | 'compare';
 
 /** the browser stays quick up to about this many edges; beyond DRAW_ALL_MAX drawing them all would freeze the page */
@@ -28,17 +29,19 @@ const EMPTY_NET: Net = { nodes: [], edges: [], nSamples: 0, tested: 0, pairs: []
 
 export default function Network({ ctx }: { ctx: Ctx }) {
   const { proc, st, da, selected } = ctx;
-  const [chosen, setMethod] = useKept<Assoc>('network chosen', 'clr-pearson');
+  const [chosen, setMethod] = useKept<Assoc>('network chosen', 'clr-pearson', oneOf(...Object.keys(ASSOC_LABEL)));
   const method=proc.isRelative && chosen==='sparcc' ? 'clr-pearson' : chosen;
-  const [minAbs, setMinAbs] = useKept('network minAbs', 0.5);
-  const [alpha, setAlpha] = useKept('network alpha', 0.05);
-  const [minPrev, setMinPrev] = useKept('network minPrev', 0.3);
-  const [requestedScope, setScope] = useKept<Scope>('network requestedScope', 'all');
-  const scope=requestedScope==='compare' && Math.min(ctx.idxA.length,ctx.idxB.length)<4 ? 'all' : requestedScope;
-  const [layout, setLayout] = useKept<Layout>('network layout', 'force');
-  const [colorBy, setColorBy] = useKept<ColorBy>('network colorBy', 'module');
-  const [sizeBy, setSizeBy] = useKept<'abundance' | 'degree'>('network sizeBy', 'abundance');
-  const [labels, setLabels] = useKept<'hubs' | 'all' | 'none'>('network labels', 'hubs');
+  const [minAbs, setMinAbs] = useKept('network minAbs', 0.5, within(0.2, 0.9));
+  const [alpha, setAlpha] = useKept('network alpha', 0.05, oneOf(0.001, 0.01, 0.05, 0.1));
+  const [minPrev, setMinPrev] = useKept('network minPrev', 0.3, within(0.1, 0.9));
+  const [requestedScope, setScope] = useKept<Scope>('network requestedScope', 'all', oneOf('all', 'A', 'B', 'compare'));
+  // a group that the data do not have has no network
+  const groupThere = { A: ctx.idxA.length > 0, B: ctx.idxB.length > 0 && st.groupB !== st.groupA }, both = groupThere.A && groupThere.B, enough = both && Math.min(ctx.idxA.length, ctx.idxB.length) >= 4;
+  const scope = requestedScope === 'all' || (requestedScope === 'compare' ? enough : groupThere[requestedScope]) ? requestedScope : 'all';
+  const [layout, setLayout] = useKept<Layout>('network layout', 'force', isLayout);
+  const [colorBy, setColorBy] = useKept<ColorBy>('network colorBy', 'module', oneOf('module', 'phylum', 'call'));
+  const [sizeBy, setSizeBy] = useKept<'abundance' | 'degree'>('network sizeBy', 'abundance', oneOf('abundance', 'degree'));
+  const [labels, setLabels] = useKept<'hubs' | 'all' | 'none'>('network labels', 'hubs', oneOf('hubs', 'all', 'none'));
   const [hideIsolated, setHideIsolated] = useKept('network hideIsolated', true);
   const [drawAll, setDrawAll] = useState(false);
   const positions = useRef<Pos>(); // as last arranged on screen, for the Cytoscape file
@@ -76,7 +79,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
     return {
       nodes: nodes.map((n) => {
         const c = call.get(n.id);
-        const color = colorBy === 'phylum' ? TAXON_COLORS[phyla.indexOf(n.phylum) % TAXON_COLORS.length]
+        const color = colorBy === 'phylum' ? shade(TAXON_COLORS, phyla.indexOf(n.phylum))
           : colorBy === 'module' ? (n.module >= 0 ? moduleColor(n.module) : NONE)
             : c === 'up' ? ctx.groupColor(st.groupB) : c === 'down' ? ctx.groupColor(st.groupA) : NONE;
         const size = sizeBy === 'abundance' ? 4 + Math.sqrt(n.abundance) * 40 : 4 + (n.degree / maxDeg) * 14;
@@ -114,7 +117,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
   const legend: { text: string; color: string; ring?: boolean }[] = [];
   if (colorBy === 'phylum') {
     const here = new Set([netAll, ...(netA ? [netA] : [])].flatMap((n) => n.nodes.filter((x) => onScreen.some((o) => o.id === x.id)).map((x) => x.phylum)));
-    phyla.forEach((p, k) => { if (here.has(p)) legend.push({ text: p || 'Unassigned', color: TAXON_COLORS[k % TAXON_COLORS.length] }); });
+    phyla.forEach((p, k) => { if (here.has(p)) legend.push({ text: p || 'Unassigned', color: shade(TAXON_COLORS, k) }); });
   }
   if (colorBy === 'module') {
     const here = new Set(onScreen.map((n) => Number(n.group)).filter((k) => k >= 0));
@@ -150,16 +153,17 @@ export default function Network({ ctx }: { ctx: Ctx }) {
   };
   const summary = useMemo(() => (nets ?? []).map(stats), [nets]); // one per network; two in compare mode
   const tile = (value: (s: ReturnType<typeof stats>) => string) => summary.map(value).join(' / ') || '…';
+  // the same taxon in each network shown; undefined where too few samples of a group have it
   const hubs = useMemo(() => {
-    const nodes = new Map(netAll.nodes.map((n) => [n.id, n]));
-    if (netA && netB) {
-      const inB = new Map(netB.nodes.map((n) => [n.id, n.degree]));
-      netA.nodes.forEach((n) => nodes.set(n.id, { ...n, degree: n.degree + (inB.get(n.id) ?? 0) }));
-    }
-    return [...nodes.values()].filter((n) => n.degree > 0).sort((a, b) => b.degree - a.degree).slice(0, 12);
+    const shown = netA && netB ? [netA, netB] : [netAll], nodes = shown.map((net) => new Map(net.nodes.map((n) => [n.id, n])));
+    return [...new Set(shown.flatMap((net) => net.nodes.map((n) => n.id)))].map((id) => { const at = nodes.map((m) => m.get(id)); return { id, at, degree: at.reduce((s, n) => s + (n?.degree ?? 0), 0) }; })
+      .filter((n) => n.degree > 0).sort((a, b) => b.degree - a.degree).slice(0, 12);
   }, [netAll, netA, netB]);
   const scopeLabel = scope === 'all' ? 'all samples' : scope === 'A' ? st.groupA : scope === 'B' ? st.groupB : `${st.groupA} vs ${st.groupB}`;
 
+  // no threshold can help here: fewer than four samples cannot be tested, and one taxon has no partner
+  const never = netAll.edges.length || scope === 'compare' ? '' : sampleSet.length < 4 ? `A network needs at least four samples, and ${sampleSet.length === 1 ? 'there is one' : `there are ${sampleSet.length}`} here.`
+    : networkTaxa(proc, sampleSet, 0.1).length < 2 ? 'A network needs at least two taxa that occur in 10% of the samples or more.' : '';
   const nodeTable = () => download('network_nodes.tsv', toTsv(['taxon', 'phylum', 'mean_rel_abundance', 'degree', 'module', 'differential_call'], netAll.nodes.map((n) => [n.id, n.phylum, n.abundance, n.degree, n.module + 1, call.get(n.id) ?? ''])));
 
   return (
@@ -184,7 +188,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
           <div className="fields">
             <Field label="Samples">
               <select value={scope} onChange={(e) => { setScope(e.target.value as Scope); }}>
-                <option value="all">All samples</option><option value="A">{st.groupA} only</option><option value="B">{st.groupB} only</option><option value="compare" disabled={Math.min(ctx.idxA.length,ctx.idxB.length)<4}>{st.groupA} vs {st.groupB}</option>
+                <option value="all">All samples</option>{groupThere.A && <option value="A">{st.groupA} only</option>}{groupThere.B && <option value="B">{st.groupB} only</option>}{both && <option value="compare" disabled={!enough}>{st.groupA} vs {st.groupB}</option>}
               </select>
             </Field>
             <Field label="Association"><select aria-label="Association method" value={method} onChange={(e) => setMethod(e.target.value as Assoc)}>{(Object.keys(ASSOC_LABEL) as Assoc[]).map((k) => <option key={k} value={k} disabled={proc.isRelative && k==='sparcc'}>{ASSOC_LABEL[k]}</option>)}</select></Field>
@@ -206,7 +210,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
             </div>
           )}
           {sets.some((x) => x.length < 10) && <div className="note">Fewer than 10 samples: correlation networks are unreliable at this size.</div>}
-          {summary.some((s) => s.e < 5) && <div className="note">Very few edges pass. {scope !== 'all' ? 'Within-group networks have fewer samples (and lose the disease-driven correlations), so ' : ''}{scope !== 'all' ? 'try' : 'Try'} a lower |association| or a higher FDR.</div>}
+          {!never && summary.some((s) => s.e < 5) && <div className="note">Very few edges pass. {scope !== 'all' ? 'Within-group networks have fewer samples (and lose the correlations that come from the difference between the groups), so ' : ''}{scope !== 'all' ? 'try' : 'Try'} a lower |association| or a higher FDR.</div>}
           {!nets ? <Pending task={step} label={step === scTask ? 'Estimating SparCC correlations' : 'Building the network'} /> : cmp ? (
             <>
               <p className="small">The two networks share {cmp.shared} edges; <b style={{ color: groupText(ctx.groupColor(st.groupA)) }}>{cmp.onlyA} are only in {st.groupA}</b> and <b style={{ color: groupText(ctx.groupColor(st.groupB)) }}>{cmp.onlyB} only in {st.groupB}</b>.</p>
@@ -216,7 +220,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
                 <div><h3 style={{ marginTop: 0, color: groupText(ctx.groupColor(st.groupB)) }}>{st.groupB} (n={ctx.idxB.length})</h3><NetworkView nodes={cmp.b.nodes} edges={cmp.b.edges} layout={layout} positions={cmpLayout.pos} labels={labels} selected={selected} onNodeClick={ctx.toggle} title={`Network ${st.groupB}`} noHint /></div>
               </div>}
             </>
-          ) : main.nodes.length === 0 ? <Empty text="No edges pass these thresholds. Lower |association|, raise the FDR, or lower the prevalence filter." /> : (
+          ) : main.nodes.length === 0 ? <Empty text={never || 'No edges pass these thresholds. Lower |association|, raise the FDR, or lower the prevalence filter.'} /> : (
             <NetworkView nodes={main.nodes} edges={main.edges} layout={layout} labels={labels} selected={selected} onNodeClick={ctx.toggle} onPositions={(p) => { positions.current = p; }} />
           )}
           {nets && legend.length > 0 && <div className="legend">{legend.map((l) => <span key={l.text}><i style={l.ring ? { border: `2.5px solid ${l.color}`, borderRadius: '50%' } : { background: l.color, borderRadius: '50%' }} />{l.text}</span>)}</div>}
@@ -252,16 +256,16 @@ export default function Network({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
-      <div className="grid2">
+      {!never && <div className="grid2">
         <div className="card">
           <h2>Hubs</h2>
-          <p className="lede">The most connected taxa ({scopeLabel}).</p>
+          <p className="lede">The most connected taxa ({scopeLabel}).{scope === 'compare' && ` Each column has the value in ${st.groupA}, then in ${st.groupB}; – means that the taxon is in no module, or in too few samples of that group.`}</p>
           <div className="scroll" style={{ maxHeight: 'none' }}><table className="data">
             <thead><tr><th>Taxon</th><th>Degree</th><th>Module</th><th>Mean</th><th>Difference</th></tr></thead>
             <tbody>{hubs.map((n) => {
               const c = call.get(n.id);
               return <tr key={n.id} className={selected.has(n.id) ? 'sel' : ''} onClick={() => ctx.toggle(n.id)} style={{ cursor: 'pointer' }}>
-                <td><RowButton pressed={selected.has(n.id)} title={n.id} onClick={() => ctx.toggle(n.id)}><b>{trunc(n.id, 30)}</b></RowButton></td><td>{n.degree}</td><td>{n.module >= 0 ? <><span style={{ color: moduleColor(n.module) }} aria-hidden>●</span> {n.module + 1}</> : '–'}</td><td>{fmtPct(n.abundance)}</td>
+                <td><RowButton pressed={selected.has(n.id)} title={n.id} onClick={() => ctx.toggle(n.id)}><b>{trunc(n.id, 30)}</b></RowButton></td><td>{n.at.map((x) => x?.degree ?? '–').join(' / ')}</td><td>{n.at.map((x, k) => <Fragment key={k}>{k > 0 && ' / '}{x && x.module >= 0 ? <><span style={{ color: moduleColor(x.module) }} aria-hidden>●</span> {x.module + 1}</> : '–'}</Fragment>)}</td><td>{n.at.map((x) => (x ? fmtPct(x.abundance) : '–')).join(' / ')}</td>
                 <td>{c && c !== 'ns' ? <span className={'pill ' + c}>{trunc(hitSide(c, ctx), 24)}</span> : ''}</td>
               </tr>;
             })}</tbody>
@@ -277,9 +281,9 @@ export default function Network({ ctx }: { ctx: Ctx }) {
             <button className="btn small" onClick={nodeTable}>Node table (TSV)</button>
           </LabExports>
         </div>
-      </div>
+      </div>}
 
-      {scope !== 'compare' && !usePerm
+      {never ? null : scope !== 'compare' && !usePerm
         ? <Stability ctx={ctx} samples={sampleSet} options={{method,minAbs,minPrev,alpha}} />
         : <p className="small muted">For bootstrap stability choose a single network without permutation filtering.</p>}
     </>

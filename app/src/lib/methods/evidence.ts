@@ -3,7 +3,7 @@
 // no score, because they are neither independent of each other nor measured on one scale.
 import { validLoad } from '../core/absolute';
 import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
-import { resolveDesign, fieldTypes, kindOf } from '../core/design';
+import { resolveDesign, fieldTypes, kindOf, namesBatch } from '../core/design';
 import { isId } from '../core/fields';
 import { isMissing, notRecorded } from '../core/missing';
 import { groupsOf, processDataset } from '../core/process';
@@ -12,6 +12,7 @@ import { subsetDataset } from '../core/subset';
 import { reportProgress, subProgress } from '../progress';
 import { olsBasis } from '../stats/lm';
 import { direction, hitDirection, runDA, twoGroupMethods, type DARow, type MethodDef, type MethodResult } from './da';
+import type { ChangeRow, Comparison, Value } from './changes';
 import { designMethods, runDesignDA } from './designDA';
 import type { Variant } from './explorers';
 import { harmonise, metaAnalyse, studyEffects, type MetaRow, type PoolTest, type Study, type StudyEffects } from './meta';
@@ -82,9 +83,9 @@ export function covariatesFor(ds: Dataset, proc: Processed, st: Settings): Covar
     // a number that does not overlap between the groups (stage 0 in the controls, 1 to 4 in the cases) can be fitted, but only by guessing beyond the data
     const [low, high] = [st.groupA, st.groupB].map((g) => compared.filter((s) => ds.metadata[s]?.[main] === g).map((s) => ds.metadata[s]?.[field]).filter((v) => !lacks(v)).map(Number));
     if (numeric && !numbers && low.length && high.length && (Math.max(...low) < Math.min(...high) || Math.max(...high) < Math.min(...low))) return [{ ...row, tied: true }];
-    const why = cannotFit(proc, modelFor(ds, st, field, true)).replace(/\.$/, '');
+    const why = cannotFit(proc, modelFor(ds, st, [field], true)).replace(/\.$/, '');
     if (!why) return [row];
-    const without = modelFor(ds, st, field, false);
+    const without = modelFor(ds, st, [field], false);
     if (!plain.has(without.dropped)) plain.set(without.dropped, cannotFit(proc, without));
     return [!plain.get(without.dropped) && /singular/.test(why) ? { ...row, tied: true } : { ...row, why }];
   });
@@ -94,22 +95,22 @@ export const usualCovariates = (list: Covariate[], n = 6) => {
   const usual = (c: Covariate) => /(^|[^a-z])(age|sex|gender|bmi|country|nationality|batch|study|cohort|cent(re|er)|site|smok|diet|antibio|medic|drug)/i.test(c.field);
   return list.filter((c) => !c.why && !c.tied).sort((a, b) => Number(usual(b)) - Number(usual(a))).slice(0, n).map((c) => c.field);
 };
-/** The same comparison written as a design formula, on the samples that have a value for the covariate. */
+/** The same comparison written as a design formula, on the samples that have a value for each of the added fields. */
 interface Model { ds: Dataset; st: Settings; dropped: string }
-function modelFor(ds: Dataset, st: Settings, field: string, add: boolean): Model {
+function modelFor(ds: Dataset, st: Settings, fields: string[], add: boolean): Model {
   // two groups: the scale of a covariate does not change the difference between them, and scaled numbers are safer to fit
   const own = st.design?.enabled ? st.design : { enabled: true, main: st.groupField, covariates: [], block: '', standardise: true, mainAsFactor: true };
   const main = mainOf(st), metadata: Dataset['metadata'] = {}, dropped: string[] = [];
-  const kind = kindOf(ds, field), lacks = kind === 'groups' ? isMissing : notRecorded;
+  const kinds = fields.map((field) => ({ field, kind: kindOf(ds, field) })), codes = kinds.filter((k) => k.kind === 'code');
   for (const s of ds.samples) {
-    const m = ds.metadata[s] ?? {}, lost = lacks(m[field]);
+    const m = ds.metadata[s] ?? {}, lost = kinds.some(({ field, kind }) => (kind === 'groups' ? isMissing : notRecorded)(m[field]));
     // without a design formula only the two compared groups are used, as in the comparison itself
     const other = !st.design?.enabled && m[main] !== st.groupA && m[main] !== st.groupB;
     if (lost) dropped.push(s);
-    metadata[s] = other || lost ? { ...m, [main]: '' } : kind === 'code' ? { ...m, [field]: `no. ${m[field]}` } : m;
+    metadata[s] = other || lost ? { ...m, [main]: '' } : codes.length ? { ...m, ...Object.fromEntries(codes.map(({ field }) => [field, `no. ${m[field]}`])) } : m;
   }
-  const metaFields = [...new Set([main, ...own.covariates, own.block, field])].filter(Boolean);
-  return { ds: { ...ds, metadata, metaFields }, st: { ...st, design: { ...own, main, covariates: add ? [...own.covariates, field] : own.covariates } }, dropped: dropped.join('\n') };
+  const metaFields = [...new Set([main, ...own.covariates, own.block, ...fields])].filter(Boolean);
+  return { ds: { ...ds, metadata, metaFields }, st: { ...st, design: { ...own, main, covariates: add ? [...own.covariates, ...fields] : own.covariates } }, dropped: dropped.join('\n') };
 }
 /** Why a model cannot be fitted, or ''. Subjects are taken out by centring the other columns within each of them. That gives the
  * same answer as one column per subject, without inverting a matrix of that size, which takes seconds with hundreds of subjects. */
@@ -196,6 +197,58 @@ function poolLoaded(eff: StudyEffects[], rank: string, test: PoolTest, here: Pro
   };
 }
 
+// ---------- before and after one decision, taxon by taxon ----------
+const CLR_MODEL = 'clr_lm';
+/** The CLR linear model of a design alone, which takes no time: the numbers it has among the other methods. */
+function clrFit(proc: Processed, { ds, st }: Model): { rows: DARow[]; n: number } | string {
+  const d = resolveDesign(ds, proc, st);
+  return d?.ok ? { rows: runDesignDA({ ...proc, isRelative: true }, d.d, d.col, st.alpha), n: d.d.samples.length } : d?.error ?? 'No comparison is chosen.';
+}
+/** Every taxon tested in either fit, with the numbers of one method. `absent`: why a taxon of one fit is not in the other. */
+function pair(from: DARow[], to: DARow[], method: string, absent: [inFrom: string, inTo: string] = ['not tested', 'not tested']): ChangeRow[] {
+  const a = new Map(from.map((r) => [keyOf(r), r])), b = new Map(to.map((r) => [keyOf(r), r]));
+  const value = (r?: DARow): Value | null => (r && r.prevalence > 0 && (Number.isFinite(r.methods[method].p) || r.meanA || r.meanB) ? { effect: r.methods[method].effect, p: r.methods[method].p, q: r.methods[method].q } : null);
+  return [...new Set([...a.keys(), ...b.keys()])].map((key) => {
+    const x = a.get(key), y = b.get(key), own = { taxon: (x ?? y)!.taxon, from: value(x), to: value(y) };
+    return own.from && own.to ? own : { ...own, lostBecause: !x ? absent[0] : !y ? absent[1] : 'not seen in any sample that is used' };
+  });
+}
+const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** The chart reads one method, so that both sides mean the same, while a finding of the table can need the agreement of several. */
+const alone = (one: string, votes: boolean) => ` A finding here is one of ${one} alone${votes ? '; the table above uses the vote of several methods' : ''}.`;
+function covariateChange(st: Settings, fields: string[], before: { rows: DARow[]; n: number }, after: { rows: DARow[]; n: number }, votes: boolean, own = false, /** the field that the table was corrected for beforehand */ corrected = ''): Comparison {
+  const batch = fields.filter((f) => f !== corrected && namesBatch(f)), base = !own && !!st.design?.enabled && st.design.covariates.length > 0, names = list(fields);
+  return {
+    id: `${own ? 'design' : 'with'}_${fields.join('_')}`, label: own ? `Your design, without and with ${names}` : `Without and with ${names}`, from: base ? 'Your design' : 'Unadjusted', to: base ? `Your design and ${names}` : `Adjusted for ${names}`,
+    why: `Both sides are the CLR linear model on the samples that have a value for ${names}, so a change comes from adjusting, not from missing values.${batch.length ? ` If ${list(batch)} ${batch.length === 1 ? 'names a batch, a centre or a study' : 'name batches, centres or studies'}, this is also the result before and after a batch correction, made inside the model.` : ''}${corrected && fields.includes(corrected) ? ` The table was already corrected for ${corrected}, so this model adjusts for it a second time.` : ''}${alone('this model', votes)}`,
+    rows: pair(before.rows, after.rows, CLR_MODEL), quantities: ['q', 'effect', 'rank'], pName: 'FDR', effectName: 'log2 change', samples: [before.n, after.n],
+  };
+}
+function filterChange(st: Settings, main: Fit, other: { label: string; fit: Fit }, numbers: boolean): Comparison {
+  // the effect of LinDA is corrected for the rest of the community; a plain log-ratio is measured against the taxa that are kept
+  const method = main.methods.find((m) => m.id === 'linda') ?? main.methods[0], perSd = numbers && !!st.design?.standardise && main.n !== other.fit.n, effect = method.id === 'linda' && !perSd;
+  return {
+    id: `filter_${other.label.replace(/[^a-z0-9.]+/gi, '_')}`, label: `Filter: ${other.label}`, from: 'Your filters', to: other.label.replace(/^./, (c) => c.toUpperCase()),
+    why: `Only the filter differs.${alone(method.name, main.methods.length > 1)}${effect ? '' : perSd ? ' Effects are not compared: they are per standard deviation, which is not the same in other samples.' : ' Effects are not compared: a log-ratio is measured against the average of the taxa that are kept, and these differ.'}`,
+    rows: pair(main.rows, other.fit.rows, method.id, ['removed by your filters', 'removed by the other filter']), quantities: effect ? ['q', 'effect', 'rank'] : ['q', 'rank'], pName: 'FDR', effectName: 'log2 change', samples: [main.n, other.fit.n],
+  };
+}
+/** The table before a batch correction against the corrected one. Both hold the same kind of values, so the same method reads them. */
+function batchChange(st: Settings, before: Fit, after: Fit, { field, covariates }: NonNullable<Dataset['batchCorrection']>, metadata: Dataset['metadata'], numbers: boolean): Comparison {
+  const method = after.methods.find((m) => m.id === 'linda') ?? after.methods[0], main = mainOf(st), lineages = (f: Fit) => JSON.stringify(f.proc.lineage.map((l) => l.join('|')).sort());
+  const perSd = numbers && !!st.design?.standardise && before.n !== after.n, effect = !perSd && (method.id === 'linda' || lineages(before) === lineages(after));
+  const asBefore = after.proc.samples.filter((s) => [field, ...covariates].some((f) => isMissing(metadata[s]?.[f]))).length;
+  return {
+    id: 'batch_correction', label: `Before and after the correction for ${field}`, from: 'Before the correction', to: `Corrected for ${field}`,
+    why: `Only the table differs: before the batch correction for ${field}${covariates.length ? `, which protected ${list(covariates)},` : ''} and after it. The comparison, the filters and the method are the same.${alone(method.name, after.methods.length > 1)} ${
+      after.proc.isRelative ? 'Corrected values are estimates, not measured proportions.' : 'Corrected values are estimates, not read counts, although the method reads them as counts.'} The test does not know that the table was corrected. ${
+      covariates.includes(main) ? `Because ${main} was protected, it can find too much after the correction where the groups are unevenly spread over the batches.` : `Because ${main} was not protected, the correction can also have removed a part of the difference that is tested.`}${
+      asBefore ? ` ${asBefore} ${asBefore === 1 ? 'sample has' : 'samples have'} no value for ${covariates.length ? 'the batch or a protected field' : 'the batch'} and ${asBefore === 1 ? 'was' : 'were'} not corrected.` : ''}${
+      effect ? '' : perSd ? ' Effects are not compared: they are per standard deviation, which is not the same in other samples.' : ' Effects are not compared: a log-ratio is measured against the average of the taxa that are kept, and these differ.'}`,
+    rows: pair(before.rows, after.rows, method.id, ['removed by your filters in the table before the correction', 'removed by your filters in the corrected table']), quantities: effect ? ['q', 'effect', 'rank'] : ['q', 'rank'], pName: 'FDR', effectName: 'log2 change', samples: [before.n, after.n],
+  };
+}
+
 // ---------- the matrix ----------
 /** kept: found in the same direction; lost: tested, not found; turned: found in the opposite direction; gone: removed before the test */
 export type Kept = 'kept' | 'lost' | 'turned' | 'gone';
@@ -223,13 +276,14 @@ export interface Evidence {
   model: string[]; covariates: { field: string; samples: number; error: string }[];
   studies: { name: string; a: string; b: string; nA: number; nB: number }[];
   test: PoolTest; rows: EvidenceRow[];
+  /** the same comparison before and after one decision, for every taxon that was tested */ changes: Comparison[]; /** why all covariates together have no such comparison, or '' */ together: string; /** the same for the table before the batch correction */ uncorrected: string;
 }
-export interface EvidenceArgs { ds: Dataset; st: Settings; variants: Variant[]; covariates: string[]; /** a field that names the study, or studies of their own */ studies: string | Study[]; test: PoolTest }
+export interface EvidenceArgs { ds: Dataset; st: Settings; variants: Variant[]; covariates: string[]; /** a field that names the study, or studies of their own */ studies: string | Study[]; test: PoolTest; /** the same samples and features before the batch correction that `ds` has */ uncorrected?: Dataset }
 
 /** The first of `variants` holds the filters in use. */
-export function evidence({ ds, st, variants, covariates, studies: source, test }: EvidenceArgs): Evidence {
+export function evidence({ ds, st, variants, covariates, studies: source, test, uncorrected }: EvidenceArgs): Evidence {
   ds = comparedData(ds, st);
-  const steps = variants.length + 2 * covariates.length + 1;
+  const corrected = uncorrected && ds.batchCorrection, steps = variants.length + 2 * covariates.length + (corrected ? 3 : 2);
   let step = 0;
   const next = <T>(run: () => T): T => { const r = subProgress(step / steps, (step + 1) / steps, run); step++; reportProgress(step / steps); return r; };
   const same = (state: string | undefined, dir: Dir): Kept => (state === undefined ? 'gone' : state === dir ? 'kept' : state === 'ns' ? 'lost' : 'turned');
@@ -251,14 +305,37 @@ export function evidence({ ds, st, variants, covariates, studies: source, test }
   if (!found.length) { covariates = []; source = []; }
 
   // 2. each covariate on its own, against the same model without it on the same samples
-  const without = new Map<string, Fit | string>();
+  const without = new Map<string, Fit | string>(), changes: Comparison[] = [];
   const adjusted = covariates.map((field) => {
-    const plain = modelFor(ds, st, field, false), full = modelFor(ds, st, field, true);
+    const plain = modelFor(ds, st, [field], false), full = modelFor(ds, st, [field], true);
     const before = next(() => { if (!without.has(plain.dropped)) without.set(plain.dropped, fit(plain.ds, plain.st, main.proc)); return without.get(plain.dropped)!; });
     const after = next(() => fit(full.ds, full.st, main.proc));
     if (typeof after === 'string' || typeof before === 'string') return { field, samples: 0, error: typeof after === 'string' ? after : before as string, model: [], before: null, after: null };
+    changes.push(covariateChange(st, [field], before, after, main.methods.length > 1, false, ds.batchCorrection?.field));
     return { field, samples: after.n, error: '', model: after.methods.map((m) => m.short), before: { calls: callsOf(before, st.alpha), rows: new Map(before.rows.map((r) => [keyOf(r), r])) }, after: { calls: callsOf(after, st.alpha), rows: new Map(after.rows.map((r) => [keyOf(r), r])) } };
   });
+
+  // the same for the covariates of the design in use, and for all chosen ones together; these come first
+  let together = '';
+  next(() => {
+    const fields = adjusted.filter((a) => !a.error).map((a) => a.field), dz = st.design, own = found.length && dz?.enabled ? dz.covariates.filter((c) => c !== dz.block && c !== mainOf(st)) : [];
+    const both = (at: Settings, names: string[]) => [clrFit(main.proc, modelFor(ds, at, names, false)), clrFit(main.proc, modelFor(ds, at, names, true))] as const, votes = main.methods.length > 1;
+    if (fields.length > 1) {
+      const [before, after] = both(st, fields);
+      if (typeof before === 'string' || typeof after === 'string') together = typeof after === 'string' ? after : before as string; else changes.unshift(covariateChange(st, fields, before, after, votes, false, ds.batchCorrection?.field));
+    }
+    if (own.length) {
+      const [before, after] = both({ ...st, design: { ...dz!, covariates: [] } }, own);
+      if (typeof before !== 'string' && typeof after !== 'string') changes.unshift(covariateChange(st, own, before, after, votes, true, ds.batchCorrection?.field));
+    }
+  });
+  // also when nothing is found: the correction may be the reason
+  let noBefore = '';
+  if (corrected) next(() => {
+    const before = fit(comparedData(uncorrected, st), st);
+    if (typeof before === 'string') noBefore = before; else changes.push(batchChange(st, before, main, corrected, ds.metadata, comparesNumbers(ds, st)));
+  });
+  if (found.length) changes.push(...fits.slice(1).map((f) => filterChange(st, main, f, comparesNumbers(ds, st))));
 
   // 3. the studies, each analysed on its own and pooled with a random-effects model, as on the Meta-analysis page
   const studies = comparesNumbers(ds, st) ? [] : typeof source !== 'string' ? source : source ? splitStudies(ds, st, source) : [];
@@ -292,7 +369,7 @@ export function evidence({ ds, st, variants, covariates, studies: source, test }
     alpha: st.alpha, methods: main.methods, model: adjusted.find((a) => a.model.length)?.model ?? [],
     filters: fits.map((f) => ({ label: f.label, taxa: f.fit.proc.taxa.length, samples: f.fit.n })), skipped,
     covariates: adjusted.map(({ field, samples, error }) => ({ field, samples, error })),
-    studies: eff.map((e, i) => ({ name: e.study, a: studies[i].a, b: studies[i].b, nA: e.nA, nB: e.nB })), test, rows,
+    studies: eff.map((e, i) => ({ name: e.study, a: studies[i].a, b: studies[i].b, nA: e.nA, nB: e.nB })), test, rows, changes, together, uncorrected: noBefore,
   };
 }
 

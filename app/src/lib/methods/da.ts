@@ -91,10 +91,31 @@ export interface DARow {
 
 const LOG2 = Math.log(2);
 
+/** `test` on the taxa that have a read in at least one of the samples `idx`. The prevalence filter looks at the whole study, so a taxon
+ * of another group can be in the table with nothing but zeros here. Its CLR value only follows the sequencing depth, which the
+ * CLR test and LinDA would report as a difference. Such rows get no estimate and count in no correction, as ALDEx2 removes them. */
+export function testFound(p: Processed, idx: number[], defs: MethodDef[], test: (found: Processed) => DARow[], among = p.samples.map((_, j) => j)): DARow[] {
+  const at = p.rel.flatMap((r, i) => (idx.some((j) => r[j] > 0) ? [i] : []));
+  if (at.length === p.taxa.length) return test(p);
+  const of = <T>(rows: T[]) => at.map((i) => rows[i]);
+  // the CLR of the table without these rows
+  const clr = of(p.clr), mid = p.samples.map((_, j) => mean(clr.map((r) => r[j])));
+  const rows = test({ ...p, taxa: of(p.taxa), lineage: of(p.lineage), counts: of(p.counts), rel: of(p.rel), clr: clr.map((r) => r.map((v, j) => v - mid[j])) });
+  const out = p.taxa.map((taxon, index): DARow => ({
+    taxon, index, lineage: p.lineage[index], meanA: 0, meanB: 0, prevalence: among.filter((j) => p.rel[index][j] > 0).length / among.length,
+    methods: Object.fromEntries(defs.map((m) => [m.id, { effect: 0, p: NaN, q: NaN }])), votes: { up: 0, down: 0 }, nSig: 0, consensusEffect: 0, rra: 1, rraQ: 1, call: 'ns',
+  }));
+  rows.forEach((r, k) => { out[at[k]] = { ...r, index: at[k] }; });
+  return out;
+}
+
 export function runDA(p: Processed, idxA: number[], idxB: number[], alpha = 0.05, seed = 11): DARow[] {
-  const nT = p.taxa.length;
   validateAlpha(alpha);
   assertContrast(idxA,idxB,p.samples.length);
+  return testFound(p, [...idxA, ...idxB], twoGroupMethods(p.isRelative), (found) => compareTwo(found, idxA, idxB, alpha, seed));
+}
+
+function compareTwo(p: Processed, idxA: number[], idxB: number[], alpha: number, seed: number): DARow[] {
   const pick = (row: number[], idx: number[]) => idx.map((j) => row[j]);
   const res: Record<string, MethodResult[]> = { clr_t: [], wilcox: [], aldex: [], linda: [] };
 
@@ -181,7 +202,8 @@ export function consensusRows(p: Processed, defs: MethodDef[], res: Record<strin
 }
 
 /** Per-node test across the whole taxonomy (for heat trees): Wilcoxon on summed proportions, log2 ratio of medians (metacoder style). */
-export interface TreeNodeStat { id: string; name: string; depth: number; parent: string | null; meanAll: number; log2fc: number; q: number }
+export interface TreeNodeStat { id: string; name: string; depth: number; parent: string | null; meanAll: number; log2fc: number; q: number;
+  /** where the clade is higher: 1 in B, -1 in A. The ranks decide when the medians are equal, such as 0 and 0 for a taxon in fewer than half of the samples */ side: number }
 
 export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNodeStat[] {
   assertContrast(idxA,idxB,p.samples.length);
@@ -189,7 +211,7 @@ export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNod
   p.lineage.forEach((path, i) => {
     for (let d = 0; d < path.length; d++) {
       const id = path.slice(0, d + 1).join('|');
-      if (!nodes.has(id)) nodes.set(id, { name: path[d], depth: d, parent: d ? path.slice(0, d).join('|') : null, row: new Array(p.samples.length).fill(0) });
+      if (!nodes.has(id)) nodes.set(id, { name: d === path.length - 1 ? p.taxa[i] : path[d], depth: d, parent: d ? path.slice(0, d).join('|') : null, row: new Array(p.samples.length).fill(0) });
       const n = nodes.get(id)!;
       p.rel[i].forEach((v, j) => (n.row[j] += v));
     }
@@ -197,12 +219,13 @@ export function treeStats(p: Processed, idxA: number[], idxB: number[]): TreeNod
   const arr = [...nodes.entries()];
   // sums of proportions carry rounding noise (a kingdom with every read is 1 or 0.9999999999999999), which must not be ranked
   const tidy = (v: number) => Math.round(v * 1e12);
-  const pv = arr.map(([, n]) => mannWhitney(idxA.map((j) => tidy(n.row[j])), idxB.map((j) => tidy(n.row[j]))).p);
-  const q = bh(pv);
+  const tests = arr.map(([, n]) => mannWhitney(idxA.map((j) => tidy(n.row[j])), idxB.map((j) => tidy(n.row[j]))));
+  const q = bh(tests.map((t) => t.p));
   return arr.map(([id, n], k) => {
     const a = idxA.map((j) => n.row[j]), b = idxB.map((j) => n.row[j]);
     const eps = 1e-5;
-    return { id, name: n.name, depth: n.depth, parent: n.parent, meanAll: mean(n.row), log2fc: Math.log2((median(b) + eps) / (median(a) + eps)), q: q[k] };
+    const log2fc = Math.log2((median(b) + eps) / (median(a) + eps));
+    return { id, name: n.name, depth: n.depth, parent: n.parent, meanAll: mean(n.row), log2fc, q: q[k], side: Math.sign(log2fc) || (tests[k].p < 1 ? Math.sign(tests[k].effect! - 0.5) : 0) };
   });
 }
 

@@ -51,7 +51,9 @@ function pump() {
     const job = queue.shift()!;
     if (job.cancelled) continue;
     slot.job = job;
-    slot.w.postMessage({ id: job.id, task: job.task, args: job.args });
+    // a table too large to copy throws here; the worker stays free for the next task
+    try { slot.w.postMessage({ id: job.id, task: job.task, args: job.args }); }
+    catch (e) { slot.job = null; job.reject(new Error(`The data could not be passed to the calculation: ${(e as Error).message}`)); }
   }
 }
 

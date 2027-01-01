@@ -1,15 +1,16 @@
-// Microbial source tracking with FEAST (Shenhav et al. 2019; port of the FEAST R package): what fraction of each sink
+// Microbial source tracking with FEAST (Shenhav et al. 2019; own version, written from the article): what fraction of each sink
 // community comes from each source (or from an unknown source)? E.g. reagent blanks → samples (contamination),
 // mother's skin/vagina/stool → infant gut, soil/water → host.
-import { useEffect, useMemo, useState } from 'react';
+import { levelsOf } from '../../lib/core/defaults';
+import { openTutorial } from '../data/tutorials';
+import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { categoricalFields } from '../../lib/core/process';
-import { lowBiomassDataset } from '../../data/lowbiomass';
-import { isMissing } from '../../lib/core/missing';
 import { median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { widest } from '../explore/chart';
-import { Hint, About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow, shade } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function SourceTracking({ ctx }: { ctx: Ctx }) {
@@ -17,21 +18,18 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
   const cats = categoricalFields(ds);
   const guess = cats.find((f) => /sample_type|source|sink|type|env|body|site/i.test(f)) ?? cats[0] ?? '';
-  const [field, setField] = useState(guess);
-  // a new dataset brings new fields: fall back to the best guess
-  useEffect(() => { if (!cats.includes(field)) setField(guess); }, [cats.join('|'), guess]);
-  const levels = useMemo(() => [...new Set(proc.samples.map((s) => ds.metadata[s]?.[field] ?? ''))].filter((l) => !isMissing(l)).sort(), [proc, ds, field]);
-  const sourcesOf = () => levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3);
+  // kept is only what the user chose: null, and what these data do not have, is the guess
+  const [ownField, setField] = useKept<string | null>('source tracking field', null);
+  const field = ownField !== null && cats.includes(ownField) ? ownField : guess;
+  const levels = useMemo(() => levelsOf(ds, field, proc.samples), [proc, ds, field]);
+  const likely = levels.filter((l) => /blank|control|negative|kit|source|mother|soil/i.test(l)).slice(0, 3);
   // a group is never both: its samples would be explained by themselves
   const sinkOf = (src: string[]) => { const free = levels.filter((l) => !src.includes(l)); return free.find((l) => /^sample$|sink|infant|stool|gut/i.test(l)) ?? free[0] ?? ''; };
-  const [srcLv, setSrcLv] = useState<string[]>(sourcesOf);
-  const [sinkLv, setSinkLv] = useState<string>(() => sinkOf(srcLv));
-  // when the levels change (new field or new data), choose sources and sinks again
-  useEffect(() => {
-    const src = srcLv.length && srcLv.every((l) => levels.includes(l)) ? srcLv : sourcesOf();
-    setSrcLv(src);
-    setSinkLv((cur) => (cur && levels.includes(cur) && !src.includes(cur) ? cur : sinkOf(src)));
-  }, [levels.join('|')]);
+  const [ownSrc, setSrcLv] = useKept<string[] | null>('source tracking sources', null, Array.isArray);
+  const [ownSink, setSinkLv] = useKept<string | null>('source tracking sink', null);
+  const srcLv = ownSrc?.every((l) => levels.includes(l)) ? ownSrc : likely;
+  // without a choice the sink is the one that goes with the likely sources, so it does not move when a source is added or removed
+  const sinkLv = [ownSink, sinkOf(likely)].find((l) => l === '' || (l && levels.includes(l) && !srcLv.includes(l))) ?? sinkOf(srcLv);
   const sources = proc.samples.map((s, j) => j).filter((j) => srcLv.includes(ds.metadata[proc.samples[j]]?.[field] ?? ''));
   const sinks = proc.samples.map((s, j) => j).filter((j) => (ds.metadata[proc.samples[j]]?.[field] ?? '') === sinkLv);
   // FEAST works on raw counts: use the analysed samples' feature-level counts
@@ -54,8 +52,8 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
   const names = agg ? sinks.map((j) => trunc(proc.samples[j], narrow ? 16 : 22)) : [];
   const rowH = 17, ml = 12 + widest(names), W = narrow ? PHONE_W : 660, H = 4 + names.length * rowH + 24;
   const sx = (v: number) => ml + v * (W - ml - 16);
-  const parts = agg ? [...srcLv.map((l, t) => ({ name: l, color: TAXON_COLORS[t % TAXON_COLORS.length], v: agg.map((a) => a.by[t]) })), { name: 'Unknown', color: OTHER_COLOR, v: agg.map((a) => a.unknown) }] : [];
-  const example = <button className="btn" onClick={() => ctx.loadDataset(lowBiomassDataset())}>Load the low-biomass example</button>;
+  const parts = agg ? [...srcLv.map((l, t) => ({ name: l, color: shade(TAXON_COLORS, t), v: agg.map((a) => a.by[t]) })), { name: 'Unknown', color: OTHER_COLOR, v: agg.map((a) => a.unknown) }] : [];
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('lowbiomass', 'sources'))}>Load the low-biomass example</button>;
   if (ds.isRelative) return <div className="card"><h2>Choose sources and sinks</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button>{example}</Empty></div>;
   return (
     <>
@@ -63,7 +61,7 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
         <h2>Choose sources and sinks</h2>
         <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. <Hint label="Example">In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</Hint></p>
         <div className="fields">
-          <Field label="Metadata field"><select value={field} onChange={(e) => setField(e.target.value)}>{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+          <Field label="Metadata field"><select value={field} onChange={(e) => { setField(e.target.value); if (ownSrc) setSrcLv(null); if (ownSink !== null) setSinkLv(null); }}>{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           <div className="field wide">
             <span className="lbl" id="feast-sources">Sources <AllNone onAll={() => setSrcLv(levels.filter((l) => l !== sinkLv))} onNone={() => setSrcLv([])} /></span>
             <div className="taglist" style={{ minHeight: 36, alignItems: 'center' }} role="group" aria-labelledby="feast-sources">{levels.map((l) => <button key={l} type="button" className={'chip' + (srcLv.includes(l) ? ' on' : '')} aria-pressed={srcLv.includes(l)} disabled={l === sinkLv} title={l === sinkLv ? 'These samples are the sinks' : undefined} onClick={() => setSrcLv(srcLv.includes(l) ? srcLv.filter((x) => x !== l) : [...srcLv, l])}>{l}</button>)}</div>
@@ -77,7 +75,8 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
         {task.busy && <TaskProgress label={`FEAST for ${sinks.length} sink${sinks.length === 1 ? '' : 's'}`} progress={task.progress} />}
         {task.error && <div className="note">{task.error}</div>}
         <About>
-          <p>FEAST (Shenhav et al. 2019; port of the R package, which it tracks closely on known mixtures) uses raw counts. Sources and sinks are chosen from a metadata field.</p>
+          <p>Uses the FEAST model (Shenhav et al. 2019) on raw counts. MADAME has its own version, written from the article, so results can differ from the R package. On ten known mixtures it was about as close to the truth as the package. Sources and sinks are chosen from a metadata field.</p>
+          <p>The share of the unknown source is a cautious estimate: it is too low when the missing source resembles one that you listed.</p>
           <p>Typical uses: reagent and extraction blanks as sources of the samples (how much of each sample is contamination?), mothers' body sites as sources of the infant gut, and the environment as a source of the host.</p>
         </About>
       </div>

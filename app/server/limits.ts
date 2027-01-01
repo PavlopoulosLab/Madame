@@ -1,17 +1,18 @@
 // Limits on what one process holds at a time, so that many large requests get a "try again" answer instead of using
 // up the memory of the server.
-import { ApiError } from './analysis';
+import { ApiError } from './errors';
 
-/** Memory shared by all uploads in progress. Bytes count when they arrive, so an idle upload keeps nobody out. */
-export function uploadBudget(total: number, perAddress: number) {
+/** Memory shared by everything of one kind that is in progress. Bytes count when they arrive, so an idle upload keeps nobody
+ * out. `own` and `allFull` are the answers when one address, or all together, hold too much. */
+export function memoryBudget(total: number, perAddress: number, own: string, allFull: string) {
   const held = new Map<string, number>();
   let all = 0;
   return (ip: string) => {
     let mine = 0;
     /** Throws when `bytes` more would not fit. */
     const check = (bytes: number) => {
-      if ((held.get(ip) ?? 0) + bytes > perAddress) throw new ApiError(429, 'Too many large uploads from this address at the same time; try again in a minute.');
-      if (all + bytes > total) throw new ApiError(503, 'The server is receiving other large uploads; try again in a minute.');
+      if ((held.get(ip) ?? 0) + bytes > perAddress) throw new ApiError(429, own);
+      if (all + bytes > total) throw new ApiError(503, allFull, { 'Retry-After': '60' });
     };
     return {
       check,
@@ -57,7 +58,7 @@ export const storeInTurn = oneByOne();
 /** At most `max` tasks at a time, and `perAddress` of them from one address. Up to `waiting` others wait (half of
  * them from one address, which may be a whole class); the rest get 429. A free place goes to the waiting address that has the fewest, then to the
  * oldest request. A client that leaves (`gone`) stops waiting. Resolves to a function that gives the place back. */
-export function slots(max: number, perAddress: number, waiting: number, message: string) {
+export function slots(max: number, perAddress: number, waiting: number, message: string, retryAfter = 60) {
   const active: string[] = [];
   const queue: { ip: string; start: () => void }[] = [];
   const places = (ip: string) => active.filter((x) => x === ip).length;
@@ -72,7 +73,7 @@ export function slots(max: number, perAddress: number, waiting: number, message:
     }
   };
   return (ip: string, gone: AbortSignal) => new Promise<() => void>((ok, fail) => {
-    if (!free(ip) && (queue.length >= waiting || queue.filter((w) => w.ip === ip).length >= waiting / 2)) return fail(new ApiError(429, message));
+    if (!free(ip) && (queue.length >= waiting || queue.filter((w) => w.ip === ip).length >= waiting / 2)) return fail(new ApiError(429, message, { 'Retry-After': String(retryAfter) }));
     const leave = () => { active.splice(active.indexOf(ip), 1); next(); };
     const entry = { ip, start: () => ok(leave) };
     queue.push(entry);

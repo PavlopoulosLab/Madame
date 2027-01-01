@@ -1,11 +1,15 @@
 // Batch correction (MMUPHin adjust_batch port): choose the batch variable and the covariates to protect, inspect the
 // effect (PCoA and PERMANOVA R² of batch before / after), then apply it to the whole analysis or undo it.
+import { undoBatch } from '../../lib/core/edits';
 import { useRef, useState, type MouseEvent } from 'react';
 import type { Ctx } from '../../app/context';
+import { fieldOr, useKept } from '../../app/kept';
 import { isMissing } from '../../lib/core/missing';
 import { categoricalFields } from '../../lib/core/process';
+import { absentAmong } from '../../lib/core/design';
 import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
+import { isStrArr } from '../../lib/io/sessionParts';
 import { Cancelled, runTask } from '../../workers/pool';
 import type { TaskResult } from '../../workers/tasks';
 import { idOf } from '../../workers/useTask';
@@ -18,13 +22,18 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const cats = categoricalFields(dsAll);
   const guess = cats.find((f) => /batch|study|run|plate|lane|site|center|centre|cohort|seq/i.test(f)) ?? '';
-  const [field, setField] = useState(guess);
-  const [covs, setCovs] = useState<string[]>(ctx.st.groupField && ctx.st.groupField !== guess ? [ctx.st.groupField] : []);
+  // null until the user chooses, as a guess of the page is no work of the user
+  const [ownField, setField] = useKept<string | null>('batch field', null), field = fieldOr(ownField, cats, guess);
+  const [ownCovs, setCovs] = useKept<string[] | null>('batch protected', null, (v) => v === null || isStrArr(v));
+  const [compared] = useState([ctx.st.groupField]); // of when the page opened
+  const there = ownCovs?.filter((f) => dsAll.metaFields.includes(f)); // none of them in these data: the compared variable stays protected
+  const covs = (there && (there.length || !ownCovs!.length) ? there : compared).filter((f, i, all) => f !== field && dsAll.metaFields.includes(f) && all.indexOf(f) === i);
   const [state, setState] = useState<{ busy: boolean; progress: number; error: string; res: (TaskResult<'batchCorrect'> & { samples: number[]; field: string; covs: string[] }) | null; cancel?: () => void }>({ busy: false, progress: 0, error: '', res: null });
   const applied = dsAll.batchCorrection;
 
   // samples with a batch value and complete covariates
-  const idx = dsAll.samples.map((_, j) => j).filter((j) => !!field && [field, ...covs].every((f) => !isMissing(dsAll.metadata[dsAll.samples[j]]?.[f])));
+  const needed = [[field, isMissing] as const, ...covs.map((f) => [f, absentAmong(f, dsAll.samples.map((s) => dsAll.metadata[s]?.[f] ?? ''))] as const)];
+  const idx = dsAll.samples.map((_, j) => j).filter((j) => !!field && needed.every(([f, absent]) => !absent(dsAll.metadata[dsAll.samples[j]]?.[f])));
   const incomplete = field ? dsAll.samples.length - idx.length : 0;
 
   const run = async () => {
@@ -45,7 +54,7 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
     ctx.patchDataset({ ...dsAll, counts, batchCorrection: { field: r.field, covariates: r.covs, nAdjusted: r.nAdjusted, original }, notes: [...dsAll.notes.filter((n) => !n.startsWith('Batch correction')), `Batch correction (MMUPHin-style) for ${r.field}${r.covs.length ? `, protecting ${r.covs.join(', ')}` : ''}: ${r.nAdjusted} features adjusted.`] });
   };
   const estimate = useRef<HTMLButtonElement>(null);
-  const undo = () => { if (!applied) return; estimate.current?.focus(); const { batchCorrection: _, ...rest } = dsAll; ctx.patchDataset({ ...rest, counts: applied.original, notes: dsAll.notes.filter((n) => !n.startsWith('Batch correction')) }); };
+  const undo = () => { if (!applied) return; estimate.current?.focus(); ctx.patchDataset(undoBatch(dsAll)); };
 
   const offered = dsAll.metaFields.filter((f) => f !== field).filter((f, i) => i < 12 || covs.includes(f) || f === ctx.st.groupField); // a protected variable is always listed
   if (!cats.length) return (
@@ -74,11 +83,11 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
           {state.busy ? <TaskProgress label="Adjusting batches and comparing before and after" progress={state.progress} />
             : !field ? <span className="small muted">Choose the column that names the batch. No column name looks like one.</span> : !state.res && <span className="small muted">You see the samples before and after. Your data change only when you accept the result.</span>}
         </div>
-        {incomplete > 0 && <p className="small muted">{incomplete} of {dsAll.samples.length} samples have no value for {covs.length ? 'the batch or a protected variable' : 'the batch'}. They are left out here and keep their original counts.</p>}
+        {incomplete > 0 && <p className="small muted">{incomplete} of {dsAll.samples.length} samples {incomplete === 1 ? 'has' : 'have'} no value for {covs.length ? 'the batch or a protected variable' : 'the batch'}. {incomplete === 1 ? 'It is' : 'They are'} left out here and {incomplete === 1 ? 'keeps its' : 'keep their'} original counts.</p>}
         {state.error && <div className="note" role="alert">{state.error}</div>}
         <About>
           <p>This is a port of MMUPHin's <code>adjust_batch</code> (Ma et al. 2022), validated against MMUPHin: a ComBat-style location and scale adjustment of log relative abundances with empirical-Bayes shrinkage that leaves zeros as zeros. It also corrects for studies in a pooled analysis.</p>
-          <p>Protect the biological variables whose effect must be kept, such as disease status. Features present in only one batch cannot be adjusted.</p>
+          <p>Protect the biological variables whose effect must be kept, such as disease status. Features present in only one batch cannot be adjusted. If the protected groups are spread unevenly over the batches, a later test can find too much (Nygaard et al. 2016). Naming the batch in the design formula is the safer test.</p>
         </About>
       </section>
       {state.res && <BeforeAfter ctx={ctx} res={state.res} onUse={apply} inUse={!!applied && applied.field === state.res.field && applied.covariates.join('\n') === state.res.covs.join('\n')} />}

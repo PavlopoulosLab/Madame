@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import type { Dataset, Settings } from '../../app/src/lib/core/types';
 import { harmonise, studyEffects, type Study } from '../../app/src/lib/methods/meta';
+import { example } from '../../app/src/test/examples';
 
-export const all: Dataset = JSON.parse(readFileSync('../app/public/examples/crc_multistudy.json', 'utf8'));
+export const all: Dataset = example('crc_multistudy');
 export const COHORTS = [...new Set(all.samples.map((s) => all.metadata[s].study))].sort();
 export const settings = (rank: string) => ({ rank, minPrevalence: 0.1, minRelAbundance: 0, minDepth: 0, normalisation: 'relative', groupField: 'study_condition', groupA: 'control', groupB: 'CRC', alpha: 0.05, topN: 15 }) as Settings;
 export const opts = (alpha: number, seed = 1) => ({ alpha, folds: 5, repeats: 2, innerFolds: 5, nLambda: 30, norm: 'log.std' as const, seed }); // the values set in ML.tsx

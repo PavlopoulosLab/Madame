@@ -1,6 +1,7 @@
 // Biosynthetic gene clusters (BGCs) of genomes: antiSMASH JSON (one file per genome), GECCO clusters.tsv, or any
 // table with a genome and a product/type column. Products are grouped into broad classes, and the community BGC
 // potential of a sample is Σ (genome relative abundance × number of BGCs of a class in that genome).
+import { parseGrid } from './parse';
 import type { Dataset } from './types';
 
 /** `alt`: a second genome name to try when `genome` matches nothing (antiSMASH: the input file it records).
@@ -55,10 +56,8 @@ export function parseAntismashJson(text: string, filename: string): Bgc[] {
 
 /** GECCO clusters.tsv or a generic genome / product table. */
 export function parseBgcTable(text: string, filename: string): Bgc[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#'));
-  if (lines.length < 2) throw new Error('The table has no rows.');
-  const sep = lines[0].includes('\t') ? '\t' : ',';
-  const h = lines[0].split(sep).map((x) => x.trim().toLowerCase());
+  const g = parseGrid(text), h = g.header.map((x) => x.toLowerCase());
+  if (!g.rows.length) throw new Error('The table has no rows.');
   const col = (...names: string[]) => h.findIndex((x) => names.includes(x));
   const gi = col('genome', 'bin', 'mag', 'genome_id', 'user_genome', 'organism');
   const pi = col('type', 'product', 'products', 'class', 'bgc_type', 'product prediction', 'bigscape class');
@@ -67,12 +66,11 @@ export function parseBgcTable(text: string, filename: string): Bgc[] {
   const ei = col('contig_edge', 'edge');
   if (pi < 0) throw new Error('No product/type column (GECCO clusters.tsv has "type"; antiSMASH summaries have "product").');
   const fileGenome = strip(filename);
-  return lines.slice(1).map((l, k) => {
-    const c = l.split(sep);
-    const product = (c[pi] ?? '').trim() || 'unknown';
+  return g.rows.map((c, k) => {
+    const product = c[pi] || 'unknown';
     return {
-      genome: gi >= 0 ? strip((c[gi] ?? '').trim()) : fileGenome,
-      id: (ii >= 0 ? c[ii] : ci >= 0 ? `${c[ci]}_${k + 1}` : `${fileGenome}_${k + 1}`).trim(),
+      genome: gi >= 0 ? strip(c[gi] ?? '') : fileGenome,
+      id: ii >= 0 ? c[ii] ?? '' : ci >= 0 ? `${c[ci]}_${k + 1}` : `${fileGenome}_${k + 1}`,
       product, cls: bgcClass(product), contigEdge: ei >= 0 ? /true|yes|1/i.test(c[ei] ?? '') : undefined,
     };
   });

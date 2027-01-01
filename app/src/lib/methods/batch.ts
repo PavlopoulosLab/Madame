@@ -2,7 +2,8 @@
 // log2 relative abundances with empirical-Bayes shrinkage, zero-inflation aware (only non-zero values inform and receive
 // the adjustment; zeros stay zero), covariates of interest protected. Function names follow the R source.
 import { reportProgress } from '../progress';
-import { isMissing } from '../core/missing';
+import { kindOfValues } from '../core/design';
+import { isMissing, notRecorded } from '../core/missing';
 
 export interface BatchResult {
   adjusted: number[][];
@@ -15,7 +16,8 @@ function rank(A: number[][]): number {
   const M = A.map((r) => [...r]);
   const n = M.length, p = M[0]?.length ?? 0;
   let r = 0;
-  const scale = Math.max(1e-300, ...M.flat().map(Math.abs));
+  let scale = 1e-300;
+  for (const row of M) for (const v of row) scale = Math.max(scale, Math.abs(v)); // spread into Math.max, a large table overflows the call stack
   for (let c = 0; c < p && r < n; c++) {
     let piv = r;
     for (let i = r + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[piv][c])) piv = i;
@@ -56,7 +58,7 @@ const variance = (v: number[]) => {
 export function adjustBatch(feature: number[][], batch: string[], covCols: number[][], o: { zeroInflation?: boolean; conv?: number; maxit?: number } = {}): BatchResult {
   const zi = o.zeroInflation ?? true, conv = o.conv ?? 1e-4, maxit = o.maxit ?? 1000;
   const nF = feature.length, nS = batch.length;
-  const isCounts = !feature.every((r) => r.every((v) => v <= 1));
+  const isCounts = feature.every((r) => r.every((v) => v % 1 === 0)); // percentages are above 1 too, and rounding them empties the rare taxa
   const levels = [...new Set(batch)].sort();
   const nB = levels.length;
   if (nB < 2) throw new Error('Must have at least 2 batches!');
@@ -174,14 +176,13 @@ export function adjustBatch(feature: number[][], batch: string[], covCols: numbe
   return { adjusted, gammaHat, gammaStar, deltaHat, deltaStar, nAdjusted: indFeature.filter(Boolean).length };
 }
 
-/** Encode metadata covariates as model columns (numeric as is; categorical as treatment dummies, levels sorted). */
-export function encodeCovariates(samples: string[], metadata: Record<string, Record<string, string>>, fields: string[]): number[][] {
-  const cols: number[][] = [];
-  for (const f of fields) {
-    const v = samples.map((s) => metadata[s]?.[f] ?? '');
-    if (v.some(isMissing)) throw new Error(`Covariate "${f}" has missing values; subset the samples first.`);
-    if (v.every((x) => !isNaN(Number(x)))) cols.push(v.map(Number));
-    else { const lv = [...new Set(v)].sort(); lv.slice(1).forEach((l) => cols.push(v.map((x) => (x === l ? 1 : 0)))); }
-  }
-  return cols;
+/** Metadata covariates as model columns, with a name for each: numbers as they are, groups (also those named by numbers) as treatment dummies, levels sorted. */
+export function covariateColumns(samples: string[], metadata: Record<string, Record<string, string>>, fields: string[]): { label: string; values: number[] }[] {
+  return fields.flatMap((f) => {
+    const v = samples.map((s) => metadata[s]?.[f] ?? ''), kind = kindOfValues(f, v);
+    if (v.some(kind === 'groups' ? isMissing : notRecorded)) throw new Error(`Covariate "${f}" has missing values; subset the samples first.`);
+    if (kind !== 'code' && v.every((x) => !isNaN(Number(x)))) return [{ label: f, values: v.map(Number) }];
+    return [...new Set(v)].sort().slice(1).map((l) => ({ label: `${f}: ${l}`, values: v.map((x) => (x === l ? 1 : 0)) }));
+  });
 }
+export const encodeCovariates = (samples: string[], metadata: Record<string, Record<string, string>>, fields: string[]): number[][] => covariateColumns(samples, metadata, fields).map((c) => c.values);

@@ -1,7 +1,8 @@
 // Indicator species analysis (Dufrêne & Legendre 1997; De Cáceres & Legendre 2009), as indicspecies::multipatt with
 // func = "IndVal.g": the taxa that characterise each group (or combination of groups) by being both specific to it (A)
 // and found in most of its samples (B), with a permutation p per taxon and a BH q added by MADAME.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
 import { rankLabel } from '../../lib/core/process';
@@ -10,14 +11,16 @@ import { Hint, About, Field, Figure, Pending, Seg, esc, fmtP, hideTip, lin, nice
 import { groupText } from '../../ui/groupText';
 import { leftOutText, rowsName, rowsNoun, usableGroups } from './wording';
 
+const PERMS = [199, 999, 4999, 9999];
+
 // `field` is the "Groups from" field of the Multiple groups page, so the card follows that page's selector
 export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: string }) {
   const narrow = useNarrow();
   const { ds, proc, st } = ctx;
-  const [mode, setMode] = useState<'single' | 'comb'>('single');
-  const [withAll, setWithAll] = useState(false);
-  const [perms, setPerms] = useState(999);
-  const [onlySig, setOnlySig] = useState(true);
+  const [mode, setMode] = useKept<'single' | 'comb'>('indicator mode', 'single', (v) => ['single', 'comb'].includes(v));
+  const [withAll, setWithAll] = useKept('indicator all groups', false);
+  const [perms, setPerms] = useKept('indicator permutations', 999, (v) => PERMS.includes(v));
+  const [onlySig, setOnlySig] = useKept('view indicator significant', true);
   // the same groups, in the same order, as the rest of the page
   const { groups, missing, small } = useMemo(() => usableGroups(ds, proc.samples, field), [ds, proc, field]);
   const lv = Object.keys(groups), leftOut = leftOutText(missing, field, small);
@@ -56,11 +59,11 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
   return (
     <div className="card">
       <h2>Which taxa mark each group?</h2>
-      <p className="lede">An indicator taxon is <i>specific</i> to one group and <i>faithful</i> to it, meaning present in most of its samples. {r && <>{sig.length || 'None'} of {rows.length} taxa are indicators (FDR below {st.alpha}).</>}</p>
+      <p className="lede">An indicator taxon is <i>specific</i> to one group and <i>faithful</i> to it, meaning present in most of its samples. {r && <>{sig.length || 'None'} of {rows.length} {rowsNoun(ds, proc, rows.length)} {sig.length === 1 ? 'is an indicator' : 'are indicators'} (FDR below {st.alpha}).</>}</p>
       {lv.length < 2 ? <p className="muted">Choose a field under “Groups from” with at least two groups of two or more samples.</p> : <>
         <div className="fields">
           {lv.length >= 3 && <Field label="Look for indicators of"><Seg value={mode} options={[{ value: 'single', label: 'Single groups' }, { value: 'comb', label: 'Group combinations' }]} onChange={setMode} /></Field>}
-          <Field label="Permutations"><select value={perms} onChange={(e) => setPerms(+e.target.value)}>{[199, 999, 4999, 9999].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
+          <Field label="Permutations"><select value={perms} onChange={(e) => setPerms(+e.target.value)}>{PERMS.map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
           {mode === 'comb' && lv.length >= 3 && <label className="field-check" title="multipatt's default includes the set of all groups; a taxon assigned to it is a generalist and gets no p-value"><input type="checkbox" checked={withAll} onChange={(e) => setWithAll(e.target.checked)} /> Include “all groups”</label>}
         </div>
         {leftOut && <p className="small muted" role="status">{leftOut}</p>}
@@ -86,7 +89,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
                         return (
                           <g key={d.i} style={{ cursor: 'pointer' }} onClick={() => ctx.toggle(d.t)} onMouseLeave={hideTip}
                             onMouseMove={(e) => showTip(e, `<b>${esc(d.t)}</b><br>indicator of ${esc(comboName(c))}<br>IndVal ${d.s.toFixed(3)}<br>A (specificity) ${d.A.toFixed(3)}, B (fidelity) ${d.B.toFixed(3)}<br>p ${fmtP(d.p)}, q ${fmtP(d.q)}`)}>
-                            <text x={ml - 6} y={yy + 3.5} textAnchor="end" fontSize={12}>{narrow ? phoneName(d.t) : trunc(d.t, 32)}</text>
+                            <text x={ml - 6} y={yy + 3.5} textAnchor="end" fontSize={12} fontWeight={ctx.selected.has(d.t) ? 700 : 400}>{narrow ? phoneName(d.t) : trunc(d.t, 32)}</text>
                             <line x1={x(Math.min(d.A, d.B))} x2={x(Math.max(d.A, d.B))} y1={yy} y2={yy} stroke={comboColor(c)} strokeOpacity={0.45} strokeWidth={2} />
                             <rect x={x(d.A) - 3} y={yy - 3} width={6} height={6} fill="var(--bg, #fff)" stroke={comboColor(c)} />
                             <path d={`M${x(d.B)},${yy - 4} L${x(d.B) + 4},${yy + 3} L${x(d.B) - 4},${yy + 3} Z`} fill="var(--bg, #fff)" stroke={comboColor(c)} />
@@ -112,7 +115,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
         </div>
         {sig.length > 0 && <label className="field-check"><input type="checkbox" checked={onlySig} onChange={(e) => setOnlySig(e.target.checked)} /> <span>Only significant indicators ({tableRows.length} of {rows.length} taxa{tableRows.length > 300 ? '; the first 300 are listed, the TSV has all' : ''})</span></label>}
         {tableRows.length > 0 && <div className="scroll">
-          <table className="data">
+          <table className="data" {...(tableRows.length > 300 ? { 'data-nosort': true } : {})}>
             <thead><tr><th>{rankLabel(ds, proc)}</th><th>Indicator of</th><th title="Specificity">A</th><th title="Fidelity">B</th><th>IndVal</th><th>p</th><th>q</th></tr></thead>
             <tbody>{tableRows.slice(0, 300).map((d) => (
               <tr key={d.i}><td>{trunc(d.t, 40)}</td><td><i className="dot" style={{ background: comboColor(d.c) }} />{trunc(comboName(d.c), 30)}</td><td>{d.A.toFixed(3)}</td><td>{d.B.toFixed(3)}</td>

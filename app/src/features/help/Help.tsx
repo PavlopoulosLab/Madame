@@ -6,6 +6,8 @@ import { offered } from '../../app/postponed';
 import { download } from '../../lib/io/export';
 import { fullRef, linkOf, reference, REFERENCES, shortRef, type RefKey } from '../../lib/references';
 import { ToolMarks } from '../../ui';
+import { ExampleLines } from '../data/FormatPreview';
+import { formatsOf } from './fileFormats';
 import { HELP, HELP_GROUPS, type HelpTopic } from './helpContent';
 import './help.css';
 
@@ -142,15 +144,14 @@ function Topic({ t, ctx }: { t: HelpTopic; ctx: Ctx }) {
       {t.steps && <ol>{t.steps.map((p, i) => <li key={i}>{rich(p)}</li>)}</ol>}
       {t.points && <ul>{t.points.map((p, i) => <li key={i}>{rich(p)}</li>)}</ul>}
       {t.commands && <pre className="help-code"><code>{t.commands}</code></pre>}
-      {t.example && (
-        <div className="help-example">
-          <div className="help-example-head">
-            <span className="small muted">Example: <code>{t.example.name}</code></span>
-            <button className="btn small" onClick={() => download(t.example!.name, t.example!.content)}>Download example</button>
-          </div>
-          <pre className="help-code"><code>{t.example.content}</code></pre>
-        </div>
-      )}
+      {formatsOf(t.id).map((f, i, all) => (
+        <details className="help-example" key={f.file} open={i === 0 || undefined}>
+          <summary>{all.length > 1 ? `Example, ${f.tool}` : 'Example'}: <code>{f.file}</code></summary>
+          {f.note && <p className="small muted">{f.note}</p>}
+          <ExampleLines format={f} />
+          <button className="btn small" aria-label={`Download example: ${f.file}`} onClick={() => download(f.file, f.text)}>Download example</button>
+        </details>
+      ))}
       {t.list && <References />}
       {t.refs && <p className="small muted">See: {cited(t.refs).map(([k, about], i) => <Fragment key={k}>{i > 0 && '; '}<a href={linkOf(reference(k))} target="_blank" rel="noreferrer noopener">{shortRef(k)}</a>{about && ` (${about})`}</Fragment>)}.</p>}
     </article>

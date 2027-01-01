@@ -4,7 +4,8 @@ import { mean } from '../../lib/stats/stats';
 
 export interface TaxNode { name: string; id: string; children?: TaxNode[]; value?: number }
 
-export function taxTree(lineage: string[][], values: number[]): TaxNode {
+/** `taxa`: what the app calls the leaves, where it is not the last name of the path (two genera of one name). */
+export function taxTree(lineage: string[][], values: number[], taxa?: string[]): TaxNode {
   const root: TaxNode = { name: 'All', id: '', children: [] };
   const nodes = new Map<string, TaxNode>();
   lineage.forEach((path, i) => {
@@ -16,6 +17,7 @@ export function taxTree(lineage: string[][], values: number[]): TaxNode {
       cur = next;
     });
     cur.value = (cur.value || 0) + values[i];
+    if (taxa) cur.name = taxa[i];
   });
   return root;
 }

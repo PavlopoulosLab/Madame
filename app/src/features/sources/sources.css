@@ -1,0 +1,30 @@
+/* Data sources & licences: one line per source that opens into its facts */
+.sources-page { max-width: 860px; }
+.sources-page > p { text-wrap: pretty; }
+.sources-page .sources-lead { margin: 0 0 12px; font-size: 21px; line-height: 1.4; text-wrap: balance; }
+.sources-rules { margin: 0 0 8px; padding-left: 20px; }
+.sources-rules li { margin: 6px 0; text-wrap: pretty; }
+.sources-page section { margin-top: 30px; }
+.sources-page section > h2 { margin: 0 0 4px; font-size: 18.5px; }
+.sources-page section > p { margin: 0 0 10px; text-wrap: pretty; }
+.source { border-top: 1px solid var(--line); }
+.source:last-of-type { border-bottom: 1px solid var(--line); }
+.source summary { display: grid; grid-template-columns: 250px minmax(0, 1fr) 16px; gap: 16px; align-items: baseline; padding: 12px 4px; cursor: pointer; list-style: none; }
+.source summary::-webkit-details-marker { display: none; }
+.source summary::after { content: '+'; color: var(--muted); text-align: right; }
+.source[open] summary::after { content: '–'; }
+.source summary:hover b { color: var(--teal); }
+.source summary span { color: var(--muted); }
+.source dl { display: grid; grid-template-columns: 250px minmax(0, 1fr); column-gap: 16px; margin: 0; padding: 2px 4px 18px; }
+.source :is(dt, dd) { margin: 0; padding: 6px 0; }
+.source dt { color: var(--muted); }
+.source dd { overflow-wrap: anywhere; }
+.source dd ul { margin: 6px 0 0; padding-left: 18px; }
+
+@media (max-width: 700px) {
+  .source summary { grid-template-columns: minmax(0, 1fr) 16px; gap: 2px 12px; }
+  .source summary span { grid-row: 2; }
+  .source dl { grid-template-columns: minmax(0, 1fr); }
+  .source dt { padding-bottom: 0; }
+  .source dd { padding-top: 0; }
+}

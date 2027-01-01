@@ -1,20 +1,42 @@
 // The methods paragraph with numbered references, and the publications behind each kind of figure.
-import type { Dataset, Processed, Settings } from '../core/types';
+import { describeEdits } from '../core/edits';
+import type { Dataset, Processed, Provenance, Settings } from '../core/types';
+import { copyNumberRelease } from '../core/marker';
 import { isMissing } from '../core/missing';
 import { resolveDesign } from '../core/design';
 import { groupsOf, rankLabel } from '../core/process';
-import { fullRef, type RefKey } from '../references';
+import { percentText } from '../core/subset';
+import { fullRef, reference, REFERENCES, type RefKey } from '../references';
+import { modelRefs } from './figureModels';
+import { describeProvenance, publicationLink } from './provenance';
+import { librariesText } from './referenceLibraries';
+import { sourceById } from './sources';
 import { PERMANOVA_SEED, permanovaFormula, permutationsFor, type PermTest } from '../stats/permanova';
 
 const MADAME = 'MADAME: a browser-native platform for integrated and reproducible microbiome analysis. Pavlopoulos lab (2026), submitted for publication. https://madame.pavlopouloslab.info/';
-/** the text of one reference; "madame" is the application itself */
-const cited1 = (key: RefKey | 'madame') => (key === 'madame' ? MADAME : fullRef(key));
+const isKey = (key: string): key is RefKey => Object.prototype.hasOwnProperty.call(REFERENCES, key);
+/** the text of one reference; "madame" is the application itself, and a publication of retrieved data is its own text */
+const cited1 = (key: string) => (key === 'madame' ? MADAME : isKey(key) ? fullRef(key) : key);
+
+/** What to cite for retrieved data, as keys or texts: the repository first, then the original publications. */
+function provenanceRefs(p: Provenance): string[] {
+  // redbiom is cited by those who searched with it, which the record of a file does not say
+  const repository = (sourceById(p.source)?.refs ?? []).filter((k) => isKey(k) && k !== 'redbiom');
+  const same = (x: { doi?: string; pmid?: string }) => (Object.keys(REFERENCES) as RefKey[]).find((k) => { const r = reference(k); return (!!x.doi && r.doi?.toLowerCase() === x.doi.toLowerCase()) || (!!x.pmid && r.pmid === x.pmid); });
+  const studies = (p.publications ?? []).map((x) => {
+    const link = publicationLink(x), text = x.text.trim().replace(/\.$/, '');
+    return same(x) ?? (link && !text.includes(x.doi ?? link) ? `${text ? `${text}. ` : ''}${link}` : text);
+  });
+  return [...new Set([...repository, ...studies])].filter(Boolean);
+}
+/** The same in full, for the archive. */
+export const provenanceCitations = (p: Provenance) => provenanceRefs(p).map(cited1);
 
 /** Published methods behind each kind of figure, matched on the figure's export name. Only references: the parameters are in
  * the figure's own caption, and a name does not say which options were used. Figures without a match need no citation. */
-const FIGURE_REFS: [RegExp, RefKey[]][] = [
+const FIGURE_REFS: [RegExp, RefKey[] | ((figure: string) => RefKey[])][] = [
   [/^alpha_.*Faith/, ['faith']],
-  [/^breakaway/, ['breakaway', 'betta']],
+  [/^richness_estimates/, ['breakaway', 'ratios', 'chaobunge', 'betta']],
   [/^pcoa_/, ['permanova', 'vegan']],
   [/^nmds_/, ['kruskal', 'permanova', 'vegan']],
   [/^variance_explained|^permanova_power|^meta_batch/, ['permanova']],
@@ -25,17 +47,18 @@ const FIGURE_REFS: [RegExp, RefKey[]][] = [
   [/^dbrda/, ['dbrda', 'vegan']],
   [/^permdisp/, ['permdisp', 'vegan']],
   [/^association_tests/, ['anosim', 'mirkat']],
-  [/^core_microbiome/, ['core']],
+  [/^core_(microbiome|upset)/, ['core']],
   [/^neutral_model/, ['sloan', 'burns']],
   [/^(heat_tree|cladogram)/, ['metacoder']],
   [/^lefse/, ['lefse']],
   [/^krona/, ['krona']],
-  [/^(upset$|lists_upset)/, ['upset']],
+  [/^(upset$|lists_upset|core_upset|cross_study_overlap|missing_together|ml_biomarkers)/, ['upset']],
+  [/^group_prevalence/, ['wilson']],
   [/^indicator_species/, ['indval', 'indicspecies']],
   [/^multigroup_heatmap|^omics_correlation/, ['bh']],
   [/^(network_|differential_associations)/, ['aitchison']],
   [/^dmm/, ['dmm']],
-  [/^feast/, ['feast']],
+  [/^feast/, ['feast', 'em']],
   [/^batch_correction/, ['mmuphin', 'combat']],
   [/^decontam/, ['decontam']],
   [/^copy_number/, ['rrndb']],
@@ -51,12 +74,15 @@ const FIGURE_REFS: [RegExp, RefKey[]][] = [
   [/^procrustes/, ['vegan']],
   [/^spls/, ['mixomics']],
   [/^(enrichment_|replication_)/, ['bugsigdb']],
-  [/^ml_/, ['siamcat', 'glmnet']],
-  [/^ml_roc/, ['delong']],
+  [/^traits_/, ['madin']],
+  [/^ml_(roc|pr|predictions|weights)$/, ['siamcat', 'glmnet']],
+  [/^ml_roc$/, ['delong']],
+  [/^ml_(performance|models|compare_|strips|calibration|confusion|sources|biomarkers|ranks|stability|ranking|cross_(matrix|taxa|selection|calibration|roc|pr|strips|confusion))/, modelRefs],
+  [/^ml_(biomarkers|stability|ranking)/, ['stability']],
   [/^logratio_/, ['coda']],
   [/^random_forest/, ['breiman']],
   [/^power_curve/, ['jung']],
-  [/^(forest_|meta_summary|meta_heatmap)/, ['metafor']],
+  [/^(forest_|meta_summary|meta_heatmap|meta_changes)/, ['metafor']],
   [/^((taxa|alpha|beta)_over_time|trajectories_)/, ['qiime2long']],
   [/^stability/, ['resilience']],
   [/^glv/, ['glv']],
@@ -73,7 +99,7 @@ function differentialRefs({ proc, st }: MethodsContext): RefKey[] {
 /** Keys into REFERENCES for one figure (empty when its method needs no citation). */
 export function figureRefs(name: string, c: MethodsContext): RefKey[] {
   if (DIFFERENTIAL.test(name)) return differentialRefs(c);
-  return [...new Set(FIGURE_REFS.filter(([test]) => test.test(name)).flatMap(([, refs]) => refs))];
+  return [...new Set(FIGURE_REFS.filter(([test]) => test.test(name)).flatMap(([, refs]) => (typeof refs === 'function' ? refs(name) : refs)))];
 }
 
 const ADJUSTED = 'P values were adjusted separately within each method using the Benjamini–Hochberg procedure.';
@@ -126,9 +152,9 @@ function diversityText({ ds, proc, st }: MethodsContext, cite: Cite, ran: string
  * the diversity tests have sentences). `figures`: export names of saved figures, which add the references of their methods. */
 export function methodsFor(analyses: string[], c: MethodsContext, figures: string[] = []): { text: string; refs: string[] } {
   const { ds, proc, st } = c;
-  const cited: (RefKey | 'madame')[] = [];
+  const cited: string[] = [];
   // references are numbered in order of first mention
-  const cite = (keys: (RefKey | 'madame')[]) => `[${keys.map((k) => (cited.includes(k) ? cited.indexOf(k) + 1 : cited.push(k))).sort((a, b) => a - b).join(', ')}]`;
+  const cite = (keys: string[]) => `[${keys.map((k) => (cited.includes(k) ? cited.indexOf(k) + 1 : cited.push(k))).sort((a, b) => a - b).join(', ')}]`;
 
   const level = rankLabel(ds, proc), what = proc.unranked || ds.kind === 'functions' ? 'features' : 'taxa';
   // "Genus" reads "genus" in a sentence, "vOTU" stays as it is
@@ -136,26 +162,31 @@ export function methodsFor(analyses: string[], c: MethodsContext, figures: strin
   const collapsed = ds.rankNames ? `Features were analysed at ${levelName} level`
     : proc.unranked ? 'Features were analysed as supplied, without taxonomic aggregation' : `Features were collapsed to ${levelName} level`;
   // what the low-count and low-variance filters actually removed (recorded by processDataset; undefined = not run)
-  const varWhat = `the ${Math.round((st.varDrop ?? 0) * 100)}% least variable ${what} by ${st.varFilter === 'iqr' ? 'interquartile range' : st.varFilter === 'sd' ? 'standard deviation' : 'coefficient of variation'} of relative abundance`;
+  const varWhat = `the ${percentText(st.varDrop ?? 0)}% least variable ${what} by ${st.varFilter === 'iqr' ? 'interquartile range' : st.varFilter === 'sd' ? 'standard deviation' : 'coefficient of variation'} of relative abundance`;
   const varText = proc.filtered?.lowVariance ? `; ${varWhat} (${proc.filtered.lowVariance} ${what}) were removed` : '';
-  const filt = `${collapsed}; ${what} detected (relative abundance > ${st.minRelAbundance}) in fewer than ${Math.round(st.minPrevalence * 100)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}${st.minBreadth ? `, and a feature was counted as present only when at least ${Math.round(st.minBreadth * 100)}% of its length was covered by reads` : ''}${proc.filtered?.lowCount !== undefined ? `; ${what} were kept only if they had at least ${st.minCount} reads in at least ${Math.round((st.minCountPrev ?? 0.2) * 100)}% of samples` : ''}${varText}, excluding samples empty after filtering and leaving ${proc.taxa.length} ${what} in ${proc.samples.length} samples.`;
+  const filt = `${collapsed}; ${what} detected (relative abundance > ${st.minRelAbundance}) in fewer than ${percentText(st.minPrevalence)}% of samples were removed${ds.isRelative ? '' : `, as were samples with fewer than ${st.minDepth} reads`}${st.minBreadth ? `, and a feature was counted as present only when at least ${percentText(st.minBreadth)}% of its length was covered by reads` : ''}${proc.filtered?.lowCount !== undefined ? `; ${what} were kept only if they had at least ${st.minCount} reads in at least ${percentText(st.minCountPrev ?? 0.2)}% of samples` : ''}${varText}, excluding samples empty after filtering and leaving ${proc.taxa.length} ${proc.taxa.length === 1 ? (what === 'taxa' ? 'taxon' : 'feature') : what} in ${proc.samples.length} sample${proc.samples.length === 1 ? '' : 's'}.`;
   const mk = st.marker ?? {};
   const removed = [mk.organelles && 'chloroplast and mitochondrial', mk.unassigned && 'unassigned', mk.offTarget && 'off-target'].filter(Boolean);
   const marker = [
     removed.length ? `Before filtering, ${removed.join(', ')} features were removed.` : '',
     mk.minConfidence && ds.taxConfidence ? `Taxonomic assignments with a classification confidence below ${mk.minConfidence} were truncated to the next higher rank.` : '',
   ].filter(Boolean).join(' ');
-  const cnText = mk.copyNumber && ds.copyNumbers ? 'Read counts were divided by the 16S rRNA gene copy number of the lowest matching rank in rrnDB 5.10 and rescaled to the original library sizes.' : '';
+  const cnText = mk.copyNumber && ds.copyNumbers ? `Read counts were divided by the 16S rRNA gene copy number of the lowest matching rank in rrnDB ${copyNumberRelease(ds)} and rescaled to the original library sizes.` : '';
   const batch = ds.batchCorrection;
   // the correction leaves samples alone that lack the batch or a protected value
   const untouched = batch ? proc.samples.filter((s) => [batch.field, ...batch.covariates].some((f) => isMissing(ds.metadata[s]?.[f]))).length : 0;
   const batchText = batch && `${ds.isRelative ? 'Abundances' : 'Counts'} were adjusted for ${batch.field} with a port of MMUPHin adjust_batch${batch.covariates.length ? `, protecting ${batch.covariates.join(', ')}` : ''} (${batch.nAdjusted} ${batch.nAdjusted === 1 ? 'feature' : 'features'} adjusted${untouched ? `; ${untouched} ${untouched === 1 ? 'sample' : 'samples'} without these values unchanged` : ''})`;
   const differential = analyses.some((n) => DIFFERENTIAL.test(n));
   const figureKeys = [...new Set(figures.flatMap((n) => figureRefs(n, c)))];
+  const from = ds.provenance, sources = from ? provenanceRefs(from) : [];
+  // the order of the calls is the order of the numbers, so MADAME comes first
+  cite(['madame']);
+  const sourceText = from && `${describeProvenance(from).replace(/\.$/, '')}${sources.length ? ` ${cite(sources)}` : ''}${ds.edited ? ' and then changed in MADAME' : ''}.`;
   const text = [
-    `Microbiome data (${ds.name}) were analysed with MADAME ${cite(['madame'])}.`, batchText && `${batchText} ${cite(['mmuphin', 'combat'])}.`, marker, cnText && `${cnText} ${cite(['rrndb'])}`, filt,
+    `Microbiome data (${ds.name}) were analysed with MADAME ${cite(['madame'])}.`, sourceText, ds.edits?.length && `Before the analysis, ${describeEdits(ds.edits)} ${ds.edits.length === 1 ? 'was' : 'were'} entered or changed by hand.`, batchText && `${batchText} ${cite(['mmuphin', 'combat'])}.`, marker, cnText && `${cnText} ${cite(['rrndb'])}`, filt,
     diversityText(c, cite, analyses),
     differential && differentialText(c).replace(/\.$/, ` ${cite(differentialRefs(c))}.`),
+    figures.some((n) => /^(enrichment_|replication_|traits_)/.test(n)) && librariesText(cite),
     figureKeys.length > 0 && `The saved figures use published methods ${cite(figureKeys)}.`,
   ].filter(Boolean).join(' ');
   return { text, refs: cited.map(cited1) };

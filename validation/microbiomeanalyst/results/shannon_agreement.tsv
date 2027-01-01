@@ -1,15 +1,15 @@
 arm	dataset	tool_1	tool_2	shared_samples	largest_difference
 common	smokers	MADAME	R	68	4.9e-15
-common	smokers	MicrobiomeAnalyst	R	not run yet	not run yet
-common	smokers	MicrobiomeAnalyst	MADAME	not run yet	not run yet
+common	smokers	MicrobiomeAnalyst	R	68	5e-06
+common	smokers	MicrobiomeAnalyst	MADAME	68	5e-06
 common	twins	MADAME	R	223	4.4e-16
 common	twins	MicrobiomeAnalyst	R	not run yet	not run yet
 common	twins	MicrobiomeAnalyst	MADAME	not run yet	not run yet
 closest	smokers	MADAME	R	68	4.9e-15
-closest	smokers	MicrobiomeAnalyst	R	not run yet	not run yet
-closest	smokers	MicrobiomeAnalyst	MADAME	not run yet	not run yet
+closest	smokers	MicrobiomeAnalyst	R	68	0.19
+closest	smokers	MicrobiomeAnalyst	MADAME	68	0.19
 closest	twins	MADAME	R	223	4.4e-16
 closest	twins	MicrobiomeAnalyst	R	not run yet	not run yet
 closest	twins	MicrobiomeAnalyst	MADAME	not run yet	not run yet
-default	smokers	MicrobiomeAnalyst	MADAME	not run yet	not run yet
+default	smokers	MicrobiomeAnalyst	MADAME	68	0.76
 default	twins	MicrobiomeAnalyst	MADAME	not run yet	not run yet

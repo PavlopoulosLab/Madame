@@ -1,7 +1,18 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { example, sourceFile } from '../src/test/examples';
+
+/** Answers the files of the published studies from app/.cache/examples, as GitHub sends them. Routes that a test adds later come first. */
+export const publishedStudies = (context: BrowserContext) => context.route('https://raw.githubusercontent.com/**', (r) => {
+  const body = sourceFile(r.request().url());
+  return body ? r.fulfill({ body: Buffer.from(body), contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' } }) : r.fallback();
+});
+
+/** A test cannot answer the window for files of Chrome and Edge, so sessions are saved there as in every other browser, as a download. */
+export const asDownload = (context: BrowserContext) => context.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
 
 /** A test whose page must stay free of console errors, uncaught exceptions and failed requests of its own. */
-export const test = base.extend<{ quiet: void }>({
+export const test = base.extend<{ quiet: void; studies: void }>({
+  studies: [async ({ context }, use) => { await publishedStudies(context); await asDownload(context); await use(); }, { auto: true }],
   quiet: [async ({ page }, use) => {
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} (${page.url()})`); });
@@ -58,8 +69,17 @@ export async function openSession(page: Page, data: unknown) {
   const before = page.getByText(/Opened the session saved/), dismiss = page.getByRole('button', { name: 'Dismiss' });
   while (await before.count()) { await dismiss.first().click(); }
   await page.getByRole('banner').locator('input[type=file]').setInputFiles({ name: 'study.madame.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
-  await expect(page.getByText(/Opened the session saved/)).toBeVisible();
+  const opened = page.getByText(/Opened the session saved/);
+  await expect(opened.or(question(page))).toBeVisible();
+  if (await question(page).isVisible()) await question(page).getByRole('button', { name: 'Continue without saving' }).click();
+  await expect(opened).toBeVisible();
 }
+
+/** The question before unsaved work is replaced. */
+export const question = (page: Page) => page.getByRole('dialog', { name: 'You have an analysis in progress' });
+/** An entry of the Session menu. */
+export const sessionMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Session/ });
+export async function sessionEntry(page: Page, name: RegExp | string) { await sessionMenu(page).click(); await page.getByRole('menuitem', { name }).click(); }
 
 /** A session of the study above, or of any other table, that opens on `tab`. */
 export function session(tab: string, { samples, group, taxa, counts }: Pick<ReturnType<typeof study>, 'samples' | 'group' | 'taxa' | 'counts'>) {
@@ -76,4 +96,34 @@ export function session(tab: string, { samples, group, taxa, counts }: Pick<Retu
 export async function expectNoSidewaysScroll(page: Page, where: string) {
   const { wide, width } = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
   expect.soft(wide, `page width of ${where}`).toBeLessThanOrEqual(width);
+}
+
+/**
+ * Answers BugSigDB with made-up signatures: every condition has two with genera reported as increased and four with genera reported as
+ * decreased, taken in turn from the genera of the colorectal cancer study. Then the page is opened at its published studies.
+ */
+export async function openLiterature(page: Page) {
+  const genera = [...new Set(Object.values(example('crc_zeller').taxonomy).map((t) => t[5]).filter(Boolean))];
+  const conditions = ['colorectal cancer', "Crohn's disease", 'Obesity', 'Type II diabetes mellitus', "Parkinson's disease", 'COVID-19'];
+  const rows = conditions.flatMap((c) => Array.from({ length: 6 }, (_, k) => {
+    const up = k < 2, members = genera.filter((_, i) => (i % 2 === 0) === up && (i + k) % 3 > 0);
+    return [`bsdb:${k}/1/1`, up ? 'increased' : 'decreased', `"${members.map((g) => `k__Bacteria|g__${g.replace(/ /g, '_')}`).join(',')}"`, c, 'Feces', 'Homo sapiens', '', 'Healthy', 'Patients', '2020', 'Reviewed', 'Complete'].join(',');
+  }));
+  const csv = ['# BugSigDB test, made-up signatures', 'BSDB ID,Abundance in Group 1,MetaPhlAn taxon names,Condition,Body site,Host species,PMID,Group 0 name,Group 1 name,Year,Review state,State', ...rows].join('\n');
+  await page.route('https://raw.githubusercontent.com/waldronlab/**', (r) => r.fulfill({ body: csv, contentType: 'text/csv', headers: { 'access-control-allow-origin': '*' } }));
+  await page.getByRole('tab', { name: 'Published studies' }).click();
+  await page.getByRole('button', { name: /^Read BugSigDB/ }).click();
+}
+
+/** The button that opens the same study in another tab stands beside the one that loads it here, on one line, on a laptop and on a phone. */
+export async function expectBeside(page: Page, load: Locator, tab: Locator) {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await tab.scrollIntoViewIfNeeded();
+    const a = (await load.boundingBox())!, b = (await tab.boundingBox())!;
+    expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2), `same line at ${width} px`).toBeLessThanOrEqual(1);
+    expect(b.x - a.x - a.width, `gap at ${width} px`).toBeGreaterThanOrEqual(4);
+    expect(b.x - a.x - a.width, `gap at ${width} px`).toBeLessThanOrEqual(24);
+    await expectNoSidewaysScroll(page, `the buttons at ${width} px`);
+  }
 }

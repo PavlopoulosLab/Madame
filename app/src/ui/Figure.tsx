@@ -2,7 +2,7 @@
 import { PublicationContext } from "./PublicationContext";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { FigureColorPanel, useFigureColors, useRecolor } from './FigureColors';
-import { FigureStylePanel, isDefaultStyle, useFigureStyle, useRestyle } from './FigureStyle';
+import { FigureStylePanel, useFigureStyle, useRestyle } from './FigureStyle';
 import { colorStore } from './palette';
 import { ExportPanel } from './ExportPanel';
 import { onResize, setVar } from './onResize';
@@ -85,7 +85,7 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
           <button className="btn small fig-max-btn" title={max ? 'Close full screen (Esc)' : 'Show full screen'} aria-pressed={max} onClick={() => { closeAll(); setMax(!max); }}>{max ? '✕ Close' : <svg viewBox="0 0 16 16" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>}{max ? '' : <span className="sr-only">Full screen</span>}</button>
           {chart && <>
           <span style={{ position: 'relative' }}>
-            <button className={'btn small' + (!isDefaultStyle(fs.own) ? ' tinted' : '')} title="Style: label sizes, font, point size, line width, opacity, gridlines, legend, width" aria-expanded={styleOpen} onClick={() => { const v = !styleOpen; closeAll(); setStyleOpen(v); }}>
+            <button className={'btn small' + (Object.keys(fs.own).length ? ' tinted' : '')} title="Style: label sizes, font, point size, line width, opacity, gridlines, legend, width" aria-expanded={styleOpen} onClick={() => { const v = !styleOpen; closeAll(); setStyleOpen(v); }}>
               <span className="aa-ico" aria-hidden>Aa</span> Style ▾
             </button>
             {styleOpen && <FigureStylePanel fs={fs} onClose={() => setStyleOpen(false)} />}
@@ -132,7 +132,9 @@ function useChart(ref: RefObject<HTMLDivElement | null>) {
     // a chart shrinks to 80% of the size it is drawn at, then it scrolls: smaller text could not be read
     for (const s of svgs) if (s.viewBox.baseVal?.width) setVar(s, '--least', Math.round(0.8 * Math.min(1140, s.viewBox.baseVal.width, Number(s.getAttribute('width')) || Infinity, parseFloat(s.style.maxWidth) || Infinity)) + 'px');
     if (width) setVar(el, '--fig-min', `${Math.min(1140, width)}px`);
-    setCut(el.scrollWidth > el.clientWidth + 8);
+    // a wide table scrolls too, but the sentence above is about the chart
+    const left = el.getBoundingClientRect().left - el.scrollLeft;
+    setCut(el.scrollWidth > el.clientWidth + 8 && svgs.some((s) => s.getBoundingClientRect().right - left > el.clientWidth + 8));
   };
   useLayoutEffect(check); // before the chart is shown, so that it does not change its size on screen
   useEffect(() => {

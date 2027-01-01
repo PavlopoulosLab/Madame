@@ -241,9 +241,10 @@ export function dmmFit(X: number[][], K: number, seed = 1): DmmFit {
   };
 }
 
-/** Fit K = 1 … maxK; the best K minimises the Laplace approximation (Holmes et al.), BIC and AIC given too. */
+/** Fit K = 1 … maxK; the best K minimises the Laplace approximation (Holmes et al.), BIC and AIC given too. With few samples a large K
+ * has no fit (NaN, as in DirichletMultinomial); it is never the best one. */
 export function dmmSelect(X: number[][], maxK = 5, seed = 1): { fits: DmmFit[]; bestLaplace: number; bestBic: number; bestAic: number } {
   const fits = Array.from({ length: maxK }, (_, k) => subProgress(k / maxK, (k + 1) / maxK, () => dmmFit(X, k + 1, seed)));
-  const argmin = (v: number[]) => v.indexOf(Math.min(...v)) + 1;
+  const argmin = (v: number[]) => { const best = v.indexOf(Math.min(...v.filter(Number.isFinite))) + 1; if (!best) throw new Error('No number of types could be fitted. Check that every sample has reads, or use more samples.'); return best; };
   return { fits, bestLaplace: argmin(fits.map((f) => f.laplace)), bestBic: argmin(fits.map((f) => f.bic)), bestAic: argmin(fits.map((f) => f.aic)) };
 }

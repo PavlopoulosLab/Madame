@@ -1,4 +1,5 @@
 // Small, dependency-free statistics toolkit.
+import { gammaQ, ibeta } from './special';
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -60,68 +61,7 @@ export function quantile(a: number[], q: number) {
 export const median = (a: number[]) => quantile(a, 0.5);
 
 // ---------- special functions ----------
-export function lgamma(x: number): number {
-  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
-  let y = x;
-  const tmp = x + 5.5 - (x + 0.5) * Math.log(x + 5.5);
-  let ser = 1.000000000190015;
-  for (const ci of c) ser += ci / ++y;
-  return -tmp + Math.log((2.5066282746310005 * ser) / x);
-}
-
-function betacf(a: number, b: number, x: number) {
-  const MAXIT = 200, EPS = 3e-14, FPMIN = 1e-300;
-  let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - (qab * x) / qap;
-  if (Math.abs(d) < FPMIN) d = FPMIN;
-  d = 1 / d;
-  let h = d;
-  for (let m = 1; m <= MAXIT; m++) {
-    const m2 = 2 * m;
-    let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
-    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
-    c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
-    d = 1 / d; h *= d * c;
-    aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
-    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
-    c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
-    d = 1 / d;
-    const del = d * c;
-    h *= del;
-    if (Math.abs(del - 1) < EPS) break;
-  }
-  return h;
-}
-
-/** Regularised incomplete beta I_x(a,b). */
-export function ibeta(x: number, a: number, b: number): number {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
-  return x < (a + 1) / (a + b + 2) ? (bt * betacf(a, b, x)) / a : 1 - (bt * betacf(b, a, 1 - x)) / b;
-}
-
-/** Regularised lower incomplete gamma P(a,x). */
-export function gammaP(a: number, x: number): number {
-  if (x <= 0) return 0;
-  if (x < a + 1) {
-    let ap = a, del = 1 / a, s = del;
-    for (let n = 0; n < 500; n++) { ap++; del *= x / ap; s += del; if (Math.abs(del) < Math.abs(s) * 1e-14) break; }
-    return s * Math.exp(-x + a * Math.log(x) - lgamma(a));
-  }
-  return 1 - gammaTail(a, x);
-}
-/** 1 − P(a,x) for x ≥ a + 1, not taken as a difference: a small tail keeps its digits. */
-function gammaTail(a: number, x: number): number {
-  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
-  for (let i = 1; i < 500; i++) {
-    const an = -i * (i - a); b += 2;
-    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
-    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
-    d = 1 / d; const del = d * c; h *= del;
-    if (Math.abs(del - 1) < 1e-14) break;
-  }
-  return Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
-}
+export { gammaP, ibeta, lgamma } from './special';
 
 export function normCdf(z: number) {
   // Abramowitz–Stegun 7.1.26 via erf
@@ -130,10 +70,21 @@ export function normCdf(z: number) {
   return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
 }
 export const tTwoSided = (t: number, df: number) => (isFinite(t) && df > 0 ? ibeta(df / (df + t * t), df / 2, 0.5) : NaN);
-export const chi2Upper = (x: number, df: number) => (x === Infinity ? 0 : x / 2 < df / 2 + 1 ? 1 - gammaP(df / 2, x / 2) : gammaTail(df / 2, x / 2));
+export const chi2Upper = (x: number, df: number) => gammaQ(df / 2, x / 2);
 /** Two-sided p of a standard normal z, exact also far in the tail, where 1 − normCdf(z) is 0. */
 export const zTwoSided = (z: number) => chi2Upper(z * z, 1);
 export const fUpper = (f: number, d1: number, d2: number) => ibeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2);
+
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
+/** Lowest point of g between a and b, for a function with one minimum there. */
+export function goldenMin(g: (x: number) => number, a: number, b: number): [number, number] {
+  let x1 = b - GOLDEN * (b - a), x2 = a + GOLDEN * (b - a), g1 = g(x1), g2 = g(x2);
+  for (let i = 0; i < 60; i++) {
+    if (g1 <= g2) { b = x2; x2 = x1; g2 = g1; x1 = b - GOLDEN * (b - a); g1 = g(x1); }
+    else { a = x1; x1 = x2; g1 = g2; x2 = a + GOLDEN * (b - a); g2 = g(x2); }
+  }
+  return g1 <= g2 ? [x1, g1] : [x2, g2];
+}
 
 // ---------- tests ----------
 export interface TestResult { stat: number; p: number; effect?: number; df?: number }

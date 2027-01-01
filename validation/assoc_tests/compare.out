@@ -2,8 +2,8 @@ D2K Bray–Curtis: max |K − MiRKAT::D2K| = 8.60e-16 (max |K| 0.316); 15 negati
 D2K Jaccard: max |K − MiRKAT::D2K| = 8.05e-16 (max |K| 0.040); 29 negative eigenvalues set to 0 (23.0% of |λ|)
 D2K Aitchison: max |K − MiRKAT::D2K| = 6.82e-13 (max |K| 271.050); 0 negative eigenvalues set to 0 (0.0% of |λ|)
 MiRKAT binary IBD vs Control ~ age + sex + country (n = 50, 5 covariate df):
-  Bray–Curtis: Q 20.84192320 vs 20.84192320 (rel diff 2.7e-15); R² 0.45336439 vs 0.45336439; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
-  Jaccard: Q 0.6125774736 vs 0.6125774736 (rel diff 9.2e-15); R² 0.043360222 vs 0.043360222; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  Bray–Curtis: Q 20.84192320 vs 20.84192320 (rel diff 3.1e-15); R² 0.45336439 vs 0.45336439; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
+  Jaccard: Q 0.6125774736 vs 0.6125774736 (rel diff 8.7e-15); R² 0.043360222 vs 0.043360222; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
   Aitchison: Q 8466.967237 vs 8466.967237 (rel diff 8.6e-16); R² 0.11946479 vs 0.11946479; p (R's 999 permutations) 0.0010000000000000009 vs 0.001
   omnibus p (R's permutations) 0.001 vs 0.001
   MC Bray–Curtis: p 0.0001 (own RNG, 9999 perms) vs MiRKAT 0.0001 (seed 2, 9999); |Δ| 0.0000, 0.00 SE

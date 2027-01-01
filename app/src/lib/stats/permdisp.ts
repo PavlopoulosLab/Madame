@@ -144,7 +144,7 @@ export function permdisp(D: number[][], labels: string[], perms = 999, seed = 1,
   const absEig = fit.eig.reduce((s, v) => s + Math.abs(v), 0);
   return {
     ...fit, n, groupMean, groupMedian, F, df1, df2, pParam, pPerm: isFinite(F) ? (ge + 1) / (perms + 1) : NaN, perms,
-    pairwise: pairs.map(([a, b], q) => ({ a: groups[a], b: groups[b], t: T0[q].t, df: T0[q].df, pParam: tTwoSided(T0[q].t, T0[q].df), pPerm: (geT[q] + 1) / (perms + 1) })),
+    pairwise: pairs.map(([a, b], q) => ({ a: groups[a], b: groups[b], t: T0[q].t, df: T0[q].df, pParam: tTwoSided(T0[q].t, T0[q].df), pPerm: Number.isNaN(T0[q].t) ? NaN : (geT[q] + 1) / (perms + 1) })),
     negInertia: absEig ? fit.eig.filter((v) => v < 0).reduce((s, v) => s - v, 0) / absEig : 0,
   };
 }

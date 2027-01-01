@@ -2,85 +2,19 @@
 // log.std normalisation fitted inside each training fold, elastic-net logistic regression (glmnet's coordinate descent),
 // lambda tuned by inner cross-validation, repeated stratified (optionally subject-blocked) outer CV, out-of-fold
 // predictions averaged over repeats, AUROC with DeLong CI, AUPRC, feature weights and robustness.
-import { chi2Upper, median, mulberry32, tTwoSided } from '../stats/stats';
+import { association } from '../stats/contingency';
+import { median, mulberry32, tTwoSided } from '../stats/stats';
 import { isMissing, notRecorded } from '../core/missing';
 import { reportProgress } from '../progress';
+import { logistic } from '../ml/learners/logistic';
 
 export type Norm = 'log.std' | 'clr.std';
 export interface MLOptions { alpha: number; folds: number; repeats: number; innerFolds: number; nLambda: number; norm: Norm; seed: number; blocks?: string[] }
 
-// ---------- elastic-net logistic regression (glmnet-style, features already standardised) ----------
+// ---------- elastic-net logistic regression (as in glmnet, features already standardised; the solver is in ml/learners/logistic.ts) ----------
 export interface ENFit { b0: number; beta: Float64Array }
-/**
- * Minimise −(1/n)·loglik + λ[(1−α)/2·‖β‖² + α‖β‖₁] by IRLS + cyclic coordinate descent (Friedman, Hastie & Tibshirani 2010).
- * X: n × p (rows = samples), y ∈ {0,1}. Warm start from `init`.
- * A step that raises the objective is halved until it does not: on nearly separable data full steps overshoot and never settle.
- */
-export function enetLogistic(X: Float64Array[], y: number[], lambda: number, alpha: number, init?: ENFit, maxOuter = 100): ENFit {
-  const n = X.length, p = X[0]?.length ?? 0;
-  const beta = init ? Float64Array.from(init.beta) : new Float64Array(p);
-  let b0 = init ? init.b0 : Math.log((y.reduce((a, b) => a + b, 0) + 1e-9) / (n - y.reduce((a, b) => a + b, 0) + 1e-9));
-  const eta = new Float64Array(n);
-  const recompute = () => { for (let i = 0; i < n; i++) { let s = b0; const xi = X[i]; for (let j = 0; j < p; j++) if (beta[j] !== 0) s += xi[j] * beta[j]; eta[i] = s; } };
-  const objective = () => {
-    let s = 0, pen = 0;
-    for (let i = 0; i < n; i++) s += Math.max(eta[i], 0) + Math.log1p(Math.exp(-Math.abs(eta[i]))) - y[i] * eta[i];
-    for (let j = 0; j < p; j++) pen += ((1 - alpha) / 2) * beta[j] ** 2 + alpha * Math.abs(beta[j]);
-    return s / n + lambda * pen;
-  };
-  recompute();
-  let current = objective();
-  const w = new Float64Array(n), z = new Float64Array(n), r = new Float64Array(n);
-  for (let outer = 0; outer < maxOuter; outer++) {
-    for (let i = 0; i < n; i++) {
-      const pr = 1 / (1 + Math.exp(-eta[i]));
-      const pc = Math.min(1 - 1e-5, Math.max(1e-5, pr));
-      w[i] = pc * (1 - pc);
-      z[i] = eta[i] + (y[i] - pr) / w[i];
-      r[i] = z[i] - eta[i]; // working residual
-    }
-    let maxDelta = 0;
-    const b0Old = b0, betaOld = Float64Array.from(beta);
-    let full = true; // sweep all features, then only the non-zero ones until they settle, then all again
-    for (let inner = 0; inner < 1000; inner++) {
-      let dMax = 0;
-      // intercept
-      let sw = 0, swr = 0;
-      for (let i = 0; i < n; i++) { sw += w[i]; swr += w[i] * r[i]; }
-      const d0 = swr / sw;
-      if (d0 !== 0) { b0 += d0; for (let i = 0; i < n; i++) r[i] -= d0; dMax = Math.max(dMax, Math.abs(d0) * Math.sqrt(sw / n)); }
-      for (let j = 0; j < p; j++) {
-        if (!full && beta[j] === 0) continue;
-        let num = 0, den = 0;
-        for (let i = 0; i < n; i++) { const x = X[i][j]; num += w[i] * x * r[i]; den += w[i] * x * x; }
-        num = num / n + (den / n) * beta[j];
-        const v = den / n;
-        const st = Math.sign(num) * Math.max(0, Math.abs(num) - lambda * alpha);
-        const nb = st / (v + lambda * (1 - alpha));
-        const d = nb - beta[j];
-        if (d !== 0) { beta[j] = nb; for (let i = 0; i < n; i++) r[i] -= d * X[i][j]; dMax = Math.max(dMax, v * d * d); }
-      }
-      maxDelta = dMax;
-      if (dMax >= 1e-7) full = false;
-      else if (full) break;
-      else full = true;
-    }
-    const old = Float64Array.from(eta);
-    recompute();
-    let next = objective();
-    for (let half = 0; half < 40 && !(next <= current + 1e-12); half++) {
-      b0 = (b0 + b0Old) / 2;
-      for (let j = 0; j < p; j++) beta[j] = (beta[j] + betaOld[j]) / 2;
-      recompute();
-      next = objective();
-    }
-    current = next;
-    let ch = 0;
-    for (let i = 0; i < n; i++) ch = Math.max(ch, Math.abs(eta[i] - old[i]));
-    if (ch < 1e-6 && maxDelta < 1e-7) break;
-  }
-  return { b0, beta };
-}
+/** One fit at one penalty. X: samples × standardised features, y ∈ {0,1}. */
+export const enetLogistic = (X: Float64Array[], y: number[], lambda: number, alpha: number, init?: ENFit): ENFit => logistic(X, y, alpha)(lambda, init);
 
 /** glmnet's default lambda path for logistic regression: λmax = max|x'(y−ȳ)|/(n·α), down to ratio·λmax, log-spaced (0.01, or 1e-4 when n > p). */
 export function lambdaPath(X: Float64Array[], y: number[], alpha: number, nLambda: number, ratio = X.length > X[0].length ? 1e-4 : 1e-2): number[] {
@@ -90,6 +24,21 @@ export function lambdaPath(X: Float64Array[], y: number[], alpha: number, nLambd
   for (let j = 0; j < p; j++) { let s = 0; for (let i = 0; i < n; i++) s += X[i][j] * (y[i] - ybar); mx = Math.max(mx, Math.abs(s) / n); }
   const lmax = mx / Math.max(alpha, 1e-3);
   return Array.from({ length: nLambda }, (_, k) => lmax * Math.pow(ratio, k / (nLambda - 1)));
+}
+
+/** Share of the deviance of the empty model that a fit explains. */
+function explained(f: ENFit, X: Float64Array[], y: number[], weight?: number[]): number {
+  let all = 0, ones = 0, left = 0;
+  X.forEach((x, i) => { const w = weight?.[i] ?? 1; let s = f.b0; for (let j = 0; j < x.length; j++) s += x[j] * f.beta[j]; all += w; ones += w * y[i]; left += w * (Math.max(s, 0) + Math.log1p(Math.exp(-Math.abs(s))) - y[i] * s); });
+  return 1 - left / -(ones * Math.log(ones / all) + (all - ones) * Math.log(1 - ones / all));
+}
+/** The fits of a path of penalties, strongest first, each from the one before. As in glmnet the path ends with the first fit, from the fifth
+ * on, that explains more than 99.9% of the deviance: the classes are then separated, and weaker penalties only blow up the weights, in very many steps.
+ * The list is then shorter than the path, and its last fit stands for the penalties that are left out. */
+export function enetPath(lambdas: number[], solve: (lambda: number, init?: ENFit) => ENFit, X: Float64Array[], y: number[], weight?: number[]): ENFit[] {
+  const fits: ENFit[] = [];
+  for (const l of lambdas) { fits.push(solve(l, fits[fits.length - 1])); if (fits.length >= 5 && explained(fits[fits.length - 1], X, y, weight) > 0.999) break; }
+  return fits;
 }
 
 export const predictProb = (f: ENFit, x: Float64Array) => { let s = f.b0; for (let j = 0; j < x.length; j++) s += x[j] * f.beta[j]; return 1 / (1 + Math.exp(-s)); };
@@ -138,9 +87,9 @@ export function prCurve(pred: number[], y: number[]): { pts: [number, number][];
 }
 
 // ---------- normalisation (fitted on training samples only) ----------
-interface NormParams { mean: Float64Array; sd: Float64Array }
+export interface NormParams { mean: Float64Array; sd: Float64Array }
 /** rel: samples × taxa relative abundances. log.std: log10(x + 1e-5), then z-score (SIAMCAT "log.std", sd.min.q = 0.1). */
-function transform(rel: Float64Array[], norm: Norm): Float64Array[] {
+export function transform(rel: Float64Array[], norm: Norm): Float64Array[] {
   return rel.map((r) => {
     if (norm === 'log.std') return r.map((v) => Math.log10(v + 1e-5));
     const logs = r.map((v) => Math.log(v + 1e-5));
@@ -148,7 +97,7 @@ function transform(rel: Float64Array[], norm: Norm): Float64Array[] {
     return logs.map((v) => v - g);
   });
 }
-function fitNorm(T: Float64Array[]): NormParams {
+export function fitNorm(T: Float64Array[]): NormParams {
   const p = T[0].length, n = T.length;
   const mean = new Float64Array(p), sd = new Float64Array(p);
   for (let j = 0; j < p; j++) { let s = 0; for (let i = 0; i < n; i++) s += T[i][j]; mean[j] = s / n; let v = 0; for (let i = 0; i < n; i++) v += (T[i][j] - mean[j]) ** 2; sd[j] = Math.sqrt(v / Math.max(1, n - 1)); }
@@ -157,7 +106,7 @@ function fitNorm(T: Float64Array[]): NormParams {
   for (let j = 0; j < p; j++) sd[j] = sd[j] + q;
   return { mean, sd };
 }
-const applyNorm = (T: Float64Array[], np: NormParams) => T.map((r) => r.map((v, j) => (v - np.mean[j]) / np.sd[j]));
+export const applyNorm = (T: Float64Array[], np: NormParams) => T.map((r) => r.map((v, j) => (v - np.mean[j]) / np.sd[j]));
 
 // ---------- cross-validation ----------
 const NO_SUBJECT = 'Every sample needs a nonempty subject ID for blocked validation. “unknown”, “NA” or “none” is not an ID.';
@@ -240,17 +189,31 @@ export function trainModel(relTrain: Float64Array[], yTrain: number[], o: MLOpti
     // Tune by path position. Each split computes its own penalty scale, but spans the range of the final path:
     // a split can have fewer samples than taxa when the whole training set has more.
     const path = lambdaPath(Xi, labels, o.alpha, o.nLambda, lams[lams.length - 1] / lams[0]);
-    let fit: ENFit | undefined;
-    path.forEach((l,k) => {
-      fit = enetLogistic(Xi, labels, l, o.alpha, fit);
-      score[k] += aucDeLong(Xt.map(x=>predictProb(fit!, x)), truth).auc;
-    });
+    const aucs = enetPath(path, logistic(Xi, labels, o.alpha), Xi, labels).map(fit => aucDeLong(Xt.map(x=>predictProb(fit, x)), truth).auc);
+    path.forEach((_,k) => { score[k] += aucs[Math.min(k, aucs.length - 1)]; });
   }
   let best = 0;
   score.forEach((s, k) => { if (s > score[best] + 1e-12) best = k; });
-  let fit: ENFit | undefined;
-  for (let k = 0; k <= best; k++) fit = enetLogistic(X, yTrain, lams[k], o.alpha, fit);
-  return { fit: fit!, np, columns, lambda: lams[best] };
+  const fits = enetPath(lams.slice(0, best + 1), logistic(X, yTrain, o.alpha), X, yTrain);
+  return { fit: fits[fits.length - 1], np, columns, lambda: lams[fits.length - 1] };
+}
+
+/** AUROC from pairs of samples that one model scored, because they were tested in the same fold: all folds of all repeats together. */
+export function withinFolds(prob: number[][], y: number[], tests: number[][][]): number {
+  let right = 0, pairs = 0;
+  tests.forEach((folds, r) => folds.forEach((test) => {
+    const cases = test.filter((i) => y[i] === 1), controls = test.filter((i) => y[i] === 0);
+    pairs += cases.length * controls.length;
+    for (const i of cases) for (const j of controls) right += prob[r][i] > prob[r][j] ? 1 : prob[r][i] === prob[r][j] ? 0.5 : 0;
+  }));
+  return right / pairs;
+}
+/** A strong penalty makes all probabilities of a fold nearly equal. The share of cases in its training set then decides the order between the
+ * folds, which lowers the AUROC of all samples together. Said once for all models, and only where a model found something and the difference is
+ * more than chance: a small one is usual. */
+export function foldShift(models: { name: string; pooled: number; within: number }[]): string {
+  const at = models.filter((m) => m.within > 0.7 && m.within - m.pooled > 0.05), list = (v: string[]) => v.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return at.length ? `${list(at.map((m) => m.name))} ${at.length > 1 ? 'order' : 'orders'} the samples better inside each test set (AUROC ${list(at.map((m) => m.within.toFixed(2)))}) than over all test sets together (${list(at.map((m) => m.pooled.toFixed(2)))}, as shown). The probabilities are so close together that their level in each training set decides. Do not read this as a worse model.` : '';
 }
 
 export interface CVResult {
@@ -259,6 +222,7 @@ export interface CVResult {
   auc: ReturnType<typeof aucDeLong>; aucRepeats: number[]; ap: number; prevalence: number;
   weights: { feature: number; median: number; robustness: number; meanAbs: number }[];
   models: number;
+  /** AUROC inside the folds (withinFolds); missing in results of an older MADAME */ within?: number;
 }
 
 /** Repeated k-fold CV. rel: samples × taxa; y ∈ {0,1}. Progress callback for UI chunking.
@@ -273,13 +237,14 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
   const warning = foldWarning(y, o.folds, o.blocks);
   if (warning) throw Error(warning);
   const n = y.length, p = rel[0].length;
-  const perRepeat: number[][] = [];
+  const perRepeat: number[][] = [], tests: number[][][] = [];
   const W: number[][] = Array.from({ length: p }, () => []);
   const total = o.repeats * o.folds;
   let done = 0;
   for (let r = 0; r < o.repeats; r++) {
     const fold = makeFolds(y, o.folds, rng, o.blocks);
     const pred = new Array(n).fill(NaN);
+    tests.push(Array.from({ length: o.folds }, (_, f) => fold.flatMap((v, i) => (v === f ? [i] : []))));
     for (let f = 0; f < o.folds; f++) {
       const tr = [...Array(n).keys()].filter((i) => fold[i] !== f), te = [...Array(n).keys()].filter((i) => fold[i] === f);
       checkSplit(tr,te,y);
@@ -304,7 +269,7 @@ export async function crossValidate(rel: Float64Array[], y: number[], o: MLOptio
   return {
     pred: avg, perRepeat, auc: aucDeLong(avg, y), aucRepeats: perRepeat.map((pr) => aucDeLong(pr, y).auc), ap: prCurve(avg, y).ap, prevalence: y.filter((v) => v === 1).length / n,
     weights: W.map((ws, j) => ({ feature: j, median: median(ws), robustness: ws.filter((v) => v !== 0).length / ws.length, meanAbs: ws.reduce((a, b) => a + Math.abs(b), 0) / ws.length })).sort((a, b) => b.meanAbs - a.meanAbs),
-    models: W[0]?.length ?? 0,
+    models: W[0]?.length ?? 0, within: withinFolds(perRepeat, y, tests),
   };
 }
 
@@ -380,15 +345,10 @@ export function confounderScreen(values: string[][], fields: string[], y: number
     }
     const levels = [...new Set(idx.map((i) => v[i]))];
     if (levels.length < 2 || levels.length > 20) return { field: f, type: 'categorical', p: NaN, summary: `${levels.length} levels` };
-    // χ² test of independence (levels × class)
-    let chi = 0;
-    const N = idx.length, n1 = idx.filter((i) => y[i] === 1).length;
-    if (!n1 || n1 === N) return { field: f, type: 'categorical', p: NaN, summary: 'recorded in one class only' };
-    for (const l of levels) {
-      const rowN = idx.filter((i) => v[i] === l).length;
-      for (const c of [0, 1]) { const O = idx.filter((i) => v[i] === l && y[i] === c).length, E = (rowN * (c ? n1 : N - n1)) / N; if (E > 0) chi += (O - E) ** 2 / E; }
-    }
-    const df = levels.length - 1;
-    return { field: f, type: 'categorical', p: chi2Upper(chi, df), summary: levels.slice(0, 4).join(', ') + (levels.length > 4 ? '…' : '') };
+    // χ² test of independence (levels × class); small expected counts get their p-value from permuted labels
+    const n1 = idx.filter((i) => y[i] === 1).length;
+    if (!n1 || n1 === idx.length) return { field: f, type: 'categorical', p: NaN, summary: 'recorded in one class only' };
+    const { p } = association(levels.map((l) => [0, 1].map((c) => idx.filter((i) => v[i] === l && y[i] === c).length)));
+    return { field: f, type: 'categorical', p, summary: levels.slice(0, 4).join(', ') + (levels.length > 4 ? '…' : '') };
   });
 }

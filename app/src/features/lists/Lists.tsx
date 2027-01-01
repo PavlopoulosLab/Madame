@@ -1,19 +1,23 @@
 import { useMemo, useRef, useState } from 'react';
 import type { SharedList } from '../../lib/io/share';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
+import { exactIntersections, type EntitySet } from '../../lib/core/sets';
 import { download, toCsv, toTsv } from '../../lib/io/export';
+import { isStrArr } from '../../lib/io/sessionParts';
 import { hitDirection } from '../../lib/methods/da';
 import { mean } from '../../lib/stats/stats';
+import { Overlap } from '../overlap/Overlap';
+import { MAX_LISTS } from './limits';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
-import type { Layout } from '../network/layouts';
+import { isLayout, type Layout } from '../network/layouts';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import { rowsNoun, sides } from '../compare/wording';
 import { groupText } from '../../ui/groupText';
-import { Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, esc, hideTip, lin, niceTicks, sequential, showTip, trunc, AllNone, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { CopyButton, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, esc, hideTip, sequential, showTip, trunc, AllNone, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 export type TaxonList = SharedList;
-export const MAX_LISTS = 10;
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 /** The colour of the group in which the taxa of a list are higher. Other lists go by their place among all lists, without
@@ -25,7 +29,13 @@ type NewList = Omit<TaxonList, 'id'>;
 
 export default function Lists({ ctx }: { ctx: Ctx }) {
   const { lists, setLists, da, proc, st, selected } = ctx;
-  const [active, setActive] = useState<string[]>(() => lists.slice(0, 4).map((l) => l.id));
+  // the first four of when the page opened are ticked until the user ticks others; lists that are gone do not count
+  const [guess] = useState(() => lists.slice(0, 4).map((l) => l.id));
+  const [ticked, setActive] = useKept<string[] | null>('lists compared', null, (v) => v === null || isStrArr(v));
+  const active = useMemo(() => {
+    const there = ticked?.filter((id) => lists.some((l) => l.id === id));
+    return there && (there.length || !ticked!.length) ? there : guess;
+  }, [ticked, lists, guess]);
   const [paste, setPaste] = useState('');
   const head = useRef<HTMLHeadingElement>(null); // takes the focus when the button that had it is gone
   const [pasteName, setPasteName] = useState('');
@@ -46,7 +56,7 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
     }
     if (!added.length) return;
     setLists(next);
-    setActive((a) => [...a, ...added].slice(-6));
+    setActive([...active, ...added].slice(-6));
   };
   const add = (name: string, taxa: string[], source: string) => addAll([{ name, taxa, source }]);
   const sigOf = (m: string) => (da ? da.filter((r) => r.methods[m as keyof typeof r.methods].q < st.alpha).map((r) => r.taxon) : []);
@@ -125,17 +135,14 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
 type Op = 'union' | 'intersection' | 'xor' | 'distinct';
 
 function Compare({ ctx, sel, add }: { ctx: Ctx; sel: Ticked[]; add: (n: string, t: string[], s: string) => void }) {
-  const [chosen, setView] = useState<'upset' | 'venn' | 'jaccard' | 'network'>('upset');
+  const [chosen, setView] = useKept<'upset' | 'venn' | 'jaccard' | 'network'>('view lists figure', 'upset', (v) => ['upset', 'venn', 'jaccard', 'network'].includes(v));
   const view = chosen === 'venn' && sel.length > 3 ? 'upset' : chosen;
   const [clicked, setClicked] = useState<{ key: string } | null>(null); // a bar or region of the chart
-  const [chosenOp, setAsked] = useState(''); // an operation, or the id of a list
+  const [chosenOp, setAsked] = useKept('view lists operation', ''); // an operation, or the id of a list
   const sets = sel.map((l) => new Set(l.taxa));
   const all = [...new Set(sel.flatMap((l) => l.taxa))];
-  const combos = useMemo(() => {
-    const m = new Map<string, string[]>();
-    all.forEach((t) => { const key = sets.map((s) => (s.has(t) ? '1' : '0')).join(''); if (!m.has(key)) m.set(key, []); m.get(key)!.push(t); });
-    return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
-  }, [sel]);
+  const entitySets = useMemo(() => sel.map((l): EntitySet => ({ id: l.id, name: l.name, members: new Set(l.taxa), color: l.color })), [sel]);
+  const combos = useMemo(() => exactIntersections(entitySets).map((x): [string, string[]] => [x.key, x.entities]).sort((a, b) => b[1].length - a[1].length), [entitySets]);
   const keyLabel = (key: string) => {
     const ins = sel.filter((_, i) => key[i] === '1').map((l) => l.name);
     return ins.length === sel.length ? `in all ${sel.length} lists` : `only in ${ins.join(' ∩ ')}`;
@@ -153,91 +160,50 @@ function Compare({ ctx, sel, add }: { ctx: Ctx; sel: Ticked[]; add: (n: string, 
   const region = clicked && combos.find(([k]) => k === clicked.key && k.length === sel.length);
   const picked = region ? { label: keyLabel(region[0]), taxa: region[1] }
     : asked === 'union' || asked === 'intersection' || asked === 'xor' ? op(asked) : op('distinct', sel.findIndex((l) => l.id === asked));
-  const pick = (key: string) => setClicked({ key });
+  const switcher = <Seg value={view} options={[{ value: 'upset', label: 'UpSet' }, ...(sel.length <= 3 ? [{ value: 'venn' as const, label: 'Venn' }] : []), { value: 'jaccard', label: 'Similarity' }, { value: 'network', label: 'Network' }]} onChange={(v) => { setView(v); setClicked(null); }} />;
+  const operations = (
+    <div>
+      <h3>{view === 'upset' ? 'Or combine whole lists' : 'See and save the taxa'}</h3>
+      <div className="fields"><Field label="Show the taxa"><select value={region ? '' : asked} onChange={(e) => { setAsked(e.target.value); setClicked(null); }}>
+        {region && <option value="">{picked.label}</option>}
+        <option value="intersection">In every list (intersection)</option>
+        <option value="union">In any list (union)</option>
+        <option value="xor">In exactly one list</option>
+        {sel.map((l) => <option key={l.id} value={l.id}>Only in {trunc(l.name, 30)}</option>)}
+      </select></Field></div>
+      <p><b>{picked.taxa.length} {picked.taxa.length === 1 ? 'taxon' : 'taxa'}</b>{picked.taxa.length > 0 && '. Click one to select it in every view.'}</p>
+      {picked.taxa.length > 0 && <>
+        <div className="taglist">{picked.taxa.slice(0, 60).map((t) => <button key={t} type="button" className={'chip' + (ctx.selected.has(t) ? ' on' : '')} aria-pressed={ctx.selected.has(t)} onClick={() => ctx.toggle(t)}>{t}</button>)}{picked.taxa.length > 60 && <span className="muted small">and {picked.taxa.length - 60} more</span>}</div>
+        <div className="row">
+          <button className="btn small" onClick={() => add(picked.label, picked.taxa, 'set operation')}>Save as new list</button>
+          <button className="btn small" onClick={() => ctx.setSelected(new Set(picked.taxa))}>Select all</button>
+          <CopyButton className="btn small" text={picked.taxa.join('\n')} />
+          <button className="btn small" onClick={() => download(`${picked.label.replace(/[^\w∩ -]+/g, '_')}.csv`, toCsv(['taxon'], picked.taxa.map((t) => [t])))}>CSV</button>
+        </div>
+      </>}
+    </div>
+  );
 
   return (
     <>
       <div className="card">
         <h2>{shared || 'None'} of {all.length} taxa {shared === 1 ? 'is' : 'are'} in {sel.length === 2 ? 'both' : `all ${sel.length}`} lists</h2>
-        <div className={view === 'network' ? 'sub' : 'beside sub'}>
-        <Figure title="Overlap" name={`lists_${view}`}
-          subtitle={view === 'upset' ? `Each bar counts the taxa in exactly the lists marked below it. Click a bar to see them.${combos.length > BARS ? ` The ${BARS} largest of ${combos.length} combinations are drawn; the table has all.` : ''}` : view === 'venn' ? 'Each number counts the taxa in exactly that region. Click it to see them.' : view === 'network' ? 'Lists (squares) linked to their taxa (circles). Shared taxa sit between their lists; the colour shows the group where a taxon is higher.' : 'Jaccard similarity of each pair of lists: shared taxa divided by all their taxa.'}
-          tools={<Seg value={view} options={[{ value: 'upset', label: 'UpSet' }, ...(sel.length <= 3 ? [{ value: 'venn' as const, label: 'Venn' }] : []), { value: 'jaccard', label: 'Similarity' }, { value: 'network', label: 'Network' }]} onChange={setView} />}
-          onCsv={() => download('list_combinations.tsv', toTsv(['combination', 'n', 'taxa'], combos.map(([k, t]) => [keyLabel(k), t.length, t.join(';')])))}>
-          {view === 'upset' && <UpSetChart sel={sel} combos={combos} onPick={pick} />}
-          {view === 'venn' && <Venn sel={sel} combos={combos} onPick={pick} />}
-          {view === 'jaccard' && <Jaccard sel={sel} />}
-          {view === 'network' && <ListNetwork ctx={ctx} sel={sel} />}
-        </Figure>
-        <div>
-          <h3>See and save the taxa</h3>
-          <div className="fields"><Field label="Show the taxa"><select value={region ? '' : asked} onChange={(e) => { setAsked(e.target.value); setClicked(null); }}>
-            {region && <option value="">{picked.label}</option>}
-            <option value="intersection">In every list (intersection)</option>
-            <option value="union">In any list (union)</option>
-            <option value="xor">In exactly one list</option>
-            {sel.map((l) => <option key={l.id} value={l.id}>Only in {trunc(l.name, 30)}</option>)}
-          </select></Field></div>
-          <p><b>{picked.taxa.length} {picked.taxa.length === 1 ? 'taxon' : 'taxa'}</b>{picked.taxa.length > 0 && '. Click one to select it in every view.'}</p>
-          {picked.taxa.length > 0 && <>
-            <div className="taglist">{picked.taxa.slice(0, 60).map((t) => <button key={t} type="button" className={'chip' + (ctx.selected.has(t) ? ' on' : '')} aria-pressed={ctx.selected.has(t)} onClick={() => ctx.toggle(t)}>{t}</button>)}{picked.taxa.length > 60 && <span className="muted small">and {picked.taxa.length - 60} more</span>}</div>
-            <div className="row">
-              <button className="btn small" onClick={() => add(picked.label, picked.taxa, 'set operation')}>Save as new list</button>
-              <button className="btn small" onClick={() => ctx.setSelected(new Set(picked.taxa))}>Select all</button>
-              <button className="btn small" onClick={() => navigator.clipboard?.writeText(picked.taxa.join('\n'))}>Copy</button>
-              <button className="btn small" onClick={() => download(`${picked.label.replace(/[^\w∩ -]+/g, '_')}.csv`, toCsv(['taxon'], picked.taxa.map((t) => [t])))}>CSV</button>
-            </div>
-          </>}
-        </div>
-        </div>
+        {view === 'upset' ? <div className="sub"><Overlap ctx={ctx} name="lists_upset" title="Overlap" sets={entitySets} noun={(n) => (n === 1 ? 'taxon' : 'taxa')} tools={switcher} selects={false} onLists aside={operations} empty="These lists are empty."
+          subtitle="Each row is one of your lists." notes={[['member', 'the name is in the list'], ['no', 'the name is not in the list, which does not say why'], ['sources', sel.map((l) => `${l.name}: ${l.source}`).join('; ')]]} /></div>
+        : <div className={view === 'network' ? 'sub' : 'beside sub'}>
+          <Figure title="Overlap" name={`lists_${view}`} tools={switcher}
+            subtitle={view === 'venn' ? 'Each number counts the taxa in exactly that region. Click it to see them.' : view === 'network' ? 'Lists (squares) linked to their taxa (circles). Shared taxa sit between their lists; the colour shows the group where a taxon is higher.' : 'Jaccard similarity of each pair of lists: shared taxa divided by all their taxa.'}
+            onCsv={() => download('list_combinations.tsv', toTsv(['combination', 'n', 'taxa'], combos.map(([k, t]) => [keyLabel(k), t.length, t.join(';')])))}>
+            {view === 'venn' && <Venn sel={sel} combos={combos} onPick={(key) => setClicked({ key })} />}
+            {view === 'jaccard' && <Jaccard sel={sel} />}
+            {view === 'network' && <ListNetwork ctx={ctx} sel={sel} />}
+          </Figure>
+          {operations}
+        </div>}
       </div>
 
       <div className="card"><Membership ctx={ctx} sel={sel} all={all} /></div>
     </>
-  );
-}
-
-const BARS = 30; // the UpSet chart draws at most this many
-
-function UpSetChart({ sel, combos, onPick }: { sel: Ticked[]; combos: [string, string[]][]; onPick: (k: string) => void }) {
-  const narrow = useNarrow();
-  const shown = combos.slice(0, BARS);
-  const rowH = 24, barH = 160, sizeW = narrow ? 24 : 50, m = { l: narrow ? 132 : 190, t: 18 };
-  const colW = Math.max(narrow ? 13 : 18, Math.min(56, (narrow ? PHONE_W - m.l - 20 : 430) / Math.max(1, shown.length)));
-  const W = m.l + shown.length * colW + 20;
-  const H = m.t + barH + 14 + sel.length * rowH + 10;
-  const maxC = Math.max(1, ...shown.map((c) => c[1].length));
-  const maxS = Math.max(1, ...sel.map((l) => l.taxa.length));
-  const y = lin(0, maxC, m.t + barH, m.t);
-  const dotY = (k: number) => m.t + barH + 14 + k * rowH + rowH / 2;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="UpSet plot of lists" className={W < (narrow ? PHONE_W + 1 : 420) ? 'small-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
-      {niceTicks(0, maxC, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - 10} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
-      {sel.map((_, k) => k % 2 === 0 && <rect key={k} x={m.l} y={dotY(k) - rowH / 2} width={W - m.l - 10} height={rowH} fill="var(--panel-2)" />)}
-      {shown.map(([key, taxa], c) => {
-        const cx = m.l + c * colW + colW / 2;
-        const on = sel.map((_, k) => key[k] === '1');
-        const ks = on.map((o, k) => (o ? k : -1)).filter((k) => k >= 0);
-        return (
-          <g key={key} style={{ cursor: 'pointer' }} onClick={() => onPick(key)}
-            onMouseMove={(e) => showTip(e, `<b>${taxa.length}</b> taxa in ${sel.filter((_, k) => on[k]).map((l) => esc(l.name)).join(' ∩ ')} only<br>${taxa.slice(0, 10).map(esc).join(', ')}${taxa.length > 10 ? '…' : ''}`)} onMouseLeave={hideTip}>
-            <rect x={cx - colW * 0.36} width={colW * 0.72} y={y(taxa.length)} height={y(0) - y(taxa.length)} rx={2} fill={ks.length === 1 ? sel[ks[0]].color : 'var(--muted)'} />
-            <text x={cx} y={y(taxa.length) - 3} textAnchor="middle" fontSize={12}>{taxa.length}</text>
-            {sel.map((_, k) => <circle key={k} cx={cx} cy={dotY(k)} r={5.5} fill={on[k] ? 'var(--ink)' : 'var(--line-strong)'} />)}
-            {ks.length > 1 && <line x1={cx} x2={cx} y1={dotY(ks[0])} y2={dotY(ks[ks.length - 1])} stroke="var(--ink)" strokeWidth={2} />}
-          </g>
-        );
-      })}
-      {sel.map((l, k) => {
-        const w = (l.taxa.length / maxS) * sizeW;
-        return (
-          <g key={l.id}>
-            <rect x={m.l - 8 - w} y={dotY(k) - 6} width={w} height={12} fill={l.color} opacity={0.8} />
-            <text x={m.l - 14 - sizeW} y={dotY(k) + 4} textAnchor="end" fontSize={12}>{trunc(l.name, narrow ? 14 : 17)}</text>
-          </g>
-        );
-      })}
-    </svg>
   );
 }
 
@@ -350,7 +316,7 @@ function ListNetwork({ ctx, sel }: { ctx: Ctx; sel: Ticked[] }) {
     const edges: VEdge[] = sel.flatMap((l) => l.taxa.map((t) => ({ source: `list:${l.id}`, target: t, color: l.color, width: 1 })));
     return { nodes, edges };
   }, [sel, da, ctx.palette, ctx.methods.length, ctx.contrast.title, st.alpha]);
-  const [layout, setLayout] = useState<Layout>('force');
+  const [layout, setLayout] = useKept<Layout>('lists layout', 'force', isLayout);
   // Arena3D: lists in one layer, taxa in another; NORMA: one annotation group per list
   const lab = useMemo(() => ({
     edges: sel.flatMap((l) => l.taxa.map((t) => ({ source: l.name, target: t, weight: 1, sourceLayer: 'Lists', targetLayer: 'Taxa' }))),

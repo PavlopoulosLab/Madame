@@ -49,25 +49,26 @@ best K by Laplace: 4 vs dmn 4
 
 BIC and AIC are identical. The Laplace values agree within 0.03, the size of BFGS's gradient tolerance. With the same seed, the community assignments are identical (adjusted Rand index 1). Both choose four community types, the number Holmes et al. (2012) report for these data.
 
-## FEAST source tracking (`app/src/lib/methods/feast.ts`)
+## Source tracking (`app/src/lib/methods/sourceTracking.ts`)
 
-This is a port of the FEAST R package:
-- `FEAST_rarefy` to the minimum coverage;
-- `unknown_initialize_1`;
-- `do_EM` with source-profile updates and convergence on α₁ ≤ 1e-6.
+Since January 2027 MADAME has its own version of the FEAST model. It was written from the article and its supplement (Shenhav et al. 2019), without the source code of the R package. The article does not say how the unknown source starts, so MADAME has its own rule: the unknown source may hold only taxa that no source has, or that the sink has clearly more of (2.5 standard errors) than the sources explain. Nothing is random, so a result can be repeated exactly.
 
-FEAST's random steps (rarefaction, Poisson draws, initial α) use a seeded generator, so results cannot be bit-identical to R. The test uses 10 sinks mixed from known proportions of 4 Twins samples plus an unseen fifth sample:
+Test with 10 sinks mixed from known shares of 4 Twins samples and an unseen fifth sample (`sources_check.out`):
 
-```
-r(MADAME, truth) 0.867, MAE 0.058; r(FEAST R, truth) 0.846, MAE 0.064; r(MADAME, FEAST R) 0.939, MAE 0.044
-```
+| | r with the truth | mean absolute error |
+|---|---|---|
+| MADAME | 0.913 | 0.050 |
+| FEAST R package | 0.846 | 0.064 |
 
-MADAME recovers the true proportions at least as well as the R package, and the two agree closely.
+MADAME and the package agree with r = 0.948. MADAME is closer to the truth in 6 of 10 sinks. **This is no proof that it is better**: most of the gain comes from one sink (without it 0.915 and 0.900), and the difference is not significant (P = 0.22).
+
+The unknown share is a cautious estimate. In this test its mean is 0.046 and the truth is 0.169. In simulations with sources that are clearly different it is right (0.49 for a true 0.50), with real gut samples it is too low (0.36), and with very similar sources much too low (0.17).
 
 ## Reproduce
 
 ```
-Rscript reference.R                    # vegan, DirichletMultinomial, FEAST
+Rscript reference.R                    # vegan, DirichletMultinomial, FEAST (saved output)
 ../pyenv/bin/python gemelli_ref.py     # gemelli (pip install gemelli into ../pyenv; iow needs --no-build-isolation)
 npx --prefix ../../app esbuild compare.ts --bundle --platform=node --format=esm --outfile=../build/ord_compare.mjs && node ../build/ord_compare.mjs
+npx --prefix ../../app esbuild sources_check.ts --bundle --platform=node --format=esm --outfile=../build/sources_check.mjs && node ../build/sources_check.mjs > sources_check.out
 ```

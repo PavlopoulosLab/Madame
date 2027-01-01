@@ -1,8 +1,9 @@
 // Virome view: vOTU quality (CheckV), ICTV taxonomy (geNomad), predicted hosts (iPHoP), lifestyles (BACPHLIP / PhaTYP),
 // virus–host coupling against a bacterial table, and a virus–host network for Arena3D / NORMA.
-import { useMemo, useState } from 'react';
+import { openTutorial } from '../data/tutorials';
+import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
-import { viromeExample } from '../../data/virome';
+import { useKept } from '../../app/kept';
 import { QUALITY_ORDER, hostLevelDataset, hostsOf, temperateFraction, type CheckVQuality } from '../../lib/core/virome';
 import HostRange from './HostRange';
 import Proviruses, { hasProviruses } from './Proviruses';
@@ -11,12 +12,12 @@ import { download, toTsv } from '../../lib/io/export';
 import { corTest } from '../../lib/methods/integration';
 import { hitDirection } from '../../lib/methods/da';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
-import { Hint, About, Empty, Field, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Field, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow, shade } from '../../ui';
 import { useFocusResults } from '../integrate/AddFiles';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
-import type { Layout } from '../network/layouts';
+import { isLayout, type Layout } from '../network/layouts';
 import { levelName } from '../explore/names';
 
 const QCOL: Record<CheckVQuality, string> = { Complete: '#0F766E', 'High-quality': '#14B8A6', 'Medium-quality': '#F59E0B', 'Low-quality': '#FB7185', 'Not-determined': '#CBD5E1' };
@@ -29,7 +30,7 @@ export default function Virome({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>This table holds hosts, not viruses</h2>
         <Empty text="Viral abundance is summed by predicted host, so every view (composition, differential abundance, networks, prediction) now works on hosts. Go back to the vOTUs for viral quality, lifestyles and coupling.">
-          <button className="btn primary" onClick={() => { ctx.loadDataset(dsAll.hostOf!); }}>Back to the vOTU table</button>
+          <button className="btn primary" onClick={() => void ctx.requestWorkspace({ name: dsAll.hostOf!.name, derived: true, get: () => ({ dataset: dsAll.hostOf! }) })}>Back to the vOTU table</button>
         </Empty>
       </div>
     );
@@ -41,7 +42,7 @@ export default function Virome({ ctx }: { ctx: Ctx }) {
         <p className="lede">See which viruses each sample holds, which bacteria they infect, and whether they lie dormant or kill. You need a vOTU abundance table and the results of the usual viral tools.</p>
         <div className="row">
           <button className="btn primary" onClick={() => ctx.goto('data')}>Upload vOTU table and annotations</button>
-          <button className="btn" onClick={() => ctx.loadDataset(viromeExample())}>Load the IBD virome example</button>
+          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('virome', 'virome'))}>Load the IBD virome example</button>
         </div>
         <About title="Formats and methods">
           <p>Viral OTUs (vOTUs) can come from metagenomes or VLP viromes. Load the vOTU abundance table (CoverM output, or any table with contigs as rows) on the Load data page, together with the annotation:</p>
@@ -134,7 +135,7 @@ function HostComposition({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { ds, dsAll, levels, groups, proc } = ctx;
   const vir = dsAll.virome ?? {};
-  const [rank, setRank] = useState<'5' | '1'>('5');
+  const [rank, setRank] = useKept<'5' | '1'>('virome host rank', '5', (v) => v === '5' || v === '1');
   const r = +rank;
   const sIdx = useMemo(() => proc.samples.map((s) => ds.samples.indexOf(s)), [proc, ds]);
   const series = useMemo(() => {
@@ -149,7 +150,7 @@ function HostComposition({ ctx }: { ctx: Ctx }) {
     const ranked = [...by.entries()].filter(([k]) => k !== 'No host predicted').sort((a, b) => b[1].reduce((x, y) => x + y, 0) - a[1].reduce((x, y) => x + y, 0));
     const top = ranked.slice(0, 10), rest = ranked.slice(10);
     return [
-      ...top.map(([k, v], i) => ({ name: k, v, color: TAXON_COLORS[i % TAXON_COLORS.length] })),
+      ...top.map(([k, v], i) => ({ name: k, v, color: shade(TAXON_COLORS, i) })),
       ...(rest.length ? [{ name: `Other hosts (${rest.length})`, v: sIdx.map((_, t) => rest.reduce((s, [, x]) => s + x[t], 0)), color: OTHER_COLOR }] : []),
       ...(by.has('No host predicted') ? [{ name: 'No host predicted', v: by.get('No host predicted')!, color: 'var(--line)' }] : []),
     ];
@@ -164,7 +165,7 @@ function HostComposition({ ctx }: { ctx: Ctx }) {
         subtitle={<>Share of each sample's viral reads that belong to phages of each host {r === 5 ? 'genus' : 'phylum'}{ctx.st.groupField && <>, grouped by {ctx.st.groupField}</>}. To test hosts between groups, open the host-level table: every view then works on hosts.</>}
         tools={<>
           <Seg value={rank} options={[{ value: '5', label: 'Host genus' }, { value: '1', label: 'Host phylum' }]} onChange={setRank} />
-          <button className="btn small" onClick={() => ctx.loadDataset(hostLevelDataset(ctx.dsAll, r))}>Open host-level table</button>
+          <button className="btn small" onClick={() => void ctx.requestWorkspace({ name: 'The table of hosts', derived: true, get: () => ({ dataset: hostLevelDataset(ctx.dsAll, r) }) })}>Open host-level table</button>
         </>}
         onCsv={() => download('virome_by_host.tsv', toTsv(['host', ...proc.samples], series.map((s) => [s.name, ...s.v])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Viral abundance by host" className={W > 1100 ? 'fixed' : ''} width={W > 1100 ? W : undefined} style={{ minWidth: narrow ? W : 900 }}>
@@ -219,7 +220,9 @@ function Coupling({ ctx }: { ctx: Ctx }) {
   const { ds, dsAll, proc } = ctx;
   const vir = dsAll.virome ?? {};
   const layers = dsAll.omics ?? [];
-  const [li, setLi] = useState(0);
+  // name and place: another table can take the place, and two files can have the same name
+  const [own, setOwn] = useKept<(string | number)[]>('virome host table', []);
+  const li = Math.max(0, layers.findIndex((l, k) => l.name === own[0] && (k === own[1] || layers[+own[1]]?.name !== own[0])));
   const res = useMemo(() => {
     // pick the layer whose features best match the predicted host genera
     const hostGenera = new Set(ds.features.map((f) => vir[f]?.host?.[5]).filter((x): x is string => !!x));
@@ -229,13 +232,17 @@ function Coupling({ ctx }: { ctx: Ctx }) {
     const sPos = new Map(layer.samples.map((s, j) => [s, j]));
     const shared = proc.samples.map((s) => ({ d: ds.samples.indexOf(s), l: sPos.get(s) })).filter((x): x is { d: number; l: number } => x.l !== undefined && x.d >= 0);
     const tot = shared.map(({ d }) => ds.counts.reduce((s, r) => s + r[d], 0) || 1);
+    // the host table may be in read counts: both sides are compared as shares of their sample, or its sequencing depth
+    // would weaken the correlation. Values that are already transformed (negative, empty samples) are used as they are.
+    const hTot = shared.map(({ l }) => layer.values.reduce((s, r) => s + (Number.isFinite(r[l]) ? r[l] : 0), 0));
+    const hostShares = layer.values.every((r) => r.every((v) => !(v < 0))) && hTot.every((t) => t > 0);
     const rows: { votu: string; host: string; rho: number; p: number; q: number; n: number }[] = [];
     ds.features.forEach((f, i) => {
       const g = vir[f]?.host?.[5];
       const hk = g ? layer.features.indexOf(g) : -1;
       if (hk < 0) return;
       const v = shared.map(({ d }, t) => ds.counts[i][d] / tot[t]);
-      const h = shared.map(({ l }) => layer.values[hk][l]);
+      const h = shared.map(({ l }, t) => (hostShares ? layer.values[hk][l] / hTot[t] : layer.values[hk][l]));
       const c = corTest(v, h, 'spearman');
       if (Number.isFinite(c.r)) rows.push({ votu: f, host: g!, rho: c.r, p: c.p, q: 1, n: c.n });
     });
@@ -244,7 +251,7 @@ function Coupling({ ctx }: { ctx: Ctx }) {
     const byHost = new Map<string, number[]>();
     rows.forEach((r) => byHost.set(r.host, [...(byHost.get(r.host) ?? []), r.rho]));
     const hosts = [...byHost.entries()].map(([h, v]) => ({ host: h, n: v.length, med: quantile(v, 0.5), sig: rows.filter((r) => r.host === h && r.q < 0.05 && r.rho > 0).length })).sort((a, b) => b.n - a.n);
-    return { layer, used, fits: scored.filter((s) => s.hits).map((s) => s.k), rows: rows.sort((a, b) => a.p - b.p), hosts, shared: shared.length };
+    return { layer, used, fits: scored.filter((s) => s.hits).map((s) => s.k), rows: rows.sort((a, b) => a.p - b.p), hosts, shared: shared.length, hostShares };
   }, [ds, vir, layers, li, proc]);
   if (!layers.length) return (
     <div className="card"><h2>Virus–host coupling</h2><Empty text="Does each phage rise and fall with its predicted host? Add the bacterial profile of the same samples (genus table, any units) to find out."><button className="btn" onClick={() => ctx.goto('integration')}>Add the bacterial table</button></Empty></div>
@@ -255,8 +262,8 @@ function Coupling({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Virus–host coupling" name="virus_host_coupling"
-        subtitle={<>Spearman correlation across {res.shared} samples between each vOTU (dot) and its predicted host genus in “{res.layer.name}”; the bar is the median per host. {res.rows.filter((r) => r.q < 0.05 && r.rho > 0).length} of {res.rows.length} pairs are significantly positive (FDR &lt; 0.05).</>}
-        tools={layers.length > 1 ? <select className="input" aria-label="Second table" value={res.used} onChange={(e) => setLi(+e.target.value)}>{layers.map((l, k) => <option key={k} value={k} disabled={!res.fits.includes(k)}>{l.name}</option>)}</select> : undefined}
+        subtitle={<>Spearman correlation across {res.shared} samples between each vOTU (dot) and its predicted host genus in “{res.layer.name}”, both as shares of their sample{res.hostShares ? '' : ' (the host values are used as they are: they are not all positive)'}; the bar is the median per host. {res.rows.filter((r) => r.q < 0.05 && r.rho > 0).length} of {res.rows.length} pairs are significantly positive (FDR &lt; 0.05).</>}
+        tools={layers.length > 1 ? <select className="input" aria-label="Second table" value={res.used} onChange={(e) => setOwn([layers[+e.target.value].name, +e.target.value])}>{layers.map((l, k) => <option key={k} value={k} disabled={!res.fits.includes(k)}>{l.name}</option>)}</select> : undefined}
         onCsv={() => download('virus_host_coupling.tsv', toTsv(['vOTU', 'host_genus', 'spearman_rho', 'p', 'q', 'n'], res.rows.map((r) => [r.votu, r.host, r.rho, r.p, r.q, r.n])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Virus–host coupling" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
           {[-1, -0.5, 0, 0.5, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={4} y2={H - 16} /><text x={x(t)} y={H - 4} textAnchor="middle">{t}</text></g>)}
@@ -280,15 +287,15 @@ function Coupling({ ctx }: { ctx: Ctx }) {
 function VirusHostNetwork({ ctx }: { ctx: Ctx }) {
   const { ds, dsAll, proc } = ctx;
   const vir = dsAll.virome ?? {};
-  const [layout, setLayout] = useState<Layout>('fcose');
+  const [layout, setLayout] = useKept<Layout>('virome layout', 'fcose', isLayout);
   const net = useMemo(() => {
     const call = new Map(ctx.da?.map((r) => [r.taxon, hitDirection(r, ctx.methods, ctx.st.alpha)]) ?? []);
     const mean = meanShare({ ds, proc });
     const fams = [...new Set(ds.features.map((f) => vir[f]?.taxonomy?.[5] || vir[f]?.taxonomy?.[3] || 'Unclassified'))];
-    const pairs = ds.features.flatMap((f) => hostsOf(vir[f]).filter((h) => h.lineage[5]).map((h) => ({ v: f, h: h.lineage[5], w: (h.confidence ?? 90) / 100 })));
+    const pairs = ds.features.flatMap((f) => hostsOf(vir[f]).filter((h) => h.lineage[5]).map((h) => ({ v: f, h: h.lineage[5], w: (h.confidence ?? 100) / 100 })));
     const hosts = [...new Set(pairs.map((p) => p.h))];
     const nodes: VNode[] = [
-      ...[...new Set(pairs.map((p) => p.v))].map((v) => { const fam = vir[v]?.taxonomy?.[5] || vir[v]?.taxonomy?.[3] || 'Unclassified'; const c = call.get(v); return { id: v, label: v, size: 3 + Math.sqrt(mean.get(v) ?? 0) * 40, group: fam, color: TAXON_COLORS[fams.indexOf(fam) % TAXON_COLORS.length], ring: c && c !== 'ns' ? ctx.groupColor(c === 'up' ? ctx.st.groupB : ctx.st.groupA) : undefined, tip: `<b>${esc(v)}</b><br>${esc(fam)}, ${esc(vir[v]?.lifestyle ?? 'lifestyle unknown')}<br>host ${esc(vir[v]?.host?.[5] ?? '')}` }; }),
+      ...[...new Set(pairs.map((p) => p.v))].map((v) => { const fam = vir[v]?.taxonomy?.[5] || vir[v]?.taxonomy?.[3] || 'Unclassified'; const c = call.get(v); return { id: v, label: v, size: 3 + Math.sqrt(mean.get(v) ?? 0) * 40, group: fam, color: shade(TAXON_COLORS, fams.indexOf(fam)), ring: c && c !== 'ns' ? ctx.groupColor(c === 'up' ? ctx.st.groupB : ctx.st.groupA) : undefined, tip: `<b>${esc(v)}</b><br>${esc(fam)}, ${esc(vir[v]?.lifestyle ?? 'lifestyle unknown')}<br>host ${esc(vir[v]?.host?.[5] ?? '')}` }; }),
       ...hosts.map((h) => ({ id: 'host:' + h, label: h, size: 9, group: 'host', named: true, shape: 'square' as const, color: 'var(--muted)', tip: `<b>${esc(h)}</b><br>${pairs.filter((p) => p.h === h).length} phages` })),
     ];
     const edges: VEdge[] = pairs.map((p) => ({ source: p.v, target: 'host:' + p.h, color: vir[p.v]?.lifestyle === 'temperate' ? '#F59E0B' : '#64748B', width: 0.6 + p.w, dash: vir[p.v]?.lifestyle === 'temperate' }));
@@ -307,9 +314,9 @@ function VirusHostNetwork({ ctx }: { ctx: Ctx }) {
         subtitle={<>vOTUs (circles) linked to their predicted host genus (squares). <Hint label="Colours and lines">Circles are coloured by viral family, sized by abundance and ringed in the colour of the group they are higher in. Amber dashed edges = temperate phages.</Hint></>}
         tools={<LayoutPick value={layout} onChange={setLayout} />}>
         <NetworkView nodes={net.nodes} edges={net.edges} layout={layout} labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('host:') && ctx.toggle(id)} title="Virus–host network" />
-        <div className="legend">{net.fams.slice(0, 12).map((fm, k) => <span key={fm}><i style={{ background: TAXON_COLORS[k % TAXON_COLORS.length] }} />{fm}</span>)}{net.fams.length > 12 && <span>and {net.fams.length - 12} more, named when you point at a circle</span>}</div>
+        <div className="legend">{net.fams.slice(0, 12).map((fm, k) => <span key={fm}><i style={{ background: shade(TAXON_COLORS, k) }} />{fm}</span>)}{net.fams.length > 12 && <span>and {net.fams.length - 12} more, named when you point at a circle</span>}</div>
       </Figure>
-      <LabExports name="madame_virus_host" edges={net.lab.edges} layered groupings={net.lab.groups} note="Arena3D: phages and their bacterial hosts as two layers (weight = host-prediction confidence). NORMA: groups by host or by viral family." />
+      <LabExports name="madame_virus_host" edges={net.lab.edges} layered groupings={net.lab.groups} note="Arena3D: phages and their bacterial hosts as two layers (weight = host-prediction confidence, 1 where the method gives none). NORMA: groups by host or by viral family." />
     </div>
   );
 }

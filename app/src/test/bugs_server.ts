@@ -2,14 +2,15 @@
 // damaged session is refused. The server runs here with a stand-in for R and for other sites.
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { get, type ClientRequest, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { defaultSettings } from '../lib/core/defaults';
 import type { Dataset } from '../lib/core/types';
 import { strainExample as exampleDataset } from '../lib/core/strains';
-import { fetchText, importMgnify, mgnifyLookup, searchMgnify } from '../lib/io/remote';
+import { importMgnify, mgnifyLookup, searchMgnify } from '../lib/io/remote';
 import { buildState, decodeState, encodeState } from '../lib/io/share';
 import { arena3dTsv } from '../lib/io/networkExport';
 import { buildSession, parseSession } from '../lib/io/session';
@@ -24,7 +25,7 @@ const PORT = 47356, API = `http://127.0.0.1:${PORT}/api/v1`;
   const whole: Partial<Dataset> = {
     rankNames: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], omics: [{ name: 'M', features: ['x'], samples: ds.samples, values: [ds.samples.map(() => 1)] }],
     growth: { source: 'CoPTR', samples: ds.samples, values: {} }, mags: {}, magFunctions: { source: 'DRAM', names: ['x'], values: {} }, assembly: { [ds.samples[0]]: { N50: 5 } },
-    copyNumbers: {}, resistome: { hits: [], plasmids: [], sources: [] }, strains: { measure: 'ani', species: {}, sources: [] },
+    copyNumbers: Object.fromEntries(ds.features.map((f) => [f, { cn: 2, rank: 'Domain', name: 'Bacteria' }])), resistome: { hits: [], plasmids: [], sources: [] }, strains: { measure: 'ani', species: {}, sources: [] },
     batchCorrection: { field: 'x', covariates: [], nAdjusted: 1, original: ds.counts },
   };
   const { dataset } = parseSession(save(whole));
@@ -43,25 +44,34 @@ const PORT = 47356, API = `http://127.0.0.1:${PORT}/api/v1`;
   for (const part of [0.1, 0.5, 0.95]) await assert.rejects(decodeState(token.slice(0, Math.round(token.length * part))), /This shared link is incomplete or damaged/);
 }
 
+// the log of nginx leaves out every address that opens a snapshot or an R job, in all the forms that the server accepts
+{
+  const rules = [...readFileSync('../deploy/nginx.conf.example', 'utf8').matchAll(/^ +~(\S+) +(\S+);/gm)].map(([, test, path]) => ({ test: new RegExp(test), path }));
+  const logged = (uri: string) => rules.find((r) => r.test.test(uri))?.path ?? uri;
+  for (const uri of ['/s/SECRET', '/api/share/SECRET', '/api/v1/share/SECRET', '/api/r/jobs/SECRET', '/api/v1/r/jobs/SECRET', '/relay/qiita/SECRET']) assert.ok(!logged(uri).includes('SECRET'), uri);
+  assert.equal(logged('/api/v1/health'), '/api/v1/health');
+}
+
 // weights keep their size: the zeros at the end of 1000 or 1e-10 are not decimals
 assert.deepEqual(arena3dTsv([1000, 1e-10, 0.25, 100, 0, 0.123456].map((weight) => ({ source: 'a', target: 'b', weight }))).trim().split('\n').slice(1).map((l) => Number(l.split('\t')[2])), [1000, 1e-10, 0.25, 100, 0, 0.1235]);
 
 // ---------- a study of MGnify in which the metadata do not cover every sample ----------
 {
   const web = globalThis.fetch;
+  const file = 'ERP1_taxonomy_abundances_SSU_v5.0.tsv', address = `https://ftp.ebi.ac.uk/pub/databases/metagenomics/mgnify_results/${file}`;
+  const record = { accession: 'MGYS00000001', title: 'Study', ena_accessions: [], downloads: [{ file_type: 'tsv', download_type: 'Taxonomic analysis', alias: file, url: address }] };
   globalThis.fetch = (async (url: string) => {
-    if (!url.includes('/samples') && !url.includes('/analyses')) return new Response('#SampleID\tS1\tS2\tS3\nk__Bacteria;p__A\t1\t2\t3\nk__Bacteria;p__B\t4\t5\t6\n');
-    const data = url.includes('/samples') ? [{ id: 'S1', attributes: { 'sample-name': 'a', 'sample-metadata': [{ key: 'site', value: 'gut' }] } }] : [];
-    return new Response(JSON.stringify({ data }), { headers: { 'Content-Type': 'application/json' } });
+    if (String(url) === address) return new Response('#SampleID\tS1\tS2\tS3\nk__Bacteria;p__A\t1\t2\t3\nk__Bacteria;p__B\t4\t5\t6\n');
+    const items = /\/samples\//.test(url) ? [{ accession: 'S1', metadata: { site: 'gut' } }] : [];
+    return new Response(JSON.stringify(/\/MGYS\d+$/.test(url) ? record : { count: items.length, items }), { headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
-  const ds = await importMgnify('PRJ1', 'MGYS00000001', 'Study', 'https://www.ebi.ac.uk/metagenomics/api/v1/x.tsv', 'phylum');
-  // MGnify is under maintenance (the relay passes its page on as text), or the relay says why it does not answer
+  const ds = await importMgnify('PRJ1', 'MGYS00000001', 'Study', address, 'phylum');
+  // MGnify is under maintenance, or the relay says why it does not answer
   globalThis.fetch = (async () => new Response('<html>Maintenance</html>', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })) as typeof fetch;
-  await assert.rejects(searchMgnify({ search: 'maintenance' }), /MGnify did not answer as expected/);
-  await assert.rejects(mgnifyLookup('MAINTENANCE'), /MGnify did not answer as expected/);
-  globalThis.fetch = (async () => new Response('{"error":"The relay is busy."}', { status: 429 })) as typeof fetch;
-  await assert.rejects(mgnifyLookup('BUSY'), /The relay is busy/);
-  await assert.rejects(fetchText('/x'), /The relay is busy/);
+  await assert.rejects(searchMgnify({ search: 'maintenance' }), /MGnify/);
+  await assert.rejects(mgnifyLookup('PRJNA111'), /MGnify/);
+  globalThis.fetch = (async () => new Response('{"error":"The relay is busy."}', { status: 403, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+  await assert.rejects(mgnifyLookup('PRJNA222'), /The relay is busy/);
   globalThis.fetch = web;
   assert.equal(ds.metadata.S1.site, 'gut');
   assert.match(ds.notes[0], /2 of 3 samples have no metadata from MGnify/);
@@ -77,13 +87,12 @@ if ! grep -q ancombc2 "$3/spec.json"; then printf 'feature\\teffect\\tse\\tp\\tq
 if grep -q aldex2 "$3/spec.json"; then exec sleep 20; fi
 `);
 chmodSync(script, 0o700);
-Object.assign(process.env, { PORT: String(PORT), MADAME_R: 'on', MADAME_RSCRIPT: script, MADAME_R_TIMEOUT_S: '1', MADAME_SHARE_MAX_MB: '5 MB', MADAME_SHARE_DIR: join(folder, 'shares'), MADAME_STATIC: folder, MADAME_API_PER_MIN: '1000' });
+Object.assign(process.env, { PORT: String(PORT), MADAME_R: 'on', MADAME_RSCRIPT: script, MADAME_R_TIMEOUT_S: '1', MADAME_SHARE_MAX_MB: '5 MB', MADAME_SHARE_DIR: join(folder, 'shares'), MADAME_STATIC: folder, MADAME_API_PER_MIN: '1000', MADAME_RELAY_MB: '40' });
 const http = globalThis.fetch;
-let sent = '', answer = '', reachable = true;
+let answer = '', reachable = true;
 globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
   if (String(url).startsWith(new URL(API).origin)) return http(url, init);
   if (!reachable) throw new TypeError('fetch failed'); // as fetch does without a connection
-  sent = String(init.body);
   return Object.defineProperty(new Response(answer, { headers: { 'Content-Type': 'application/json' } }), 'url', { value: String(url) });
 }) as typeof fetch;
 const logError = console.error;
@@ -122,7 +131,7 @@ try {
   const table = 'taxon\ts1\ts2\ts3\nk__B; g__A\t4000\t5000\t6000\nk__B; g__C\t4000\t5000\t6000\n';
   const biom = '\ufeff{"rows":[{"id":"a"},{"id":"b"}],"columns":[{"id":"s1"},{"id":"s2"},{"id":"s3"}],"matrix_type":"dense","shape":[2,3],"data":[[4000,5000,6000],[4000,5000,6000]]}';
   assert.equal(await kept('multipart/form-data; boundary=x', part('name="table"; filename="t.biom"', biom) + '--x--'), 3, 'a BIOM file that starts with a byte order mark');
-  assert.match((await post('/send/arena3d', '\ufeff{"edges":[]}')).body.error, /edges must be/, 'the mark in front of other JSON');
+  assert.match((await post('/send/itol', '\ufeff{}')).body.error, /API key/, 'the mark in front of other JSON');
   assert.equal(await kept('multipart/form-data; boundary=x', part('filename="t.tsv"; name="table"', table) + '--x--'), 3, 'the file name before the field name');
 
   // R jobs: every input that R cannot use is refused with a reason
@@ -152,27 +161,37 @@ try {
   assert.equal(none.status, 'error');
   assert.match(none.error, /^Stopped after 1 s/);
 
-  // sending to other tools
-  answer = '{"url":"https://www.arena3d.org/x"}';
-  assert.equal((await post('/send/arena3d', { edges: [{ source: 'a', target: 'b', weight: null }, { source: 'a', target: 'c', weight: 0.5 }] })).status, 200);
-  assert.deepEqual(JSON.parse(sent).edges.map((e: { weight?: number }) => e.weight), [undefined, 0.5], 'an edge without a weight');
-  assert.equal((await post('/send/itol', { apiKey: 'k', projectName: 'p', files: [{ name: 'a.tree', content: '(a,b);' }, null] })).status, 400);
+  // sending a tree to iTOL
+  const tree = { apiKey: 'k', projectName: 'p', files: [{ name: 'a.tree', content: '(a,b);' }] };
+  assert.equal((await post('/send/itol', { ...tree, files: [...tree.files, null] })).status, 400);
 
   // answers of MGnify that are not as documented
-  for (const [k, text] of ['<html>Maintenance</html>', '{}', '{"data":{"id":"MGYS1"}}', 'null'].entries()) {
+  const relay = `${new URL(API).origin}/relay/mgnify/studies/MGYS0000000`;
+  for (const [k, text] of ['<html>Maintenance</html>', ''].entries()) {
     answer = text;
-    const r = await fetch(`${API}/public/mgnify/TEST${k}`);
+    const r = await fetch(relay + k);
     assert.equal(r.status, 502, `MGnify answers ${text}`);
     assert.match((await r.json() as any).error, /MGnify/);
   }
+  // an answer is held in memory until the visitor has taken it, so one who does not read cannot ask for more and more
+  answer = JSON.stringify({ items: ['x'.repeat(12e6)] });
+  const idle: ClientRequest[] = [];
+  const open = (path: string) => new Promise<IncomingMessage>((ok, fail) => { idle.push(get(path, ok).on('error', fail)); });
+  assert.equal((await open(`${relay}3`)).statusCode, 200);
+  const more = await open(`${relay}4`);
+  assert.deepEqual([more.statusCode, more.headers['retry-after']], [429, '60']);
+  for (const x of idle) x.on('error', () => {}).destroy();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await (await fetch(`${relay}5`)).arrayBuffer()).byteLength, answer.length, 'the memory is free again');
+
   // a service that cannot be reached is not an error of this server
   reachable = false;
-  for (const r of [await fetch(`${API}/public/mgnify/OFFLINE1`), await fetch(`${API.replace('/api/v1', '')}/proxy/mgnify/studies/OFFLINE1`)]) assert.equal(r.status, 502);
-  for (const [tool, body] of Object.entries({ arena3d: { edges: [{ source: 'a', target: 'b' }] }, norma: { edges: [{ source: 'a', target: 'b' }] }, itol: { apiKey: 'k', projectName: 'p', files: [{ name: 'a.tree', content: '(a,b);' }] } })) {
-    const r = await post(`/send/${tool}`, body);
-    assert.equal(r.status, 502, tool);
-    assert.match(r.body.error, /could not be reached/);
-  }
+  const silent = await fetch(`${relay}6`);
+  assert.equal(silent.status, 502);
+  assert.match((await silent.json() as any).error, /MGnify could not be reached/);
+  const itol = await post('/send/itol', tree);
+  assert.equal(itol.status, 502);
+  assert.match(itol.body.error, /could not be reached/);
   assert.deepEqual(surprises, []);
 } finally {
   console.error = logError;

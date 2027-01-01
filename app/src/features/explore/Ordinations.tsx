@@ -1,9 +1,10 @@
 // Paper-standard ordinations: robust Aitchison PCA biplot (gemelli RPCA) and distance-based RDA (vegan::dbrda)
 // with metadata arrows. Both run in a worker.
-import { useState, type MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import { encodeCovariates } from '../../lib/methods/batch';
+import { absentAmong } from '../../lib/core/design';
+import { covariateColumns } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
 import type { Distance } from '../../lib/stats/diversity';
 import { About, AllNone, Empty, Figure, Pending, RowButton, TaskProgress, esc, hideTip, lin, placeLabels, showTip, trunc, PHONE_W, useFigureStyle, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, useTurn, type Cover, type Dims } from '../../ui';
@@ -18,7 +19,8 @@ interface Arrow { label: string; x: number; y: number; z?: number; color: string
 
 /** `zl` names a third axis; without it there is no 3D view */
 function Scatter({ ctx, name, pts, arrows, xl, yl, zl }: { ctx: Ctx; name: string; pts: number[][]; arrows: Arrow[]; xl: string; yl: string; zl?: string }) {
-  const [dims, setDims] = useState<Dims>('2d'), [cover, setCover] = useState<Cover>('none'), turn = useTurn();
+  const [dims, setDims] = useKept<Dims>(`view ${name} dims`, '2d', (v) => ['2d', '3d'].includes(v)), turn = useTurn();
+  const [cover, setCover] = useKept<Cover>(`view ${name} cover`, 'none', (v) => ['hulls', 'fog', 'none'].includes(v));
   const narrow = useNarrow(), { points } = useFigureStyle(name).style;
   const W = narrow ? PHONE_W : 660, H = narrow ? 320 : 460, m = { l: 40, r: 16, t: 14, b: 36 };
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -86,7 +88,7 @@ export function RpcaCard({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card" data-closed>
       <Figure title="Robust Aitchison PCA (RPCA biplot)" name="rpca_biplot"
-        subtitle={<>Samples close together have similar communities; the arrows are the {ARROWS} taxa that separate them most.{r && <> The two axes explain {(r.explained[0] * 100).toFixed(1)}% and {(r.explained[1] * 100).toFixed(1)}% of the variation.</>}</>}
+        subtitle={<>Samples close together have similar communities; the arrows are the {top.length || ARROWS} taxa that separate them most{r && ', and the table has their loadings'}.{r && <> The two axes explain {(r.explained[0] * 100).toFixed(1)}% and {(r.explained[1] * 100).toFixed(1)}% of the variation.</>}</>}
         onCsv={r ? () => download('rpca.tsv', toTsv(['sample', 'group', 'PC1', 'PC2', 'PC3'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), ...r.samples[j]]))) : undefined}>
         {!enough ? <Empty text="This needs at least four samples and four taxa." /> : !r ? (task.error ? <div className="note">{task.error}</div> : <TaskProgress label="Robust Aitchison PCA (OptSpace)" progress={task.progress} />) : (
           <div className="split">
@@ -95,11 +97,11 @@ export function RpcaCard({ ctx }: { ctx: Ctx }) {
                 arrows={top.map((t) => ({ label: proc.taxa[t.i], x: t.f[0], y: t.f[1], z: t.f[2], color: 'var(--ink)' }))} />
               <GroupLegend ctx={ctx} marks />
             </div>
-            <table className="data">
-              <thead><tr><th>Taxon</th><th>PC1 loading</th><th>PC2 loading</th></tr></thead>
+            <div className="scroll"><table className="data">
+              <thead><tr><th>Taxon</th><th>PC1</th><th>PC2</th></tr></thead>
               <tbody>{top.map((t) => { const name = proc.taxa[t.i]; return (
                 <tr key={name} className={ctx.selected.has(name) ? 'sel' : ''}><td><RowButton pressed={ctx.selected.has(name)} title={name} onClick={() => ctx.toggle(name)}>{trunc(name, 40)}</RowButton></td><td>{t.f[0].toFixed(3)}</td><td>{t.f[1].toFixed(3)}</td></tr>); })}</tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </Figure>
@@ -112,22 +114,25 @@ export function RpcaCard({ ctx }: { ctx: Ctx }) {
 
 export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
-  const [dist, setDist] = useKept<Distance>('constrained distance', ctx.st.distance ?? 'Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('constrained distance', ctx.st.distance ?? 'Bray–Curtis', (v) => ctx.div.distances.includes(v));
   const matrix = useMatrix(ctx.div, dist);
   const candidates = ds.metaFields.filter((f) => { const v = new Set(proc.samples.map((s) => ds.metadata[s]?.[f]).filter((x) => !isMissing(x))); return v.size > 1 && v.size < proc.samples.length * 0.8; });
-  const [fields, setFields] = useState<string[]>(() => [ctx.st.groupField, ...candidates.filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 2));
+  // null = not chosen: the grouping field and the first other candidate, as when none of the chosen ones is in the data
+  const [own, setFields] = useKept<string[] | null>('constrained variables', null, (v) => v === null || Array.isArray(v));
+  const known = own && [...new Set(own)].filter((f) => ds.metaFields.includes(f));
+  const fields = known && (known.length || !own!.length) ? known : [ctx.st.groupField, ...candidates.filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 2);
   // the first eight, and always the grouping field and the variables in use
   const listed = new Set([...candidates.slice(0, 8), ctx.st.groupField, ...fields]), offered = ds.metaFields.filter((f) => listed.has(f));
   const prep = (() => {
-    const keep = proc.samples.map((s, j) => j).filter((j) => fields.every((f) => !isMissing(ds.metadata[proc.samples[j]]?.[f])));
-    try { return { keep, X: fields.length ? encodeCovariates(keep.map((j) => proc.samples[j]), ds.metadata, fields) : [], names: fields }; } catch (e) { return { keep, X: [], names: fields, error: (e as Error).message }; }
+    const values = fields.map((f) => proc.samples.map((s) => ds.metadata[s]?.[f] ?? '')), absent = fields.map((f, k) => absentAmong(f, values[k]));
+    const keep = proc.samples.map((s, j) => j).filter((j) => values.every((v, k) => !absent[k](v[j])));
+    try { return { keep, X: covariateColumns(keep.map((j) => proc.samples[j]), ds.metadata, fields) }; } catch (e) { return { keep, X: [], error: (e as Error).message }; }
   })();
-  const colNames = (() => { const out: string[] = []; for (const f of fields) { const v = prep.keep.map((j) => ds.metadata[proc.samples[j]][f]); if (v.every((x) => !isNaN(Number(x)))) out.push(f); else [...new Set(v)].sort().slice(1).forEach((l) => out.push(`${f}: ${l}`)); } return out; })();
   const task = useTask('dbrda', () => {
     if (!prep.X.length || prep.keep.length < 5) return null;
     const D = matrix.data;
     if (!D) return null;
-    return { D: prep.keep.map((a) => prep.keep.map((b) => D[a][b])), X: prep.keep.map((_, k) => prep.X.map((c) => c[k])), perms: 999 };
+    return { D: prep.keep.map((a) => prep.keep.map((b) => D[a][b])), X: prep.keep.map((_, k) => prep.X.map((c) => c.values[k])), perms: 999 };
   }, JSON.stringify([idOf(matrix.data), dist, fields, idOf(proc)]), { cache: true });
   if (!matrix.data) return <div className="card" data-closed><MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} title="Distance-based RDA (constrained ordination)" /></div>;
   const problem = 'error' in prep && prep.error;
@@ -144,9 +149,9 @@ export function DbrdaCard({ ctx }: { ctx: Ctx }) {
               : !r ? (prep.keep.length < 5 ? <Empty text="At least five samples need a value for every chosen variable." /> : <Pending task={task} label="db-RDA and permutation test" />)
               : undefinedTest ? <Empty text="This cannot be computed: the samples all have the same profile, or there are too few samples for these variables." /> : <>
                 <Scatter ctx={{ ...ctx, sampleGroup: (k: number) => ctx.sampleGroup(prep.keep[k]), proc: { ...ctx.proc, samples: prep.keep.map((j) => proc.samples[j]) } }}
-                  name={`dbrda_${dist}`} pts={r.sites.map((s) => [s[0] ?? 0, s[1] ?? 0, s[2] ?? 0])}
+                  key={dist} name={`dbrda_${dist}`} pts={r.sites.map((s) => [s[0] ?? 0, s[1] ?? 0, s[2] ?? 0])}
                   xl={`dbRDA1 (${((r.eigCon[0] / r.total) * 100).toFixed(1)}%)`} yl={r.eigCon.length > 1 ? `dbRDA2 (${((r.eigCon[1] / r.total) * 100).toFixed(1)}%)` : 'dbRDA2'} zl={r.eigCon.length > 2 ? `dbRDA3 (${((r.eigCon[2] / r.total) * 100).toFixed(1)}%)` : undefined}
-                  arrows={r.arrows.map((a, c) => ({ label: colNames[c] ?? `c${c}`, x: a[0] ?? 0, y: a[1] ?? 0, z: a[2] ?? 0, color: 'var(--ink)' }))} />
+                  arrows={r.arrows.map((a, c) => ({ label: prep.X[c]?.label ?? `c${c}`, x: a[0] ?? 0, y: a[1] ?? 0, z: a[2] ?? 0, color: 'var(--ink)' }))} />
                 <GroupLegend ctx={ctx} marks />
               </>}
           </div>

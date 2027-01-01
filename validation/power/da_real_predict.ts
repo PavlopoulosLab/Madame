@@ -1,9 +1,11 @@
 // Step 3: predictions from real pilots (controls only, split into two arbitrary halves), for da_real_reference.R.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { bhLevel, bhLevels, changedSpread, daPower, pooledSD, qnorm } from '../../app/src/lib/methods/power';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { bhLevel, bhLevels, changedSpread, daPower, pooledSD } from '../../app/src/lib/methods/power';
+import { qnorm } from './qnorm';
 import { median, normCdf } from '../../app/src/lib/stats/stats';
 import { groupsOf, processDataset } from '../../app/src/lib/core/process';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
+import { example } from '../../app/src/test/examples';
 mkdirSync('work', { recursive: true });
 const smallest = (t: number[][]) => t.reduce((m, r) => r.reduce((a, v) => (v > 0 && v < a ? v : a), m), Infinity);
 /** changedSpread as the page calls it */
@@ -16,7 +18,7 @@ for (const [pool, id, rank, field, level, sizes] of [
   ['Smokers, counts, genera', 'smokers', 'Genus', '', '', [15, 34]],
   ['Twins, counts, genera', 'twins', 'Genus', '', '', [20, 50, 100]],
 ] as const) {
-  const ds = JSON.parse(readFileSync(`../../app/public/examples/${id}.json`, 'utf8'));
+  const ds = example(id);
   const keep = ds.samples.flatMap((s: string, j: number) => (!field || ds.metadata[s][field] === level ? [j] : []));
   ds.samples = keep.map((j: number) => ds.samples[j]); ds.counts = ds.counts.map((r: number[]) => keep.map((j: number) => r[j]));
   const p = processDataset(ds, { ...defaultSettings(ds), rank });
@@ -35,7 +37,7 @@ writeFileSync('work/real_predictions.tsv', rows.map((r) => r.join('\t')).join('\
 const NS = [3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300];
 const head = ['example\tfold_change\tbefore\tafter'];
 for (const id of ['crc_zeller', 'crc_multistudy', 'smokers', 'dietswap', 'twins']) {
-  const ds = JSON.parse(readFileSync(`../../app/public/examples/${id}.json`, 'utf8')), st = defaultSettings(ds), p = processDataset(ds, st);
+  const ds = example(id), st = defaultSettings(ds), p = processDataset(ds, st);
   const g = groupsOf(ds, p.samples, st.groupField), a = g.get(st.groupA)!, b = g.get(st.groupB)!;
   const sd = pooledSD(p.clr, a, b);
   for (const fc of [2, 4]) {

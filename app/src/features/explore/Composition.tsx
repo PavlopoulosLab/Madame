@@ -1,19 +1,20 @@
 import { MEASURES, asMeasured, measureOf } from '../../lib/core/types';
-import { useMemo, useState } from 'react';
-import { useKept } from '../../app/kept';
+import { useMemo } from 'react';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
 import { mean } from '../../lib/stats/stats';
 import { levelName } from './names';
-import { rowsName } from '../compare/wording';
+import { hitDirection } from '../../lib/methods/da';
+import { hitWord, rowsName, rowsNoun } from '../compare/wording';
 import NoGroups from '../compare/NoGroups';
 import { CompositionScale } from './CompositionScale';
-import { GroupLegend, PAGE_W, tooWide, widest } from './chart';
+import { GroupLegend, PAGE_W, overhang, tooWide, widest } from './chart';
 import { useTask, idOf } from '../../workers/useTask';
 import Hierarchy from './Hierarchy';
 import { dendrogramPaths, taxonomyTree } from '../../lib/stats/cluster';
-import { Empty, Figure, OTHER_COLOR, Seg, TAXON_COLORS, diverging, esc, fmtPct, hideTip, sequential, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Empty, Figure, OTHER_COLOR, Seg, TAXON_COLORS, diverging, esc, fmtPct, hideTip, sequential, shade, shortNames, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 
 export default function Composition({ ctx }: { ctx: Ctx }) {
   return (
@@ -47,9 +48,9 @@ function sampleOrder(ctx: Ctx, key: number[]) {
 function StackedBars({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, levels, selected } = ctx;
-  const [mode, setMode] = useKept<'samples' | 'groups'>('composition mode', 'samples');
+  const [mode, setMode] = useKept<'samples' | 'groups'>('composition mode', 'samples', oneOf('samples', 'groups'));
   const top = useTop(ctx);
-  const color = (k: number) => TAXON_COLORS[(k + levels.length) % TAXON_COLORS.length]; // the first colours are those of the groups in this figure
+  const color = (k: number) => shade(TAXON_COLORS, k + levels.length); // the first colours are those of the groups in this figure
   const order = useMemo(() => sampleOrder(ctx, top.slice(0, 1)), [ctx.groups, levels, top, proc]);
 
   // Signed CLR values cannot be stacked. Keep bars compositional in CLR mode.
@@ -63,15 +64,15 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
     ? order.map((j) => ({ label: proc.samples[j], id: proc.samples[j], group: ctx.sampleGroup(j), vals: top.map((i) => src[i][j]), total: colTot[j] }))
     : levels.map((l) => { const idx = ctx.groups.get(l) ?? []; return { label: `${levelName(l)} (n = ${idx.length})`, id: `${l} (n=${idx.length})`, group: l, vals: top.map((i) => mean(idx.map((j) => src[i][j]))), total: mean(idx.map((j) => colTot[j])) }; });
   const ymax = relative ? 1 : columns.reduce((max, c) => Math.max(max, c.total), 1e-300) * 1.02;
-  const unit = ctx.st.absolute?.unit || 'absolute';
+  const unit = ctx.st.absolute?.unit;
   const measured = scale === 'none' && asMeasured(ctx.ds); // values that are not reads
-  const label = relative ? 'Relative abundance' : abs ? 'Absolute abundance (' + unit + ')' :
+  const label = relative ? 'Relative abundance' : abs ? 'Absolute abundance' + (unit ? ` (${unit})` : '') :
     scale === 'rarefy' ? 'Rarefied counts' : measured ? `${MEASURES[measureOf(ctx.ds)].label} as measured` : 'Raw counts';
-  const fmtV = (v: number) => relative ? fmtPct(v) : abs ? v.toExponential(2) + ' ' + esc(unit) : v.toLocaleString('en') + (measured ? '' : ' reads');
+  const fmtV = (v: number) => relative ? fmtPct(v) : abs ? v.toExponential(2) + (unit ? ' ' + esc(unit) : '') : v.toLocaleString('en') + (measured ? '' : ' reads');
   const tick = (v: number) => relative ? Math.round(v * 100) + '%' : abs ? v.toExponential(1) : Number(v.toPrecision(3)).toLocaleString('en');
   const perSample = mode === 'samples';
-  const names = columns.map((c) => trunc(c.label, 22));
-  const m = { l: relative ? 44 : 85, r: 6, t: 24, b: perSample ? 18 + widest(names) * 0.87 : 34 };
+  const names = shortNames(columns.map((c) => c.label), 22);
+  const m = { l: Math.ceil(Math.max(relative ? 44 : 85, perSample ? overhang(names, 11) : 0)), r: 6, t: 24, b: perSample ? 18 + widest(names) * 0.87 : 34 };
   // a column is as wide as the page allows, within limits; many samples make the chart wider than the page
   const step = perSample ? Math.max(11, Math.min(48, (PAGE_W - m.l - m.r) / columns.length)) : narrow ? Math.max(80, (PHONE_W - m.l - m.r) / columns.length) : Math.max(150, Math.min(240, (660 - m.l - m.r) / columns.length));
   const gap = perSample ? 2 : 24;
@@ -93,7 +94,7 @@ function StackedBars({ ctx }: { ctx: Ctx }) {
   const csv = () => download(`composition_${rankLabel(ctx.ds, proc)}_${relative ? 'relative' : scale}.tsv`, toTsv(['column (' + label + ')', ...top.map((i) => proc.taxa[i]), 'Other'], columns.map((c) => [c.id, ...c.vals, Math.max(0, c.total - c.vals.reduce((a, b) => a + b, 0))])));
 
   return (
-    <Figure title={`Composition: top ${top.length} ${rowsName(ctx.ds, ctx.proc)}`} name="composition_bars" onCsv={csv}
+    <Figure title={`Composition: top ${top.length} ${rowsName(ctx.ds, ctx.proc, top.length)}`} name="composition_bars" onCsv={csv}
       subtitle={<>{label} {mode === 'samples' ? 'per sample' : 'averaged within groups'}. Ranked by mean relative abundance. {scale === 'clr' && 'CLR values can be negative, so only the heatmap uses CLR.'}</>}
       tools={<>
         <Seg value={mode} options={[{ value: 'samples', label: 'Samples' }, { value: 'groups', label: 'Group means' }]} onChange={setMode} />
@@ -146,20 +147,21 @@ type ColOrder = 'group' | 'cluster';
 
 function Heatmap({ ctx }: { ctx: Ctx }) {
   const { proc, selected, da } = ctx;
-  const [log, setLog] = useState(false);
+  const [log, setLog] = useKept('composition log', false);
   const scale = ctx.st.normalisation === 'relative' && log ? 'log' : ctx.st.normalisation;
   const label = { clr: 'Centred log-ratio (CLR)', log: 'log10(relative abundance + 0.00001)',
     relative: 'Relative abundance (proportion)', none: asMeasured(ctx.ds) ? `${MEASURES[measureOf(ctx.ds)].label} as measured` : 'Raw counts', rarefy: 'Rarefied counts',
-    absolute: 'Absolute abundance (' + (ctx.st.absolute?.unit || 'absolute') + ')' }[scale];
-  const [rows, setRows] = useKept<'top' | 'selected' | 'da'>('composition rows', 'top');
-  const [rowOrder, setRowOrder] = useKept<RowOrder>('composition row order', 'taxonomy');
-  const [colOrder, setColOrder] = useKept<ColOrder>('composition column order', 'group');
+    absolute: 'Absolute abundance' + (ctx.st.absolute?.unit ? ` (${ctx.st.absolute.unit})` : '') }[scale];
+  const [rows, setRows] = useKept<'top' | 'selected' | 'da'>('composition rows', 'top', oneOf('top', 'da', 'selected'));
+  const [rowOrder, setRowOrder] = useKept<RowOrder>('composition row order', 'taxonomy', oneOf('taxonomy', 'cluster', 'abundance'));
+  const [colOrder, setColOrder] = useKept<ColOrder>('composition column order', 'group', oneOf('group', 'cluster'));
   const top = useTop(ctx);
+  const hits = useMemo(() => (da ?? []).filter((r) => hitDirection(r, ctx.methods, ctx.st.alpha) !== 'ns'), [da, ctx.methods, ctx.st.alpha]);
   const baseRows = useMemo(() => {
     if (rows === 'selected') return proc.taxa.map((t, i) => [t, i] as const).filter(([t]) => selected.has(t)).map(([, i]) => i);
-    if (rows === 'da') return !da ? [] : [...da].sort((a, b) => a.rra - b.rra).slice(0, Math.max(ctx.st.topN, 20)).sort((a, b) => b.consensusEffect - a.consensusEffect).map((r) => r.index);
+    if (rows === 'da') return [...hits].sort((a, b) => a.rra - b.rra).slice(0, Math.max(ctx.st.topN, 20)).sort((a, b) => b.consensusEffect - a.consensusEffect).map((r) => r.index);
     return top;
-  }, [rows, selected, da, top, proc]);
+  }, [rows, selected, hits, top, proc]);
   const val = (i: number, j: number) => scale === 'log' ? Math.log10(proc.rel[i][j] + 1e-5) : proc.norm[i][j];
 
   // Keep distance matrices and cubic linkage off the browser's main thread.
@@ -181,7 +183,8 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const ch = 18;
   const treeW = rowTree ? 120 : 0;
   const rowNames = new Map(baseRows.map((i) => [i, trunc(proc.taxa[i], 32)]));
-  const left = 12 + treeW, right = 10 + widest([...rowNames.values()]);
+  const names = shortNames(proc.samples, 22);
+  const left = Math.ceil(Math.max(12 + treeW, widest(names) * 0.5)), right = 10 + widest([...rowNames.values()]);
   const cell = Math.max(8, Math.min(32, (PAGE_W - left - right) / proc.samples.length));
   const colTreeH = colTree ? 70 : 0;
   const rowD = rowTree ? dendrogramPaths(rowTree, ch, treeW - 8, rowOrder === 'cluster') : null;
@@ -198,14 +201,14 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const vmax = Math.max(Math.abs(vmin), Math.abs(vmx), 1e-9);
   const fill = (v: number) => (scale === 'clr' ? diverging(v / vmax) : sequential((v - vmin) / (vmx - vmin || 1)));
 
-  const m = { l: left, t: 26 + colTreeH, r: right, b: 44 + widest(proc.samples.map((s) => trunc(s, 22))) * 0.87 };
-  const W = Math.round(m.l + order.length * cell + m.r);
+  const m = { l: left, t: 26 + colTreeH, r: right, b: 44 + widest(names) * 0.87 };
+  const W = Math.round(m.l + Math.max(order.length * cell + m.r, 270)); // the scale needs 270, also below a few samples
   const H = Math.round(m.t + rowIdx.length * ch + m.b);
   const labelX = m.l + order.length * cell + 6;
 
   return (
     <Figure title="Heatmap" name="heatmap"
-      subtitle={<>{label}, on the scale chosen for the bars. {rowOrder === 'taxonomy' ? 'Rows follow the taxonomy tree.' : rowTree ? 'Rows clustered by correlation.' : ''} {colTree && 'Samples clustered by Euclidean distance across all retained taxa.'}</>}
+      subtitle={<>{label}, on the scale chosen for the bars. {rowOrder === 'taxonomy' ? 'Rows follow the taxonomy tree.' : rowTree ? 'Rows clustered by correlation.' : ''} {colTree && 'Samples clustered by Euclidean distance across all retained taxa.'}{rows === 'da' && hits.length > baseRows.length && ` The ${baseRows.length} of ${hits.length} ${hitWord(ctx.methods)} hits with the strongest evidence are drawn.`}</>}
       onCsv={() => download('heatmap_' + scale + '.tsv', toTsv(['taxon (' + label + ')', ...order.map((j) => proc.samples[j])], rowIdx.map((i) => [proc.taxa[i], ...order.map((j) => val(i, j))])))}
       tools={<>
         <Seg value={rows} options={[{ value: 'top', label: 'Top' }, { value: 'da', label: 'Differential' }, { value: 'selected', label: `Selected (${selected.size})` }]} onChange={setRows} />
@@ -219,7 +222,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
       </>}>
       {task.busy && <p role="status">Clustering… <button className="btn small" onClick={() => { task.cancel(); setColOrder('group'); setRowOrder('taxonomy'); }}>Cancel</button></p>}
       {task.error && <p className="note" role="alert">{task.error}</p>}
-      {rowIdx.length === 0 && rows === 'da' ? (ctx.daStatus.busy ? <Empty text="The taxa are being tested." /> : ctx.idxA.length > 1 && ctx.idxB.length > 1 ? <Empty text="The taxa have not been tested yet."><button className="btn" onClick={() => ctx.goto('differential')}>Open Differential abundance</button></Empty> : <NoGroups ctx={ctx} what="Finding differential taxa" />) : rowIdx.length === 0 ? (
+      {rowIdx.length === 0 && rows === 'da' ? (da ? <Empty text={`No ${rowsNoun(ctx.ds, proc, 1)} is a ${hitWord(ctx.methods)} hit at FDR ${ctx.st.alpha}, so there is none to draw.`} /> : ctx.daStatus.busy ? <Empty text="The taxa are being tested." /> : ctx.idxA.length > 1 && ctx.idxB.length > 1 ? <Empty text="The taxa have not been tested yet."><button className="btn" onClick={() => ctx.goto('differential')}>Open Differential abundance</button></Empty> : <NoGroups ctx={ctx} what="Finding differential taxa" />) : rowIdx.length === 0 ? (
         <Empty text={selected.size ? 'The current filters leave none of the selected taxa.' : 'No taxon is selected yet. Click taxa in the bars above, or choose them from a list.'}><button className="btn" onClick={() => ctx.openSettings('selected')}>Choose taxa</button></Empty>
       ) : (
         <svg viewBox={`0 0 ${W} ${H}`} className={tooWide(W)} width={W} role="img" aria-label="Heatmap">
@@ -240,7 +243,7 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
               </g>
             );
           })}
-          {order.map((j, c) => <text key={j} transform={`translate(${m.l + c * cell + cell / 2},${m.t + rowIdx.length * ch + 6}) rotate(-60)`} textAnchor="end" fontSize={Math.min(11, cell - 1)} style={{ fill: 'var(--muted)' }}>{trunc(proc.samples[j], 22)}</text>)}
+          {order.map((j, c) => <text key={j} transform={`translate(${m.l + c * cell + cell / 2},${m.t + rowIdx.length * ch + 6}) rotate(-60)`} textAnchor="end" fontSize={Math.min(11, cell - 1)} style={{ fill: 'var(--muted)' }}>{names[j]}</text>)}
           <defs><linearGradient id="hm-grad">{Array.from({ length: 11 }, (_, k) => <stop key={k} offset={`${k * 10}%`} stopColor={scale === 'clr' ? diverging(k / 5 - 1) : sequential(k / 10)} />)}</linearGradient></defs>
           <text x={m.l} y={H - 6} fontSize={11}>{scale === 'clr' ? (-vmax).toFixed(1) : Number(vmin.toPrecision(3))}</text>
           <rect x={m.l + 60} y={H - 16} width={150} height={12} fill="url(#hm-grad)" />

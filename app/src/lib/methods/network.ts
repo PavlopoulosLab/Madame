@@ -1,5 +1,5 @@
 // Co-occurrence networks from compositional data, module detection and network export formats.
-import { toTsv } from '../io/export';
+import { NOT_IN_XML, toTsv } from '../io/export';
 import type { Processed } from '../core/types';
 import { bh, mulberry32, tTwoSided, zTwoSided } from '../stats/stats';
 import { sparcc } from './sparcc';
@@ -135,7 +135,7 @@ export function strongestEdges(nets: Pick<Net, 'edges'>[], limit: number): NetEd
 /**
  * Differential associations between two networks built on the same taxa (e.g. one per group).
  * Fisher z test of r1 = r2 (z = (atanh r1 − atanh r2) / sqrt(1/(n1−3) + 1/(n2−3))), BH-adjusted over all pairs.
- * Exact for Pearson; approximate for Spearman, SparCC and ρ (treat as a ranking of changes).
+ * Needs at least 4 samples in each group, else z, p and q are NaN. Exact for Pearson; approximate for Spearman, SparCC and ρ (treat as a ranking of changes).
  */
 export interface DiffPair { a: string; b: string; wA: number; wB: number; delta: number; z: number; p: number; q: number; kind: 'gained' | 'lost' | 'sign flip' | 'stronger' | 'weaker' }
 export function differentialAssociations(A: Net, B: Net, minAbs: number): { pairs: DiffPair[]; edgeJaccard: number; moduleARI: number } {
@@ -143,7 +143,7 @@ export function differentialAssociations(A: Net, B: Net, minAbs: number): { pair
   const wB = new Map(B.pairs.map((x) => [`${B.nodes[x.a].id}\u241f${B.nodes[x.b].id}`, x.w]));
   const out: DiffPair[] = [];
   const atanh = (r: number) => Math.atanh(Math.max(-0.999999, Math.min(0.999999, r)));
-  const se = Math.sqrt(1 / Math.max(1, A.nSamples - 3) + 1 / Math.max(1, B.nSamples - 3));
+  const se = Math.min(A.nSamples, B.nSamples) > 3 ? Math.sqrt(1 / (A.nSamples - 3) + 1 / (B.nSamples - 3)) : NaN;
   for (const x of A.pairs) {
     const a = A.nodes[x.a].id, b = A.nodes[x.b].id;
     const w2 = wB.get(`${a}\u241f${b}`) ?? wB.get(`${b}\u241f${a}`);
@@ -221,7 +221,7 @@ export function cytoscapeJson(net: { nodes: NetNode[]; edges: NetEdge[] }, pos?:
   }, null, 1);
 }
 export function graphml(net: { nodes: NetNode[]; edges: NetEdge[] }) {
-  const x = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const x = (s: string) => s.replace(NOT_IN_XML, '\ufffd').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <graphml xmlns="http://graphml.graphdrawing.org/xmlns">
   <key id="phylum" for="node" attr.name="phylum" attr.type="string"/>

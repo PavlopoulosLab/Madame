@@ -6,7 +6,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as plain, type BrowserContext, type Page } from '@playwright/test';
 import { TABS, WORKSPACE } from '../src/app/navigation';
-import { choose, expect, study, test, textFile } from './helpers';
+import { sessionEntry, choose, expect, study, test, textFile } from './helpers';
 
 const MARK = 'ZQXMARK7';
 const BUILD = process.env.MADAME_STATIC || 'dist';
@@ -58,10 +58,10 @@ async function settled(page: Page) {
   await page.waitForTimeout(400); // computations that start with the page need a moment to begin
   await expect(page.locator('main').getByRole('button', { name: /^Cancel/ })).toHaveCount(0, { timeout: 120_000 });
 }
-const START = /^(Run (?!.* in R$)|Fit |Train |Test |Estimate |Start$|Compare each |Look up copy )/;
+const START = /^(Run (?!.* in R$)|Fit |Train |Test |Estimate |Start$|Compare (each|selected models|the three))/;
 /** Computations that wait for a button (the others start with the page): these must have been started. */
 const STARTED: Record<string, RegExp[]> = {
-  marker: [/^Look up copy numbers/], batch: [/^Estimate the correction/], network: [/^Test the edges/], sources: [/^Estimate source contributions/], ml: [/^Train and evaluate/],
+  batch: [/^Estimate the correction/], network: [/^Test the edges/], sources: [/^Estimate source contributions/], ml: [/^Train and evaluate/, /^Compare selected models/],
   longitudinal: [/^Test trend/, /^Compare each/],
 };
 
@@ -125,7 +125,7 @@ test('a settings link, a session, tables and the ZIP are made in the browser', a
   await page.goto('/#code');
   for (const name of [/^Download analysis ZIP/, /Save session/]) {
     const file = page.waitForEvent('download');
-    await page.getByRole('button', { name }).first().click();
+    if (name.source.includes('session')) await sessionEntry(page, name); else await page.getByRole('button', { name }).first().click();
     expect((await file).url()).toMatch(/^blob:/);
   }
   await page.getByRole('button', { name: /^Share/ }).first().click();
@@ -148,6 +148,65 @@ for (const [id, button] of [['mapping', 'Load the genome example'], ['qc', 'Load
     expect(allProblems(sent, page)).toEqual([]);
   });
 }
+
+/** Opens the network of the marked study, whose buttons send it to other tools. */
+async function openNetwork(page: Page) {
+  await loadMarked(page);
+  await page.goto('/#network');
+  await settled(page);
+  await expect(page.getByRole('button', { name: 'Open in Arena3D' }).first()).toBeEnabled();
+}
+
+test('a network leaves the browser only after a question, and goes to the named tool only', async ({ page, context }) => {
+  await openNetwork(page);
+  // files of the app itself may still arrive while the browser is idle (fetchAhead); everything else counts
+  const all = record(context), asked: string[] = [], origin = new URL(page.url()).origin, left = () => all.filter((s) => problems(s, origin).length > 0);
+  let agree = false;
+  page.on('dialog', (d) => { asked.push(d.message()); void (agree ? d.accept() : d.dismiss()); });
+  const headers = { 'access-control-allow-origin': '*' };
+  await context.route('https://www.arena3d.org/**', (route) => route.fulfill({ headers, json: { url: 'https://www.arena3d.org/?f=1' } }));
+  await context.route('https://normaviz.org/**', (route) => route.fulfill({ headers, json: { url: 'https://normaviz.org/?t=1', expiresInHours: 24 } }));
+  await page.getByRole('button', { name: 'Open in Arena3D' }).first().click();
+  await page.getByRole('button', { name: 'Open in NORMA' }).first().click();
+  expect(asked).toHaveLength(2);
+  for (const q of asked) expect(q).toMatch(/straight from your browser .* sees your internet address/);
+  expect(left(), 'nothing is sent when the user says no').toEqual([]);
+
+  agree = true;
+  await page.getByRole('button', { name: 'Open in Arena3D' }).first().click();
+  await expect(page.getByRole('link', { name: 'Open the network in Arena3D' })).toHaveAttribute('href', 'https://www.arena3d.org/?f=1');
+  await page.getByRole('button', { name: 'Open in NORMA' }).first().click();
+  await expect(page.getByRole('link', { name: 'Open the network in NORMA' })).toHaveAttribute('href', 'https://normaviz.org/?t=1');
+  const sent = left();
+  expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual(['POST https://www.arena3d.org/api/open', 'POST https://normaviz.org/api/external']);
+  const [arena, norma] = sent.map((s) => JSON.parse(s.body!));
+  expect(Object.keys(arena).sort()).toEqual(['edges', 'layout']);
+  expect(Object.keys(norma).sort()).toEqual(['edges', 'groups', 'name']);
+  for (const s of sent) expect(s.headers.referer, 'the tool does not see the address of the page').toBeUndefined();
+});
+
+// not the quiet test: a refusal is an error in the console of every browser
+plain('the refusal of a tool is shown in its own words', async ({ page }) => {
+  await openNetwork(page);
+  page.on('dialog', (d) => d.accept());
+  await page.route('https://normaviz.org/**', (route) => route.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*' }, json: { message: 'Too many networks are held for your address.' } }));
+  await page.getByRole('button', { name: 'Open in NORMA' }).first().click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Too many networks are held for your address.' })).toBeVisible();
+});
+
+test('a search of MGnify sends the search words, and nothing of the open data', async ({ page, context }) => {
+  await loadMarked(page);
+  const sent = record(context);
+  await page.route('**/relay/mgnify/**', (route) => route.fulfill({ json: { count: 0, items: [] } }));
+  await page.goto('/#public');
+  await page.getByLabel('Keywords or accession').fill('gut');
+  await page.getByRole('button', { name: 'Search MGnify' }).click();
+  await expect(page.getByText('No study matches')).toBeVisible();
+  const asked = sent.filter((s) => s.url.includes('/relay/'));
+  expect(asked).toHaveLength(1);
+  expect(problems(asked[0], new URL(page.url()).origin).map((x) => x.split(asked[0].url)[1])).toEqual([' has a query', ' is not for a file of the app']);
+  expect(allProblems(sent.filter((s) => !s.url.includes('/relay/')), page)).toEqual([]);
+});
 
 // Without these, the tests above could pass because the recorder sees nothing.
 plain('the recorder notices what must not happen, and the server lets no page call another site', async ({ page, context }) => {

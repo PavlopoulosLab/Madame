@@ -4,9 +4,9 @@ import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { disputed, hitDirection, hitName, voteText, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
-import { Hint, RowButton, fmtP, fmtPct, trunc } from '../../ui';
+import { Hint, RowButton, fixed, fmtP, fmtPct, trunc } from '../../ui';
 import { checkTaxon } from './Evidence';
-import { rowsNoun } from './wording';
+import { rowsNoun, wasTested } from './wording';
 
 type SortKey = 'taxon' | 'consensusEffect' | 'rra' | 'nSig' | 'meanA' | 'meanB' | MethodId;
 type Sort = { k: SortKey; dir: 1 | -1 };
@@ -33,20 +33,22 @@ export const oddsNote = (methods: MethodDef[]) => (oddsNames(methods) && ` ${odd
 
 export const differentialTsv = ({ contrast, methods, st }: Ctx, da: DARow[]) => toTsv(
   ['taxon', 'lineage', `mean_${contrast.a}`, `mean_${contrast.b}`, 'prevalence', ...methods.flatMap((m) => [effectColumn(m), `${m.short}_p`, `${m.short}_q`]), 'median_log2FC', 'votes_up', 'votes_down', 'RRA_rho', 'RRA_q', 'call'],
-  da.map((r) => [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [r.methods[m.id].effect, r.methods[m.id].p, r.methods[m.id].q]), r.consensusEffect, r.votes.up, r.votes.down, r.rra, r.rraQ, hitDirection(r, methods, st.alpha)]));
+  // NA, not 0, where nothing was tested
+  da.map((r) => { const real = (x: number) => (wasTested(r, methods) ? x : NaN); return [r.taxon, r.lineage.join(';'), r.meanA, r.meanB, r.prevalence, ...methods.flatMap((m) => [real(r.methods[m.id].effect), r.methods[m.id].p, r.methods[m.id].q]), real(r.consensusEffect), r.votes.up, r.votes.down, real(r.rra), real(r.rraQ), hitDirection(r, methods, st.alpha)]; }));
 /** the whole table as a file, also in the ZIP of the Methods & exports page */
 export const downloadDifferential = (ctx: Ctx, da: DARow[]) => download(`differential_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, differentialTsv(ctx, da));
 
-export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
+export default function ResultsTable({ ctx, da, selectedOnly, setSelectedOnly }: { ctx: Ctx; da: DARow[]; selectedOnly: boolean; setSelectedOnly: (on: boolean) => void }) {
   const { st, selected, methods } = ctx;
-  const [chosen, setSort] = useKept<Sort>('differential sort', { k: 'rra', dir: 1 });
+  const [chosen, setSort] = useKept<Sort>('differential sort', { k: 'rra', dir: 1 }, ({ dir }) => dir === 1 || dir === -1);
   const [onlyHits, setOnlyHits] = useKept('differential hits only', false);
   const [all, setAll] = useState(false);
   const single = methods.length === 1;
   // the design can change the methods while the table is open: fall back to the evidence column that exists
   const known = ['taxon', 'consensusEffect', 'meanA', 'meanB', ...(single ? [] : ['rra', 'nSig']), ...methods.map((m) => m.id)].includes(chosen.k);
   const { k, dir }: Sort = known ? chosen : { k: single ? methods[0].id : 'rra', dir: 1 };
-  const rows = useMemo(() => sortRows(onlyHits ? da.filter((r) => hitDirection(r, methods, st.alpha) !== 'ns') : da, { k, dir }), [da, onlyHits, k, dir, methods, st.alpha]);
+  const picked = selectedOnly ? selected : null;
+  const rows = useMemo(() => sortRows(da.filter((r) => (!onlyHits || hitDirection(r, methods, st.alpha) !== 'ns') && (!picked || picked.has(r.taxon))), { k, dir }), [da, onlyHits, picked, k, dir, methods, st.alpha]);
   const shown = all ? rows : rows.filter((r, i) => i < SHOWN || selected.has(r.taxon));
 
   const th = (key: SortKey, label: string, title?: string) => (
@@ -63,6 +65,7 @@ export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
         <div><h2>All results</h2><p className="lede">{ctx.contrast.numeric ? 'Mean share at low and at high values' : 'Mean share in each group'}, {change}, and the FDR (q) of {single ? 'the test' : 'each method'}, in bold below {st.alpha}. {differs}{' '}<Hint>{!single && 'RRA q ranks the taxa over all methods. It does not decide the result, so a hit can have a high value. '}Click a column to sort, or a name to select it everywhere.</Hint></p></div>
         <div className="figure-tools">
           <label className="small"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> {hitName(methods)} hits only</label>
+          <label className="small"><input type="checkbox" checked={selectedOnly} onChange={(e) => setSelectedOnly(e.target.checked)} /> Selected only ({selected.size})</label>
           <button className="btn small" onClick={() => downloadDifferential(ctx, da)}>Download TSV</button>
         </div>
       </div>
@@ -71,22 +74,26 @@ export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
           <thead><tr>{th('taxon', 'Taxon')}<th>Result</th>{!single && th('nSig', 'Methods', 'How many methods find it')}{th('meanA', ctx.contrast.a)}{th('meanB', ctx.contrast.b)}{th('consensusEffect', 'log2FC', `${change[0].toUpperCase()}${change.slice(1)}. ${differs}`)}{methods.map((m) => th(m.id, `${m.short} q`, m.desc))}{!single && th('rra', 'RRA q', 'Robust Rank Aggregation: is the taxon near the top in every method?')}</tr></thead>
           <tbody>
             {shown.map((r) => {
-              const call = hitDirection(r, methods, st.alpha), on = selected.has(r.taxon);
+              const call = hitDirection(r, methods, st.alpha), on = selected.has(r.taxon), known = wasTested(r, methods);
               return (
                 <tr key={r.taxon} className={on ? 'sel' : ''} onClick={() => ctx.toggle(r.taxon)} style={{ cursor: 'pointer' }}>
                   <td title={r.lineage.join(' › ')}><RowButton pressed={on} onClick={() => ctx.toggle(r.taxon)}><b>{trunc(r.taxon, 36)}</b></RowButton></td>
-                  <td>{call !== 'ns' && <><span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span> <button type="button" className="link-btn" aria-label={`How robust is ${r.taxon}?`} title="Does it hold with other filters, fields and studies?" onClick={(e) => { e.stopPropagation(); checkTaxon(ctx, r.taxon); }}>How robust?</button></>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}</td>
-                  {!single && <td>{voteText(r, methods.length)}</td>}
+                  <td>{call !== 'ns' && <><span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span> <button type="button" className="link-btn" aria-label={`How robust is ${r.taxon}?`} title="Does it hold with other filters, fields and studies?" onClick={(e) => { e.stopPropagation(); checkTaxon(ctx, r.taxon); }}>How robust?</button></>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}{!known && <span className="small muted" title="Absent from every compared sample">not tested</span>}</td>
+                  {!single && <td>{known ? voteText(r, methods.length) : '–'}</td>}
                   <td>{fmtPct(r.meanA)}</td><td>{fmtPct(r.meanB)}</td>
-                  <td style={{ color: r.consensusEffect > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.consensusEffect.toFixed(2)}</td>
+                  <td style={{ color: !known || !r.consensusEffect ? undefined : r.consensusEffect > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{known ? fixed(r.consensusEffect, 2) : '–'}</td>
                   {methods.map((m) => <td key={m.id} style={{ fontWeight: r.methods[m.id].q < st.alpha ? 700 : 400 }}>{fmtP(r.methods[m.id].q)}</td>)}
-                  {!single && <td>{fmtP(r.rraQ)}</td>}
+                  {!single && <td>{known ? fmtP(r.rraQ) : '–'}</td>}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      {picked && <p className="small muted row" role="status">
+        <span>{rows.length ? `Only what you selected is shown: ${rows.length.toLocaleString('en')} of ${da.length.toLocaleString('en')} ${rowsNoun(ctx.ds, ctx.proc, da.length)}. The TSV has every row.` : picked.size ? 'Nothing that you selected is among these rows.' : `Nothing is selected. Click a point of the volcano plot, or show every ${rowsNoun(ctx.ds, ctx.proc, 1)} and click a name.`}</span>
+        <button className="btn small" onClick={() => setSelectedOnly(false)}>Show all rows</button>
+      </p>}
       {rows.length > SHOWN && <p className="small muted row" role="status">
         <span>Showing {shown.length.toLocaleString('en')} of {rows.length.toLocaleString('en')} {rowsNoun(ctx.ds, ctx.proc, rows.length)}{!all && ' (what you selected is always included)'}. The TSV has every row.</span>
         <button className="btn small" onClick={() => setAll(!all)}>{all ? `Show the first ${SHOWN}` : 'Show all'}</button>

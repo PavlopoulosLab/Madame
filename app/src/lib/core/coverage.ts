@@ -23,7 +23,7 @@ const COVERM_METRICS = ['Read Count', 'Trimmed Mean', 'Mean', 'RPKM', 'TPM', 'Co
 /** CoverM contig/genome output: one column per sample × metric. Returns null when the grid is not CoverM. */
 export function parseCoverM(g: Grid): { features: string[]; samples: string[]; metrics: Record<string, number[][]> } | null {
   if (!/^(contig|genome)$/i.test(g.header[0] ?? '')) return null;
-  const parsed = g.header.slice(1).map((h) => { const m = COVERM_METRICS.find((x) => h.endsWith(` ${x}`)); return m ? { sample: h.slice(0, -m.length - 1).replace(/\.(sorted|bam)$/i, ''), metric: m } : null; });
+  const parsed = g.header.slice(1).map((h) => { const m = COVERM_METRICS.find((x) => h.endsWith(` ${x}`)); return m ? { sample: h.slice(0, -m.length - 1).replace(/(\.(sorted|bam))+$/i, ''), metric: m } : null; });
   if (!parsed.length || parsed.some((p) => !p)) return null;
   const samples = [...new Set(parsed.map((p) => p!.sample))];
   const metrics: Record<string, number[][]> = {};
@@ -47,20 +47,22 @@ export function coverMDataset(cm: NonNullable<ReturnType<typeof parseCoverM>>, n
   }));
   const integer = counts.every((r) => r.every((v) => v % 1 === 0));
   const breadth = cm.metrics['Covered Fraction'];
-  const len = cm.metrics['Length'];
+  // Mean, trimmed mean, RPKM and TPM already divide by the length: dividing again would make long features look rare
+  const reads = /^(Read Count|Count)$/.test(pref);
+  const len = reads ? cm.metrics['Length'] : undefined;
   const coverage: CoverageInfo = { source: 'CoverM', breadth, lengths: len ? Object.fromEntries(cm.features.map((f, i) => [f, len[i].find(Number.isFinite) ?? NaN])) : undefined };
   return {
-    name, source: 'CoverM', samples: cm.samples, features: cm.features, counts, isRelative: !integer || !/^(Read Count|Count)$/.test(pref),
+    name, source: 'CoverM', samples: cm.samples, features: cm.features, counts, isRelative: !integer || !reads,
     taxonomy: Object.fromEntries(cm.features.map((f) => [f, ['', '', '', '', '', '', '']])), metadata: {}, metaFields: [],
     coverage,
-    notes: [`CoverM: abundance = ${pref}${breadth ? '; breadth of coverage kept for the detection filter' : ' (add "-m covered_fraction" to CoverM to enable the breadth-of-coverage filter)'}${len ? '; lengths kept for length normalisation' : ''}.`],
+    notes: [`CoverM: abundance = ${pref}${breadth ? '; breadth of coverage kept for the detection filter' : ' (add "-m covered_fraction" to CoverM to enable the breadth-of-coverage filter)'}${len ? '; lengths kept for length normalisation' : cm.metrics['Length'] ? '; lengths are not used, because this metric is already divided by the length' : ''}.`],
   };
 }
 
 /** A features × samples table of covered fractions (0–1 or %), e.g. CoverM -m covered_fraction or samtools coverage merged. */
 export function parseBreadthTable(g: Grid, ds: Dataset): CoverageInfo {
   const fIdx = new Map(ds.features.map((f, i) => [f, i]));
-  const sCols = g.header.slice(1).map((h) => ds.samples.indexOf(h.replace(/ Covered Fraction$/, '').replace(/\.(sorted|bam)$/i, '')));
+  const sCols = g.header.slice(1).map((h) => ds.samples.indexOf(h.replace(/ Covered Fraction$/, '').replace(/(\.(sorted|bam))+$/i, '')));
   if (sCols.filter((j) => j >= 0).length === 0) throw new Error('No column of this breadth table matches a sample of the loaded table.');
   const B = ds.features.map(() => new Array(ds.samples.length).fill(NaN));
   const num = numberReader(g);
@@ -80,7 +82,8 @@ const lower = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g, '_');
 
 /** Mapping statistics: any table with a sample column and total/mapped reads or a mapping rate (flagstat summaries, MultiQC). */
 export function parseMappingStats(g: Grid): MappingStats {
-  const h = g.header.map(lower);
+  // reads that are not mapped, or only some of those that are, are other numbers
+  const h = g.header.map(lower).map((x) => (/un_?(mapped|aligned)|(not|non)_(mapped|aligned)|paired|duplicate/.test(x) ? '' : x));
   const find = (...re: RegExp[]) => h.findIndex((x) => re.some((r) => r.test(x)));
   const iS = Math.max(0, find(/^sample/, /^name$/, /^file/));
   const iT = find(/total(_reads)?$/, /^(raw_)?total_sequences$/, /reads_total$/, /^in_total/, /total_reads/);
@@ -93,14 +96,14 @@ export function parseMappingStats(g: Grid): MappingStats {
     const rate = num(r, iR) ?? 0, total = num(r, iT, true), mapped = num(r, iM, true), share = total && mapped !== undefined ? mapped / total : NaN;
     return /%\s*$/.test(r[iR] ?? '') || rate > 1 || Math.abs(rate / 100 - share) < Math.abs(rate - share);
   });
-  const out: MappingStats = {};
+  const out: MappingStats = Object.create(null);
   for (const r of g.rows) {
     if (!r[iS]) continue;
     const total = num(r, iT, true), mapped = num(r, iM, true);
     let rate = num(r, iR);
     if (rate !== undefined && percent) rate /= 100;
     if (rate === undefined && total && mapped !== undefined) rate = mapped / total;
-    out[r[iS].replace(/\.(sorted|bam|flagstat|txt)$/i, '')] = { total, mapped, rate };
+    out[r[iS].replace(/(\.(sorted|bam|flagstat|txt))+$/i, '')] = { total, mapped, rate };
   }
   return out;
 }
@@ -114,7 +117,7 @@ export const isQuast = (g: Grid) => /^assembly$/i.test(g.header[0] ?? '') && (g.
 
 /** QUAST report.tsv (metrics as rows, assemblies as columns) or transposed_report.tsv (assemblies as rows). */
 export function parseQuast(g: Grid): AssemblyStats {
-  const out: AssemblyStats = {};
+  const out: AssemblyStats = Object.create(null);
   const num = numberReader(g);
   const clean = (s: string) => s.replace(/\.(contigs|scaffolds|final\.contigs|fa|fasta|fna)$/gi, '').replace(/[._-](contigs|scaffolds)$/i, '');
   if (g.rows.some((r) => QUAST_KEYS[r[0]] !== undefined)) {
@@ -135,7 +138,7 @@ export function parseQuast(g: Grid): AssemblyStats {
 
 /** Feature lengths from any source the dataset carries: coverage table, virome (CheckV/geNomad) or MAG genome sizes. */
 export function featureLengths(ds: Dataset): Record<string, number> | null {
-  const out: Record<string, number> = {};
+  const out: Record<string, number> = Object.create(null);
   for (const f of ds.features) {
     const L = ds.coverage?.lengths?.[f] ?? ds.virome?.[f]?.length ?? ds.mags?.[f]?.size;
     if (L && Number.isFinite(L)) out[f] = L;
@@ -143,19 +146,36 @@ export function featureLengths(ds: Dataset): Record<string, number> | null {
   return Object.keys(out).length ? out : null;
 }
 
+/** Features whose length is unknown, so reads per kb cannot be computed for them. */
+export function withoutLength(ds: Dataset): string[] {
+  const L = featureLengths(ds);
+  return L ? ds.features.filter((f) => !L[f]) : [];
+}
+
 /**
  * Apply the read-mapping settings to the counts: zero a feature in a sample when its breadth of coverage is below
  * minBreadth (it is not detected, whatever the read count), and optionally divide by length (reads per kb).
+ * Reads per kb needs a length: a feature without one is left out and named, never silently set to zero.
  */
 export function applyCoverage(ds: Dataset, minBreadth?: number, lengthNorm?: boolean): Dataset {
   const B = ds.coverage?.breadth;
   const L = lengthNorm ? featureLengths(ds) : null;
   if (!(B && minBreadth && minBreadth > 0) && !L) return ds;
-  const counts = ds.counts.map((row, i) => row.map((v, j) => {
+  const gone = L ? ds.features.filter((f) => !L[f]) : [];
+  const idx = ds.features.map((_, i) => i).filter((i) => !L || !!L[ds.features[i]]);
+  const counts = idx.map((i) => ds.counts[i].map((v, j) => {
     let x = v;
     if (B && minBreadth && minBreadth > 0) { const b = B[i]?.[j]; if (Number.isFinite(b) && b < minBreadth) x = 0; }
-    if (L) { const len = L[ds.features[i]]; x = len ? x / (len / 1000) : 0; }
+    if (L) x = x / (L[ds.features[i]] / 1000);
     return x;
   }));
-  return { ...ds, counts, isRelative: ds.isRelative || !!L };
+  if (!gone.length) return { ...ds, counts, isRelative: ds.isRelative || !!L };
+  return {
+    ...ds,
+    features: idx.map((i) => ds.features[i]),
+    counts,
+    ...(B ? { coverage: { ...ds.coverage!, breadth: idx.map((i) => B[i]) } } : {}),
+    isRelative: true,
+    notes: [...ds.notes, `Reads per kb: ${gone.length === 1 ? '1 feature has' : `${gone.length.toLocaleString('en')} features have`} no known length and ${gone.length === 1 ? 'is' : 'are'} left out (${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ' …' : ''}).`],
+  };
 }

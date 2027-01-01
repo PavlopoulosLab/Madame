@@ -1,22 +1,23 @@
 // LEfSe-style cladogram: circular taxonomy, rank rings, significant clades shaded by the group they are enriched in.
 import { useMemo } from 'react';
 import * as d3 from 'd3';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
-import { thinRim } from './chart';
+import { ratioText, thinRim } from './chart';
+import { unadjusted } from './diversityControls';
 import { depthNames } from './names';
-import { Figure, Seg, esc, fmtP, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { Figure, Seg, esc, fmtPct, hideTip, showTip, trunc } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 export default function Cladogram({ ctx }: { ctx: Ctx }) {
   const { proc, st, idxA, idxB, selected } = ctx;
-  const [minEffect, setMinEffect] = useKept('cladogram effect', 1);
-  const [shade, setShade] = useKept<'clades' | 'none'>('cladogram shade', 'clades');
+  const [minEffect, setMinEffect] = useKept('cladogram effect', 1, oneOf(0, 0.5, 1, 2));
+  const [shade, setShade] = useKept<'clades' | 'none'>('cladogram shade', 'clades', oneOf('clades', 'none'));
   const stats = useMemo(() => treeStats(proc, idxA, idxB), [proc, idxA, idxB]);
   const S = 800, R = 232;
   const root = useMemo(() => {
-    const top: TreeNodeStat = { id: '__root', name: 'All', depth: -1, parent: null, meanAll: 1, log2fc: 0, q: 1 };
+    const top: TreeNodeStat = { id: '__root', name: 'All', depth: -1, parent: null, meanAll: 1, log2fc: 0, q: 1, side: 0 };
     const h = d3.stratify<TreeNodeStat>().id((d) => d.id).parentId((d) => (d.id === '__root' ? null : d.parent ?? '__root'))([top, ...stats]);
     return d3.cluster<TreeNodeStat>().size([2 * Math.PI, R])(h.sort((a, b) => a.data.name.localeCompare(b.data.name)));
   }, [stats]);
@@ -24,11 +25,11 @@ export default function Cladogram({ ctx }: { ctx: Ctx }) {
   const radius = (d: number) => (d / depth) * R;
   const sig = (s: TreeNodeStat) => s.q < st.alpha && Math.abs(s.log2fc) >= minEffect;
   const colA = ctx.groupColor(st.groupA), colB = ctx.groupColor(st.groupB);
-  const col = (s: TreeNodeStat) => (!sig(s) ? 'var(--panel)' : s.log2fc > 0 ? colB : colA);
+  const col = (s: TreeNodeStat) => (!sig(s) ? 'var(--panel)' : s.side > 0 ? colB : colA);
   const pt = (a: number, r: number) => [r * Math.sin(a), -r * Math.cos(a)];
   const nodes = root.descendants().filter((d) => d.depth > 0);
   // clades to shade: significant internal nodes (phylum..family) whose parent is not significant in the same direction
-  const shaded = nodes.filter((d) => d.children && d.depth >= 2 && sig(d.data) && !(d.parent && d.parent.depth >= 2 && sig(d.parent.data) && Math.sign(d.parent.data.log2fc) === Math.sign(d.data.log2fc)));
+  const shaded = nodes.filter((d) => d.children && d.depth >= 2 && sig(d.data) && !(d.parent && d.parent.depth >= 2 && sig(d.parent.data) && d.parent.data.side === d.data.side));
   const span = (d: d3.HierarchyPointNode<TreeNodeStat>) => { const lv = d.leaves(); const step = (2 * Math.PI) / root.leaves().length; return [Math.min(...lv.map((l) => l.x)) - step / 2, Math.max(...lv.map((l) => l.x)) + step / 2]; };
   const arc = d3.arc();
   const letters = shaded.map((d, k) => ({ d, letter: k < 26 ? String.fromCharCode(97 + k) : `a${k - 25}` }));
@@ -38,7 +39,7 @@ export default function Cladogram({ ctx }: { ctx: Ctx }) {
 
   return (
     <Figure title="Cladogram (LEfSe-style)" name="cladogram"
-      subtitle={<>{nSig} taxa differ, from {names[0].toLowerCase()} (centre) to {names[names.length - 1].toLowerCase()} (rim): enriched in <b style={{ color: groupText(colA) }}>{st.groupA}</b> or in <b style={{ color: groupText(colB) }}>{st.groupB}</b> (Wilcoxon FDR &lt; {st.alpha}, |log2 median ratio| ≥ {minEffect}).{shade === 'clades' && ' Shaded sectors mark whole clades.'}</>}
+      subtitle={<>{nSig} {nSig === 1 ? 'taxon differs' : 'taxa differ'}, from {names[0].toLowerCase()} (centre) to {names[names.length - 1].toLowerCase()} (rim): enriched in <b style={{ color: groupText(colA) }}>{st.groupA}</b> or in <b style={{ color: groupText(colB) }}>{st.groupB}</b> (Wilcoxon FDR &lt; {st.alpha}, |log2 median ratio| ≥ {minEffect}).{shade === 'clades' && ' Shaded sectors mark whole clades.'}{unadjusted(ctx)}</>}
       tools={<>
         <select value={minEffect} onChange={(e) => setMinEffect(+e.target.value)} aria-label="Minimum effect">
           {[0, 0.5, 1, 2].map((v) => <option key={v} value={v}>|log2 ratio| ≥ {v}</option>)}
@@ -77,7 +78,7 @@ export default function Cladogram({ ctx }: { ctx: Ctx }) {
             return (
               <circle key={s.id} cx={x} cy={y} r={sig(s) ? 3 + Math.sqrt(s.meanAll) * 14 : 2 + Math.sqrt(s.meanAll) * 8} fill={col(s)} stroke={isSel ? 'var(--ink)' : sig(s) ? 'var(--panel)' : 'var(--muted)'} strokeWidth={isSel ? 2.4 : 0.8} style={{ cursor: leaf ? 'pointer' : 'default' }}
                 onClick={() => leaf && ctx.toggle(s.name)}
-                onMouseMove={(e) => showTip(e, `<b>${esc(s.name)}</b> (${depthName(d.depth)})<br>mean ${fmtPct(s.meanAll)}<br>log2 ratio ${s.log2fc.toFixed(2)}, q = ${fmtP(s.q)}`)} onMouseLeave={hideTip} />
+                onMouseMove={(e) => showTip(e, `<b>${esc(s.name)}</b> (${depthName(d.depth)})<br>mean ${fmtPct(s.meanAll)}<br>${ratioText(s, st)}`)} onMouseLeave={hideTip} />
             );
           })}
           {thinRim(nodes.filter((d) => !d.children && sig(d.data)).sort((a, b) => b.data.meanAll - a.data.meanAll), (d) => d.x, 13 / (R + 36)).map((d) => {
@@ -93,7 +94,7 @@ export default function Cladogram({ ctx }: { ctx: Ctx }) {
           {letters.length === 0 ? <p>No significant clade above {names[names.length - 1].toLowerCase()} level.</p> : (
             <table className="data">
               <thead><tr><th></th><th>Clade</th><th>Rank</th><th>Higher in</th></tr></thead>
-              <tbody>{letters.map(({ d, letter }) => <tr key={letter}><td><b>{letter}</b></td><td title={d.data.name}>{trunc(d.data.name, 22)}</td><td>{depthName(d.depth).toLowerCase()}</td><td style={{ color: groupText(col(d.data)) }}>{d.data.log2fc > 0 ? st.groupB : st.groupA}</td></tr>)}</tbody>
+              <tbody>{letters.map(({ d, letter }) => <tr key={letter}><td><b>{letter}</b></td><td title={d.data.name}>{trunc(d.data.name, 22)}</td><td>{depthName(d.depth).toLowerCase()}</td><td style={{ color: groupText(col(d.data)) }}>{d.data.side > 0 ? st.groupB : st.groupA}</td></tr>)}</tbody>
             </table>
           )}
         </div>

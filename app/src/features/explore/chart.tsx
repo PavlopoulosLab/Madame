@@ -3,7 +3,9 @@
 import type { SVGProps } from 'react';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
-import { em } from '../../ui';
+import type { Settings } from '../../lib/core/types';
+import type { TreeNodeStat } from '../../lib/methods/da';
+import { em, esc, fixed, fmtP } from '../../ui';
 import { levelName } from './names';
 
 /** the width of the page's content on a 1440 px screen: a chart this wide is drawn at its own size, text included */
@@ -12,6 +14,8 @@ export const PAGE_W = 1140;
 export const tooWide = (w: number) => (w > PAGE_W + 100 ? 'fixed' : undefined);
 
 export const textWidth = (s: string, size = 11) => em(s) * size;
+/** how far a slanted name (60°) of one of the first columns reaches to the left of the first column */
+export const overhang = (names: string[], step: number) => names.slice(0, 20).reduce((w, t, k) => Math.max(w, textWidth(t) * 0.5 + 4 - (k + 0.5) * step), 0);
 export const widest = (texts: string[], size = 11) => texts.reduce((w, t) => Math.max(w, textWidth(t, size)), 0);
 
 /** The colour of a phylum, lighter for every rank below it, and light enough for dark text at every rank. */
@@ -35,6 +39,9 @@ export const Mark = ({ ctx, group, shape = shapeOf(ctx, group), x, y, r, ...rest
 /** `marks`: the swatches have the shapes that Mark draws */
 export const GroupLegend = ({ ctx, marks = false }: { ctx: Ctx; marks?: boolean }) =>
   <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l), clipPath: marks ? CLIPS[shapeOf(ctx, l)] : undefined }} />{levelName(l)}</span>)}</div>;
+
+/** What a tooltip of a tree says about a clade: equal medians alone would not tell in which group a significant one is higher. */
+export const ratioText = (s: TreeNodeStat, { alpha, groupA, groupB }: Settings) => `log2 ratio ${fixed(s.log2fc, 2)}${s.log2fc === 0 && s.q < alpha ? ` (equal medians, higher ranks in ${esc(s.side > 0 ? groupB : groupA)})` : ''}, q = ${fmtP(s.q)}`;
 
 /** Of the names around a circle, in order of importance, those that keep `gap` radians from every one before them. */
 export function thinRim<T>(items: T[], angle: (t: T) => number, gap: number): T[] {

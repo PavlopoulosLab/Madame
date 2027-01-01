@@ -35,12 +35,11 @@ function run(X0: number[][], { I, J, ties }: Pairs, iters: number) {
       }
     }
     for (let c = 0, q = 0; c < m; c++) for (let t = 0; t < w[c]; t++) dhat[ord[q++]] = v[c];
-    // normalise disparities so Σ dhat² = n(n−1)/2
-    let ss = 0;
-    for (let p = 0; p < N; p++) ss += dhat[p] * dhat[p];
+    // stress-1 is measured against the monotone fit itself; only then are the disparities normalised so that Σ dhat² = n(n−1)/2
+    let num = 0, den = 0, ss = 0;
+    for (let p = 0; p < N; p++) { const z = d[p] - dhat[p]; num += z * z; den += d[p] * d[p]; ss += dhat[p] * dhat[p]; }
     const scale = Math.sqrt(N / (ss || 1));
-    let num = 0, den = 0;
-    for (let p = 0; p < N; p++) { dhat[p] *= scale; const z = d[p] - dhat[p]; num += z * z; den += d[p] * d[p]; }
+    for (let p = 0; p < N; p++) dhat[p] *= scale;
     const s = Math.sqrt(num / (den || 1));
     if (Math.abs(stress - s) < 1e-7) { stress = s; break; }
     stress = s;

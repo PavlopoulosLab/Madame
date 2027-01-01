@@ -1,0 +1,17 @@
+.cross .note ul { margin: 4px 0 0; padding-left: 20px; }
+.cross .note li { overflow-wrap: anywhere; }
+.cross-view { margin-top: 22px; }
+.cross-study { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: var(--ctl-small); }
+.cross-study i { flex: none; width: 11px; height: 11px; border: 1.5px solid var(--line-strong); border-radius: 2px; }
+.cross-study[aria-pressed=true] { border-color: var(--teal); background: var(--teal-soft); }
+.cross-study[aria-pressed=true] i { border-color: transparent; }
+.cross-study[aria-pressed=false] { color: var(--muted); text-decoration: line-through; }
+.cross-table tbody tr { cursor: pointer; }
+.cross-table small { display: block; padding-left: 16px; font-size: 12.5px; color: var(--muted); }
+.cross-table .pill { margin-left: 8px; }
+.cross-table .dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.cross-table .dot.in { border-color: var(--teal); background: var(--teal); }
+@media (pointer: coarse) { .cross-study { min-height: 44px; } }
+.meta-part:focus { outline: none; }
+.cross .overlap-picked .row + .field { margin-top: 14px; }
+@media (min-width: 761px) { .cross > .fields > .field:first-child { flex-basis: 250px; } }

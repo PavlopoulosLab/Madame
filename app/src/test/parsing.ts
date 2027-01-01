@@ -65,7 +65,7 @@ for (const [cell, hint] of [['10,5', /dot as the decimal/], ['40.5%', /percent/]
   assert.throws(() => table(`id\ts1\ts2\nA\t3\t${cell}`), (e: Error) => e.message.includes(`“${cell}”`) && /nonnegative/.test(e.message) && hint.test(e.message), cell);
 
 // decimal commas in the other files: read when it is clear what they mean, refused when it is not, never a wrong number
-const mag = (text: string, name = 'x.csv') => { const f = parseMagFile(text, name); return f.kind === 'quality' ? plain(f.records) : f.kind === 'growth' ? f.growth.values : f.kind === 'functions' ? f.functions.values : null; };
+const mag = (text: string, name = 'x.csv') => { const f = parseMagFile(text, name); return f.kind === 'quality' ? plain(f.records) : f.kind === 'growth' ? plain(f.growth.values) : f.kind === 'functions' ? plain(f.functions.values) : null; };
 const quality = mag('Name;Completeness;Contamination;Genome_Size;GC\nbin1;45,2;1,5;2100000;0,45\nbin2.fa;95,75;-;3000000;0,5') as Record<string, { completeness: number; contamination?: number; size: number; gc: number; quality?: string }>;
 assert.deepEqual([quality.bin1.completeness, quality.bin1.contamination, quality.bin1.gc, quality.bin2.completeness, quality.bin2.contamination, quality.bin2.quality], [45.2, 1.5, 45, 95.75, undefined, undefined]);
 assert.deepEqual((mag('Name\tCompleteness\tContamination\tGenome_Size\nb\t95.5%\t1\t2,345') as typeof quality).b.size, 2345, 'a length in bp has no decimals');

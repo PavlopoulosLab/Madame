@@ -2,7 +2,7 @@
 
 Written on 31 December 2026 (R 4.6.2; vegan, phyloseq and GUniFrac from `../Rlib`).
 
-`download.mjs` opens four public datasets of `app/public/examples` in the running app and saves what a user would save: the
+`download.mjs` opens four published studies (`app/.cache/examples`, read from their sources by `app/scripts/fetch_examples.mjs`) in the running app and saves what a user would save: the
 distance matrix, the PERMANOVA tables and the analysis ZIP. The two other scripts use only these files.
 
 | Dataset | Samples | Distance | Tests |

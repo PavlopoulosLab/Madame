@@ -1,10 +1,10 @@
-// LOSO, 5 x 5 transfer and within-cohort cross-validation with the app's own task and forest.
+// LOSO, 5 x 5 transfer and within-cohort cross-validation with the code of pairs.ts and the forest of the app.
 // node run_main.mjs OUTDIR RANK MODEL   (RANK Species|Genus, MODEL lasso|enet|ridge|forest)
 import { writeFileSync, existsSync } from 'node:fs';
-import { TASKS } from '../../app/src/workers/tasks';
 import { aucDeLong, forestTrainTest, makeFolds, trainTest } from '../../app/src/lib/methods/ml';
 import { mulberry32 } from '../../app/src/lib/stats/stats';
 import { opts, others, panel, settings, studies } from './data';
+import { crossPairs } from './pairs';
 
 const [out, rank, model] = process.argv.slice(2);
 const { taxa, data } = panel(rank);
@@ -32,13 +32,13 @@ if (model === 'forest') {
   data.forEach((d, b) => { const r = forestTrainTest(...pool(b), d.rel, d.y); row('loso', 'others', d.name, r.auc); r.pred.forEach((v, i) => pred.push([rank, model, d.name, d.samples[i], d.y[i], v.toFixed(6)])); });
 } else {
   const o = opts({ lasso: 1, enet: 0.5, ridge: 0 }[model]!);
-  const r = await TASKS.crossStudy({ studies: studies(), settings: settings(rank), rank, opts: o });
+  const r = await crossPairs({ studies: studies(), settings: settings(rank), rank, opts: o });
   const cell = (auc: number, ci: number[]) => ({ auc, ci, se: NaN });
   r.auc.forEach((l, a) => l.forEach((v, b) => row(a === b ? 'within' : 'transfer', r.names[a], r.names[b], cell(v, r.ci[a][b]))));
   data.forEach((d, b) => {
-    // the same fit outside the task must give the same AUROC; its predictions go to the comparison with R
+    // the same fit outside it must give the same AUROC; its predictions go to the comparison with R
     const fit = trainTest(...pool(b), d.rel, d.y, o);
-    if (fit.auc.auc !== r.loso[b] || fit.auc.ci[0] !== r.losoCi[b][0]) throw Error('the task and the direct fit differ');
+    if (fit.auc.auc !== r.loso[b] || fit.auc.ci[0] !== r.losoCi[b][0]) throw Error('crossPairs and the direct fit differ');
     row('loso', 'others', d.name, fit.auc);
     fit.pred.forEach((v, i) => pred.push([rank, model, d.name, d.samples[i], d.y[i], v.toFixed(6)]));
   });

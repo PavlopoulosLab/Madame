@@ -2,6 +2,7 @@
 // gridlines, legend position and figure width. Applied to the rendered figure (so they reach SVG/PNG/PDF exports and
 // share links), remembered per figure, and optionally saved as the default for every figure.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { changePrefs, notStored, readPrefs, withEntry } from '../lib/io/tabPrefs';
 
 export interface FigStyle {
   text?: number; axis?: number; legend?: number; points?: number; lines?: number; opacity?: number; width?: number;
@@ -10,28 +11,30 @@ export interface FigStyle {
 export const STYLE_DEFAULTS: Required<FigStyle> = { text: 1, axis: 1, legend: 1, points: 1, lines: 1, opacity: 1, width: 100, font: 'default', bold: false, grid: true, legendPos: 'bottom' };
 const FONTS: Record<string, string> = { default: '', arial: 'Arial, sans-serif', helvetica: 'Helvetica, Arial, sans-serif', times: '"Times New Roman", Times, serif', mono: 'ui-monospace, Menlo, Consolas, monospace' };
 const KEY = 'madame-figure-style';
-const load = (): Record<string, FigStyle> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
-const save = (all: Record<string, FigStyle>) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private mode */ } };
-const clean = (s: FigStyle): FigStyle => Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== undefined && v !== STYLE_DEFAULTS[k as keyof FigStyle])) as FigStyle;
-export const isDefaultStyle = (s: FigStyle) => Object.keys(clean(s)).length === 0;
+const load = () => readPrefs<FigStyle>(KEY);
+/** What differs from the values that apply anyway: the standard ones, or for a single figure those saved for all figures. */
+const clean = (s: FigStyle, from: FigStyle = STYLE_DEFAULTS): FigStyle => Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== undefined && v !== from[k as keyof FigStyle])) as FigStyle;
+/** no entry for a style without any choice */
+const filled = (s: FigStyle) => (Object.keys(s).length ? s : undefined);
+const isDefaultStyle = (s: FigStyle) => Object.keys(clean(s)).length === 0;
 
 /** Style of one figure: its own settings over the saved default for all figures. */
 export function useFigureStyle(name: string): { style: Required<FigStyle>; own: FigStyle; set: (s: FigStyle) => void; saveAsDefault: () => void; hasDefault: boolean; clearDefault: () => void } {
   const [all, setAll] = useState(load);
   useEffect(() => {
-    const on = (e: StorageEvent | Event) => { if (!(e instanceof StorageEvent) || e.key === KEY) setAll(load()); };
-    window.addEventListener('storage', on); window.addEventListener('madame-figure-style', on);
-    return () => { window.removeEventListener('storage', on); window.removeEventListener('madame-figure-style', on); };
+    const on = () => setAll(load());
+    window.addEventListener('madame-figure-style', on);
+    return () => window.removeEventListener('madame-figure-style', on);
   }, []);
   const own = all[name] ?? {};
   const style = { ...STYLE_DEFAULTS, ...(all['*'] ?? {}), ...own };
-  const write = (next: Record<string, FigStyle>) => { save(next); setAll(next); window.dispatchEvent(new Event('madame-figure-style')); };
+  const write = (change: Parameters<typeof changePrefs<FigStyle>>[1]) => { changePrefs(KEY, change); window.dispatchEvent(new Event('madame-figure-style')); };
   return {
     style, own,
-    set: (s) => { const next = { ...load() }; const c = clean(s); if (Object.keys(c).length) next[name] = c; else delete next[name]; write(next); },
-    saveAsDefault: () => { const next = { ...load() }; next['*'] = clean(style); delete next[name]; write(next); },
+    set: (s) => write((l) => withEntry(l, name, filled(clean(s, { ...STYLE_DEFAULTS, ...l['*'] })))),
+    saveAsDefault: () => write((l) => withEntry(withEntry(l, name), '*', filled(clean(style)))),
     hasDefault: !!all['*'],
-    clearDefault: () => { const next = { ...load() }; delete next['*']; write(next); },
+    clearDefault: () => write((l) => withEntry(l, '*')),
   };
 }
 
@@ -43,7 +46,7 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
   useLayoutEffect(() => {
     const el = root.current;
     if (!el || isDefaultStyle(s)) return;
-    const mem = new WeakMap<Element, Mem>(), widths = new WeakMap<SVGElement, { own: [string, string, string]; applied: string }>();
+    const mem = new WeakMap<Element, Mem>(), widths = new WeakMap<SVGElement, { own: [string, string, string]; applied: string }>(), boxes = new Map<HTMLElement, [string, string]>();
     const touch = (node: Element) => {
       const m = mem.get(node) ?? {};
       const tag = node.tagName.toLowerCase();
@@ -97,10 +100,12 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
         lg.style.display = s.legendPos === 'hidden' ? 'none' : '';
         lg.style.order = s.legendPos === 'top' ? '-1' : '';
         lg.style.fontWeight = s.bold ? '700' : '';
+        lg.style.fontFamily = FONTS[s.font] || '';
+        // above the chart: the box that holds both becomes a column, where the order counts
+        const box = lg.parentElement;
+        if (box && s.legendPos === 'top') { if (!boxes.has(box)) boxes.set(box, [box.style.display, box.style.flexDirection]); box.style.display = 'flex'; box.style.flexDirection = 'column'; }
         lg.querySelectorAll('i').forEach((i) => { (i as HTMLElement).style.width = (i as HTMLElement).style.height = s.legend !== 1 ? `${(10 * s.legend).toFixed(1)}px` : ''; });
       });
-      el.style.display = s.legendPos === 'top' ? 'flex' : '';
-      el.style.flexDirection = s.legendPos === 'top' ? 'column' : '';
     };
     all();
     let raf = 0;
@@ -120,8 +125,8 @@ export function useRestyle(root: RefObject<HTMLElement | null>, s: Required<FigS
         if (node.classList.contains('gridline')) st.display = '';
       });
       svgs().forEach((sv) => { sv.style.fontFamily = ''; const w = widths.get(sv); if (!w) return; if (sv.style.maxWidth === w.applied) sv.style.maxWidth = w.own[0]; [, sv.style.marginInline, sv.style.display] = w.own; });
-      el.querySelectorAll<HTMLElement>('.legend').forEach((lg) => { lg.style.fontSize = lg.style.display = lg.style.order = lg.style.fontWeight = ''; lg.querySelectorAll('i').forEach((i) => { (i as HTMLElement).style.width = (i as HTMLElement).style.height = ''; }); });
-      el.style.display = el.style.flexDirection = '';
+      el.querySelectorAll<HTMLElement>('.legend').forEach((lg) => { lg.style.fontSize = lg.style.display = lg.style.order = lg.style.fontWeight = lg.style.fontFamily = ''; lg.querySelectorAll('i').forEach((i) => { (i as HTMLElement).style.width = (i as HTMLElement).style.height = ''; }); });
+      boxes.forEach(([display, direction], box) => { box.style.display = display; box.style.flexDirection = direction; });
     };
   }, [root, key]);
 }
@@ -160,7 +165,7 @@ export function FigureStylePanel({ fs, onClose }: { fs: ReturnType<typeof useFig
       <Slider label="Axis labels" value={s.axis} min={0.6} max={2} step={0.05} fmt={pct} onChange={(v) => up({ axis: v })} />
       <Slider label="Legend" value={s.legend} min={0.7} max={2} step={0.05} fmt={pct} onChange={(v) => up({ legend: v })} />
       <div className="cp-row small">Font
-        <select value={s.font === 'arial' ? 'default' : s.font} onChange={(e) => up({ font: e.target.value as FigStyle['font'] })}>
+        <select aria-label="Font" value={s.font === 'arial' ? 'default' : s.font} onChange={(e) => up({ font: e.target.value as FigStyle['font'] })}>
           <option value="default">Arial</option><option value="helvetica">Helvetica</option><option value="times">Times New Roman</option><option value="mono">Monospace</option>
         </select>
       </div>
@@ -175,15 +180,15 @@ export function FigureStylePanel({ fs, onClose }: { fs: ReturnType<typeof useFig
       <Slider label="Figure width" value={s.width} min={40} max={100} step={5} fmt={(v) => `${v}%`} onChange={(v) => up({ width: v })} />
       <label className="cp-row small"><span>Gridlines</span><input type="checkbox" checked={s.grid} onChange={(e) => up({ grid: e.target.checked })} /></label>
       <div className="cp-row small">Legend
-        <select value={s.legendPos} onChange={(e) => up({ legendPos: e.target.value as FigStyle['legendPos'] })}><option value="bottom">Below</option><option value="top">Above</option><option value="hidden">Hidden</option></select>
+        <select aria-label="Legend position" value={s.legendPos} onChange={(e) => up({ legendPos: e.target.value as FigStyle['legendPos'] })}><option value="bottom">Below</option><option value="top">Above</option><option value="hidden">Hidden</option></select>
       </div>
 
       <div className="row" style={{ marginTop: 10 }}>
-        <button className="btn small" disabled={isDefaultStyle(own)} onClick={() => set({})}>Reset this figure</button>
+        <button className="btn small" disabled={!Object.keys(own).length} onClick={() => set({})}>Reset this figure</button>
         <button className="btn small" title="Use these settings for every figure that has no style of its own" onClick={fs.saveAsDefault}>Use for all figures</button>
         {fs.hasDefault && <button className="btn small" onClick={fs.clearDefault}>Clear default</button>}
       </div>
-      <p className="small muted" style={{ margin: '8px 0 0' }}>Saved for this figure in this browser; included in exports.</p>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>{notStored() ? 'This browser does not store the style, so it lasts until you close the page. It is included in exports.' : 'Saved for this figure in this browser; included in exports.'}</p>
     </div>
   );
 }

@@ -1,46 +1,40 @@
 // Power and sample size from the loaded data used as a pilot: how many samples per group are needed to detect a
 // given fold change (differential abundance) and the observed community difference (PERMANOVA)?
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import { bhLevels, changedSpread, daPower, daSampleSize, pooledSD } from '../../lib/methods/power';
+import { powerTaxa, SIZES as NS, type PowerInput } from '../../lib/methods/powerTaxa';
 import type { BasicDistance } from '../../lib/stats/diversity';
 import { rankLabel } from '../../lib/core/process';
-import { median, quantile } from '../../lib/stats/stats';
+import { median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { idOf, useTask } from '../../workers/useTask';
+import { LARGE, idOf, useQuickTask, useTask } from '../../workers/useTask';
 import { Hint, About, Field, Figure, Pending, Seg, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow, useRowCap, SubTabs } from '../../ui';
 import NoGroups from './NoGroups';
 import { leftOutText, rowsName, rowsNoun, usableGroups } from './wording';
 import './compare.css';
 
-const NS = [3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300];
-const LARGER = [500, 1000, 2000]; // for the sample sizes of single taxa
+const FOLDS = ['1.5', '2', '3', '4'], DISTANCES: BasicDistance[] = ['Bray–Curtis', 'Jaccard', 'Aitchison'];
 
 export default function Power({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { ds, proc, idxA, idxB, st } = ctx;
-  const [fc, setFc] = useState(2);
-  const [pi, setPi] = useState(0.1);
-  const [target, setTarget] = useState(0.8);
+  const [fc, setFc] = useKept('power fold change', 2, (v) => FOLDS.includes(String(v)));
+  const [pi, setPi] = useKept('power share', 0.1, (v) => [0.05, 0.1, 0.2].includes(v));
+  const [target, setTarget] = useKept('power target', 0.8, (v) => [0.8, 0.9].includes(v));
   const two = idxA.length >= 2 && idxB.length >= 2;
-  const sd = useMemo(() => (two ? pooledSD(proc.clr, idxA, idxB) : []), [proc, two, idxA.join(), idxB.join()]);
-  const found = useMemo(() => { const idx = [...idxA, ...idxB]; return proc.counts.map((r) => idx.filter((j) => r[j] > 0).length / Math.max(1, idx.length)); }, [proc, idxA.join(), idxB.join()]);
-  // the spread that counts, for a rise and for a fall of each taxon; power is the mean of the two
-  const [up, down] = useMemo(() => {
-    let min = Infinity;
-    if (ds.isRelative) for (const r of proc.counts) for (const v of r) if (v > 0 && v < min) min = v;
-    return two ? changedSpread(proc.clr, proc.counts, ds.isRelative ? min / 2 : 0.5, idxA, idxB, fc) : [[], []]; // pseudocount as in processDataset
-  }, [ds, proc, two, idxA.join(), idxB.join(), fc]);
   // unequal groups count as the harmonic mean of their sizes
   const nNow = Math.max(2, Math.round(2 / (1 / Math.max(1, idxA.length) + 1 / Math.max(1, idxB.length))));
-  const level = useMemo(() => bhLevels([...up, ...down], fc, [...NS, ...LARGER], st.alpha, pi), [up, down, fc, st.alpha, pi]);
-  const power = (i: number, n: number) => (daPower(up[i], fc, n, level(n)) + daPower(down[i], fc, n, level(n))) / 2;
-  const curve = useMemo(() => NS.map((n) => {
-    const p = up.map((_, i) => power(i, n)).filter(Number.isFinite);
-    return { n, med: median(p), lo: quantile(p, 0.25), hi: quantile(p, 0.75) };
-  }), [up, down, fc, level]);
+  const key = JSON.stringify([idOf(proc), ds.isRelative, idxA, idxB, fc, st.alpha, pi, target]);
+  const input = (): PowerInput | null => {
+    if (!two) return null;
+    let min = Infinity;
+    if (ds.isRelative) for (const r of proc.counts) for (const v of r) if (v > 0 && v < min) min = v;
+    return { clr: proc.clr, counts: proc.counts, pseudo: ds.isRelative ? min / 2 : 0.5, idxA, idxB, foldChange: fc, alpha: st.alpha, share: pi, target, now: nNow };
+  };
+  const { data: res, task } = useQuickTask('powerTaxa', input, key, proc.taxa.length > LARGE ? null : powerTaxa), curve = res?.curve ?? [];
   const nFor = (frac: number) => { const c = curve.find((x) => x.med >= frac); return c ? c.n : null; };
-  const rows = useMemo(() => proc.taxa.map((t, i) => ({ t, sd: sd[i], found: found[i], now: power(i, nNow), need: daSampleSize([up[i], down[i]], fc, level, target) })).filter((r) => Number.isFinite(r.now)), [proc, sd, found, up, down, fc, nNow, level, target]);
+  const rows = useMemo(() => (res?.rows ?? []).map((r) => ({ ...r, t: proc.taxa[r.i] })), [res, proc]);
   const W = narrow ? PHONE_W : 640, H = narrow ? 280 : 340, m = { l: 48, r: 14, t: 14, b: 44 };
   const x = lin(Math.log(NS[0]), Math.log(NS[NS.length - 1]), m.l, W - m.r), y = lin(0, 1, H - m.b, m.t);
   const path = (k: 'med' | 'lo' | 'hi') => curve.map((c, i) => `${i ? 'L' : 'M'}${x(Math.log(c.n)).toFixed(1)},${y(c[k]).toFixed(1)}`).join('');
@@ -51,19 +45,19 @@ export default function Power({ ctx }: { ctx: Ctx }) {
   const leftOut = st.groupField ? leftOutText(usableGroups(ds, proc.samples, st.groupField).missing, st.groupField) : '';
   if (!two) return <div className="card"><h2>Choose two groups first</h2><NoGroups ctx={ctx} what="Estimating the sample size">The spread within the groups decides how many samples are needed. {leftOut}</NoGroups></div>;
 
-  if (!rows.length) return <div className="card"><h2>The sample size cannot be estimated</h2><p className="lede">No {rowsNoun(ds, proc, 1)} varies between the samples of {st.groupA} and {st.groupB}, and the estimate needs that spread. {proc.taxa.length < 2 && 'Shares of a single taxon are always 100%. '}<button type="button" className="link-btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></p></div>;
+  if (res && !rows.length) return <div className="card"><h2>The sample size cannot be estimated</h2><p className="lede">No {rowsNoun(ds, proc, 1)} varies between the samples of {st.groupA} and {st.groupB}, and the estimate needs that spread. {proc.taxa.length < 2 && 'Shares of a single taxon are always 100%. '}<button type="button" className="link-btn" onClick={() => ctx.openSettings('features')}>Change the filters</button></p></div>;
 
   return (
     <SubTabs name="power" label="What to detect" tabs={[{ id: 'taxa', label: 'Single taxa', content: <>
       <div className="card">
-        <h2>{half ? <>{half} samples per group detect a {fc}-fold change</> : <>More than {NS[NS.length - 1]} samples per group are needed</>}</h2>
-        <p className="lede">{half ? <>With {half} per group, half of the taxa would be found at least {Math.round(target * 100)}% of the time if they changed {fc}-fold.</> : <>Even then, half of the taxa would be found less than {Math.round(target * 100)}% of the time if they changed {fc}-fold.</>} The spread within the loaded {st.groupA} and {st.groupB} groups, and how many samples contain each taxon, set this number. It holds when about as many taxa rise as fall; <b>if most change in the same direction, plan for more</b>. {leftOut}</p>
+        <h2>{!res ? `Samples needed to detect a ${fc}-fold change` : half ? <>{half} samples per group detect a {fc}-fold change</> : <>More than {NS[NS.length - 1]} samples per group are needed</>}</h2>
+        {res && <p className="lede">{half ? <>With {half} per group, half of the taxa would be found at least {Math.round(target * 100)}% of the time if they changed {fc}-fold.</> : <>Even then, half of the taxa would be found less than {Math.round(target * 100)}% of the time if they changed {fc}-fold.</>} The spread within the loaded {st.groupA} and {st.groupB} groups, and how many samples contain each taxon, set this number. It holds when about as many taxa rise as fall; <b>if most change in the same direction, plan for more</b>. {leftOut}</p>}
         <div className="fields">
-          <Field label="Fold change to detect"><Seg value={String(fc)} options={['1.5', '2', '3', '4'].map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => setFc(+v)} /></Field>
+          <Field label="Fold change to detect"><Seg value={String(fc)} options={FOLDS.map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => setFc(+v)} /></Field>
           <Field label="Share of taxa that truly differ" hint="Sets the per-taxon level that keeps the FDR"><Seg value={String(pi)} options={[{ value: '0.05', label: '5%' }, { value: '0.1', label: '10%' }, { value: '0.2', label: '20%' }]} onChange={(v) => setPi(+v)} /></Field>
           <Field label="Target power"><Seg value={String(target)} options={[{ value: '0.8', label: '80%' }, { value: '0.9', label: '90%' }]} onChange={(v) => setTarget(+v)} /></Field>
         </div>
-        <div className="beside sub">
+        {!res ? <Pending task={task} label={`Estimating the power for ${proc.taxa.length.toLocaleString('en')} ${rowsNoun(ds, proc, proc.taxa.length)}`} /> : <div className="beside sub">
           <Figure title="Power to detect a fold change" name="power_curve" subtitle={`Line: the median taxon. Band: the middle half of the ${rows.length} ${rowsName(ds, proc)}. The vertical dashed line marks the size you have now.`}
             onCsv={() => download('power_curve.tsv', toTsv(['n_per_group', 'median_power', 'q25', 'q75'], curve.map((c) => [c.n, c.med, c.lo, c.hi])))}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Power curve" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
@@ -87,10 +81,10 @@ export default function Power({ ctx }: { ctx: Ctx }) {
             </ul>
             <p className="small muted">Use this to plan a study, or to judge whether a negative result had enough samples.</p>
           </aside>
-        </div>
+        </div>}
         <About><p>The loaded data serve as a pilot study: the spread of each taxon's centred log-ratio abundance between samples sets how many samples are needed to detect a change. Spread is estimated within {st.groupA} and {st.groupB}. The curve is the power of a two-sample t test on CLR values to detect a {fc}-fold difference at FDR {st.alpha} (Benjamini–Hochberg, assuming {Math.round(pi * 100)}% of taxa differ), by samples per group (log scale). The change is put into the loaded samples: values are multiplied or divided by {fc}, zeros stay zeros, and the power is the mean of a rise and a fall.</p></About>
       </div>
-      <div className="card" data-closed>
+      {res && <div className="card" data-closed>
         <h2>Samples needed for each {rowsNoun(ds, proc, 1)}</h2>
         <p className="lede">A {rowsNoun(ds, proc, 1)} that varies more between samples, or is found in fewer of them, needs more samples.{listed.shown.length === rows.length && ' Click a column to sort.'}</p>
         <div className="scroll">
@@ -98,7 +92,7 @@ export default function Power({ ctx }: { ctx: Ctx }) {
             <tbody>{listed.shown.map((r) => <tr key={r.t}><td>{trunc(r.t, 34)}</td><td>{r.sd.toFixed(2)}</td><td>{fmtPct(r.found)}</td><td>{fmtPct(r.now)}</td><td>{Number.isFinite(r.need) ? r.need : '> 2000'}</td></tr>)}</tbody></table>
         </div>
         {listed.note}
-      </div>
+      </div>}
     </> }, { id: 'community', label: 'Whole community', content: <BetaPower ctx={ctx} /> }]} />
   );
 }
@@ -106,7 +100,7 @@ export default function Power({ ctx }: { ctx: Ctx }) {
 function BetaPower({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, idxA, idxB, st } = ctx;
-  const [dist, setDist] = useState<BasicDistance>('Bray–Curtis');
+  const [dist, setDist] = useKept<BasicDistance>('power distance', 'Bray–Curtis', (v) => DISTANCES.includes(v));
   // subsampling without replacement: sizes stop at the smaller pilot group (capped for run time)
   const nMax = Math.min(idxA.length, idxB.length, 300);
   const ns = [...[3, 5, 10, 15, 20, 30, 40, 60, 80, 100, 150, 200].filter((n) => n < nMax), nMax];
@@ -128,7 +122,7 @@ function BetaPower({ ctx }: { ctx: Ctx }) {
         : same ? `With the ${dist} distance all samples have the same profile, so there is no difference to plan for.`
         : <>{n80 ? <><b>{n80} per group</b> are enough: PERMANOVA then finds the difference in at least 80% of smaller studies drawn from these samples.</> : reached ? <>The curve reaches 80% only at {reached} per group, <b>too close to the {nMax} of this pilot to count on</b>. Plan for more.</> : <>PERMANOVA stays <b>below 80% power</b> at every size up to {nMax} per group.</>} Mean R² at {nMax} per group is {((res[res.length - 1]?.meanR2 ?? 0) * 100).toFixed(1)}%.</>}</p>
       <div className="fields">
-        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{(['Bray–Curtis', 'Jaccard', 'Aitchison'] as BasicDistance[]).map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
+        <Field label="Distance"><select value={dist} onChange={(e) => setDist(e.target.value as BasicDistance)}>{DISTANCES.map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
       </div>
       {!res && <Pending task={task} label="Drawing and testing smaller studies" />}
       {res && !same && <div className="beside sub">

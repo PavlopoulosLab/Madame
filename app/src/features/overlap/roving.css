@@ -1,0 +1,5 @@
+/* marks of a chart that react as a whole row or column: the area behind them shows the pointer and the keyboard focus */
+.roving { outline: none; }
+.roving[role='button'] { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.roving:hover > .roving-hit { fill: var(--teal-soft); }
+.roving:focus-visible > .roving-hit { stroke: var(--teal); stroke-width: 2; }

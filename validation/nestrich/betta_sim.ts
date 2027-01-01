@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { betta } from '../../app/src/lib/stats/richness';
+import { betta } from '../../app/src/lib/stats/richnessRatios';
 const sims = JSON.parse(readFileSync('betta_sim.json', 'utf8'));
 for (const s of sims) {
   const b = betta(s.chats, s.ses, s.X);

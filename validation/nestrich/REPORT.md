@@ -1,48 +1,31 @@
 # Richness estimation and phage–host network structure: validation
 
-## breakaway richness (`app/src/lib/stats/richness.ts`)
+## Richness (`app/src/lib/stats/richnessRatios.ts`)
 
-MADAME ports `breakaway::breakaway()` (v4.8.4) function by function:
+Since January 2027 MADAME has its own version of this method. It was written from the publications (Willis & Bunge 2015; Rocchetti, Bunge & Böhning 2011; Chao & Bunge 2002; Willis, Bunge & Whitman 2017), without the source code of the R package breakaway. **It is not meant to give the same numbers as the package, and it often does not.** Before, MADAME had a translation of the package, which gave identical results.
 
-- **Kemp-type rational models** of the frequency-count ratios, fitted by weighted nonlinear least squares. Four parts are ported exactly:
-  - R's `nls` Gauss–Newton: forward-difference gradient, QR increments, step halving, the relative-offset convergence criterion with tolerance 1e-5, and failure on a singular gradient.
-  - The chained starting values between the eight models.
-  - The root check on the denominators.
-  - The iterative reweighting loop, including R's round-half-even.
-- **The fallback chain**: WLRM untransformed → Chao–Bunge → Poisson model (Brent's `uniroot`) → WLRM transformed → Chao1 → sample richness.
+The comparison uses saved output of breakaway 4.8.4 (`reference.json`), published values, and simulated communities of known richness. All numbers below are in `richness_check.out`.
 
-**Data:** all 26 samples of `phyloseq::GlobalPatterns`, raw OTU counts.
+**26 samples of GlobalPatterns**
 
-```
-CL3        Kemp 1/1     11148.98 ± 2139.11   R: Kemp 1/1     11148.98 ± 2139.11
-CC1        Kemp 1/1     12333.55 ± 1985.07   R: Kemp 1/1     12333.55 ± 1985.07
-SV1        Kemp 1/1     8903.63 ± 1062.61    R: Kemp 1/1     8903.63 ± 1062.61
-M31Fcsw    Poisson      2947.49 ± 21.47      R: Poisson      2947.49 ± 21.47
-…
-breakaway on 26 GlobalPatterns samples: same model 26/26; max relative |Δ| estimate 8.49e-8, SE 2.22e-6
-```
+- The estimate is the same (within 0.1%) in 5 samples.
+- The Chao1 estimate is a lower bound under every model used here. No estimate of MADAME lies below it; in R 15 of 26 do. Most of these are samples in which R falls back to a model where all taxa are equally common, and then reports a very small error (for example 2,947 ± 21, with a Chao1 estimate of 4,095).
+- For such samples MADAME gives a higher estimate with a wide interval, which can be too wide to be useful (for example 12,330, 95% interval 4,362 to 57,764). The page marks these estimates as uncertain.
+- The standard errors use another formula than the package. Where the estimates are equal, those of R are about twice as large.
 
-The same estimator is chosen for every sample, and estimates and standard errors agree with R to within nls' convergence tolerance.
+**Single estimators.** The two straight-line models, Chao–Bunge and Chao1 give the values of R wherever both give one. Published values are reproduced (log line: 61,133, 495 and 459; Chao–Bunge: 757 and 668).
 
-## betta
+**Simulated communities.** The median estimate was 0.8 to 1.1 times the true richness. The 95% intervals held the true value in about 8 of 10 samples, less often in some communities (0.40 to 0.60) and about as often as they should in others (0.88 to 0.98). They are therefore somewhat too narrow, because no model fits every community.
 
-`betta()` maximises a restricted likelihood over the heterogeneity σ²ᵤ and the coefficients. For a fixed σ²ᵤ the coefficients are the GLS solution, so MADAME maximises the profile likelihood exactly by a one-dimensional search. R instead uses L-BFGS-B over all parameters jointly.
+## Comparison of groups
 
-**Well-conditioned data** (5 simulated data sets, `betta_sim.R`), where R's optimiser converges:
+The group difference is estimated by restricted maximum likelihood with the error of each estimate taken into account (Willis, Bunge & Whitman 2017).
 
-```
-beta rel Δ 2.0e-6, se rel Δ 1.1e-7, ssq_u 8.0007 vs R 8.0007, homogeneity p 0.2221 vs 0.2221
-beta rel Δ 1.1e-6, se rel Δ 6.6e-7, ssq_u 12.9537 vs R 12.9536, homogeneity p 0.0486 vs 0.0486
-beta rel Δ 6.9e-6, se rel Δ 5.0e-6, ssq_u 52.9671 vs R 52.9662, homogeneity p 0.0007 vs 0.0007
-beta rel Δ 3.9e-5, se rel Δ 2.3e-6, ssq_u 37.5736 vs R 37.5732, homogeneity p 0.0122 vs 0.0122
-beta rel Δ 1.3e-6, se rel Δ 4.5e-7, ssq_u 6.6875 vs R 6.6875, homogeneity p 0.2176 vs 0.2176
-```
-
-The two agree to within R's optimiser tolerance.
-
-**Which standard errors.** They are compared with the square root of the diagonal of `cov`, the covariance matrix (X'WX)⁻¹ that `betta()` returns, and not with the printed `table`. The table of breakaway 4.8 takes the square root of 1/diag(X'WX). This is right only when the columns of the design do not overlap; a group and an intercept always do. In the five data sets the table is 1.36 to 1.52 times too small for the group. MADAME copied the table until December 2026: with the standard errors of that time, comparisons of two groups without a difference were significant at 0.05 in about 18% of 1,000 simulated cases instead of 5%. `app/src/test/bugs_statistics.ts` repeats this check.
-
-**GlobalPatterns** (richness of human-associated vs environmental samples): estimates span 2,400–67,000 taxa, so σ²ᵤ is about 10⁸ while the coefficients are about 10⁴. Here R's L-BFGS-B stops at a lower likelihood than MADAME. Evaluated in R (`betta_check.R`), the log-likelihood is −234.1 at R's solution and −210.6 at MADAME's. A grid over σ²ᵤ confirms MADAME's solution is the maximum. On such badly scaled data, MADAME's estimate is therefore the more reliable one.
+- Five simulated data sets on which the optimiser of R converges: coefficients within 4e-5 and standard errors within 5e-6 (relative) of `betta`.
+- GlobalPatterns with the estimates of R: MADAME reaches a log-likelihood of −210.6, R stops at −233.4. A fine grid confirms −210.6 as the maximum.
+- The standard errors are compared with the covariance matrix that `betta` returns, not with its printed table, which is too small when the columns of the design overlap (1.36 to 1.52 times in these data).
+- The homogeneity P value differs slightly (for example 0.2245 and 0.2221).
+- With 4 against 4 samples and real variation between samples, false positives reach 11% at a level of 5%; with 20 against 20 they are 6%. Groups of unequal sequencing depth give false differences (55% of 40 repeats at threefold depth) and must be rarefied first.
 
 ## Nestedness and modularity (`app/src/lib/stats/bipartiteNet.ts`)
 
@@ -64,6 +47,7 @@ The two agree to within R's optimiser tolerance.
 
 ```
 Rscript reference.R && Rscript betta_sim.R && Rscript betta_check.R
+npx --prefix ../../app esbuild richness_check.ts --bundle --platform=node --format=esm --outfile=../build/richness_check.mjs && node ../build/richness_check.mjs > richness_check.out
 npx --prefix ../../app esbuild compare.ts --bundle --platform=node --format=esm --outfile=../build/nestrich_compare.mjs && node ../build/nestrich_compare.mjs
 npx --prefix ../../app esbuild betta_sim.ts --bundle --platform=node --format=esm --outfile=../build/betta_sim.mjs && node ../build/betta_sim.mjs
 ```

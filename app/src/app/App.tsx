@@ -2,33 +2,39 @@
 // differential tests, opens sessions and shared links, and lays out header, path of steps, page and settings.
 import { hideNamesInKeys } from '../lib/io/checklistKeys';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { exampleDataset } from '../data/example';
 import { groupsOf, processDataset } from '../lib/core/process';
 import { dataChecks, inputChecks, studyDesign } from '../lib/core/checks';
 import { isMissing } from '../lib/core/missing';
 import { checkFields, checkSettings } from '../lib/core/settings';
-import { defaultSettings } from '../lib/core/defaults';
+import { defaultSettings, groupsAmong, levelsOf, sortLevels } from '../lib/core/defaults';
 import { consensusRows, hitDirection, twoGroupMethods, type MethodResult } from '../lib/methods/da';
 import { designMethods } from '../lib/methods/designDA';
 import { resolveDesign } from '../lib/core/design';
-import { subsetDataset } from '../lib/core/subset';
+import { renamedFilters, subsetDataset } from '../lib/core/subset';
 import type { Dataset, Settings } from '../lib/core/types';
 import { announce } from '../lib/announce';
 import type { Study } from '../lib/methods/meta';
 import { reportStore } from '../lib/io/report';
-import { datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState, type SharedList } from '../lib/io/share';
-import { buildSession, cleanLists, parseSession, restoreFigurePrefs, sessionFileName, type SavedBranch } from '../lib/io/session';
-import { download } from '../lib/io/export';
-import { fileMessage, readFile } from '../lib/core/files';
-import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, hideTip, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
+import { compareWithSender, contactOf, datasetRef, decodeState, deleteSnapshot, getSnapshot, parseShareHash, type ShareState, type SharedList } from '../lib/io/share';
+import { day } from '../lib/io/provenance';
+import { cleanColors, cleanLists, cleanStyles, restoreFigurePrefs, settingsOver, type SavedBranch } from '../lib/io/session';
+import { RESTORED } from '../lib/io/sessionParts';
+import { readNotes, writeNotes } from '../lib/io/checklistKeys';
+import { renewCopyNumbers } from '../lib/core/marker';
+import { openedCopyNumbers } from '../lib/io/referenceCopyNumbers';
+import { readPrefs } from '../lib/io/tabPrefs';
+import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, hideTip, keepDropsOut, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
 import { daProgress, useProgress } from '../workers/progressStore';
 import { stopBackground, useTask } from '../workers/useTask';
-import { forgetKept } from './kept';
+import { dropGiven, keptNow, setKept } from './kept';
 import { CautionLine } from '../features/compare/Cautions';
 import { useWaitingFiles } from '../features/data/uploads';
 import Home from '../features/home/Home';
 import { ShareBanner, type ShareNotice } from '../features/share/ShareBanner';
+import { fetchShared } from '../features/share/openShared';
 import { SettingsLine, type DesignSummary } from './SettingsLine';
 import { ICON } from './icons';
 import { Quick, openFind } from './Quick';
@@ -46,20 +52,26 @@ import { stepState } from './steps';
 import { useDiversity } from './usePhylo';
 import { SettingsDrawer, ShareDialog, VIEW, fetchAhead } from './views';
 import { PageRail, StepFooter, StepPath, hasRail } from './StepPath';
-import { SessionButtons } from './SessionButtons';
+import { same } from './workspace/changes';
+import { parseOpenHash, takeMark } from './workspace/elsewhere';
+import type { Workspace } from './workspace/types';
+import { useSession } from './workspace/useSession';
 import { useSections } from './useSections';
 
 export type { Ctx, RResults, TabId } from './context';
 
 const LISTS_KEY = 'madame-lists';
 const storeLists = (l: SharedList[]) => { try { localStorage.setItem(LISTS_KEY, JSON.stringify(l)); } catch { /* private mode */ } };
-/** Adds lists from a session or a shared link next to the user's own ones; never replaces any. */
-const mergeLists = (own: SharedList[], incoming: SharedList[]) => {
-  const merged = [...own, ...cleanLists(incoming).filter((l) => !own.some((o) => o.id === l.id))];
-  storeLists(merged);
-  return merged;
+/** What figures keep in this tab, checked as in a session file. The same choices give the same object, so that comparing is cheap. */
+const stored = (key: string, clean: (x: unknown) => unknown) => {
+  let from: unknown, value: unknown;
+  const get = () => { const now = readPrefs(key); if (now !== from) { from = now; value = clean(now); } return value; };
+  get(); // at the start, before another tab can change the storage
+  return get;
 };
-const SOURCE = { example: 'example data', public: 'published study', mgnify: 'from MGnify', upload: 'your files' } as const;
+hideNamesInKeys(); // before the first page asks for notes
+const figureStyles = stored('madame-figure-style', cleanStyles), figureColors = stored('madame-figure-colors', cleanColors);
+const SOURCE = { example: 'example data', public: 'published study', mgnify: 'from MGnify', curated: 'from curatedMetagenomicData', upload: 'your files' } as const;
 
 /** Thin strip at the edge of the header while the differential tests run; reads its progress outside React state. */
 function TestsStrip() {
@@ -68,9 +80,10 @@ function TestsStrip() {
 }
 
 let procCounter = 0;
-
-/** Saved settings over the defaults of their data. A load that was taken off stays off, although an example may start with one. */
-const settingsOver = ({ absolute: _, ...defaults }: Settings, saved: Partial<Settings>): Settings => ({ ...defaults, ...saved });
+/** data that were changed here, and the same data as they were loaded */
+const asLoaded = new WeakMap<Dataset, Dataset>();
+const sameData = (a: Dataset, b: Dataset) => same({ ...a, edited: undefined, edits: a.edits?.length ? a.edits : undefined }, { ...b, edited: undefined });
+const NO_BRANCHES: SavedBranch[] = [];
 
 export default function App() {
   const [dsAll, setDs] = useState<Dataset>(() => exampleDataset());
@@ -91,7 +104,7 @@ export default function App() {
 
   useEffect(() => {
     // A share token is a pending import. Keep the active view until validation succeeds.
-    const on = () => { if (!parseShareHash(location.hash)) setTab(tabFromHash(location.hash)); };
+    const on = () => { if (!parseShareHash(location.hash) && !parseOpenHash(location.hash)) setTab(tabFromHash(location.hash)); };
     window.addEventListener('hashchange', on);
     on(); // the address may have changed before this began to listen
     return () => window.removeEventListener('hashchange', on);
@@ -100,6 +113,8 @@ export default function App() {
   const activeTab = useRef(tab);
   activeTab.current = tab;
   const source = datasetRef(dsAll).kind;
+  // files that the user downloaded at a repository are named after it
+  const sourceName = source === 'upload' && dsAll.provenance ? `from ${dsAll.provenance.repository}` : SOURCE[source];
   const sessionInput = useRef<HTMLInputElement>(null);
   const shownTab = useRef(tab);
   useEffect(() => {
@@ -128,8 +143,27 @@ export default function App() {
   const headerRef = useHeader();
 
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
-  const loadDataset = (d: Dataset) => { stopBackground(); forgetKept(); setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
-  const patchDataset = (d: Dataset) => setDs({ ...d, edited: true });
+  const [branches, setBranches] = useState<{dataset: Dataset; items: SavedBranch[]} | null>(null);
+  const snapshots = branches?.dataset === dsAll ? branches.items : NO_BRANCHES;
+  /** Other parts for the same data: the settings, the branches and the draft stay. */
+  const patchDataset = (changed: Dataset) => {
+    const d = renewCopyNumbers(dsAll, changed, openedCopyNumbers());
+    const first = asLoaded.get(dsAll) ?? dsAll, next = !first.edited && sameData(d, first) ? first : { ...d, edited: true }; // put back to the original values: not changed any more
+    asLoaded.set(next, first);
+    setBranches((old) => (old?.dataset === dsAll ? { ...old, dataset: next } : old)); setDs(next);
+    if (changed.copyNumbers && !d.copyNumbers) {
+      if (st.marker?.copyNumber) setSt({ marker: { ...st.marker, copyNumber: false } });
+      if (!pendingShare) setNotice({ kind: 'changed', text: 'The taxonomy has changed, so the 16S copy numbers that belonged to the earlier one were removed. To correct for them, open the table of rrnDB again on Check data › Marker genes.' });
+    }
+    // names that were changed are followed by the filters, and then by the groups of the comparison
+    const filters = renamedFilters(st.filters ?? [], dsAll, next);
+    if (filters !== st.filters && filters.length) setSt({ filters });
+    const levels = levelsOf(next, st.groupField), gone = (g: string) => !!g && !levels.includes(g) && dsAll.samples.some((s) => dsAll.metadata[s]?.[st.groupField] === g);
+    if (!levels.length || !(gone(st.groupA) || gone(st.groupB))) return;
+    const groups = groupsAmong(levels, st);
+    setSt(groups);
+    if (!pendingShare) setNotice({ kind: 'changed', text: `The groups of the comparison have other names now.${groups.groupA && groups.groupB ? ` MADAME compares ${groups.groupB} with ${groups.groupA}.` : ''}` });
+  };
   // other data can replace the button that loaded them; the keyboard then goes on at the top of the page
   const first = useRef(true);
   useEffect(() => {
@@ -137,150 +171,165 @@ export default function App() {
     const id = requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true }); });
     return () => cancelAnimationFrame(id);
   }, [dsAll]);
-  const [branches, setBranches] = useState<{dataset: Dataset; items: SavedBranch[]} | null>(null);
-  const snapshots = branches?.dataset === dsAll ? branches.items : [];
-
-  /** Puts a checked, restored analysis in place. Callers validate first, so a bad file never disturbs the current work. */
-  const restore = (r: { dataset?: Dataset | null; settings: Settings; selected?: string[]; lists?: SharedList[]; palette?: string; tab: TabId }) => {
-    stopBackground(); forgetKept();
-    setOpened((n) => n + 1);
-    if (r.dataset) setDs(r.dataset);
-    setStRaw(r.settings);
-    setSelected(new Set(r.selected ?? []));
-    if (r.lists?.length) setListsRaw((own) => mergeLists(own, r.lists!));
-    if (r.palette) choosePalette(r.palette);
-    history.replaceState(null, '', `#${r.tab}`);
-    setTab(r.tab);
-  };
   const knownTab = (id: string | undefined, fallback: TabId): TabId => { const t = tabFromHash(id ?? ''); return t === 'home' && id !== 'home' ? fallback : t; };
 
   useEffect(fetchAhead, []);
-  useEffect(() => hideNamesInKeys(), []);
+  useEffect(keepDropsOut, []);
 
-  // ---------- session files ----------
-  // the browser asks before a reload or a closed tab throws away data that are not in a file yet
-  const saved = useRef<{ ds: Dataset; st: Settings } | null>(null);
-  useEffect(() => {
-    if (source !== 'upload' && !dsAll.edited) return;
-    const ask = (e: BeforeUnloadEvent) => { if (saved.current?.ds !== dsAll || saved.current.st !== st) e.preventDefault(); };
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [source, dsAll, st]);
-  const saveSession = () => {
-    saved.current = { ds: dsAll, st };
-    const s = buildSession({ ds: dsAll, st, tab, selected, lists, palette, snapshots });
-    download(sessionFileName(dsAll), JSON.stringify(s), 'application/json');
-  };
-  const openSession = async (f: File) => {
-    try {
-      const j = parseSession(await readFile(f, 'session'));
-      const defaults = defaultSettings(j.dataset);
-      const st0 = settingsOver(defaults, j.settings); // before setDs, so a failure leaves the current analysis
-      checkSettings(st0, j.dataset);
-      const items = (j.snapshots ?? []).map(branch => {
-        const settings = settingsOver(defaults, branch.settings);
-        checkSettings(settings, j.dataset);
-        return { ...branch, settings };
+  // ---------- the open workspace, as one thing ----------
+  const [draft, setDraft] = useState<Workspace['texts']['draft']>();
+  const [rResults, setRResults] = useState<RResults | null>(null);
+  const [studies, setStudies] = useState<Study[]>([]);
+  const chosen = useMemo(() => [...selected], [selected]);
+  const live = useRef<() => Workspace>(null!); // filled below, where the analysis is known
+  const session = useSession({
+    capture: () => live.current(), knownTab, notice: (n) => setNotice(n),
+    put: (w) => {
+      stopBackground(); setKept(w.kept);
+      // Back leads to the page where the data were chosen, but never to a link that would open them again
+      if (location.hash !== `#${w.tab}`) history[parseShareHash(location.hash) || parseOpenHash(location.hash) ? 'replaceState' : 'pushState'](null, '', `#${w.tab}`);
+      // one step, and drawn at once: who asked for it may put the focus into the new page
+      flushSync(() => {
+        setOpened((n) => n + 1);
+        setDs(w.dataset); setStRaw(w.settings); setSelected(new Set(w.selected)); setBranches({ dataset: w.dataset, items: [...w.branches] });
+        setLists([...w.lists]); setDraft(w.texts.draft); setStudies([...w.studies]);
+        setRResults(w.rResults && { ...w.rResults, key: RESTORED });
+        colorStore.set({ palette: Object.prototype.hasOwnProperty.call(PALETTES, w.palette) ? w.palette : 'madame', ...w.scales });
+        setTab(w.tab);
       });
-      setBranches({ dataset: j.dataset, items });
-      restore({ dataset: j.dataset, settings: st0, selected: j.selected, lists: Array.isArray(j.lists) ? (j.lists as SharedList[]) : [], palette: j.palette, tab: knownTab(j.tab, 'data') });
-      restoreFigurePrefs(j);
-      saved.current = { ds: j.dataset, st: st0 };
-      setNotice({ kind: 'opened', text: `Opened the session${Number.isNaN(Date.parse(j.created)) ? '' : ` saved on ${new Date(j.created).toLocaleString('en-GB')}`}: ${j.dataset.name}, with its settings and figure styles.` });
-    } catch (e) { setNotice({ kind: 'error', text: `Could not open the session ${fileMessage(f, e)}` }); }
-  };
+      restoreFigurePrefs(w);
+      if (w.texts.checklist) writeNotes(w.dataset, w.texts.checklist);
+      window.dispatchEvent(new HashChangeEvent('hashchange')); // parts of a page that read the address
+      window.scrollTo({ top: 0 });
+    },
+  }, [dsAll, st, tab, selected, branches, lists, palette, colorVersion, draft, studies, rResults]);
+  const { request, saveSession } = session;
 
   // ---------- shared links ----------
   const [shareOpen, setShareOpen] = useState(false);
   const [notice, setNotice] = useState<ShareNotice | null>(null);
   const [pendingShare, setPendingShare] = useState<ShareState | null>(null);
-  const applyShared = (state: ShareState, data: Dataset | null) => {
-    const base = data ?? dsAll;
+  const hadWork = useRef(false);
+  /** The workspace of a link, with these data. Throws when its settings do not fit them. */
+  const withShared = (state: ShareState, base: Dataset): Partial<Workspace> & { dataset: Dataset } => {
+    if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
+      throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
     const merged = settingsOver(defaultSettings(base), state.settings);
     checkSettings(merged, base);
     checkFields(base, merged);
-    if (state.dataset.samples !== base.samples.length || state.dataset.features !== base.features.length)
-      throw Error('Sample or feature counts differ from the shared dataset. Load the original files before applying these settings.');
-    restore({ dataset: data, settings: merged, selected: Array.isArray(state.selected) ? state.selected.filter((t) => typeof t === 'string') : [], lists: state.lists, palette: state.palette, tab: knownTab(state.tab, 'differential') });
+    return { dataset: base, settings: merged, selected: Array.isArray(state.selected) ? state.selected.filter((t) => typeof t === 'string') : [], lists: cleanLists(state.lists), palette: state.palette, tab: knownTab(state.tab, 'differential') };
   };
+  /** The way back in the line of a link. Not for the example that every tab starts with; the Session menu has it in any case. */
+  const goBack = (restore: boolean): Pick<ShareNotice, 'action'> => (restore && hadWork.current ? { action: { label: 'Restore previous analysis', run: () => { void session.restorePrevious(); } } } : {});
+  const when = (iso: string) => Number.isNaN(Date.parse(iso)) ? 'on an unknown date' : new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+  const revision = useRef(0); // raised by every link, so that an earlier one that is still loading is dropped
+  /** Takes a link that was not opened out of the address, so that a reload does not ask again. */
+  const leaveLink = () => { if (parseShareHash(location.hash)) history.replaceState(null, '', '#' + activeTab.current); };
+
+  /** Loads the public data of a link, compares them with those of the sender and applies the settings. */
+  const loadShared = (state: ShareState) => {
+    const from = contactOf(state.dataset)?.what ?? 'data that come with MADAME', simulated = state.dataset.kind === 'example';
+    let verdict: ReturnType<typeof compareWithSender> | null = null, other: { data: Dataset; text: string } | null = null;
+    hadWork.current = session.ws.get().state !== 'clean';
+    return request({
+      name: state.dataset.name || 'The shared analysis', loading: 'Opening the shared analysis…',
+      get: async (tell, signal) => {
+        const data = await fetchShared(state.dataset, tell, signal);
+        if (!data) throw Error('The link holds no data.');
+        verdict = simulated ? null : compareWithSender(state.dataset, data);
+        // kept with the data, so that the warning reaches the session and the reporting checklist
+        const opened: Dataset = verdict?.kind === 'changed' ? { ...data, notes: [`Opened from a shared link on ${day(new Date().toISOString())}. ${verdict.text}`, ...data.notes] } : data;
+        if (verdict?.size) { other = { data: opened, text: verdict.text }; throw Error(verdict.text); }
+        try { return withShared(state, opened); } catch (e) { if (verdict) other = { data: opened, text: `${verdict.text} The settings in the link do not fit: ${(e as Error).message}` }; throw e; }
+      },
+      onOpened: (more, restore) => setNotice({ kind: verdict?.kind === 'changed' ? 'changed' : 'opened', ...goBack(restore), text: [`Opened from a shared link (created ${when(state.created)}): ${simulated ? 'the built-in example' : from}, with the sender’s settings.`, verdict?.text, more].filter(Boolean).join(' ') }),
+      onError: (e) => {
+        leaveLink();
+        if (other) { const { data, text } = other; setNotice({ kind: 'changed', text: `${text} The sender’s settings were not applied, and your open data are still there.`, action: { label: 'Open the data with default settings', run: () => { void request({ name: data.name, tab: 'check', get: () => ({ dataset: data }), onOpened: (more, restore) => setNotice({ kind: 'changed', text: `${text} The data are open with default settings. ${more}`.trim(), ...goBack(restore) }) }); } } }); }
+        else setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}`, action: contactOf(state.dataset) ? { label: 'Try again', run: () => { void loadShared(state); } } : undefined });
+      },
+    }).then((end) => { if (end === 'cancelled' && !contactOf(state.dataset)) leaveLink(); });
+  };
+
+  /** An address that another tab made for a study: opened at once after a click in MADAME, and only after a question for a link from elsewhere. */
+  const openAddress = (asked: NonNullable<ReturnType<typeof parseOpenHash>>) => {
+    const ours = takeMark(location.hash);
+    history.replaceState(null, '', `#${'tab' in asked ? asked.tab : 'data'}`);
+    if ('problem' in asked) { setTab('data'); setNotice({ kind: 'error', text: asked.problem }); return; }
+    const { ref, tab: page } = asked, contact = contactOf(ref);
+    const open = () => request({ name: contact?.what ?? 'The study of this link', tab: page, loading: 'Opening the study…',
+      get: async (tell, signal) => { const d = await fetchShared(ref, tell, signal); if (!d) throw Error('The link holds no data.'); return { dataset: d }; },
+      onOpened: () => setNotice(null), onError: (e) => { history.replaceState(null, '', '#data'); setTab('data'); setNotice({ kind: 'error', text: `Could not open the study: ${(e as Error).message}`, action: { label: 'Try again', run: () => { void open(); } } }); } });
+    if (ours || !contact) void open();
+    else setNotice({ kind: 'ask', text: `This link loads ${contact.what}. Nothing was asked there yet. If you open it, ${contact.seen}; nothing about your own data is sent.`, action: { label: 'Open', run: () => { void open(); } } });
+  };
+
   useEffect(() => {
-    let revision = 0;
-    const openLink = () => (parseShareHash(location.hash) ? whileLoading('Opening the shared analysis…', openShared) : openShared());
-    const openShared = async () => {
-      const current = ++revision;
+    const openLink = () => {
+      const address = parseOpenHash(location.hash);
+      if (address) return openAddress(address);
       const link = parseShareHash(location.hash);
-      if (!link) { setNotice(old => old?.kind === 'loading' ? null : old); return; }
+      if (link) return whileLoading('Opening the shared analysis…', () => openShared(link));
+      ++revision.current; // the user has gone elsewhere
+    };
+    const openShared = async (link: NonNullable<ReturnType<typeof parseShareHash>>) => {
+      const current = ++revision.current;
       setPendingShare(null);
-      const when = (iso: string) => Number.isNaN(Date.parse(iso)) ? 'on an unknown date' : new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
-      setNotice({ kind: 'loading', text: 'Opening shared analysis…' });
+      setNotice(null);
       try {
         if (link.kind === 'settings') {
-          const state = await decodeState(link.token);
-          if (current !== revision) return;
-          const d = state.dataset;
-          if (d.kind === 'example') {
-            const { tutorialDataset } = await import('../features/data/tutorials');
-            if (current !== revision) return;
-            const example = tutorialDataset(d.example ?? 'ibd');
-            if (d.name !== example.name) throw Error('This link refers to a different tutorial version. Open the saved session instead.');
-            applyShared(state, example);
-            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): the built-in example with the sender's settings, selection and view.` });
-          } else if (d.kind === 'public') {
-            setNotice({ kind: 'loading', text: 'Opening shared analysis: loading the public example…' });
-            const { loadPublicExample } = await import('../lib/io/publicExamples');
-            if (current !== revision) return;
-            const dataset = await loadPublicExample(d.id);
-            if (current !== revision) return;
-            applyShared(state, dataset);
-            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): a public example dataset with the sender's settings.` });
-          } else if (d.kind === 'mgnify') {
-            setNotice({ kind: 'loading', text: `Opening shared analysis: downloading ${d.mgys} from MGnify…` });
-            const { importMgnify } = await import('../lib/io/remote');
-            if (current !== revision) return;
-            const dataset = await importMgnify(d.accession, d.mgys, d.studyName, d.tableUrl, d.label);
-            if (current !== revision) return;
-            applyShared(state, dataset);
-            setNotice({ kind: 'opened', text: `Opened from a shared link (created ${when(state.created)}): MGnify ${d.mgys}, re-downloaded from MGnify, with the sender's settings.` });
-          } else {
+          const state = await decodeState(link.token), d = state.dataset, contact = contactOf(d);
+          if (current !== revision.current) return;
+          if (d.kind === 'upload') {
             setPendingShare(state);
             history.replaceState(null, '', '#data');
             setTab('data');
-            setNotice({ kind: 'settings-only', text: `This link carries settings only, not data. Load the same files (“${d.name}”, ${d.samples} samples × ${d.features} features) on this page, then apply the shared settings to reproduce the analysis.` });
-          }
+            setNotice({ kind: 'settings-only', text: `This link carries settings only, not data. Load the same files (“${d.name}”, ${d.samples} samples × ${d.features} features) under Load data, then apply the shared settings to reproduce the analysis.` });
+          } else if (contact) {
+            setNotice({ kind: 'ask', text: `This link loads ${contact.what}. Nothing was asked there yet. If you open it, ${contact.seen}; nothing about your own data is sent.`, action: { label: 'Open', run: () => { void loadShared(state); } } });
+          } else void loadShared(state);
         } else {
           const snap = await getSnapshot(link.id);
-          if (current !== revision) return;
-          const checked = parseSession(JSON.stringify({ madame: 'session', version: 1, dataset: snap.dataset, settings: snap.state.settings }));
-          applyShared(snap.state, { ...checked.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...checked.dataset.notes] });
+          if (current !== revision.current) return;
+          const checked = (await import('../lib/io/readSession')).parseSession(JSON.stringify({ madame: 'session', version: 1, dataset: snap.dataset, settings: snap.state.settings }));
+          const data = { ...checked.dataset, notes: [`Opened from a shared snapshot (stored until ${when(snap.expiresAt)}).`, ...checked.dataset.notes] };
+          hadWork.current = session.ws.get().state !== 'clean';
+          void request({ name: data.name, loading: 'Opening the shared analysis…', get: () => withShared(snap.state, data),
+            onError: (e) => { leaveLink(); setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` }); },
+            onOpened: (more, restore) => {
           if (link.del) setNotice({ kind: 'delete-offer', text: `You opened the delete link of this snapshot (stored until ${when(snap.expiresAt)}). Delete it from the server?`, snapshot: { id: link.id, token: link.del } });
-          else setNotice({ kind: 'opened', text: `Opened from a shared snapshot (created ${when(snap.createdAt)}, available until ${when(snap.expiresAt)}).` });
+          else setNotice({ kind: 'opened', text: `Opened from a shared snapshot (created ${when(snap.createdAt)}, available until ${when(snap.expiresAt)}). ${more}`.trim(), ...goBack(restore) });
+            } }).then((end) => { if (end === 'cancelled') leaveLink(); });
         }
       } catch (e) {
-        if (current === revision) {
-          history.replaceState(null, '', '#' + activeTab.current);
+        if (current === revision.current) {
+          leaveLink();
           setNotice({ kind: 'error', text: `Could not open the shared link: ${(e as Error).message}` });
         }
       }
     };
-    openLink();
+    void openLink();
     window.addEventListener('hashchange', openLink);
-    return () => { ++revision; window.removeEventListener('hashchange', openLink); };
+    return () => { ++revision.current; window.removeEventListener('hashchange', openLink); };
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
   const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute]);
   const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
-  const levels = useMemo(() => [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : Number(isMissing(a)) - Number(isMissing(b)) || a.localeCompare(b))), [groups, st.groupA, st.groupB]);
+  const levels = useMemo(() => { const order = sortLevels([...groups.keys()].filter((l) => !isMissing(l))); return [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : Number(isMissing(a)) - Number(isMissing(b)) || order.indexOf(a) - order.indexOf(b))); }, [groups, st.groupA, st.groupB]);
   const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [];
   const idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
   const designInfo = useMemo(() => resolveDesign(ds, proc, st), [st.design, st.groupField, st.groupA, st.groupB, proc, ds]);
-  const [rResults, setRResults] = useState<RResults | null>(null);
-  const [studies, setStudies] = useState<Study[]>([]);
   // Object identity distinguishes uploads with identical sample names and dimensions.
   useEffect(() => { reportStore.clear(); }, [dsAll]);
   const procId = useMemo(() => ++procCounter, [proc]);
   const analysisKey = JSON.stringify([procId, st.alpha, st.groupField, st.groupA, st.groupB, st.design]);
+  live.current = () => { const { seq, div } = colorStore.get(); return {
+    dataset: dsAll, settings: st, tab, selected: chosen, branches: snapshots, lists, palette, scales: { seq, div }, kept: keptNow(), figureStyles: figureStyles(), figureColors: figureColors(),
+    texts: { draft, checklist: readNotes(dsAll) }, studies, rResults: rResults?.key === analysisKey || rResults?.key === RESTORED ? rResults : null }; };
+  // R results from a file or from the previous analysis belong to the analysis that was put in place together with them
+  useEffect(() => { if (rResults?.key === RESTORED) setRResults({ ...rResults, key: analysisKey }); }, [rResults, analysisKey]);
   const daKey = analysisKey;
   const settingsHistory = useRef<{dataset: Dataset; changes: {at: string; settings: Settings}[]}>({dataset: dsAll, changes: []});
   useEffect(() => {
@@ -354,8 +403,8 @@ export default function App() {
   const said = useRef<string[]>([]);
   useEffect(() => {
     if (daTask.busy) return;
-    const now = [`${proc.samples.length} of ${dsAll.samples.length} samples and ${proc.taxa.length} taxa are analysed.`, comparable ? `Comparing ${contrast.title}.` : '',
-      facts.hits === null ? '' : `${facts.hits} taxa listed.`, selected.size ? `${selected.size} selected.` : 'Nothing selected.'];
+    const now = [`${proc.samples.length} of ${dsAll.samples.length} samples and ${proc.taxa.length} ${proc.taxa.length === 1 ? 'taxon' : 'taxa'} are analysed.`, comparable ? `Comparing ${contrast.title}.` : '',
+      facts.hits === null ? '' : `${facts.hits} ${facts.hits === 1 ? 'taxon' : 'taxa'} listed.`, selected.size ? `${selected.size} selected.` : 'Nothing selected.'];
     const id = window.setTimeout(() => {
       const fresh = said.current.length ? now.filter((s) => s && !said.current.includes(s)) : [];
       said.current = now;
@@ -376,7 +425,7 @@ export default function App() {
     },
     groupColor: (l) => colorMap.get(l) ?? OTHER_COLOR,
     sampleGroup: (j) => sampleGroupArr[j],
-    loadDataset, setSt, goto, need, review, saveSession, lists,
+    requestWorkspace: request, draft, setDraft, setSt, goto, need, review, saveSession, lists,
     open: ({ tab: to, ...place }) => { goto(to); reveal(() => (activeTab.current === to ? pageRef.current : null), place); },
     setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
     openSettings,
@@ -400,12 +449,12 @@ export default function App() {
       <header className={tab === 'home' ? 'topbar plain' : 'topbar'} ref={headerRef}>
         <div className="bar">
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }}><Logo /></a>
-          {tab !== 'home' && <DataBadge ctx={ctx} source={SOURCE[source]} />}
+          {tab !== 'home' && <DataBadge ctx={ctx} source={sourceName} />}
           <Quick ctx={ctx} />
-          <SessionButtons onOpen={() => sessionInput.current?.click()} onSave={saveSession} />
-          <FileInput inputRef={sessionInput} kind="session" hidden onFiles={([f]) => whileLoading('Opening the session…', () => openSession(f))} />
+          {session.menu(() => sessionInput.current?.click())}
+          <FileInput inputRef={sessionInput} kind="session" hidden onFiles={([f]) => { void session.openSession(f); }} />
           <button className="bar-btn" title="Share this analysis as a link" aria-label="Share this analysis" onClick={() => setShareOpen(true)}>{ICON.share}<span className="label">Share</span></button>
-          <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' || tab === 'about' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>
+          <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' || tab === 'about' || tab === 'licences' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>
           <button className="bar-btn" title="About MADAME: last update and how to cite" aria-label="About" aria-current={tab === 'about' ? 'page' : undefined} onClick={() => goto('about')}>{ICON.about}<span className="label">About</span></button>
           <button className="bar-btn" aria-label={`Theme: ${theme}`} title={`Theme: ${theme}. Click for light, dark or automatic (as your system)`} onClick={nextTheme}>{ICON[theme]}</button>
         </div>
@@ -413,13 +462,18 @@ export default function App() {
         {daTask.busy && <TestsStrip />}
       </header>
       <LoadingOverlay />
+      {session.faces}
       {notice && (
-        <ShareBanner notice={notice} onClose={() => { setNotice(null); setPendingShare(null); }}
-          onApply={pendingShare ? () => {
+        <ShareBanner notice={notice} onClose={() => { leaveLink(); setNotice(null); setPendingShare(null); }}
+          onApply={pendingShare ? () => { // shown with the line of this link only
+            const verdict = pendingShare.dataset.check && dsAll.provenance ? compareWithSender(pendingShare.dataset, dsAll) : null;
             try {
-              applyShared(pendingShare, null);
-              setPendingShare(null);
-              setNotice({ kind: 'opened', text: 'Shared settings applied. Verify that the input files match the original study.' });
+              // other settings for the open data, so nothing is replaced: the branches, the draft and the studies stay
+              const w = withShared(pendingShare, dsAll);
+              setStRaw(w.settings!); setSelected(new Set(w.selected)); setLists([...lists, ...w.lists!.filter((l) => !lists.some((o) => o.id === l.id))]);
+              if (w.palette) choosePalette(w.palette);
+              setPendingShare(null); goto(w.tab!);
+              setNotice({ kind: verdict?.kind === 'changed' ? 'changed' : 'opened', text: `Shared settings applied. ${verdict?.text ?? 'Verify that the input files match the original study.'}` });
             } catch (e) { setNotice({ kind: 'settings-only', text: (e as Error).message }); }
           } : undefined}
           onDelete={notice.snapshot ? async () => {
@@ -429,7 +483,7 @@ export default function App() {
       )}
       {shareOpen && <ErrorBoundary onSave={saveSession}><Suspense><ShareDialog saveSession={saveSession} input={{ ds: dsAll, st, tab, selected, lists, palette }} onClose={() => setShareOpen(false)} /></Suspense></ErrorBoundary>}
 
-      {tab === 'home' ? <main id="main" tabIndex={-1}><Home ctx={ctx} /></main> : (
+      {tab === 'home' ? <main id="main" tabIndex={-1}><Home ctx={ctx} recovery={session.recovery} /></main> : (
       <div className={hasRail(tab) ? 'workspace with-rail' : 'workspace'}>
         {hasRail(tab) && <PageRail tab={tab} goto={goto} need={need} sections={sections} />}
         <main className="main" id="main" tabIndex={-1}>
@@ -444,10 +498,10 @@ export default function App() {
           <ViewTabs tab={tab} goto={goto} />
           <CautionLine ctx={ctx} tab={tab} />
           {!hasRail(tab) && <SectionSelect sections={sections} />}
-          {tab !== 'help' && tab !== 'about' && sections.cards.length > 1 && <Folds cards={sections.cards} tab={tab} />}
+          {tab !== 'help' && tab !== 'about' && tab !== 'licences' && sections.cards.length > 1 && <Folds cards={sections.cards} tab={tab} />}
           <div className="page" ref={pageRef}>
             <PublicationContext.Provider value={publication}>
-              <ErrorBoundary key={opened} resetKey={`${tab}|${dsAll.name}`} onSave={saveSession}>
+              <ErrorBoundary key={opened} resetKey={`${tab}|${dsAll.name}`} onSave={saveSession} onBroken={dropGiven}>
                 <Suspense fallback={<LoadingPage text="Opening the page…" />}>
                   {!proc.samples.length && !worksEmpty(tab)
                     ? <div className="card"><h2>Nothing to analyse yet</h2><p>The filters leave no sample. Change them to see results.</p>
@@ -462,7 +516,7 @@ export default function App() {
       </div>
       )}
       {settings && <ErrorBoundary onSave={saveSession}><Suspense><SettingsDrawer ctx={ctx} design={design} section={settings} show={setSettings} close={closeSettings} choosePalette={choosePalette} /></Suspense></ErrorBoundary>}
-      <footer className="footer">MADAME, Pavlopoulos lab. Your data are analysed in this browser. They leave it only when you share them or use an online service. <a href="#about" aria-current={tab === 'about' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); goto('about'); }}>About MADAME</a></footer>
+      <footer className="footer">MADAME, Pavlopoulos lab. Your data are analysed in this browser. They leave it only when you share them or use an online service. <a href="#about" aria-current={tab === 'about' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); goto('about'); }}>About MADAME</a> <a href="#licences" aria-current={tab === 'licences' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); goto('licences'); }}>Data sources &amp; licences</a></footer>
     </>
   );
 }

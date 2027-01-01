@@ -2,7 +2,6 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { acceptOf, checkFile, readFile, type FileKind } from '../lib/core/files';
-import { HELP } from '../features/help/helpContent';
 
 const ok = (kind: FileKind, name: string, text: string) => assert.equal(checkFile(name, text, kind), null, `${name} as ${kind}`);
 const no = (kind: FileKind, name: string, text: string, why: RegExp) => assert.match(checkFile(name, text, kind)?.text ?? 'accepted', why, `${name} as ${kind}`);
@@ -34,8 +33,7 @@ no('metadata', 'm.csv', 'sample;\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\nS1;\uFFFD\uFFFD\
 assert.equal(await readFile(new File([T], 'a.tsv'), 'table'), T);
 await assert.rejects(readFile(new File([T], 'a.pdf'), 'table'), /\.pdf are not accepted/);
 
-// every example of the Help page passes the check of a place that takes it
-for (const { example } of HELP) if (example) assert.ok((['table', 'metadata', 'taxonomy', 'tree', 'fasta', 'grid', 'crispr'] as const).some((k) => !checkFile(example.name, example.content, k)), example.name);
+// the examples are checked in bugs_formats.ts
 
 // no page has an input of its own, or reads a file past the check
 const sources = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith('test'));

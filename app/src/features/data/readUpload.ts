@@ -2,8 +2,9 @@
 // read.worker.ts, so a large table does not freeze the page.
 import { hashTips } from '../../lib/core/marker';
 import { parseNewick } from '../../lib/core/newick';
-import { parseAnyAbundance, parseMetadata, parseTaxonomyConfidence, parseTaxonomyFile, type ParseOptions, type ParsedTable } from '../../lib/core/parse';
-import { FileError, helpOf, readFile, type FileKind } from '../../lib/core/files';
+import { parseAnyAbundance } from '../../lib/core/parseAny';
+import { parseMetadata, parseTaxonomyConfidence, parseTaxonomyFile, type ParseOptions, type ParsedTable } from '../../lib/core/parse';
+import { ChooseInside, FileError, helpOf, readFile, type FileKind } from '../../lib/core/files';
 import { checkTable, type Issue } from '../../lib/core/validate';
 import { parseViralAnnotation, type ViromeAnnotation } from '../../lib/core/virome';
 import type { Slot } from './FormatPreview';
@@ -27,12 +28,15 @@ export interface ReadResult {
   issues: Issue[];
   /** a text table that could not be read; it may be readable with the samples in rows */
   mayTurn?: boolean;
+  /** files of the archive among which the user has to choose */
+  inside?: string[];
 }
 
-function parse(slot: Slot, text: string, name: string, orientation: Orientation): ReadResult {
+function parse(slot: Slot, content: string | Uint8Array, name: string, orientation: Orientation): ReadResult {
+  const text = typeof content === 'string' ? content : ''; // bytes: BIOM 2
   switch (slot) {
     case 'table': {
-      const table = parseAnyAbundance(text, name, { orientation });
+      const table = parseAnyAbundance(content, name, { orientation });
       return { read: { slot, table }, label: name, issues: checkTable(text, name, table) };
     }
     case 'meta': return { read: { slot, ...parseMetadata(text), text }, label: name, issues: [] };
@@ -59,12 +63,13 @@ export async function readUpload(slot: Slot, file: File, orientation: Orientatio
   let mayTurn = false;
   try {
     const text = await readFile(file, KIND[slot]);
-    mayTurn = slot === 'table' && !text.trimStart().startsWith('{'); // BIOM (JSON) says itself what is a sample
+    mayTurn = slot === 'table' && typeof text === 'string' && !text.trimStart().startsWith('{'); // BIOM says itself what is a sample
     const result = parse(slot, text, file.name, orientation);
     // letters of another encoding all become the same sign, so two names can become one
-    if (text.includes('\uFFFD')) result.issues.push({ severity: 'warning', file: file.name, text: 'Some letters of this file cannot be read and are shown as \uFFFD, because it is not saved as UTF-8. Save it again as “CSV UTF-8”, or as TSV in UTF-8.', help: helpOf(KIND[slot]) });
+    if (typeof text === 'string' && text.includes('\uFFFD')) result.issues.push({ severity: 'warning', file: file.name, text: 'Some letters of this file cannot be read and are shown as \uFFFD, because it is not saved as UTF-8. Save it again as “CSV UTF-8”, or as TSV in UTF-8.', help: helpOf(KIND[slot]) });
     return result;
   } catch (e) {
+    if (e instanceof ChooseInside) return { ...error(e.message), inside: e.paths };
     if (e instanceof FileError) return error(e.message, e.help); // the wrong kind of file
     return { ...error(`Could not read this file: ${(e as Error).message}`, helpOf(KIND[slot])), mayTurn };
   }

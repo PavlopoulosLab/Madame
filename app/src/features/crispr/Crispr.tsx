@@ -3,12 +3,13 @@
 //   - spacer–virus matching against the vOTU sequences (in a Web Worker), as an immunity network and as host evidence
 //   - spacer sharing between samples (arrays assembled per sample): who keeps, who gains spacers
 //   - proviruses: integrated (CheckV/geNomad) and induced (PropagAtE) share of the virome per sample and group
+import { openTutorial } from '../data/tutorials';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { addCrisprFile, crisprExample, crisprHostEvidence, emptyCrispr, hostSubtypes, parseProphageActivity, spacerSharing, subtypeClass, type SpacerMatch } from '../../lib/core/crispr';
 import { parseFasta } from '../../lib/core/marker';
 import { parseGrid } from '../../lib/core/parse';
-import { viromeExample } from '../../data/virome';
 import { download, toTsv } from '../../lib/io/export';
 import { median } from '../../lib/stats/stats';
 import { idOf, useTask } from '../../workers/useTask';
@@ -55,10 +56,9 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
     setLog((l) => [...msgs, ...l].slice(0, 8));
   };
   const loadExample = () => {
-    const v = dsAll.kind === 'virome' && dsAll.virome ? dsAll : viromeExample();
-    const { sequences, crispr } = crisprExample(v);
-    const name = v === dsAll ? v.name : 'Example: IBD virome with host CRISPR arrays (simulated)';
-    ctx.loadDataset({ ...v, name, sequences: { ...(v.sequences ?? {}), ...sequences }, crispr, notes: [...v.notes, 'CRISPR arrays, spacers and vOTU sequences are simulated: about half of the spacers come from the phages of the host, with 0–2 mismatches.'] });
+    if (dsAll.kind !== 'virome' || !dsAll.virome) return void ctx.requestWorkspace(openTutorial('crispr', 'crispr'));
+    const { sequences, crispr } = crisprExample(dsAll);
+    ctx.patchDataset({ ...dsAll, sequences: { ...(dsAll.sequences ?? {}), ...sequences }, crispr, notes: [...dsAll.notes, 'CRISPR arrays, spacers and vOTU sequences are simulated: about half of the spacers come from the phages of the host, with 0–2 mismatches.'] });
   };
 
   const proviruses = hasProviruses(dsAll);
@@ -76,7 +76,7 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>{cr ? 'Add more CRISPR or provirus files' : 'Add your CRISPR files'}</h2>
         {!cr && <p className="lede">Bacteria keep a piece of the viruses they survived. Match these spacers to viral genomes to see which host is immune to which virus.</p>}
-        <AddFiles kind="crispr" title="Choose or drop CRISPR and provirus files" onFiles={upload}
+        <AddFiles place="crispr" kind="crispr" title="Choose or drop CRISPR and provirus files" onFiles={upload}
           formats={<>MinCED or CRISPRCasTyper output, spacer FASTA or table, vOTU FASTA (for matching), PropagAtE output. Several at once.</>}>
           <button className="btn" onClick={loadExample}>Load the simulated example</button>
         </AddFiles>
@@ -142,7 +142,7 @@ function CasSystems({ ctx }: { ctx: Ctx }) {
 function Matching({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const cr = dsAll.crispr!;
-  const [mm, setMm] = useState(1);
+  const [mm, setMm] = useKept('crispr mismatches', 1, (v) => [0, 1, 2].includes(v));
   const [added, setAdded] = useState('');
   const { sequences, kind, features } = dsAll; // not dsAll itself: adding the host evidence must not drop the matches
   const viruses = useMemo(() => {

@@ -19,10 +19,15 @@ export function cleanName(raw: string): string {
   return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/** how SINTAX (USEARCH, VSEARCH) writes a lineage */
+export const SINTAX = /^[dk]:[^,;]+(,[a-z]:|$)/;
+
 /** Parse one lineage string into 7 ranks. */
 export function parseLineage(str: string): string[] {
   const out = ['', '', '', '', '', '', ''];
   if (!str) return out;
+  // SINTAX: d:Bacteria(1.0000),p:Firmicutes(0.98)
+  if (SINTAX.test(str)) str = str.replace(/(^|,)([a-z]):/g, ';$2__');
   let parts = str.split(/[;|]/).map((p) => p.trim()).filter((p) => !/^root$/i.test(p));
   // an empty field between two names is a rank without a name; at the ends it comes from an extra separator
   while (parts.length && !parts[parts.length - 1]) parts.pop();
@@ -50,6 +55,8 @@ export function parseLineage(str: string): string[] {
       let name = cleanName(m[2]);
       // MetaPhlAn species "Escherichia_coli" → "Escherichia coli"; Greengenes "s__coli" → "Genus coli"
       if (idx === 6 && name && !name.includes(' ') && out[5]) name = `${out[5]} ${name}`;
+      // domain and kingdom share a place: MGnify writes sk__Bacteria;k__ and NCBI d__Bacteria;k__Bacillati, which both stay Bacteria
+      if (idx === 0 && (!name || /^(bacteria|archaea)$/i.test(out[0])) && out[0]) continue;
       out[idx] = name;
       continue;
     }
@@ -62,8 +69,8 @@ export function parseLineage(str: string): string[] {
 }
 
 const RANK_HEADERS = [/^(kingdom|domain)$/i, /^(phylum|division)$/i, /^class$/i, /^order$/i, /^family$/i, /^genus$/i, /^species$/i];
-/** Column of each of the 7 ranks in a table with one column per rank (-1 when absent). */
-export const rankColumns = (header: string[]): number[] => RANK_HEADERS.map((re) => header.findIndex((h) => re.test(h)));
+/** Column of each of the 7 ranks in a table with one column per rank (-1 when absent). DADA2 writes tax.Genus beside boot.Genus. */
+export const rankColumns = (header: string[]): number[] => RANK_HEADERS.map((re) => header.findIndex((h) => re.test(h.replace(/^tax\./i, ''))));
 
 /** Lineage from one cell per rank, cleaned like a lineage string ("NA" and "uncultured" are no name). */
 export function lineageFromRanks(cells: (string | undefined)[]): string[] {
@@ -74,7 +81,7 @@ export function lineageFromRanks(cells: (string | undefined)[]): string[] {
 }
 
 export function looksLikeLineage(s: string): boolean {
-  return /(^|[;|])\s*(d|k|p|c|o|f|g|s|sk)__/i.test(s) || /D_\d__/.test(s) || (s.split(';').length >= 3);
+  return /(^|[;|])\s*(d|k|p|c|o|f|g|s|sk)__/i.test(s) || /D_\d__/.test(s) || SINTAX.test(s) || (s.split(';').length >= 3);
 }
 
 /** Label for a lineage at a rank; falls back to the deepest known rank. */

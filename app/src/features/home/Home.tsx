@@ -1,4 +1,5 @@
 // The first page: three questions, answered with the data that are open; the five steps; every other topic.
+import type { ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { STEPS } from '../../app/navigation';
 import { Topics } from '../../app/StepPath';
@@ -8,7 +9,7 @@ import './home.css';
 
 const READS = ['qiime2', 'dada2', 'biobakery', 'kraken2', 'bracken', 'mgnify', 'picrust2'];
 
-export default function Home({ ctx }: { ctx: Ctx }) {
+export default function Home({ ctx, recovery }: { ctx: Ctx; /** the last analysis that this browser holds, if the user keeps copies */ recovery: ReactNode }) {
   const { proc } = ctx;
   return (
     <div className="home">
@@ -22,6 +23,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
             <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try a tutorial</button>
           </div>
         </div>
+        {recovery}
       </section>
       {proc.samples.length > 0 && proc.taxa.length > 0 && <Crowd ctx={ctx} />}
       <section className="home-part">

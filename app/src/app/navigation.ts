@@ -32,7 +32,7 @@ interface Group {
 const GROUPS = [
   { id: 'load', step: 1, label: 'Load data', short: 'Load', blurb: 'Your files, a published study or a tutorial', views: [
     { id: 'data', label: 'Load data', blurb: 'Your files, published studies or tutorials', words: 'import upload files examples tutorial open', empty: true },
-    { id: 'public', parent: 'data', label: 'Public repositories', blurb: 'Find a study that MGnify has analysed and open its tables', words: 'search mgnify biome keyword public studies', empty: true, plain: true },
+    { id: 'public', parent: 'data', label: 'Public repositories', blurb: 'Find a published study in MGnify, Qiita or curatedMetagenomicData and open it', words: 'search mgnify qiita curatedmetagenomicdata biome keyword public studies cohorts', empty: true, plain: true },
   ] },
   { id: 'check', step: 2, label: 'Check data', short: 'Check', blurb: 'Are the samples, reads and groups fine?', views: [
     { id: 'check', label: 'Data check', blurb: 'Which samples are left out, what needs a look, and how to deal with it', words: 'depth reads group sizes quality control QC problems verdict', empty: true },
@@ -64,9 +64,9 @@ const GROUPS = [
   ] },
   { id: 'report', step: 5, label: 'Report & export', short: 'Report', blurb: 'Methods text, figures, tables and code', views: [
     { id: 'code', label: 'Methods & exports', blurb: 'Text, figures, tables and code for your paper', words: 'R Python export download scripts publication figures methods manuscript archive zip R Python code', tests: true },
-    { id: 'storms', label: 'Reporting checklist', blurb: 'What reviewers look for, filled in from your data', words: 'STORMS checklist supplement STORMS' },
+    { id: 'storms', label: 'Reporting checklist', blurb: 'What reviewers look for, filled in from your data', words: 'STORMS checklist supplement STORMS', tests: true },
     { id: 'workflow', label: 'Compare settings', blurb: 'Save a set of settings, change it, and see what the change does', words: 'recipe workflow review branches recipe history', empty: true },
-    { id: 'api', label: 'API', blurb: 'Run every analysis from a script', words: 'REST endpoint curl', empty: true, plain: true },
+    { id: 'api', label: 'API', blurb: 'Run the main analyses from a script', words: 'REST endpoint curl', empty: true, plain: true },
   ] },
   { id: 'ecology', label: 'Community ecology', blurb: 'Which taxa go together, and where do they come from?', links: ['network', 'patterns', 'sources', 'types'], views: [
     { id: 'network', label: 'Networks', blurb: 'Which taxa rise and fall together?', words: 'co-occurrence CLR correlation proportionality differential network SparCC correlations cooccurrence', tests: true },
@@ -74,7 +74,7 @@ const GROUPS = [
     { id: 'sources', label: 'Source tracking', blurb: 'How much of each sample comes from the blanks, the mother or the environment?', words: 'FEAST SourceTracker' },
   ] },
   { id: 'modelling', label: 'Statistical modelling', blurb: 'Predict a group, follow it over time, and plan the next study', links: ['ml', 'longitudinal', 'power', 'robustness'], views: [
-    { id: 'ml', label: 'Machine learning', blurb: 'Can the microbiome tell your groups apart?', words: 'prediction cross-validated feature weights random forest classifier ROC balance' },
+    { id: 'ml', label: 'Machine learning', blurb: 'Can the microbiome tell your groups apart?', words: 'prediction cross-validated feature weights random forest classifier ROC balance compare models biomarkers calibration SVM boosting' },
     { id: 'longitudinal', label: 'Longitudinal analysis', blurb: 'How does each person change over time?', words: 'over time trajectories volatility baseline repeated measures' },
     { id: 'power', label: 'Power and sample size', blurb: 'How many samples does the next study need?', words: 'pilot fold change planning',
       experimental: 'The numbers rest on your pilot data and on assumptions that real studies meet only in part. Use them to compare designs, not as a guarantee, and add a margin.' },
@@ -94,6 +94,7 @@ const GROUPS = [
   { id: 'help', label: 'Help', blurb: 'File formats, tutorials and methods', views: [
     { id: 'help', label: 'Help', blurb: 'File formats with examples, every analysis explained, and answers to common questions', words: 'glossary FAQ getting started', empty: true, plain: true },
     { id: 'about', label: 'About MADAME', blurb: 'What it is, when it was last updated and how to cite it', words: 'publication paper cite citation last update version authors contact source code', empty: true, plain: true },
+    { id: 'licences', label: 'Data sources & licences', blurb: 'Where public data come from, under which terms, and what leaves your browser', words: 'privacy GDPR licence license terms attribution copyright MGnify Qiita curatedMetagenomicData GMrepo third party notices', empty: true, plain: true },
   ] },
 ] as const satisfies readonly Group[];
 

@@ -3,6 +3,7 @@
 .libPaths(c(normalizePath("../Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(jsonlite); library(corpcor) })
 root <- "../.."
+source("../examples.R") # example_path
 out <- commandArgs(TRUE)[1]
 set.seed(20261231)
 Z <- seq(-5, 5, by = 0.05) # grid of the latent normal value
@@ -30,7 +31,7 @@ scores <- function(m, N, P) {
 }
 
 for (nm in c("smokers", "americangut")) {
-  d <- fromJSON(file.path(root, "app/public/examples", paste0(nm, ".json")))
+  d <- fromJSON(example_path(nm))
   m <- d$counts; rownames(m) <- d$features
   m <- m[, colSums(m) >= 1000]              # samples with at least 1,000 reads
   m <- m[rowMeans(m > 0) >= 0.1, ]          # the app's default prevalence filter

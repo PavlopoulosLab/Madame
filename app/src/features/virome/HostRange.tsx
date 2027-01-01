@@ -1,19 +1,20 @@
 // Phage–host network structure: nestedness (NODF) and modularity (Barber's Q, LPAwb+) of the vOTU × host matrix,
 // each against null models, with the interaction matrix drawn in nested order and coloured by module.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { widest } from '../explore/chart';
 import { hostsOf } from '../../lib/core/virome';
 import { download, toTsv } from '../../lib/io/export';
 import { barberQ } from '../../lib/stats/bipartiteNet';
 import { idOf, useTask } from '../../workers/useTask';
-import { Hint, About, Empty, Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, showTip, trunc, Pending, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Seg, TAXON_COLORS, TaskProgress, esc, fmtP, hideTip, showTip, trunc, Pending, PHONE_W, useNarrow, shade } from '../../ui';
 
 export default function HostRange({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { ds, dsAll } = ctx;
   const vir = dsAll.virome ?? {};
-  const [level, setLevel] = useState<'5' | '4'>('5');
+  const [level, setLevel] = useKept<'5' | '4'>('host range level', '5', (v) => v === '5' || v === '4');
   const r = +level;
   const mat = useMemo(() => {
     const rows = ds.features.filter((f) => hostsOf(vir[f]).length);
@@ -42,6 +43,9 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
   const ml = 10, mt = Math.max(120, 14 + long * 0.82), cw = narrow ? Math.max(14, Math.min(22, (PHONE_W - ml - 60) / co.length)) : 22;
   const W = ml + co.length * cw + Math.max(60, 14 + long * 0.58), H = mt + ro.length * cell + 10;
   const generalists = rdeg.filter((d) => d > 1).length;
+  // with one host per vOTU the null model can only exchange rows, so every null matrix has the same NODF and Q
+  const oneEach = rdeg.every((d) => d === 1);
+  const cannotTest = (sd: number) => (oneEach ? ' Every vOTU has one predicted host, so the null matrices are rearrangements of the same links and there is nothing to test.' : sd > 1e-9 ? '' : ' Every null matrix gives the same value, so there is nothing to test.');
   return (
     <div className="card">
       <div className="split">
@@ -59,16 +63,16 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
           {ro.map((i, y) => co.map((j, x) => {
             if (!mat.M[i][j]) return <rect key={`${i}-${j}`} x={ml + x * cw} y={mt + y * cell} width={cw - 1} height={Math.max(1, cell - 1)} fill="var(--panel-2)" />;
             const same = res.mod.rowModule[i] === res.mod.colModule[j];
-            return <rect key={`${i}-${j}`} x={ml + x * cw} y={mt + y * cell} width={cw - 1} height={Math.max(1, cell - 1)} fill={same ? TAXON_COLORS[res.mod.rowModule[i] % TAXON_COLORS.length] : 'var(--ink)'}
+            return <rect key={`${i}-${j}`} x={ml + x * cw} y={mt + y * cell} width={cw - 1} height={Math.max(1, cell - 1)} fill={same ? shade(TAXON_COLORS, res.mod.rowModule[i]) : 'var(--ink)'}
               onMouseMove={(e) => showTip(e, `<b>${esc(mat.rows[i])}</b> and ${esc(mat.cols[j])}<br>${same ? `module ${res.mod.rowModule[i] + 1}` : 'link between modules'}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(mat.rows[i])} style={{ cursor: 'pointer' }} />;
           }))}
         </svg>
       </Figure>
         <div>
           <h3>Nestedness: NODF = {res.N.nodf.toFixed(1)}</h3>
-          <p>From 0 to 100: high when specialists infect subsets of the hosts of generalists.{nl ? <> Curveball null {nl.nodf.nullMean.toFixed(1)} ± {nl.nodf.nullSd.toFixed(1)}, z = {nl.nodf.z.toFixed(2)}, <b>p = {fmtP(nl.nodf.p)}</b>.</> : null}</p>
+          <p>From 0 to 100: high when specialists infect subsets of the hosts of generalists.{nl ? (cannotTest(nl.nodf.nullSd) || <> Curveball null {nl.nodf.nullMean.toFixed(1)} ± {nl.nodf.nullSd.toFixed(1)}, z = {nl.nodf.z.toFixed(2)}, <b>p = {fmtP(nl.nodf.p)}</b>.</>) : null}</p>
           <h3>Modularity: Q = {res.mod.Q.toFixed(3)}, {res.mod.n} modules</h3>
-          <p>A module is a group of phages that share hosts.{nl ? <> Null {nl.q.nullMean.toFixed(3)} ± {nl.q.nullSd.toFixed(3)}, z = {nl.q.z.toFixed(2)}, <b>p = {fmtP(nl.q.p)}</b>.</> : null}</p>
+          <p>A module is a group of phages that share hosts.{nl ? (cannotTest(nl.q.nullSd) || <> Null {nl.q.nullMean.toFixed(3)} ± {nl.q.nullSd.toFixed(3)}, z = {nl.q.z.toFixed(2)}, <b>p = {fmtP(nl.q.p)}</b>.</>) : null}</p>
           <h3>Generalists: {generalists} vOTUs</h3>
           <p>They have more than one host. Connectance (links present of all possible) is {(res.links / (mat.rows.length * mat.cols.length)).toFixed(3)}.</p>
           {!nl && <p className="muted">Test against null models to see whether these values differ from chance.</p>}

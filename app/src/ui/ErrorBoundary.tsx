@@ -4,11 +4,11 @@ import { Component, type ReactNode } from 'react';
 /** A script of the app could not be fetched: the app was updated on the server, or the connection dropped. */
 const isLoadFailure = (e: Error) => /dynamically imported module|importing a module script failed|The calculation could not start/i.test(e.message);
 
-export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string; onSave?: () => void }, { error: Error | null }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string; onSave?: () => void; /** true: what broke the page may be gone, so it is drawn once more */ onBroken?: () => boolean }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
   componentDidUpdate(prev: { resetKey?: string }) { if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null }); }
-  componentDidCatch(error: Error) { console.error(error); }
+  componentDidCatch(error: Error) { console.error(error); if (!isLoadFailure(error) && this.props.onBroken?.()) this.setState({ error: null }); }
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;

@@ -1,13 +1,13 @@
 item	what	MADAME	MADAME_note	MicrobiomeAnalyst	MicrobiomeAnalyst_note
-1	Read depth by group	shown unasked	a line beside the results, always; a warning in the twins (common, closest: 1.47-fold)	not run yet	
-2a	Field with no shared value between the groups	shown unasked	probe: run	not run yet	
-2b	Field spread unevenly over the groups	shown unasked	probe: centre	not run yet	
-3	Repeated subjects	shown unasked	twins; only because the metadata hold a subject field	not run yet	
-4	Sparsity	on request	percentage of zeros in the list of checks; the warning above 80% was not triggered, because the table has fewer zeros after summing by genus	not run yet	
-5	Small groups	shown unasked	probe: 5 samples	not run yet	
-6	Removed samples reported by name	shown unasked	page Check data: name, reads and reason of all 5 samples of the smokers	not run yet	
-R1	Two independent runs identical	yes	all result files identical byte by byte	not run yet	
-R2	Settings recorded	yes	parameters.json and the session file	not run yet	
-R3	Script exported	yes	R and Python, for selected methods	not run yet	
-R4	Session opened again gives the same results	yes	six of six cases	not run yet	
-R5	Exported R script gives the same numbers	in part	see results/madame/export_check.tsv	not run yet	
+1	Read depth by group	shown unasked	a line beside the results, always; a warning in the twins (common, closest: 1.47-fold)	not found	the check page gives the lowest, mean and highest number of reads and a plot by sample, not by group; no message in the smokers (78 to 5,753 reads)
+2a	Field with no shared value between the groups	shown unasked	probe: run	not run	the probe table was not uploaded
+2b	Field spread unevenly over the groups	shown unasked	probe: centre	not run	the probe table was not uploaded
+3	Repeated subjects	shown unasked	twins; only because the metadata hold a subject field	not run	the twins were not uploaded
+4	Sparsity	on request	percentage of zeros in the list of checks; the warning above 80% was not triggered, because the table has fewer zeros after summing by genus	not found	the percentage of zeros was not on the pages that we used
+5	Small groups	shown unasked	probe: 5 samples	not run	the probe table was not uploaded; the check page says that each group needs three samples
+6	Removed samples reported by name	shown unasked	page Check data: name, reads and reason of all 5 samples of the smokers	not triggered	no filter for samples with few reads; all 73 samples were kept, one with 78 reads; samples can be removed by hand in an editor
+R1	Two independent runs identical	yes	all result files identical byte by byte	yes	three of four result files identical byte by byte; in LinDA a few values differ in the fifth digit
+R2	Settings recorded	yes	parameters.json and the session file	yes	the R command history holds the settings
+R3	Script exported	yes	R and Python, for selected methods	yes	the R command history; it needs the package MicrobiomeAnalystR
+R4	Session opened again gives the same results	yes	six of six cases	not found	no file of a session on the pages for guests
+R5	Exported R script gives the same numbers	in part	see results/madame/export_check.tsv	not run	the package is not installed here; the tests were repeated with other R functions (explained_differences.tsv)

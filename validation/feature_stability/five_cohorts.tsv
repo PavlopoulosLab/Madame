@@ -1,0 +1,157 @@
+model	feature	selected	median_rank	q1	q3	median	direction	sign	in_top
+lasso	Fusobacterium nucleatum	1.0	1.0	1.0	2.0	0.7345	1.0	1	1.0
+lasso	Peptostreptococcus stomatis	1.0	2.0	1.0	2.0	0.7074	1.0	1	1.0
+lasso	Porphyromonas asaccharolytica	1.0	4.0	3.0	5.0	0.4081	1.0	1	1.0
+lasso	Streptococcus salivarius	1.0	4.0	4.0	6.0	-0.4005	1.0	-1	1.0
+lasso	Bifidobacterium catenulatum	1.0	5.0	5.0	5.0	-0.445	1.0	-1	1.0
+lasso	Clostridium symbiosum	1.0	5.0	4.0	27.0	0.3458	1.0	1	0.6
+lasso	Gemella morbillorum	1.0	6.0	6.0	7.0	0.3507	1.0	1	1.0
+lasso	Gordonibacter pamelaeae	1.0	9.0	8.0	16.0	-0.1939	1.0	-1	0.8
+lasso	Parvimonas unclassified	1.0	10.0	8.0	15.0	0.1876	1.0	1	1.0
+lasso	Solobacterium moorei	0.8	10.0	9.0	21.0	0.1853	1.0	1	0.6
+lasso	Bacteroides intestinalis	1.0	11.0	11.0	14.0	-0.1667	1.0	-1	0.8
+lasso	Streptococcus sanguinis	0.8	12.0	10.0	24.0	-0.2778	1.0	-1	0.6
+lasso	Pseudomonas unclassified	0.6	13.0	13.0	127.5	-0.2103	1.0	-1	0.6
+lasso	Eubacterium eligens	1.0	14.0	11.0	22.0	-0.1799	1.0	-1	0.6
+lasso	Lactobacillus salivarius	1.0	19.0	13.0	20.0	0.1613	1.0	1	0.8
+lasso	Methanobrevibacter unclassified	0.6	20.0	16.0	130.5	0.1294	1.0	1	0.6
+lasso	Eubacterium ventriosum	1.0	21.0	16.0	24.0	-0.1641	1.0	-1	0.4
+lasso	Alistipes sp AP11	1.0	21.0	18.0	30.0	0.1022	1.0	1	0.4
+lasso	Peptostreptococcus unclassified	0.6	21.0	14.0	130.5	0.0543	1.0	1	0.4
+lasso	Bacteroides ovatus	0.6	25.0	19.0	130.5	-0.0641	1.0	-1	0.4
+lasso	Desulfovibrio desulfuricans	1.0	26.0	23.0	40.0	0.0599	1.0	1	0.2
+lasso	Clostridium hathewayi	0.6	28.0	20.0	140.0	0.059	1.0	1	0.4
+lasso	Lachnospiraceae bacterium 5 1 63FAA	1.0	31.0	17.0	39.0	-0.1036	1.0	-1	0.4
+lasso	Escherichia coli	0.8	31.0	22.0	75.0	0.0128	1.0	1	0.2
+lasso	Streptococcus australis	1.0	32.0	14.0	54.0	-0.0911	1.0	-1	0.4
+lasso	Klebsiella unclassified	0.6	35.0	26.0	127.5	0.0112	1.0	1	0.2
+lasso	Parabacteroides merdae	0.6	36.0	36.0	127.5	0.0046	1.0	1	0.2
+lasso	Actinomyces odontolyticus	0.6	46.0	16.0	127.5	-0.0171	1.0	-1	0.4
+lasso	Bacteroidales bacterium ph8	0.6	47.0	24.0	130.5	-0.0379	1.0	-1	0.2
+lasso	Veillonella atypica	0.6	61.0	18.0	127.5	0.0451	1.0	1	0.4
+lasso	Ruminococcus sp 5 1 39BFAA	0.6	76.0	37.0	127.5	-0.0052	1.0	-1	0.2
+lasso	Collinsella aerofaciens	0.6	79.0	22.0	130.5	0.0014	1.0	1	0.2
+lasso	Alistipes onderdonkii	0.4	127.5	68.0	137.0	0.0	1.0	1	0.2
+lasso	Bacteroides nordii	0.4	127.5	66.0	130.5	0.0	1.0	1	0.2
+lasso	Bifidobacterium longum	0.4	127.5	42.0	130.5	0.0	1.0	1	0.2
+lasso	Flavonifractor plautii	0.4	127.5	27.0	130.5	0.0	1.0	1	0.2
+lasso	Lachnospiraceae bacterium 5 1 57FAA	0.4	127.5	50.0	130.5	0.0	1.0	1	0.2
+lasso	Phascolarctobacterium succinatutens	0.4	130.5	25.0	140.0	0.0	1.0	-1	0.2
+lasso	Methanobrevibacter smithii	0.2	130.5	127.5	137.0	0.0	1.0	1	0.2
+lasso	Streptococcus mitis oralis pneumoniae	0.2	130.5	127.5	137.0	0.0	1.0	1	0.2
+lasso	Streptococcus vestibularis	0.2	130.5	127.5	137.0	0.0	1.0	1	0.2
+lasso	Lachnospiraceae bacterium 7 1 58FAA	0.2	137.0	127.5	140.0	0.0	1.0	1	0.2
+ridge	Fusobacterium nucleatum	1.0	2.0	2.0	3.0	0.208	1.0	1	1.0
+ridge	Peptostreptococcus stomatis	1.0	2.0	1.0	2.0	0.1997	1.0	1	1.0
+ridge	Parvimonas unclassified	1.0	3.0	2.0	5.0	0.1871	1.0	1	1.0
+ridge	Streptococcus salivarius	1.0	4.0	4.0	7.0	-0.1911	1.0	-1	1.0
+ridge	Gemella morbillorum	1.0	4.0	4.0	5.0	0.1872	1.0	1	1.0
+ridge	Porphyromonas asaccharolytica	1.0	5.0	5.0	7.0	0.1848	1.0	1	1.0
+ridge	Bifidobacterium catenulatum	1.0	6.0	6.0	6.0	-0.1725	1.0	-1	1.0
+ridge	Solobacterium moorei	1.0	8.0	7.0	8.0	0.149	1.0	1	1.0
+ridge	Parvimonas micra	1.0	10.0	9.0	12.0	0.1227	1.0	1	1.0
+ridge	Clostridium symbiosum	1.0	10.0	9.0	17.0	0.1221	1.0	1	1.0
+ridge	Gordonibacter pamelaeae	1.0	13.0	11.0	31.0	-0.1214	1.0	-1	0.6
+ridge	Bacteroides intestinalis	1.0	13.0	12.0	18.0	-0.1102	1.0	-1	0.8
+ridge	Peptostreptococcus unclassified	1.0	14.0	14.0	19.0	0.1185	1.0	1	0.8
+ridge	Eubacterium eligens	1.0	15.0	14.0	21.0	-0.1005	1.0	-1	0.6
+ridge	Eubacterium ventriosum	1.0	17.0	13.0	27.0	-0.0963	1.0	-1	0.6
+ridge	Actinomyces odontolyticus	1.0	20.0	19.0	33.0	-0.1026	1.0	-1	0.6
+ridge	Methanobrevibacter unclassified	1.0	20.0	17.0	43.0	0.09	1.0	1	0.6
+ridge	Lactobacillus salivarius	1.0	21.0	17.0	23.0	0.0989	1.0	1	0.4
+ridge	Pseudomonas unclassified	0.8	22.0	16.0	70.0	-0.0839	1.0	-1	0.4
+ridge	Bifidobacterium animalis	1.0	23.0	18.0	25.0	-0.0945	1.0	-1	0.4
+ridge	Streptococcus australis	1.0	23.0	18.0	24.0	-0.0838	1.0	-1	0.4
+ridge	Clostridium hathewayi	1.0	24.0	21.0	39.0	0.1	1.0	1	0.2
+ridge	Lachnospiraceae bacterium 5 1 63FAA	1.0	24.0	22.0	26.0	-0.0834	1.0	-1	0.2
+ridge	Streptococcus thermophilus	1.0	30.0	28.0	37.0	-0.0794	1.0	-1	0.2
+ridge	Bacteroides nordii	1.0	32.0	25.0	44.0	0.0812	1.0	1	0.2
+ridge	Alistipes sp AP11	1.0	33.0	28.0	35.0	0.0865	1.0	1	0.2
+ridge	Bacteroides ovatus	1.0	34.0	30.0	42.0	-0.0819	1.0	-1	0.2
+ridge	Lachnospiraceae bacterium 3 1 46FAA	1.0	35.0	20.0	36.0	0.0964	1.0	1	0.4
+ridge	Prevotella copri	1.0	35.0	19.0	90.0	0.0728	1.0	1	0.4
+ridge	Streptococcus sanguinis	1.0	36.0	15.0	37.0	-0.0963	1.0	-1	0.4
+ridge	Parabacteroides goldsteinii	1.0	44.0	44.0	63.0	-0.0703	0.8	-1	0.2
+ridge	Parabacteroides merdae	1.0	47.0	32.0	48.0	0.0758	1.0	1	0.2
+ridge	Escherichia coli	1.0	51.0	18.0	60.0	0.0675	1.0	1	0.4
+ridge	Methanobrevibacter smithii	1.0	62.0	49.0	67.0	0.0608	1.0	1	0.2
+ridge	Roseburia intestinalis	1.0	63.0	57.0	64.0	-0.0614	1.0	-1	0.2
+ridge	Bacteroides caccae	1.0	80.0	39.0	133.0	0.0531	1.0	1	0.2
+forest	Peptostreptococcus stomatis	1.0	2.0	1.0	3.0	0.0312		0	1.0
+forest	Fusobacterium nucleatum	1.0	2.0	1.0	4.0	0.0296		0	1.0
+forest	Parvimonas unclassified	1.0	3.0	2.0	3.0	0.0286		0	1.0
+forest	Porphyromonas asaccharolytica	1.0	4.0	4.0	5.0	0.0235		0	1.0
+forest	Gemella morbillorum	1.0	5.0	3.0	5.0	0.0221		0	1.0
+forest	Solobacterium moorei	1.0	7.0	6.0	7.0	0.0195		0	1.0
+forest	Streptococcus salivarius	1.0	8.0	5.0	10.0	0.018		0	1.0
+forest	Clostridium symbiosum	1.0	8.0	8.0	10.0	0.0165		0	1.0
+forest	Parvimonas micra	1.0	9.0	7.0	9.0	0.0164		0	1.0
+forest	Clostridium hathewayi	1.0	11.0	9.0	11.0	0.0121		0	1.0
+forest	Lachnospiraceae bacterium 5 1 63FAA	1.0	11.0	11.0	15.0	0.0119		0	1.0
+forest	Eubacterium hallii	1.0	12.0	11.0	15.0	0.0121		0	0.8
+forest	Ruminococcus torques	1.0	12.0	9.0	13.0	0.0118		0	1.0
+forest	Streptococcus australis	1.0	15.0	15.0	27.0	0.0102		0	0.6
+forest	Bifidobacterium catenulatum	1.0	16.0	13.0	20.0	0.0101		0	0.8
+forest	Oscillibacter unclassified	1.0	18.0	18.0	22.0	0.0086		0	0.6
+forest	Eubacterium ventriosum	1.0	20.0	17.0	35.0	0.0085		0	0.6
+forest	Eubacterium eligens	1.0	21.0	19.0	40.0	0.0084		0	0.4
+forest	Desulfovibrio desulfuricans	1.0	22.0	18.0	27.0	0.0078		0	0.4
+forest	Faecalibacterium prausnitzii	1.0	23.0	17.0	32.0	0.0081		0	0.4
+forest	Anaerostipes hadrus	1.0	23.0	22.0	24.0	0.0079		0	0.2
+forest	Ruminococcus sp 5 1 39BFAA	1.0	24.0	22.0	29.0	0.008		0	0.2
+forest	Eubacterium rectale	1.0	26.0	24.0	30.0	0.0075		0	0.2
+forest	Bacteroides fragilis	1.0	27.0	14.0	34.0	0.0072		0	0.4
+forest	Escherichia coli	1.0	28.0	21.0	29.0	0.0073		0	0.2
+forest	Coprococcus comes	1.0	29.0	21.0	32.0	0.0075		0	0.2
+forest	Bilophila unclassified	1.0	30.0	26.0	32.0	0.0072		0	0.2
+forest	Alistipes putredinis	1.0	32.0	28.0	37.0	0.0068		0	0.2
+forest	Lachnospiraceae bacterium 3 1 46FAA	1.0	34.0	28.0	54.0	0.0063		0	0.2
+forest	Ruminococcus gnavus	1.0	38.0	34.0	66.0	0.0067		0	0.2
+forest	Roseburia intestinalis	1.0	40.0	39.0	46.0	0.0062		0	0.2
+forest	Bacteroides caccae	1.0	45.0	20.0	51.0	0.0058		0	0.4
+forest	Flavonifractor plautii	1.0	47.0	44.0	81.0	0.0057		0	0.2
+forest	Clostridium bolteae	1.0	66.0	31.0	69.0	0.0051		0	0.2
+forest	Peptostreptococcus unclassified	1.0	88.0	64.0	101.0	0.004		0	0.2
+boosting	Fusobacterium nucleatum	1.0	1.0	1.0	2.0	0.0767		0	1.0
+boosting	Peptostreptococcus stomatis	1.0	2.0	1.0	3.0	0.0651		0	1.0
+boosting	Porphyromonas asaccharolytica	1.0	3.0	2.0	4.0	0.0426		0	1.0
+boosting	Streptococcus salivarius	1.0	5.0	4.0	5.0	0.0349		0	1.0
+boosting	Bifidobacterium catenulatum	1.0	6.0	5.0	6.0	0.0311		0	1.0
+boosting	Clostridium symbiosum	1.0	6.0	4.0	8.0	0.0272		0	1.0
+boosting	Parvimonas unclassified	1.0	7.0	4.0	8.0	0.0307		0	0.8
+boosting	Solobacterium moorei	1.0	9.0	7.0	13.0	0.0238		0	0.8
+boosting	Streptococcus australis	1.0	9.0	8.0	14.0	0.0196		0	1.0
+boosting	Gemella morbillorum	1.0	11.0	8.0	11.0	0.0189		0	1.0
+boosting	Ruminococcus torques	1.0	11.0	7.0	12.0	0.0186		0	0.8
+boosting	Gordonibacter pamelaeae	1.0	12.0	12.0	33.0	0.0151		0	0.6
+boosting	Clostridium hathewayi	1.0	13.0	10.0	15.0	0.0164		0	0.8
+boosting	Actinomyces odontolyticus	1.0	14.0	13.0	23.0	0.0144		0	0.6
+boosting	Alistipes putredinis	1.0	14.0	11.0	29.0	0.0133		0	0.6
+boosting	Lachnospiraceae bacterium 3 1 57FAA CT1	1.0	19.0	18.0	91.0	0.0129		0	0.6
+boosting	Lachnospiraceae bacterium 5 1 63FAA	1.0	21.0	20.0	30.0	0.012		0	0.4
+boosting	Streptococcus sanguinis	1.0	21.0	16.0	29.0	0.0112		0	0.4
+boosting	Eubacterium eligens	1.0	23.0	16.0	31.0	0.0101		0	0.4
+boosting	Oscillibacter unclassified	1.0	25.0	22.0	36.0	0.0101		0	0.2
+boosting	Streptococcus thermophilus	1.0	27.0	26.0	27.0	0.0089		0	0.2
+boosting	Streptococcus infantis	0.8	27.0	17.0	53.0	0.0105		0	0.4
+boosting	Peptostreptococcus unclassified	1.0	28.0	24.0	63.0	0.0102		0	0.2
+boosting	Eubacterium ventriosum	1.0	28.0	22.0	43.0	0.0084		0	0.2
+boosting	Escherichia coli	1.0	32.0	17.0	51.0	0.0101		0	0.4
+boosting	Pseudomonas unclassified	0.8	33.0	32.0	160.0	0.008		0	0.2
+boosting	Lachnospiraceae bacterium 8 1 57FAA	1.0	36.0	24.0	79.0	0.0074		0	0.2
+boosting	Faecalibacterium prausnitzii	1.0	36.0	31.0	38.0	0.0074		0	0.2
+boosting	Veillonella parvula	1.0	37.0	26.0	51.0	0.0092		0	0.2
+boosting	Bacteroides ovatus	1.0	37.0	22.0	40.0	0.0074		0	0.2
+boosting	Methanobrevibacter unclassified	1.0	40.0	27.0	59.0	0.007		0	0.2
+boosting	Ruminococcus gnavus	1.0	41.0	24.0	79.0	0.0069		0	0.2
+boosting	Bacteroides intestinalis	1.0	44.0	29.0	45.0	0.0068		0	0.2
+boosting	Acidaminococcus unclassified	1.0	47.0	26.0	96.0	0.0061		0	0.2
+boosting	Bacteroides xylanisolvens	1.0	48.0	47.0	66.0	0.0054		0	0.2
+boosting	Lachnospiraceae bacterium 3 1 46FAA	1.0	49.0	44.0	90.0	0.0059		0	0.2
+boosting	Parvimonas micra	1.0	54.0	52.0	191.5	0.005		0	0.2
+boosting	Erysipelotrichaceae bacterium 6 1 45	1.0	55.0	43.0	69.0	0.0051		0	0.2
+boosting	Eubacterium hallii	1.0	55.0	44.0	84.0	0.0049		0	0.2
+boosting	Lachnospiraceae bacterium 2 1 58FAA	1.0	74.0	35.0	93.0	0.0037		0	0.2
+boosting	Coprococcus comes	1.0	77.0	34.0	111.0	0.0024		0	0.2
+boosting	Flavonifractor plautii	1.0	87.0	30.0	149.0	0.0027		0	0.2
+boosting	Roseburia intestinalis	1.0	88.0	53.0	99.0	0.0029		0	0.2

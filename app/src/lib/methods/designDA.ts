@@ -2,7 +2,7 @@ import { validateAlpha } from '../core/settings';
 // Differential abundance under a design formula (covariates, continuous predictors, multi-level factors, blocking).
 // Four methods, each following a published algorithm, combined with the same vote + RRA consensus as the two-group mode.
 import type { Processed } from '../core/types';
-import { consensusRows, meanShiftMode, type MethodDef, type MethodResult, type DARow } from './da';
+import { consensusRows, meanShiftMode, testFound, type MethodDef, type MethodResult, type DARow } from './da';
 import { bh, mean, median, mulberry32, quantile, randGamma, tTwoSided } from '../stats/stats';
 import { logitFit, olsBasis, olsFit, tP, waldP, type Design } from '../stats/lm';
 import { reportProgress } from '../progress';
@@ -19,6 +19,17 @@ const LOG2 = Math.log(2);
 /** Run all design methods for one coefficient (column `col` of the design matrix). */
 export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, seed = 11): DARow[] {
   validateAlpha(alpha);
+  // the two sides of the coefficient: level vs reference (categorical) or high vs low half of the variable (numeric)
+  const v = d.X.map((r) => r[col]), dummy = v.every((x) => x === 0 || x === 1), mid = median(v);
+  const hi = v.map((x) => (dummy ? x === 1 : x > mid));
+  const lo = dummy ? d.X.map((r) => d.mainCols.every((m) => r[m.col] === 0)) : hi.map((h) => !h); // reference = rows with all main-term dummies at 0
+  // the whole read depth, also where the taxa of a third group are left out
+  const depth = d.samples.map((j) => p.counts.reduce((s, r) => s + r[j], 0));
+  const blocked = d.terms.some((t) => t.type === 'block');
+  return testFound(p, d.samples.filter((_, k) => hi[k] || lo[k]), designMethods(p.isRelative, blocked), (found) => fitDesign(found, d, col, alpha, seed, { hi, lo, depth, blocked }), d.samples);
+}
+
+function fitDesign(p: Processed, d: Design, col: number, alpha: number, seed: number, { hi, lo, depth, blocked }: { hi: boolean[]; lo: boolean[]; depth: number[]; blocked: boolean }): DARow[] {
   const X = d.X, n = X.length, nT = p.taxa.length;
   const S = d.samples; // processed-sample indices in model order
   const basis = olsBasis(X);
@@ -30,7 +41,6 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
     res.clr_lm.push({ effect: f.beta[col] / LOG2, p: tP(f.beta[col], f.se[col], basis.df), q: 0 });
   }
 
-  const blocked = d.terms.some(t => t.type === 'block');
   const defs = designMethods(p.isRelative,blocked);
   if (!p.isRelative) {
     // 2. ALDEx2-glm-like
@@ -43,7 +53,6 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
 
   // The logistic implementation cannot preserve a subject block. Omit it for paired designs.
   if (!p.isRelative && !blocked) {
-    const depth = S.map((j) => p.counts.reduce((s, r) => s + r[j], 0));
     const ld = depth.map((x) => Math.log(Math.max(1, x)));
     const ldm = mean(ld);
     let Xp = X.map((r, k) => [...r, ld[k] - ldm]);
@@ -65,13 +74,7 @@ export function runDesignDA(p: Processed, d: Design, col: number, alpha = 0.05, 
     res[m].forEach((r, i) => (r.q = q[i]));
   }
 
-  // group means for display: level vs reference (categorical) or high vs low half of the variable (numeric)
-  const isDummy = X.every((r) => r[col] === 0 || r[col] === 1);
-  const hi = isDummy ? X.map((r) => r[col] === 1) : (() => { const v = X.map((r) => r[col]); const med = median(v); return v.map((x) => x > med); })();
-  const lo = isDummy ? X.map((r) => { // reference = rows with all main-term dummies at 0
-    const mainCols = d.mainCols.map((m) => m.col);
-    return mainCols.every((c) => r[c] === 0);
-  }) : hi.map((h) => !h);
+  // group means for display
   const meanOf = (i: number, mask: boolean[]) => mean(S.filter((_, k) => mask[k]).map((j) => p.rel[i][j]));
   const pSub = { ...p, samples: S.map((j) => p.samples[j]), rel: p.rel.map((r) => S.map((j) => r[j])) };
   return consensusRows(pSub as Processed, defs, res, alpha, p.taxa.map((_, i) => meanOf(i, lo)), p.taxa.map((_, i) => meanOf(i, hi)));
@@ -120,7 +123,7 @@ export function aldexGlmLike(counts: number[][], S: number[], X: number[][], col
 /** MicrobiomeStat::linda(feature.dat, meta.dat, formula) without random effects, for one coefficient. */
 export function lindaDesign(counts: number[][], S: number[], X: number[][], col: number): MethodResult[] {
   const n = S.length, nT = counts.length;
-  const N = S.map((j) => counts.reduce((s, r) => s + r[j], 0));
+  const N = S.map((j) => counts.reduce((s, r) => s + r[j], 0) || 1); // a sample of a third group can have none of these taxa
   const Y = counts.map((r) => {
     const P = S.map((j, k) => r[j] / N[k]);
     const cut = quantile(P, 0.97);

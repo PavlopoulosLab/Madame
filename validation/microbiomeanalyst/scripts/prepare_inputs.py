@@ -1,13 +1,14 @@
 """Write the input files that both tools receive: unfiltered, filtered once by the common rules, and a small probe table.
 
-Usage: python3 scripts/prepare_inputs.py   (reads app/public/examples, writes inputs/ and results/inputs*.tsv)
+Usage: python3 scripts/prepare_inputs.py   (reads the published studies through ../examples.py, writes inputs/ and results/inputs*.tsv)
 Formats follow MicrobiomeAnalyst: '#NAME' and '#TAXONOMY' in the first cell; names of letters, digits and underscores only.
 """
-import json, re
+import json, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-EXAMPLES = HERE.parents[1] / 'app' / 'public' / 'examples'
+sys.path.insert(0, str(HERE.parent))
+from examples import example_path  # noqa: E402
 MIN_READS, MIN_PREVALENCE = 1000, 0.10
 SETS = {'smokers': ('smoker', ['nonsmoker', 'smoker']), 'twins': ('phenotype', ['Lean', 'Obese'])}
 RANKS = ['Kingdom', 'Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species']
@@ -46,7 +47,7 @@ def pick(values, keep):
 (HERE / 'inputs').mkdir(exist_ok=True)
 summary, removed = [['table', 'samples', 'group_1', 'group_2', 'taxa', 'reads_min', 'reads_max', 'zero_cells_percent']], [['dataset', 'sample', 'group', 'reads']]
 for name, (field, levels) in SETS.items():
-    d = json.loads((EXAMPLES / f'{name}.json').read_text())
+    d = json.loads(example_path(name).read_text())
     use = [j for j, s in enumerate(d['samples']) if d['metadata'][s].get(field) in levels]
     old = pick(d['samples'], use)
     samples = [clean(s) for s in old]

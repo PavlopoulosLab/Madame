@@ -1,7 +1,6 @@
 // Diversity results that can be repeated: the exported distance matrix, the permutations as an optional setting, the
 // tables with full precision, the methods text and what the archive says about them.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { exampleDataset } from '../data/example';
 import { DIVERSITY_TESTS } from '../features/explore/diversityRuns';
 import { diversityManifest } from '../features/reproduce/archive';
@@ -19,6 +18,7 @@ import { nmds } from '../lib/stats/nmds';
 import { arrangements, groupings, groupsTable, permanovaDesign, permanovaRows, permutationsFor, PERMUTATIONS } from '../lib/stats/permanova';
 import { permdisp } from '../lib/stats/permdisp';
 import { TASKS } from '../workers/tasks';
+import { example } from './examples';
 
 const ds = exampleDataset(), st = defaultSettings(ds), proc = processDataset(ds, st);
 const labels = proc.samples.map((s) => ds.metadata[s].diagnosis), D = distanceMatrix(proc, 'Bray–Curtis');
@@ -80,7 +80,7 @@ for (const [id, field, reference] of [
   ['smokers', 'smoker', [[2.80292438268821, 0.040738448370277, 0.370985685595533], [2.09174455576147, 0.0307195030676369, 0.235626496701365], [2.46542750601261, 0.0360098168640823, 269.357072336224]]],
   ['dietswap', 'group', [[2.48565220322814, 0.0221961666903297, 0.816780155333853], [2.78595871143039, 0.0248112831150168, 0.00524014789826514], [2.41091311299268, 0.0215431457570046, 435.706066541203]]],
 ] as const) {
-  const d = JSON.parse(readFileSync(`public/examples/${id}.json`, 'utf8')) as Dataset;
+  const d = example(id);
   const p = processDataset(d, { ...defaultSettings(d), rank: 'Genus', minPrevalence: 0.1, minRelAbundance: 0, minDepth: d.isRelative ? 0 : 1000, normalisation: 'relative' }), of = p.samples.map((s) => d.metadata[s][field]);
   DISTANCES.forEach((kind, k) => {
     const lines = distanceLines(p.samples, distanceMatrix(p, kind), kind), M = lines.slice(1).map((l) => l.split('\t').slice(1).map(Number));

@@ -2,16 +2,17 @@
 // per address, and a bounded body reader for upstream (relay) responses.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIPv6 } from 'node:net';
-import { ApiError } from './analysis';
+import { BROWSER_HOSTS } from '../src/lib/io/sources';
+import { ApiError } from './errors';
 
 /**
  * Content Security Policy for the web app: scripts only from this origin (no inline script), network calls only to
- * this origin (MGnify goes through the relay), no plugins, no framing. Inline styles stay allowed
+ * this origin and to the listed places of the data sources (src/lib/io/sources.ts), no plugins, no framing. Inline styles stay allowed
  * because React and d3 set style attributes; images may be data:/blob: (figure export, QR codes).
  */
 export const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-  "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+  "font-src 'self' data:", `connect-src 'self' ${BROWSER_HOSTS.join(' ')}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   "frame-ancestors 'none'", "worker-src 'self' blob:",
 ].join('; ');
 
@@ -26,6 +27,15 @@ export const SECURITY_HEADERS: Record<string, string> = {
 export function setSecurityHeaders(res: ServerResponse, html = false) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   if (html) res.setHeader('Content-Security-Policy', CSP);
+}
+
+/** For addresses that serve the pages of MADAME only. Browsers say where a request comes from; where they do not (an address
+ * without https, an old version) the origin has to be the address of this server. A program that says nothing is held back by
+ * the limits. */
+export function ownPagesOnly(req: IncomingMessage) {
+  const site = req.headers['sec-fetch-site'], origin = req.headers.origin;
+  const foreign = site ? site !== 'same-origin' && site !== 'none' : !!origin && origin.replace(/^https?:\/\//, '') !== req.headers.host;
+  if (foreign) throw new ApiError(403, 'This address serves the pages of MADAME only. Ask for public data at their source: see the page "Data sources & licences".');
 }
 
 // how many of your own proxies stand in front of the server (0 = none)
@@ -61,7 +71,7 @@ export function rateLimiter(max: number, windowMs: number, what: string) {
     if (!h || now - h.start > windowMs) hits.set(key, h = { start: now, n: 0 });
     if (h.n + amount > max) {
       const minutes = Math.ceil((h.start + windowMs - now) / 60000);
-      throw new ApiError(429, `Too many ${what} from this address; try again in ${minutes > 120 ? `${Math.ceil(minutes / 60)} hours` : `${minutes} min`}.`);
+      throw new ApiError(429, `Too many ${what} from this address; try again in ${minutes > 120 ? `${Math.ceil(minutes / 60)} hours` : `${minutes} min`}.`, { 'Retry-After': String(Math.max(1, Math.ceil((h.start + windowMs - now) / 1000))) });
     }
     h.n += amount;
   };

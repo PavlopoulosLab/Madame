@@ -1,14 +1,14 @@
 import { direction } from '../../lib/methods/da';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import type { NetworkOptions, Variant } from '../../lib/methods/explorers';
 import { ASSOC_LABEL } from '../../lib/methods/network';
 import { useTask, idOf } from '../../workers/useTask';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
-import { rankLabel } from '../../lib/core/process';
-import { About, Empty, Field, Pending, RowButton, RunButton, TaskProgress, fmtPct } from '../../ui';
+import { levelWord, rankLabel } from '../../lib/core/process';
+import { About, Empty, Field, Pending, RowButton, RunButton, TaskProgress, fixed, fmtPct } from '../../ui';
 import Evidence from '../compare/Evidence';
 import NoGroups from '../compare/NoGroups';
 import { rowsNoun, twoGroups } from '../compare/wording';
@@ -25,8 +25,8 @@ export const Robustness = ({ ctx }: { ctx: Ctx }) => <><Evidence ctx={ctx} /><Ot
 function OtherFilters({ ctx }: { ctx: Ctx }) {
   const { st, ds, proc } = ctx;
   const [query, search] = useState('');
-  const [axis, setAxis] = useKept('robustness filter', 'prevalence');
-  const [choice, setMetric] = useKept('robustness method', 'consensus');
+  const [axis, setAxis] = useKept('robustness filter', 'prevalence', oneOf('prevalence', 'detection', 'depth'));
+  const [choice, setMetric] = useKept('robustness method', 'consensus', oneOf(...Object.keys(METHODS)));
   const metric = ds.isRelative && COUNT_METHODS.includes(choice) ? 'consensus' : choice;
   const base = { prevalence: st.minPrevalence, detection: st.minRelAbundance, depth: st.minDepth };
   const values = axis === 'depth' ? [0, 500, 1000, 5000] : axis === 'detection' ? [0, .0001, .001, .005] : [.05, .1, .2, .3, .5];
@@ -79,7 +79,7 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
   return (
     <section className="card">
       <h2>{!result ? 'Repeat the comparison with other filters' : valid < 2 ? 'Too few thresholds could be tested' : same ? 'These thresholds do not change your data' : found.length ? `${hold} of ${found.length} findings hold at every threshold` : 'No finding to check at your current threshold'}</h2>
-      <p className="lede">{ctx.contrast.title} at {rankLabel(ds, proc).toLowerCase()} level, tested again with one filter changed at a time. {!result ? 'Your own settings stay as they are.'
+      <p className="lede">{ctx.contrast.title} at {levelWord(ds, proc)} level, tested again with one filter changed at a time. {!result ? 'Your own settings stay as they are.'
         : valid < 2 ? 'The other thresholds leave too few taxa or samples, so this does not test robustness. Vary another filter.'
         : same ? `The ${valid} thresholds tested all keep the same ${run[0].taxa} ${rowsNoun(ds, proc, run[0].taxa)} and ${run[0].a + run[0].b} samples, so this does not test robustness. Vary another filter.`
         : different < valid ? `Some thresholds do not change the data: the ${valid} tested here give only ${different} different tables.`
@@ -101,7 +101,7 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
           <tbody>{shown.slice(0, SHOWN).map((r) => <tr key={r.key} className={ctx.selected.has(r.name) || r.name === now ? 'sel' : ''}>
             <td><RowButton pressed={ctx.selected.has(r.name)} onClick={() => ctx.toggle(r.name)} title="Select this taxon on every page">{r.name}</RowButton></td>
             {r.cells.map((c, i) => <td key={i} style={{ background: c?.call === 'up' ? 'var(--coral-soft)' : c?.call === 'down' ? 'var(--teal-soft)' : undefined }}>
-              {c ? <>{c.call === 'up' ? '↑ ' : c.call === 'down' ? '↓ ' : ''}<span className={c.call === 'ns' ? 'muted' : ''}>{c.effect.toFixed(2)}</span></> : <span className="muted">not tested</span>}</td>)}
+              {c ? <>{c.call === 'up' ? '↑ ' : c.call === 'down' ? '↓ ' : ''}<span className={c.call === 'ns' ? 'muted' : ''}>{fixed(c.effect, 2)}</span></> : <span className="muted">not tested</span>}</td>)}
             <td>{r.support} of {valid}{r.up * r.down > 0 && ', direction changes'}</td></tr>)}</tbody>
         </table></div>
         <p className="small muted">Numbers are log2 changes in {ctx.contrast.b}. A coloured cell with an arrow is a finding at FDR {st.alpha}. {shown.length > SHOWN ? `The first ${SHOWN} of ${shown.length} taxa are shown.` : `${shown.length} ${shown.length === 1 ? 'taxon' : 'taxa'}.`}</p>
@@ -116,9 +116,10 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
   );
 }
 
+const REPEATS = [25, 50, 100, 200], SUPPORT = [0, .5, .75, .9];
 export function Stability({ ctx, samples, options }: { ctx: Ctx; samples: number[]; options: NetworkOptions }) {
-  const [runs, setRuns] = useState(25);
-  const [cut, setCut] = useState(0);
+  const [runs, setRuns] = useKept('stability repeats', 25, (v) => REPEATS.includes(v));
+  const [cut, setCut] = useKept('stability support', 0, (v) => SUPPORT.includes(v));
   const task = useTask('stability', () => ({ proc: ctx.proc, samples, options, runs }), JSON.stringify([idOf(ctx.proc), samples, options, runs]), { auto: false, cache: true });
   const result = task.data;
   const edges = result?.edges.filter((e) => e.same / runs >= cut) ?? [];
@@ -136,8 +137,8 @@ export function Stability({ ctx, samples, options }: { ctx: Ctx; samples: number
       <p className="lede">The network is drawn again from resampled samples. Support is the share of repeats that find an edge again with the same sign.</p>
       {few ? <p className="note info">This check needs at least 10 samples.</p> : (
         <div className="fields">
-          <Field label="Repeats"><select value={runs} onChange={(e) => setRuns(+e.target.value)}>{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
-          {result && <Field label="Minimum support"><select ref={support} value={cut} onChange={(e) => setCut(+e.target.value)}>{[0, .5, .75, .9].map((v) => <option key={v} value={v}>{v ? `${v * 100}%` : 'any'}</option>)}</select></Field>}
+          <Field label="Repeats"><select value={runs} onChange={(e) => setRuns(+e.target.value)}>{REPEATS.map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
+          {result && <Field label="Minimum support"><select ref={support} value={cut} onChange={(e) => setCut(+e.target.value)}>{SUPPORT.map((v) => <option key={v} value={v}>{v ? `${v * 100}%` : 'any'}</option>)}</select></Field>}
           {result ? <>
             <button className="btn" onClick={() => download('edge-stability.tsv', toTsv(['source', 'target', 'association', 'same_sign', 'opposite_sign', 'same_module', 'repeats'], edges.map((e) => [e.source, e.target, e.weight, e.same / runs, e.opposite / runs, e.together / runs, runs])))}>Export edges</button>
             <button className="btn" onClick={() => download('node-stability.tsv', toTsv(['feature', 'present', 'mean_degree', 'hub_fraction'], result.nodes.map((n) => [n.id, n.present / runs, n.totalDegree / runs, n.hub / runs])))}>Export nodes</button>
@@ -147,8 +148,8 @@ export function Stability({ ctx, samples, options }: { ctx: Ctx; samples: number
       {task.busy && <TaskProgress label="Resampling the network" progress={task.progress} />}
       {task.error && <p className="note" role="alert">{task.error}</p>}
       {result && <>
-        <div className="scroll"><table className="data"><thead><tr><th>Taxon</th><th>Taxon</th><th>Weight</th><th>Same sign</th><th>Opposite sign</th><th>Same module</th></tr></thead><tbody>
-          {edges.slice(0, 100).map((e, i) => <tr key={i}><td>{e.source}</td><td>{e.target}</td><td>{e.weight.toFixed(2)}</td><td><span className="bar-mini" aria-hidden><i style={{ width: `${100 * e.same / runs}%` }} /></span>{fmtPct(e.same / runs)}</td><td>{fmtPct(e.opposite / runs)}</td><td>{fmtPct(e.together / runs)}</td></tr>)}
+        <div className="scroll"><table className="data" {...(edges.length > 100 ? { 'data-nosort': true } : {})}><thead><tr><th>Taxon</th><th>Taxon</th><th>Weight</th><th>Same sign</th><th>Opposite sign</th><th>Same module</th></tr></thead><tbody>
+          {edges.slice(0, 100).map((e, i) => <tr key={i}><td>{e.source}</td><td>{e.target}</td><td>{fixed(e.weight, 2)}</td><td><span className="bar-mini" aria-hidden><i style={{ width: `${100 * e.same / runs}%` }} /></span>{fmtPct(e.same / runs)}</td><td>{fmtPct(e.opposite / runs)}</td><td>{fmtPct(e.together / runs)}</td></tr>)}
         </tbody></table></div>
         {edges.length > 100 && <p className="small muted">The first 100 edges are shown. Export them for the full list.</p>}
         <h3>Most frequent hubs</h3>

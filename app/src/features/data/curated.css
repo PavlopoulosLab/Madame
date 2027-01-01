@@ -1,0 +1,10 @@
+/* curatedMetagenomicData */
+.curated-files { margin: 24px 0; }
+.curated-files > summary { font-weight: 700; }
+.curated-files > p { max-width: 90ch; }
+.curated-files > .note { margin-top: 12px; }
+.curated-instead { max-height: 45vh; overflow: auto; }
+.curated-instead p { margin: 8px 0 4px; }
+.curated-instead ul { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 10px; padding: 0; list-style: none; }
+.curated-instead li a { display: inline-block; padding: 4px 0; overflow-wrap: anywhere; }
+html:has(.chosen-studies) { scroll-padding-bottom: 190px; } /* a study that gets the focus is not behind the bar with the choice */

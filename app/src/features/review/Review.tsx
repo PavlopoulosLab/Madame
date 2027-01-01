@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
-import { categoricalFields, rankLabel } from '../../lib/core/process';
+import { categoricalFields, levelChoices, levelWord } from '../../lib/core/process';
 import { RANKS, type Dataset, type Settings } from '../../lib/core/types';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
 import { FileError, readFile } from '../../lib/core/files';
 import { About, Empty, Field, NumberField, RowButton, FileButton } from '../../ui';
 import { manuscript } from '../reproduce/manuscript';
+import { FormatPreview } from '../data/FormatPreview';
 
 // ---------- clean up metadata ----------
 const PAGE = 100;
@@ -32,9 +33,10 @@ export function Metadata({ ctx }: { ctx: Ctx }) {
       <Empty text="These data came without a table that describes the samples. Add one to clean its fields."><button className="btn primary" onClick={() => ctx.goto('data')}>Add metadata</button></Empty>
     </section>
   );
-  // the first free name, so that the next field can be added at once
-  let free = field + '_clean';
-  for (let i = 2; d.metaFields.includes(free); i++) free = `${field}_clean_${i}`;
+  // the first free name, so that the next field can be added at once; a long one is cut, to stay within the limit below
+  const stem = field.slice(0, 54);
+  let free = stem + '_clean';
+  for (let i = 2; d.metaFields.includes(free); i++) free = `${stem}_clean_${i}`;
   const dest = name.trim() || free;
   const taken = d.metaFields.includes(dest);
   // any script and spaces are fine; tabs and line breaks would break exported tables, names of object internals the metadata
@@ -101,33 +103,33 @@ export function Metadata({ ctx }: { ctx: Ctx }) {
 
 // ---------- compare settings ----------
 export type { SavedBranch as Snapshot } from '../../lib/io/session';
-// the draft with the user's edits, kept while the page is left and dropped with its dataset
-const drafts = new WeakMap<Dataset, { text: string; source: string }>();
 type Recipe = Pick<Settings, 'rank' | 'minDepth' | 'minPrevalence' | 'minRelAbundance' | 'alpha'>;
 const recipeOf = ({ rank, minDepth, minPrevalence, minRelAbundance, alpha }: Recipe): Recipe => ({ rank, minDepth, minPrevalence, minRelAbundance, alpha });
 const percent = (share: number) => Number((share * 100).toFixed(6));
 /** settings outside the five columns of the table, in words */
-const WORDS: Partial<Record<keyof Settings, string>> = {
+const WORDS: Record<Exclude<keyof Settings, keyof Recipe>, string> = {
   groupField: 'grouping field', groupA: 'reference group', groupB: 'compared group', normalisation: 'scale', topN: 'number of taxa shown', filters: 'sample filters',
   excluded: 'unticked samples', removedFeatures: 'removed taxa', design: 'design formula', marker: 'marker-gene options', absolute: 'microbial load',
   minBreadth: 'breadth filter', lengthNorm: 'length normalisation', minCount: 'low-count filter', minCountPrev: 'low-count filter', varFilter: 'low-variance filter', varDrop: 'low-variance filter',
+  viralFilter: 'viral quality filter', magQuality: 'genome quality filter', distance: 'distance measure', permutations: 'number of permutations', tree: 'tree of the diversity measures',
 };
 
 export function Workflow({ ctx }: { ctx: Ctx }) {
   const [name, setName] = useState(''), [error, setError] = useState('');
   const s = ctx.st, recipe = recipeOf(s), depthless = ctx.proc.isRelative;
   const levelName = (rank: Settings['rank']) => ctx.ds.rankNames?.[RANKS.indexOf(rank)] ?? rank;
-  const summary = ctx.proc.samples.length + ' retained samples, ' + ctx.proc.taxa.length + ' features (' + rankLabel(ctx.ds, ctx.proc).toLowerCase() + ' level). ' + (s.design?.enabled ? (ctx.design ? ctx.design.label + ' (model n = ' + ctx.design.d.samples.length + ')' : 'Design unavailable') : (s.groupField && s.groupA !== s.groupB ? ctx.contrast.title + ' (group sizes ' + ctx.idxB.length + ' and ' + ctx.idxA.length + ')' : 'No group contrast')) + '.';
+  const summary = ctx.proc.samples.length + ' retained samples, ' + ctx.proc.taxa.length + (ctx.proc.taxa.length === 1 ? ' feature (' : ' features (') + levelWord(ctx.ds, ctx.proc) + ' level). ' + (s.design?.enabled ? (ctx.design ? ctx.design.label + ' (model n = ' + ctx.design.d.samples.length + ')' : 'Design unavailable') : (s.groupField && s.groupA !== s.groupB ? ctx.contrast.title + ' (group sizes ' + ctx.idxB.length + ' and ' + ctx.idxA.length + ')' : 'No group contrast')) + '.';
   const draft = manuscript(ctx).markdown + '\n## Analysis scope\n\n' + summary;
-  const setup = JSON.stringify([ctx.analysisKey, s, ctx.dsAll.name]), version = setup + !!ctx.da;
-  const kept = drafts.get(ctx.dsAll);
+  // without the key of the analysis, which is another one each time these data are opened
+  const setup = JSON.stringify([s, ctx.dsAll.name, ctx.proc.samples.length, ctx.proc.taxa.length, ctx.dsAll.edits?.length ?? 0]), version = setup + !!ctx.da;
+  const kept = ctx.draft; // the draft with the user's edits; App keeps it with the analysis
   const [source, stamp] = useState(kept?.source ?? version);
   const [saved, setText] = useState(kept?.text ?? draft);
   // without edits, the draft takes up test results as they arrive; other changes wait for Refresh
   const follows = !kept && source.startsWith(setup);
   const text = follows ? draft : saved, outdated = !follows && version !== source;
-  const edit = (next: string) => { const from = follows ? version : source; setText(next); stamp(from); drafts.set(ctx.dsAll, { text: next, source: from }); };
-  const refresh = () => { drafts.delete(ctx.dsAll); setText(draft); stamp(version); };
+  const edit = (next: string) => { const from = follows ? version : source; setText(next); stamp(from); ctx.setDraft({ text: next, source: from }); };
+  const refresh = () => { ctx.setDraft(undefined); setText(draft); stamp(version); };
   const loadRecipe = async (f: File) => {
     try {
       const r = recipeOf(JSON.parse(await readFile(f, 'recipe')));
@@ -145,7 +147,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
   const row = (x: Settings, key: string | number, first: string, result: string, restore?: string) => {
     const differs = (k: keyof Settings) => JSON.stringify(s[k]) !== JSON.stringify(x[k]);
     const cell = (k: keyof Settings, value: string) => <td>{differs(k) ? <b>{value}</b> : value}</td>;
-    const others = [...new Set((Object.keys({ ...s, ...x }) as (keyof Settings)[]).filter((k) => !(k in recipe) && differs(k)).map((k) => WORDS[k] ?? k))];
+    const others = [...new Set((Object.keys({ ...s, ...x }) as (keyof Settings)[]).filter((k) => !(k in recipe) && differs(k)).map((k) => WORDS[k as keyof typeof WORDS]))];
     return <tr key={key}>
       <td><b>{first}</b></td>
       {cell('rank', levelName(x.rank))}{cell('minDepth', depthless ? 'not used' : x.minDepth.toLocaleString('en-US'))}{cell('minPrevalence', percent(x.minPrevalence) + '%')}{cell('minRelAbundance', percent(x.minRelAbundance) + '%')}{cell('alpha', String(x.alpha))}
@@ -180,7 +182,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
         <h2>Change the main settings</h2>
         <p className="lede">A recipe file holds these five settings, so that you can use them for another dataset.</p>
         <div className="fields">
-          <Field label="Taxonomic level"><select value={s.rank} onChange={(e) => ctx.setSt({ rank: e.target.value as Settings['rank'] })}>{RANKS.map((r) => <option key={r} value={r}>{levelName(r)}</option>)}</select></Field>
+          <Field label={ctx.ds.rankNames ? 'Level' : 'Taxonomic level'}><select value={s.rank} onChange={(e) => { ctx.setSt({ rank: e.target.value as Settings['rank'] }); ctx.setSelected(new Set()); }}>{levelChoices(ctx.ds, s.rank).map((c) => <option key={c.rank} value={c.rank}>{c.name}</option>)}</select></Field>
           <Field label="Minimum reads per sample"><NumberField label="Minimum reads per sample" disabled={depthless} step={1} min={0} max={1e9} value={s.minDepth} onCommit={(v) => { if (Number.isInteger(v)) ctx.setSt({ minDepth: v }); }} /></Field>
           <Field label="Present in (% of samples)"><NumberField label="Present in (% of samples)" step={1} min={0} max={100} value={percent(s.minPrevalence)} onCommit={(v) => ctx.setSt({ minPrevalence: v / 100 })} /></Field>
           <Field label="Detected above (% of a sample)"><NumberField label="Detected above (% of a sample)" step={0.01} min={0} max={100} value={percent(s.minRelAbundance)} onCommit={(v) => ctx.setSt({ minRelAbundance: v / 100 })} /></Field>
@@ -189,7 +191,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
         {depthless && <p className="small muted">These data hold proportions, so the minimum number of reads is not used.</p>}
         <div className="row">
           <button className="btn" onClick={() => download('recipe.json', JSON.stringify(recipe))}>Save recipe</button>
-          <FileButton kind="recipe" onFiles={([f]) => loadRecipe(f)}>Load recipe</FileButton>
+          <FileButton kind="recipe" hint={<FormatPreview place="recipe" />} onFiles={([f]) => loadRecipe(f)}>Load recipe</FileButton>
           <button className="link-btn" onClick={() => ctx.openSettings('features')}>Change other filters</button>
         </div>
         {error && <p className="note" role="alert">{error}</p>}
@@ -203,7 +205,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
           <button className="btn" disabled={outdated} onClick={() => download('draft.md', text)}>Download Markdown</button>
           <button className="btn" onClick={refresh}>Refresh from results</button>
         </div>
-        <p className="small muted">Refreshing replaces your edits. They are kept until you load other data or close MADAME.</p>
+        <p className="small muted">Refreshing replaces your edits. They belong to this analysis, and go into its session file.</p>
       </section>
     </>
   );

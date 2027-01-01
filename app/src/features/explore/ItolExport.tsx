@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { download } from '../../lib/io/export';
 import { zip, type ItolFile } from '../../lib/io/itol';
-import { sendTo, TOOL_INFO } from '../../lib/io/sendTo';
+import { sendToItol, TOOL_INFO } from '../../lib/io/sendTo';
 import { Field, ToolLogo } from '../../ui';
 
 /** madame_taxonomy_itol_mean_abundance_bars.txt → Mean abundance bars */
@@ -17,7 +17,7 @@ export default function ItolExport({ name, newick, datasets, note }: { name: str
   const [st, setSt] = useState<{ busy?: boolean; url?: string; error?: string }>({});
   const upload = async () => {
     setSt({ busy: true });
-    try { const r = await sendTo('itol', { apiKey: key, projectName: project, treeName: name, files }); setSt({ url: r.url }); }
+    try { const r = await sendToItol({ apiKey: key, projectName: project, treeName: name, files }); setSt({ url: r.url }); }
     catch (e) { setSt({ error: (e as Error).message }); }
   };
   return (
@@ -32,11 +32,11 @@ export default function ItolExport({ name, newick, datasets, note }: { name: str
           <Field label="iTOL project"><input className="input" value={project} onChange={(e) => setProject(e.target.value)} /></Field>
         </div>
         <div className="row">
-          <button className="btn" disabled={!key || !project || st.busy} onClick={() => { if (window.confirm(`Upload this tree and its ${datasets.length} annotation files to your iTOL account (project “${project}”)?`)) upload(); }}>{st.busy ? 'Uploading…' : 'Upload to iTOL'}</button>
+          <button className="btn" disabled={!key || !project || st.busy} onClick={() => { if (window.confirm(`Send this tree and its ${datasets.length} annotation files to your iTOL account (project “${project}”)? Names and values leave your browser, pass through the server of MADAME, which keeps nothing, and are stored by iTOL.`)) upload(); }}>{st.busy ? 'Uploading…' : 'Upload to iTOL'}</button>
           {st.url && <a className="btn" href={st.url} target="_blank" rel="noreferrer noopener">Open the tree in iTOL</a>}
         </div>
-        {st.error && <div className="note">{st.error}</div>}
-        <p className="small muted">iTOL batch upload needs an iTOL subscription; the API key (from your iTOL account page) is sent once through the MADAME server and not stored.</p>
+        {st.error && <div className="note" role="alert">{st.error}</div>}
+        <p className="small muted">This needs an iTOL subscription; the key is on your iTOL account page. Key and tree pass through the server of MADAME once, because iTOL does not accept them from other websites, and are not stored there.</p>
       </>}
       <p className="small" style={{ marginTop: 12 }}>Without a key: in <a href="https://itol.embl.de/upload.cgi" target="_blank" rel="noreferrer">iTOL</a>, upload the <code>.tree</code> file, then drag the annotation files onto the tree. {note}</p>
       <div className="row">

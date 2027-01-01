@@ -7,7 +7,7 @@ import { runAnalysis, type AnalysisRequest } from './compute';
 
 const MAX_WORKERS = Number(process.env.MADAME_API_WORKERS) || Math.min(2, availableParallelism());
 const MAX_WAITING = Number(process.env.MADAME_API_MAX_QUEUE) || 10;
-const TIMEOUT_MS = (Number(process.env.MADAME_API_TIMEOUT_S) || 120) * 1000;
+export const TIMEOUT_MS = (Number(process.env.MADAME_API_TIMEOUT_S) || 120) * 1000;
 const MEMORY_MB = Number(process.env.MADAME_API_MEMORY_MB) || 512;
 
 interface Reply { type: string; body: Uint8Array; headers: Record<string, string> }

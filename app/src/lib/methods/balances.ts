@@ -20,6 +20,7 @@ export interface BalanceOptions {
   rule?: 'lambda.1se' | 'lambda.min';
   nLambda?: number; // 100
   seed?: number;
+  blocks?: string[]; // samples with the same value stay in one fold
   foldid?: number[]; // 0-based fold of each sample; overrides the random folds (validation)
   lambda?: number[]; // a fixed λ sequence instead of glmnet's path (validation)
   thresh?: number; // coordinate-descent convergence, relative to the null deviance (glmnet: 1e-7)
@@ -200,8 +201,13 @@ export function codaGlmnet(x: number[][], y: number[], o: BalanceOptions = {}): 
   let foldid = o.foldid;
   if (!foldid) {
     const rng = mulberry32(o.seed ?? 1), nf = o.nfolds ?? 10;
-    if (fam === 'binomial') foldid = makeFolds(y, nf, rng);
-    else { foldid = all.map((i) => i % nf); for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [foldid[i], foldid[j]] = [foldid[j], foldid[i]]; } }
+    if (fam === 'binomial') foldid = makeFolds(y, nf, rng, o.blocks);
+    else {
+      const units = o.blocks ? [...new Set(o.blocks)] : all, fold = units.map((_, i) => i % nf);
+      for (let i = units.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [fold[i], fold[j]] = [fold[j], fold[i]]; }
+      const at = new Map(units.map((u, i) => [u, fold[i]]));
+      foldid = all.map((i) => at.get(o.blocks?.[i] ?? i)!);
+    }
   }
   const nf = maxOf(foldid) + 1;
   const parts = nf + 1;

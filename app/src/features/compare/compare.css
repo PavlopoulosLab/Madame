@@ -3,7 +3,7 @@
 .card.da-answer > h2 { font-size: 22px; }
 .da-answer h2:focus { outline: none; }
 .cautions { margin: 0 0 16px; }
-.cautions h3 { margin: 0 0 4px; font-size: 15.5px; }
+.cautions h2 { margin: 0 0 4px; font-size: 15.5px; }
 .cautions ul { margin: 0; padding-left: 20px; }
 .cautions li { margin: 2px 0; max-width: 90ch; }
 .cautions details { margin-top: 6px; }

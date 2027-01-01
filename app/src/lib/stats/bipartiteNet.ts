@@ -7,30 +7,30 @@ import { reportProgress } from '../progress';
 
 export interface Nodf { nodf: number; rows: number; cols: number; fill: number }
 
-/** vegan::nestednodf(comm, order = TRUE, weighted = FALSE): rows and columns sorted by decreasing totals. */
+/** Nestedness among the rows of a table, each given as the set of its filled columns: the mean over all pairs of rows, in per cent, of
+ *  the share of the emptier row that lies inside the fuller one. Pairs with equal totals or with an empty row count as 0. */
+function pairedNestedness(sets: Set<number>[]): { total: number; pairs: number } {
+  let total = 0;
+  sets.forEach((a, i) => sets.slice(0, i).forEach((b) => {
+    const [few, many] = a.size < b.size ? [a, b] : [b, a];
+    if (few.size === many.size || !few.size) return;
+    let shared = 0;
+    for (const k of few) if (many.has(k)) shared++;
+    total += (100 * shared) / few.size;
+  }));
+  return { total, pairs: (sets.length * (sets.length - 1)) / 2 };
+}
+
+/** NODF of Almeida-Neto et al. 2008, with rows and columns ranked by their totals (only the totals matter, so nothing is sorted). */
 export function nodf(M: number[][]): Nodf {
-  const A0: number[][] = M.map((r) => r.map((v) => (v > 0 ? 1 : 0)));
-  const nr = A0.length, nc = A0[0]?.length ?? 0;
-  const rf0 = A0.map((r) => r.reduce((a, b) => a + b, 0));
-  const cf0 = Array.from({ length: nc }, (_, j) => A0.reduce((s, r) => s + r[j], 0));
-  // R's order(decreasing = TRUE) is stable for ties
-  const ro = rf0.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[1]);
-  const co = cf0.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[1]);
-  const A = ro.map((i) => co.map((j) => A0[i][j]));
-  const rf = ro.map((i) => rf0[i]), cf = co.map((j) => cf0[j]);
-  let sumR = 0, sumC = 0;
-  for (let i = 0; i < nr - 1; i++) for (let j = i + 1; j < nr; j++) {
-    if (rf[i] <= rf[j] || rf[i] === 0 || rf[j] === 0) continue;
-    let s = 0; for (let k = 0; k < nc; k++) s += A[i][k] & A[j][k];
-    sumR += s / rf[j];
-  }
-  for (let i = 0; i < nc - 1; i++) for (let j = i + 1; j < nc; j++) {
-    if (cf[i] <= cf[j] || cf[i] === 0 || cf[j] === 0) continue;
-    let s = 0; for (let k = 0; k < nr; k++) s += A[k][i] & A[k][j];
-    sumC += s / cf[j];
-  }
-  const pr = (nr * (nr - 1)) / 2, pc = (nc * (nc - 1)) / 2;
-  return { nodf: ((sumR + sumC) * 100) / (pr + pc), rows: pr ? (sumR * 100) / pr : 0, cols: pc ? (sumC * 100) / pc : 0, fill: rf.reduce((a, b) => a + b, 0) / (nr * nc) };
+  const width = M[0]?.length ?? 0;
+  const rows = M.map((r) => new Set(r.flatMap((v, k) => (v > 0 ? [k] : []))));
+  const cols = Array.from({ length: width }, (_, k) => new Set(rows.flatMap((r, i) => (r.has(k) ? [i] : []))));
+  const r = pairedNestedness(rows), c = pairedNestedness(cols);
+  return {
+    nodf: (r.total + c.total) / (r.pairs + c.pairs), rows: r.pairs ? r.total / r.pairs : 0, cols: c.pairs ? c.total / c.pairs : 0,
+    fill: rows.reduce((s, x) => s + x.size, 0) / (M.length * width),
+  };
 }
 
 /** Curveball randomisation (fixed row and column totals). */
@@ -91,6 +91,12 @@ export function barberQ(M: number[][], r: number[], c: number[]): number {
   for (let i = 0; i < A.length; i++) for (let j = 0; j < A[0].length; j++) if (r[i] === c[j]) q += A[i][j] - (k[i] * d[j]) / m;
   return q / m;
 }
+
+/**
+ * Random starts for the module search: as many as the network affords, so that the observed Q and the Q of every null
+ * matrix come from the same search. A larger network is given fewer, because 99 null matrices are searched as well.
+ */
+export const moduleStarts = (M: number[][]) => { const cells = M.length * (M[0]?.length ?? 0); return cells <= 1000 ? 20 : cells <= 4000 ? 6 : 3; };
 
 /**
  * LPAwb+ (Beckett 2016): weighted bipartite label propagation that increases Barber's Q, followed by

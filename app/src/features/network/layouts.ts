@@ -23,6 +23,8 @@ export const LAYOUTS = [
   { value: 'grid', label: 'Grid', family: 'Other', hint: 'Regular grid, ordered by group' },
 ] as const;
 export type Layout = (typeof LAYOUTS)[number]['value'];
+/** for a layout that comes from a file */
+export const isLayout = (v: string): v is Layout => LAYOUTS.some((l) => l.value === v);
 type D3Layout = 'force' | 'circle' | 'grouped';
 const isD3 = (l: Layout): l is D3Layout => l === 'force' || l === 'circle' || l === 'grouped';
 const USES_GROUP = new Set<Layout>(['circle', 'grouped', 'cise', 'grid']);

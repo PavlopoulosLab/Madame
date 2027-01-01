@@ -1,9 +1,10 @@
 // From this folder: node permute.mjs OUT_DIR PART PARTS   null without a simulator: random group labels on the real tables.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { processDataset } from '../../app/src/lib/core/process';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { consensusCall, runDA, TWO_GROUP_METHODS } from '../../app/src/lib/methods/da';
 import { mulberry32 } from '../../app/src/lib/stats/stats';
+import { example } from '../../app/src/test/examples';
 
 const [out, part, parts] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
 const RUNS = 500;
@@ -15,7 +16,7 @@ const cases = [
   { id: 'americangut_genus', file: 'americangut', otu: false, size: [130, 131] },
 ];
 cases.forEach((c, k) => {
-  const ds = JSON.parse(readFileSync(`../../app/public/examples/${c.file}.json`, 'utf8'));
+  const ds = example(c.file);
   const st = { ...defaultSettings(ds), minDepth: 1000 };
   if (c.otu) ds.taxonomy = {};
   const p = processDataset(ds, st), n = p.samples.length;

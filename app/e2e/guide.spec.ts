@@ -1,6 +1,6 @@
 // Finding the way: the state of each step, the two verdicts of the data check, the menu of advanced analyses, Find, the
 // summary of the open data and the report so far.
-import { expect, expectNoSidewaysScroll, openData, openSession, session, steps, study, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openData, openLiterature, openSession, session, steps, study, test } from './helpers';
 
 const step = (page: Parameters<typeof steps>[0], n: number) => steps(page).getByRole('button', { name: new RegExp(`^Step ${n}:`) });
 
@@ -94,6 +94,10 @@ test('Find lists the forms of PERMANOVA and opens each at its section', async ({
 test('every analysis in Find has its section', async ({ page }) => {
   const { TOPICS } = await import('../src/app/findTopics');
   await page.setViewportSize({ width: 1366, height: 768 });
+  // the sections of the enrichment page appear once its library has been read
+  await page.goto('/#enrichment');
+  await openLiterature(page);
+  await expect(page.getByRole('heading', { name: /agree with published studies/ })).toBeVisible();
   await page.goto('/#composition');
   for (const t of TOPICS.filter((x) => !x.design)) {
     await page.getByRole('button', { name: 'Find', exact: true }).click();

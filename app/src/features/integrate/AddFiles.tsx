@@ -3,16 +3,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { announce } from '../../lib/announce';
 import type { FileKind } from '../../lib/core/files';
-import { FileInput } from '../../ui';
+import { FileInput, onlyFirst } from '../../ui';
+import { FormatPreview } from '../data/FormatPreview';
+import type { Place } from '../help/fileFormats';
 
 /** `children`: the other ways to start, e.g. the example */
-export function AddFiles({ title, formats, kind, single, onFiles, children }: {
-  title: string; formats: ReactNode; kind: FileKind; single?: boolean; onFiles: (files: File[]) => void; children?: ReactNode;
+export function AddFiles({ place, title, formats, kind, single, onFiles, children }: {
+  /** what the files look like, shown in the corner */ place: Place; title: string; formats: ReactNode; kind: FileKind; single?: boolean; onFiles: (files: File[]) => void; children?: ReactNode;
 }) {
   const [over, setOver] = useState(false);
-  const take = (list: Iterable<File>) => { const files = [...list]; if (files.length) onFiles(files.slice(0, single ? 1 : undefined)); };
+  const [left, setLeft] = useState('');
+  const take = (list: Iterable<File>) => { const files = [...list]; if (!files.length) return; setLeft(single && files.length > 1 ? onlyFirst(files) : ''); onFiles(files.slice(0, single ? 1 : undefined)); };
   return <>
-    <label className={'drop' + (over ? ' over' : '')} style={{ maxWidth: 720, margin: '14px 0' }}
+    <div className="drop-wrap" style={{ maxWidth: 720, margin: '14px 0' }}>
+    <label className={'drop' + (over ? ' over' : '')}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); }}>
       <FileInput kind={kind} multiple={!single} className="sr-only" onFiles={take} />
@@ -20,6 +24,9 @@ export function AddFiles({ title, formats, kind, single, onFiles, children }: {
       <span className="drop-act"><span className="btn small">{single ? 'Choose a file' : 'Choose files'}</span> or drop {single ? 'it' : 'them'} here</span>
       <span className="small muted">{formats}</span>
     </label>
+    <FormatPreview place={place} />
+    </div>
+    {left && <p className="small" role="status">{left}</p>}
     <div className="row">{children}</div>
   </>;
 }

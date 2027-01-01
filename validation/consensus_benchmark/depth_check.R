@@ -1,7 +1,7 @@
 # Read depth by group in R, for the values in app/src/test/depth.ts. Rscript depth_check.R
-examples <- "../../app/public/examples"
+source("../examples.R") # example_path
 depth_by_group <- function(name, field, a, b, min_depth, min_prevalence, subject = NULL) {
-  d <- jsonlite::fromJSON(file.path(examples, paste0(name, ".json")))
+  d <- jsonlite::fromJSON(example_path(name))
   x <- d$counts; colnames(x) <- d$samples
   x <- x[, colSums(x) >= max(min_depth, 1)]
   x <- x[rowMeans(x > 0) >= max(min_prevalence, 1e-9), ]

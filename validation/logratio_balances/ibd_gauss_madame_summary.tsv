@@ -11,6 +11,6 @@ cv_auc	NaN
 cv_cor	0.9014961369448705
 ntaxa	16
 nratios	17
-ms	1281
+ms	1498
 own_folds_ntaxa	15
 own_folds_cv	0.883208352906352

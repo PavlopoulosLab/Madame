@@ -1,7 +1,7 @@
 // Rarefaction curves: how many taxa each sample would show at a lower sequencing depth.
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
-import { rankLabel } from '../../lib/core/process';
+import { levelWord } from '../../lib/core/process';
 import type { Processed } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { lgamma } from '../../lib/stats/stats';
@@ -55,7 +55,7 @@ export default function Rarefaction({ ctx }: { ctx: Ctx }) {
   const minDepth = ctx.st.minDepth;
   const dashOf = (group: string) => DASHES[Math.max(0, ctx.levels.indexOf(group)) % DASHES.length];
   return (
-    <Figure title="Rarefaction curves" name="rarefaction" subtitle={<>A curve that flattens means more reads would find few new taxa. <Hint>Expected number of taxa ({rankLabel(ctx.ds, proc).toLowerCase()}) at each sequencing depth, per sample.{minDepth > 0 && ` The vertical line is the minimum of ${minDepth.toLocaleString('en')} reads.`}</Hint></>}
+    <Figure title="Rarefaction curves" name="rarefaction" subtitle={<>A curve that flattens means more reads would find few new taxa. <Hint>Expected number of taxa ({levelWord(ctx.ds, proc)}) at each sequencing depth, per sample.{minDepth > 0 && ` The vertical line is the minimum of ${minDepth.toLocaleString('en')} reads.`}</Hint></>}
       onCsv={() => download('rarefaction.tsv', toTsv(['sample', 'depth', 'richness'], curves.flatMap((c, j) => c.map(([n, s]) => [proc.samples[j], n, s]))))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Rarefaction curves" className={narrow ? 'fit-plot' : undefined}>
         {niceTicks(0, maxY).map((t) => <g key={t}><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><g className="axis"><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g></g>)}

@@ -1,9 +1,10 @@
 // From this folder: node run.mjs OUT PART PARTS [name filter]   every PARTS-th table of every condition, one JSON line per table.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { mulberry32 } from '../../app/src/lib/stats/stats';
 import * as counts16 from '../consensus_benchmark/simulator';
 import { analyse, score } from './analyse';
 import { loadTemplate, resparse, SCENARIOS, seedOf, shuffled, simulate } from './simulator';
+import { example } from '../../app/src/test/examples';
 
 const [out, part, parts, only] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4]), new RegExp(process.argv[5] ?? '')];
 const file = `${out}/part${part}.jsonl`;
@@ -32,7 +33,7 @@ for (const s of counts16.SCENARIOS) {
 }
 
 // 3. changes imposed on real tables with random labels
-const yu = JSON.parse(readFileSync('../../app/public/examples/crc_multistudy.json', 'utf8'));
+const yu = example('crc_multistudy');
 const inYu = yu.samples.flatMap((x: string, j: number) => (yu.metadata[x].study === 'YuJ_2015' ? [j] : []));
 const seen = (rel: number[][]) => rel.filter((r) => r.some((v) => v > 0));
 const real = [

@@ -1,11 +1,13 @@
 // Opens public example datasets in the running app and saves what a user would: the distance matrix, the PERMANOVA tables
 // and the analysis ZIP. node download.mjs http://127.0.0.1:PORT OUTDIR   (from app/, after npm run build and npm start)
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 const { chromium } = createRequire(resolve('package.json'))('@playwright/test');
 const [origin, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
+execFileSync(process.execPath, ['scripts/fetch_examples.mjs'], { stdio: 'inherit' });
 
 const design = (main, covariates, block = '') => ({ enabled: true, main, covariates, block, standardise: true });
 const CASES = {
@@ -21,7 +23,7 @@ const results = await Promise.allSettled(Object.entries(CASES).map(async ([name,
   const page = await (await browser.newContext({ acceptDownloads: true })).newPage();
   page.setDefaultTimeout(40_000);
   const save = async (button, to) => { const wait = page.waitForEvent('download'); await button.click(); await (await wait).saveAs(`${out}/${to}`); };
-  const dataset = JSON.parse(readFileSync(`public/examples/${file}.json`, 'utf8'));
+  const dataset = JSON.parse(readFileSync(`.cache/examples/${file}.json`, 'utf8'));
   // the ZIP holds the distances of up to 500 samples: four of the five cohorts
   if (file === 'crc_multistudy') settings.excluded = dataset.samples.filter((x) => dataset.metadata[x].study === 'HanniganGD_2017');
   const session = { madame: 'session', version: 1, created: '2026-01-01T00:00:00.000Z', tab: 'beta', dataset, settings: { rank: 'Genus', minPrevalence: 0.1, ...settings } };

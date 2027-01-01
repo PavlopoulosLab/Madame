@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Build MADAME's taxon-set libraries (loaded lazily by the browser).
+"""Build MADAME's taxon-set libraries outside the browser, to check the ones that the browser builds.
 
-Inputs (raw/):
+MADAME holds no copy of these data. The browser reads the same two files from GitHub and applies the same rules
+(app/src/lib/io/referenceRules.ts); validation/enrichment/libraries_check.ts compares the two results.
+
+Inputs (raw/, not part of the repository):
   full_dump.csv                 BugSigDB export v1.4.0 (CC BY 4.0, https://bugsigdb.org; Geistlinger et al. 2024 Nat Biotechnol)
-  madin_condensed_species.csv   Madin et al. 2020 Sci Data trait synthesis (github.com/jmadin/bacteria_archaea_traits)
-Outputs (../app/public/enrichment/):
+                                https://raw.githubusercontent.com/waldronlab/BugSigDBExports/v1.4.0/full_dump.csv
+  madin_condensed_species.csv   Madin et al. 2020 Sci Data trait synthesis (no licence was found for the data)
+                                https://raw.githubusercontent.com/jmadin/bacteria_archaea_traits/96fb61689de98e877f11f42f6a270b64d1973463/output/condensed_species.csv
+Outputs (built/, not part of the repository):
   bugsigdb.json   signatures with metadata and genus / family / species / phylum members
   traits.json     genus-level trait sets (oxygen use, Gram stain, sporulation, motility)
 """
@@ -14,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 RAW = HERE / "raw"
-OUT = HERE.parent / "app" / "public" / "enrichment"
+OUT = HERE / "built"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # ---------------- BugSigDB ----------------
@@ -110,7 +115,7 @@ for g, traits in by_genus.items():
         if n / total >= 0.7:  # genus-level call only when >= 70% of its typed species agree
             sets[(trait, value)].append(g)
 trait_lib = {
-    "source": "Madin et al. 2020 trait synthesis", "license": "see github.com/jmadin/bacteria_archaea_traits (licence to be confirmed before public deployment)",
+    "source": "Madin et al. 2020 trait synthesis", "license": "no licence was found for the data, see github.com/jmadin/bacteria_archaea_traits",
     "citation": "Madin J.S. et al. A synthesis of bacterial and archaeal phenotypic trait data. Sci Data 7, 170 (2020). doi:10.1038/s41597-020-0497-4",
     "rule": "genus assigned a trait value when >= 70% of its species with data share it",
     "sets": [{"trait": t, "value": v, "genera": sorted(gs)} for (t, v), gs in sorted(sets.items())],

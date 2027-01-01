@@ -1,0 +1,7 @@
+test	setting	largest_P_difference	significant_here	significant_there
+mannwhitney	normal approximation for all taxa (MADAME)	0.0014	2	2
+mannwhitney	exact test for taxa without tied values, approximation for the others	5e-06	2	2
+ttest_clr	0.5 added to every count, mean of all logarithms (MADAME)	0.95	4	0
+ttest_clr	zeros stay 0; sum of the logarithms of the other counts, divided by the number of all taxa	4.9e-06	0	0
+linda	read counts, settings of the package (MADAME)	0.68	5	3
+linda	proportions x 1,000,000, zeros imputed	5e-06	3	3

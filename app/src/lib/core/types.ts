@@ -70,9 +70,13 @@ export interface Dataset {
   strains?: import('./strains').StrainData;
   /** microbial load per sample (set by the absolute-abundance settings) */
   sampleLoad?: Record<string, number>;
+  /** share of each sample's load that the features hold, when others were left out (reduceLarge, subsetDataset); 1 when missing */
+  loadShare?: Record<string, number>;
   prophageActivity?: Record<string, { active: boolean; ratio?: number }>;
   /** 16S rRNA copy numbers looked up in rrnDB (per feature) */
   copyNumbers?: Record<string, import('./marker').CopyNumber>;
+  /** the table that `copyNumbers` come from; missing in files from before it was recorded */
+  copyNumberTable?: import('./marker').CopyNumberSource;
   growth?: import('./mags').GrowthRates;
   /** paired RNA profile of the same samples (metatranscriptome or rRNA), for RNA/DNA activity ratios */
   activity?: import('./activity').ActivityData;
@@ -84,8 +88,12 @@ export interface Dataset {
   newick?: string;
   /** where the data came from, so a shared link can re-load it without uploading anything */
   ref?: DatasetRef;
+  /** what was retrieved, from where and when; later edits do not change it (see `edited`) */
+  provenance?: Provenance;
   /** Local changes cannot be reconstructed by fetching the original source. */
   edited?: boolean;
+  /** every cell changed by hand, with the value before (lib/core/edits) */
+  edits?: import('./edits').Edit[];
 }
 
 export interface OmicsLayer {
@@ -106,9 +114,37 @@ export interface FunctionContrib {
   rows: Record<string, { t: number; v: number[] }[]>;
 }
 
+/** Where imported data came from and what arrived. Written once by the importer (lib/io/provenance.ts). */
+export interface Provenance {
+  v: 1;
+  /** id of the source in lib/io/sources.ts, e.g. 'mgnify' */
+  source: string;
+  /** its name when the data were retrieved, so that an old file stays readable */
+  repository: string;
+  accessions: string[];
+  /** page of the study first, then every address that was read */
+  urls: string[];
+  /** ISO 8601, UTC. For a file that the user downloaded: when it was opened */
+  retrieved: string;
+  /** version of the dataset, or the date that the source gives for it */
+  release?: string;
+  /** e.g. 'MGnify pipeline 5.0' */
+  pipeline?: string;
+  publications?: { text: string; doi?: string; pmid?: string }[];
+  /** choices of the import: table, body site, samples left out, reduction of a large table */
+  settings?: Record<string, string>;
+  /** terms of the data, in the words of MADAME, with the address where they can be read */
+  terms?: { text: string; url: string };
+  /** SHA-256 of each file as it arrived, by name */
+  files?: Record<string, string>;
+  /** SHA-256 of the table and of the metadata as MADAME read them, before any change; absent where the browser cannot compute it */
+  sha256?: { table: string; metadata: string };
+}
+
 export type DatasetRef =
   | { kind: 'example'; example?: 'ibd' | 'strains' | 'absolute' | 'resistome' | 'crispr' | 'timecourse' | 'lowbiomass' | 'functions' | 'multiomics' | 'virome' | 'mags' }
   | { kind: 'mgnify'; accession: string; mgys: string; studyName: string; tableUrl: string; label: string }
+  | { kind: 'curated'; studies: string[]; site: string }
   | { kind: 'public'; id: string }
   | { kind: 'upload'; files?: string[] };
 
@@ -179,6 +215,8 @@ export interface Processed {
   clr: number[][]; // taxa × samples
   norm: number[][]; // according to chosen normalisation
   depth: number[]; // per sample
+  /** share of each sample that the taxa left by the filters hold; for amounts (./absolute) */
+  kept?: number[];
   dropped: { samples: string[]; taxa: number };
   /** taxa removed by the low-count and low-variance filters (undefined = the filter did not run) */
   filtered?: { lowCount?: number; lowVariance?: number };

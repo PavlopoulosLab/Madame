@@ -4,6 +4,8 @@ import json
 import sys
 import pandas as pd
 from sklearn.metrics import roc_auc_score
+sys.path.insert(0, ".")
+from examples import example_path
 
 out, here = sys.argv[1], "cross_cohort"
 cat = lambda pattern, names: pd.concat([pd.read_csv(f, sep="\t", header=None, names=names) for f in sorted(glob.glob(f"{out}/{pattern}"))])
@@ -45,7 +47,7 @@ print(pd.DataFrame({"app lasso": s(seeds[seeds.model == "lasso"]), "glmnet lasso
 print("\nnull\n", null.groupby(["model", "cohort"]).auc.agg(["count", "mean", "std", "min", "max"]).round(3).to_string())
 print(null.groupby("model").auc.agg(["count", "mean", "std"]).round(3).to_string())
 
-meta = json.load(open("../app/public/examples/crc_multistudy.json"))["metadata"]
+meta = json.load(open(example_path("crc_multistudy")))["metadata"]
 pred = cat("pred_*.tsv", ["rank", "model", "cohort", "sample", "y", "p"])
 fr = pred[(pred.cohort == "ZellerG_2014") & (pred["sample"].map(lambda x: meta[x]["country"]) == "FRA")]
 print("\nLOSO for ZellerG_2014, French samples only")

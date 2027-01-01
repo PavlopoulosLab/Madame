@@ -1,4 +1,5 @@
 // Figure and table export, entirely client-side.
+import { drawKey, keyParts } from './figureLegend';
 
 const STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-family', 'font-weight', 'stroke-dasharray', 'stroke-linecap', 'paint-order', 'display'];
 
@@ -55,17 +56,28 @@ function panelName(svg: SVGSVGElement): string {
   return '';
 }
 
-/** Where each panel stands in the picture of all of them: as on the page, in the units of the chart that is shrunk most. */
-function layoutOf(charts: Charts) {
-  const at = charts.map((svg) => { const r = svg.getBoundingClientRect(), name = panelName(svg); return { svg, r, name, top: r.top - (name ? HEAD : 0) }; });
-  const k = Math.max(...at.map(({ svg, r }) => svgSize(svg).w / r.width));
-  const x0 = Math.min(...at.map((p) => p.r.left)), y0 = Math.min(...at.map((p) => p.top));
-  return {
-    w: k * (Math.max(...at.map((p) => p.r.right)) - x0), h: k * (Math.max(...at.map((p) => p.r.bottom)) - y0), k,
-    panels: at.map(({ svg, r, name }) => ({ svg, name, x: k * (r.left - x0), y: k * (r.top - y0), w: k * r.width, h: k * r.height })),
-  };
+/** fn with every box around the chart scrolled to its start: a colour key stays in view while a wide chart moves below it */
+function unscrolled<T>(svg: Element | undefined, fn: () => T): T {
+  const moved: [Element, number][] = [];
+  for (let el = svg?.parentElement; el && !el.matches('.figure'); el = el.parentElement) if (el.scrollLeft) { moved.push([el, el.scrollLeft]); el.scrollLeft = 0; }
+  try { return fn(); } finally { for (const [el, x] of moved) el.scrollLeft = x; }
 }
-const sizeOf = (charts: Charts) => (charts.length > 1 ? { x: 0, y: 0, ...layoutOf(charts) } : svgSize(charts[0]));
+
+/** Where each panel and each part of the colour key stands in the picture: as on the page, in the units of the chart that is shrunk most. */
+const layoutOf = (charts: Charts) => unscrolled(charts[0], () => {
+  const at = charts.map((svg) => { const r = svg.getBoundingClientRect(), name = charts.length > 1 ? panelName(svg) : ''; return { svg, r, name, top: r.top - (name ? HEAD : 0) }; });
+  const key = keyParts(charts[0]?.closest('.figure-body'));
+  const k = Math.max(...at.map(({ svg, r }) => svgSize(svg).w / r.width));
+  const x0 = Math.min(...at.map((p) => p.r.left), ...key.map((p) => p.left)), y0 = Math.min(...at.map((p) => p.top), ...key.map((p) => p.top));
+  return {
+    w: k * (Math.max(...at.map((p) => p.r.right), ...key.map((p) => p.right)) - x0), h: k * (Math.max(...at.map((p) => p.r.bottom), ...key.map((p) => p.bottom)) - y0), k,
+    panels: at.map(({ svg, r, name }) => ({ svg, name, x: k * (r.left - x0), y: k * (r.top - y0), w: k * r.width, h: k * r.height })),
+    key: key.map((part) => ({ part, x: k * (part.left - x0), y: k * (part.top - y0) })),
+  };
+});
+/** One chart without a colour key is saved as it is; anything else is put together as on the page. */
+const alone = (charts: Charts) => charts.length === 1 && !keyParts(charts[0].closest('.figure-body')).length;
+const sizeOf = (charts: Charts) => (alone(charts) ? svgSize(charts[0]) : { x: 0, y: 0, ...layoutOf(charts) });
 
 /** A copy of an on-screen SVG with computed colours inlined (CSS variables do not survive outside the page). */
 function painted(svg: SVGSVGElement): SVGSVGElement {
@@ -86,9 +98,9 @@ function painted(svg: SVGSVGElement): SVGSVGElement {
   return clone;
 }
 
-/** One picture with every panel of the figure at its place, each under its name. */
+/** One picture with every panel of the figure at its place, each under its name, and the colour key. */
 function assembled(charts: Charts): SVGSVGElement {
-  const { w, h, k, panels } = layoutOf(charts), out = document.createElementNS(SVG_NS, 'svg');
+  const { w, h, k, panels, key } = layoutOf(charts), out = document.createElementNS(SVG_NS, 'svg');
   out.setAttribute('viewBox', `0 0 ${w} ${h}`);
   const ink = getComputedStyle(document.body).color;
   for (const p of panels) {
@@ -102,6 +114,8 @@ function assembled(charts: Charts): SVGSVGElement {
     name.textContent = p.name;
     out.append(name);
   }
+  const font = getComputedStyle(charts[0]).fontFamily;
+  for (const { part, x, y } of key) out.append(drawKey(part, x, y, k, font));
   return out;
 }
 
@@ -109,7 +123,7 @@ function assembled(charts: Charts): SVGSVGElement {
 export function serializeSvg(charts: Charts, opts: Partial<ExportOptions> = {}): string {
   const o = { ...DEFAULT_EXPORT, ...opts };
   return withTheme(o.lightTheme, () => {
-    const clone = charts.length > 1 ? assembled(charts) : painted(charts[0]);
+    const clone = alone(charts) ? painted(charts[0]) : assembled(charts);
     const { x, y, w, h } = sizeOf(charts);
     clone.setAttribute('xmlns', SVG_NS);
     const mm = o.format === 'svg' && o.widthMm;
@@ -122,9 +136,11 @@ export function serializeSvg(charts: Charts, opts: Partial<ExportOptions> = {}):
       bg.setAttribute('fill', o.background === 'white' ? '#ffffff' : getComputedStyle(document.body).getPropertyValue('--panel').trim() || '#fff');
       clone.insertBefore(bg, clone.firstChild);
     }
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone).replace(NOT_IN_XML, '\ufffd');
   });
 }
+/** Control characters and halves of a character, from a name in an uploaded file: no program opens an SVG with them. */
+export const NOT_IN_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\ud800-\udfff]/gu;
 
 export function download(name: string, content: string | Blob, type = 'text/plain') {
   const blob = typeof content === 'string' ? new Blob([content], { type }) : content;
@@ -152,6 +168,8 @@ const IN_PDF_FONT = /^[\n\r\t\u0020-\u007e\u00a0-\u00ff€‚ƒ„…†‡ˆ‰
  * becomes a sharp picture. An outline would be painted over the letters, so it becomes a text of its own below them. */
 async function textForPdf(svg: SVGSVGElement) {
   for (const t of svg.querySelectorAll<SVGTextElement>('text')) if (t.querySelector('textPath')) lettersOnCurve(t);
+  // the PDF writer knows normal and bold, and takes another font for the weights between them
+  for (const { style } of svg.querySelectorAll<SVGElement>('text, tspan')) if (style.fontWeight) style.fontWeight = Number(style.fontWeight) >= 600 ? '700' : '400';
   for (const t of svg.querySelectorAll<SVGTextElement>('text')) {
     if (t.style.display === 'none') continue;
     for (const n of [t, ...t.querySelectorAll('tspan')].flatMap((e) => [...e.childNodes])) if (n.nodeType === Node.TEXT_NODE) n.nodeValue = n.nodeValue!.replace(/\u2212/g, '–').replace(/[\u2000-\u200a\u202f]/g, ' ');
@@ -199,6 +217,11 @@ async function pictureOf(t: SVGTextElement): Promise<SVGImageElement> {
   return out;
 }
 
+/** the longest side of a PDF page in points (5.08 m); a larger figure is made smaller, not cut */
+const PDF_SIDE = 14400;
+/** the longest side of a WebP picture in pixels; the browser would leave out the rest without a word */
+const WEBP_SIDE = 16383;
+
 export async function renderBlob(charts: Charts, o: ExportOptions): Promise<Blob> {
   const text = serializeSvg(charts, o);
   if (o.format === 'svg') return new Blob([text], { type: 'image/svg+xml' });
@@ -206,8 +229,8 @@ export async function renderBlob(charts: Charts, o: ExportOptions): Promise<Blob
   if (o.format === 'pdf') {
     const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
     // page in points; 1 CSS px = 0.75 pt, or the requested physical width
-    const pw = o.widthMm ? (o.widthMm / 25.4) * 72 : w * 0.75;
-    const ph = (pw * h) / w;
+    const wide = o.widthMm ? (o.widthMm / 25.4) * 72 : w * 0.75;
+    const fit = Math.min(1, PDF_SIDE / Math.max(wide, (wide * h) / w)), pw = wide * fit, ph = (pw * h) / w;
     const doc = new jsPDF({ orientation: pw > ph ? 'landscape' : 'portrait', unit: 'pt', format: [pw, ph], compress: true });
     const el = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
     const holder = document.createElement('div');
@@ -220,17 +243,22 @@ export async function renderBlob(charts: Charts, o: ExportOptions): Promise<Blob
     } finally { holder.remove(); }
     return doc.output('blob');
   }
-  const { width, height } = exportPixels(charts, o);
+  const { width, height } = exportPixels(charts, o), kind = o.format === 'webp' ? 'WebP' : o.format.toUpperCase();
+  const tooLarge = (limit: string) => Error(`The picture would have ${width.toLocaleString('en')} × ${height.toLocaleString('en')} pixels, more than ${limit}. Choose a lower resolution or a smaller width, or save it as SVG or PDF.`);
+  if (o.format === 'webp' && Math.max(width, height) > WEBP_SIDE) throw tooLarge(`a WebP file can hold (${WEBP_SIDE.toLocaleString('en')} on a side)`);
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('Could not render the figure')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text); });
   const c = document.createElement('canvas');
   c.width = width; c.height = height;
-  const ctx = c.getContext('2d')!;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw tooLarge('this browser can draw');
   if (o.format === 'jpeg' && o.background === 'transparent') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height); }
-  ctx.drawImage(img, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, `image/${o.format}`, 0.95));
-  if (!blob) throw new Error('This browser cannot encode ' + o.format.toUpperCase());
-  return o.format === 'png' ? setPngDpi(blob, o.dpi) : blob;
+  // Firefox refuses to draw on a canvas that is too large, the other browsers give no file
+  const blob = await new Promise<Blob | null>((r) => { try { ctx.drawImage(img, 0, 0, width, height); c.toBlob(r, `image/${o.format}`, 0.95); } catch { r(null); } });
+  if (!blob) throw tooLarge('this browser can draw');
+  // Safari gives a PNG for a format that it does not write
+  if (blob.type !== `image/${o.format}`) throw Error(`This browser cannot write ${kind} files. Choose PNG or another format.`);
+  return o.format === 'png' ? setPngDpi(blob, o.dpi) : o.format === 'jpeg' ? setJpegDpi(blob, o.dpi) : blob;
 }
 
 export async function exportFigure(charts: Charts, o: ExportOptions) {
@@ -265,6 +293,13 @@ async function setPngDpi(blob: Blob, dpi: number): Promise<Blob> {
   out.set(buf.subarray(ihdrEnd), ihdrEnd + 21);
   return new Blob([out], { type: 'image/png' });
 }
+/** The density in the JFIF header of a JPEG, where every encoder writes one; without it the width in mm would be lost. */
+async function setJpegDpi(blob: Blob, dpi: number): Promise<Blob> {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (String.fromCharCode(...buf.subarray(6, 10)) !== 'JFIF') return blob;
+  buf.set([1, dpi >> 8, dpi & 255, dpi >> 8, dpi & 255], 13); // unit: dots per inch, then x and y
+  return new Blob([buf], { type: 'image/jpeg' });
+}
 let CRC: Uint32Array | null = null;
 function crc32(b: Uint8Array) {
   if (!CRC) { CRC = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
@@ -289,9 +324,14 @@ export function sheetText(s: string): string {
 }
 /** The name as it was before sheetText, for reading MADAME's own tables again. */
 export const fromSheetText = (s: string): string => s.replace(SHEET_MARK, '');
+/** A cell that toTsv has put in quotes. The exported scripts read it with the same pattern (scripts.ts). */
+export const QUOTED_CELL = /^"(?:[^"]|"")*""(?:[^"]|"")*"$/;
+/** An unpaired double quote makes R and pandas read the following rows into the same cell, so such a name is written in quotes, as in
+ *  a CSV file. Names with pairs stay as they are. */
+export const tsvText = (s: string) => { const t = sheetText(s); return t.split('"').length % 2 === 0 || QUOTED_CELL.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 export function toTsv(header: string[], rows: (string | number)[][]): string {
-  const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : sheetText(v);
-  return [header.map(sheetText).join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');
+  const fmt = (v: string | number) => typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NA') : tsvText(v);
+  return [header.map(tsvText).join('\t'), ...rows.map((r) => r.map(fmt).join('\t'))].join('\n');
 }
 
 export function toCsv(header: string[], rows: (string | number)[][]): string {

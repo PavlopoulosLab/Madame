@@ -2,12 +2,12 @@
 // palette and heatmap scales. Per-figure choices are applied to the rendered figure (SVG attributes and legend
 // swatches), so they also reach PNG/SVG/PDF exports, and they are remembered per figure.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { DIV_SCALES, OTHER_COLOR, PALETTES, SEQ_SCALES, TAXON_COLORS, colorStore, diverging, sequential } from './palette';
+import { changePrefs, readPrefs, withEntry } from '../lib/io/tabPrefs';
+import { DIV_SCALES, OTHER_COLOR, PALETTES, SEQ_SCALES, SHADES, TAXON_COLORS, colorStore, diverging, sequential, shade } from './palette';
 
 export interface FigColors { palette?: string; custom?: Record<string, string> }
 const KEY = 'madame-figure-colors';
-const load = (): Record<string, FigColors> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
-const save = (all: Record<string, FigColors>) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private mode */ } };
+const load = () => readPrefs<FigColors>(KEY);
 
 /** the palette chosen for one figure, if there is one of that name */
 const paletteOf = (fc: FigColors) => (fc.palette && Object.prototype.hasOwnProperty.call(PALETTES, fc.palette) ? PALETTES[fc.palette] : null);
@@ -27,9 +27,12 @@ function toHex(v: string | null | undefined): string {
   return '';
 }
 
+/** the colours of the palette, and their lighter and darker forms in figures with many taxa */
+const everyShade = () => Array.from({ length: TAXON_COLORS.length * SHADES }, (_, k) => toHex(shade(TAXON_COLORS, k)));
+
 /** The data colours (palette, accents, "other") that a figure may remap. */
 function dataColours(): Set<string> {
-  const set = new Set<string>([...TAXON_COLORS.map(toHex), toHex(OTHER_COLOR)]);
+  const set = new Set<string>([...everyShade(), toHex(OTHER_COLOR)]);
   for (const v of ACCENT_VARS) set.add(toHex(`var(${v})`));
   set.delete('');
   return set;
@@ -37,7 +40,7 @@ function dataColours(): Set<string> {
 
 type Slot = { orig: string; applied: string };
 const ATTRS = ['fill', 'stroke', 'stop-color'] as const;
-const STYLES = ['fill', 'stroke', 'backgroundColor'] as const;
+const STYLES = ['fill', 'stroke', 'backgroundColor', 'borderColor'] as const; // a ring in a legend is a border
 
 /** Applies a colour map to everything rendered inside `root`, and keeps it applied when React re-renders. */
 export function useRecolor(root: RefObject<HTMLElement | null>, fc: FigColors, version: number, onSeen: (cols: Map<string, string>) => void, enabled: boolean) {
@@ -46,21 +49,25 @@ export function useRecolor(root: RefObject<HTMLElement | null>, fc: FigColors, v
     if (!el || !enabled) return;
     const memory = new WeakMap<Element, Record<string, Slot>>();
     const palette = paletteOf(fc)?.colors ?? null;
-    const base = TAXON_COLORS.map(toHex);
+    const base = everyShade();
     const mapColour = (hex: string): string => {
       if (!hex) return '';
       if (fc.custom?.[hex]) return fc.custom[hex];
-      if (palette) { const i = base.indexOf(hex); if (i >= 0) return palette[i % palette.length]; }
+      if (palette) { const i = base.indexOf(hex); if (i >= 0) return shade(palette, i); }
       return '';
     };
     const remappable = dataColours();
     const seen = new Map<string, string>();
     const legendLabels = new Map<string, string>();
-    el.querySelectorAll('.legend span').forEach((sp) => {
+    el.querySelectorAll('.legend :is(span, button)').forEach((sp) => {
       const sw = sp.querySelector('i') as HTMLElement | null;
-      const slot = sw && memory.get(sw)?.backgroundColor;
-      const hex = slot?.orig || toHex(sw?.style.backgroundColor);
-      if (hex && sp.textContent) legendLabels.set(hex, sp.textContent.trim());
+      const hex = toHex(sw?.style.backgroundColor) || toHex(sw?.style.borderColor);
+      if (hex && sp.textContent && !legendLabels.has(hex)) legendLabels.set(hex, sp.textContent.trim());
+    });
+    // a key drawn in the chart itself: a coloured square, then the name
+    el.querySelectorAll<SVGElement>('svg text > tspan:first-child').forEach((sq) => {
+      const hex = toHex(sq.style.fill), name = sq.textContent === '■' && sq.parentElement!.textContent!.slice(1).trim();
+      if (hex && name && !legendLabels.has(hex)) legendLabels.set(hex, name);
     });
 
     const touch = (node: Element) => {
@@ -111,9 +118,8 @@ export function useFigureColors(name: string): [FigColors, (fc: FigColors) => vo
   useEffect(() => { const on = () => setFc(load()[name] ?? {}); window.addEventListener('madame-figure-colors', on); return () => window.removeEventListener('madame-figure-colors', on); }, [name]);
   const update = (next: FigColors) => {
     setFc(next);
-    const all = load();
-    if (!next.palette && !Object.keys(next.custom ?? {}).length) delete all[name]; else all[name] = next;
-    save(all);
+    changePrefs<FigColors>(KEY, (all) => withEntry(all, name, next.palette || Object.keys(next.custom ?? {}).length ? next : undefined));
+    window.dispatchEvent(new Event('madame-figure-colors'));
   };
   return [fc, update];
 }
@@ -127,8 +133,8 @@ export function FigureColorPanel({ fc, setFc, seen, onClose }: { fc: FigColors; 
   const effective = (hex: string) => {
     if (custom[hex]) return custom[hex];
     const p = paletteOf(fc);
-    const i = TAXON_COLORS.map(toHex).indexOf(hex);
-    return p && i >= 0 ? p.colors[i % p.colors.length] : hex;
+    const i = everyShade().indexOf(hex);
+    return p && i >= 0 ? shade(p.colors, i) : hex;
   };
   // open towards the side with room (the button can sit at either end of the toolbar)
   const box = useRef<HTMLDivElement>(null);

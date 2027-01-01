@@ -1,14 +1,14 @@
 // Multi-omics integration: the microbiome (CLR of the processed table) with a second table on the same samples.
+import { openTutorial } from '../data/tutorials';
 import { useMemo, useState, type ReactNode } from 'react';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept, within } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import { multiOmicsExample } from '../../data/multiomics';
 import { leftOutNote } from '../../lib/core/numbers';
 import { parseGrid } from '../../lib/core/parse';
 import type { OmicsLayer } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { layerFromGrid, transformLayer, type crossCorrelation, type Transform } from '../../lib/methods/integration';
-import { rankLabel } from '../../lib/core/process';
+import { levelWord } from '../../lib/core/process';
 import { hitDirection } from '../../lib/methods/da';
 import { median } from '../../lib/stats/stats';
 import { idOf, useTask } from '../../workers/useTask';
@@ -23,15 +23,15 @@ import { AddFiles, FileReport, useFocusResults, moveFocus } from './AddFiles';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
-import type { Layout } from '../network/layouts';
+import { LAYOUTS, type Layout } from '../network/layouts';
 import FigureFields from '../network/FigureFields';
 
 export default function Integration({ ctx }: { ctx: Ctx }) {
   const layers = ctx.dsAll.omics ?? [];
-  const [k, setK] = useState(0);
+  const [wanted, setK] = useKept('integration table', 0), k = layers[wanted] ? wanted : 0;
   const [err, setErr] = useState('');
   const [note, setNote] = useState(''); // features of the last file that are not used
-  const layer = layers[Math.min(k, layers.length - 1)];
+  const layer: OmicsLayer | undefined = layers[k];
 
   const upload = async (f: File) => {
     setErr(''); setNote('');
@@ -60,9 +60,9 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
             <tbody>{layers.map((l, i) => <tr key={i}><td title={l.name}><b>{trunc(l.name, 60)}</b></td><td>{l.features.length}</td><td>{l.samples.length}</td><td><button type="button" className="link-btn" aria-label={`Remove ${l.name}`} onClick={(e) => { remove(i); moveFocus(e.currentTarget, layers.length > 1 ? 'td .link-btn' : 'input'); }}>Remove</button></td></tr>)}</tbody>
           </table></div>
         ) : <p className="lede">Link the microbes to metabolites, host genes, proteins, cytokines or clinical values measured on the same samples. You see which pairs go together, and whether the two tables agree overall.</p>}
-        <AddFiles title={layer ? 'Choose or drop another table' : 'Choose or drop a table'} single kind="grid" onFiles={([f]) => upload(f)}
+        <AddFiles place="omics" title={layer ? 'Choose or drop another table' : 'Choose or drop a table'} single kind="grid" onFiles={([f]) => upload(f)}
           formats="TSV or CSV, with samples as rows or columns. Sample IDs must match the loaded data.">
-          <button className="btn" onClick={() => ctx.loadDataset(multiOmicsExample())}>Load the 16S + metabolome example</button>
+          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('multiomics', 'integration'))}>Load the 16S + metabolome example</button>
         </AddFiles>
         <About title="Formats and methods">
           <p>The second table can hold metabolites, host transcripts, proteins, cytokines or clinical chemistry, with samples as rows or columns; IDs are matched to the loaded samples. The page links it to the microbiome by global agreement (Mantel, Procrustes), every taxon–feature correlation, a bipartite network and a sparse PLS. Everything runs in your browser.</p>
@@ -86,11 +86,14 @@ function distinctNames(names: string[]): string[] {
 
 function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick: ReactNode }) {
   const { proc } = ctx;
-  const [transform, setTransform] = useKept<Transform>('integration transform', 'log');
-  const [method, setMethod] = useKept<'spearman' | 'pearson'>('integration method', 'spearman');
-  const [topTaxa, setTopTaxa] = useKept('integration taxa', 30);
-  const [fdr, setFdr] = useKept('integration fdr', 0.05);
-  const [minR, setMinR] = useKept('integration r', 0.3);
+  // a logarithm of a negative value does not exist: such a table (z-scores, log ratios) is used as it is
+  const negative = useMemo(() => layer.values.some((r) => r.some((v) => v < 0)), [layer]);
+  const [wantedTransform, setTransform] = useKept<Transform>('integration transform', 'log', oneOf('log', 'clr', 'none'));
+  const transform = negative ? 'none' : wantedTransform;
+  const [method, setMethod] = useKept<'spearman' | 'pearson'>('integration method', 'spearman', oneOf('spearman', 'pearson'));
+  const [topTaxa, setTopTaxa] = useKept('integration taxa', 30, within(10, 150));
+  const [fdr, setFdr] = useKept('integration fdr', 0.05, oneOf(0.01, 0.05, 0.1, 0.2));
+  const [minR, setMinR] = useKept('integration r', 0.3, within(0, 0.8));
   // shared samples, in processed order
   const shared = useMemo(() => {
     const pos = new Map(layer.samples.map((s, j) => [s, j]));
@@ -113,7 +116,7 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
   const controls = (
     <FigureFields>
       {pick}
-      <Field label="Transform the second table"><select value={transform} onChange={(e) => setTransform(e.target.value as Transform)}><option value="log">log10</option><option value="clr">CLR (compositional)</option><option value="none">None, already scaled</option></select></Field>
+      <Field label="Transform the second table"><select value={transform} onChange={(e) => setTransform(e.target.value as Transform)}><option value="log" disabled={negative}>log10</option><option value="clr" disabled={negative}>CLR (compositional)</option><option value="none">None, already scaled</option></select></Field>
       <Field label="Correlation"><select value={method} onChange={(e) => setMethod(e.target.value as 'spearman' | 'pearson')}><option value="spearman">Spearman</option><option value="pearson">Pearson</option></select></Field>
       <Field label={`Most abundant taxa: ${taxaIdx.length}`}><input type="range" min={10} max={Math.max(10, Math.min(150, Math.ceil(proc.taxa.length / 5) * 5))} step={5} value={topTaxa} onChange={(e) => setTopTaxa(+e.target.value)} /></Field>
       <Field label="FDR"><select value={fdr} onChange={(e) => setFdr(+e.target.value)}>{[0.01, 0.05, 0.1, 0.2].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
@@ -124,16 +127,17 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
   return (
     <>
       <div className="card">
+        {negative && <p className="note info">This table has negative values, such as z-scores or log ratios, so it is used as it is: log10 and CLR need values of zero or more.</p>}
         {corrTask.data ? <CorrHeatmap ctx={ctx} pairs={pairs} hits={hits} taxon={taxon} features={features} fdr={fdr} method={method} controls={controls} />
           : <><h2>Taxon–feature correlations</h2>{controls}<Pending task={corrTask} label={`Correlating ${Xt.length} taxa with ${Yt.length} features`} /></>}
         <div className="grid3" style={{ marginTop: 18 }}>
-          <div className="stat"><b>{hits.length}</b><span>associations (FDR &lt; {fdr})</span></div>
+          <div className="stat"><b>{hits.length}</b><span>associations (FDR &lt; {fdr}{minR > 0 && `, |r| ≥ ${minR.toFixed(2)}`})</span></div>
           <div className="stat"><b>{pairs.length.toLocaleString('en')}</b><span>pairs tested</span></div>
           <div className="stat"><b>{taxaIdx.length} × {layer.features.length}</b><span>taxa × features</span></div>
           <div className="stat"><b>{shared.length}</b><span>shared samples</span></div>
         </div>
         <About>
-          <p>Microbiome: CLR of the processed table ({rankLabel(ctx.ds, proc).toLowerCase()} level, current filters). Second table: {transform === 'log' ? 'log10 (half-min pseudocount)' : transform === 'clr' ? 'CLR' : 'untransformed'}; missing values are skipped pair by pair. P-values as R <code>cor.test</code>{method === 'spearman' ? ' (exact = FALSE)' : ''}, Benjamini–Hochberg over all pairs.</p>
+          <p>Microbiome: CLR of the processed table ({levelWord(ctx.ds, proc)} level, current filters). Second table: {transform === 'log' ? 'log10 (half-min pseudocount)' : transform === 'clr' ? 'CLR' : 'untransformed'}; missing values are skipped pair by pair. P-values as R <code>cor.test</code>{method === 'spearman' ? ' (exact = FALSE)' : ''}, Benjamini–Hochberg over all pairs.</p>
         </About>
       </div>
       <Bipartite ctx={ctx} hits={hits} taxon={taxon} features={features} layerName={layer.name} />
@@ -145,7 +149,7 @@ function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick
 
 function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l: number }[]; Yt: number[][] }) {
   const narrow = useNarrow();
-  const [dist, setDist] = useState<Distance>('Aitchison');
+  const [wanted, setDist] = useKept<Distance>('integration distance', 'Aitchison'), dist = ctx.div.distances.includes(wanted) ? wanted : 'Aitchison';
   const matrix = useMatrix(ctx.div, dist);
   const task = useTask('omicsAgreement', () => {
     const Dm = matrix.data;
@@ -177,11 +181,11 @@ function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l
             </g>;
           })}
         </svg>
+        <div className="legend">{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{levelName(l)}</span>)}</div>
       </Figure>
         <div>
           <div className="stat"><b>r = {res.m.r.toFixed(3)}</b><span>Mantel (Spearman), p = {fmtP(res.m.p)}</span></div>
           <div className="stat" style={{ marginTop: 14 }}><b>r = {res.pr.r.toFixed(3)}</b><span>Procrustes (PROTEST, 3 axes), p = {fmtP(res.pr.p)}</span></div>
-          <div className="legend" style={{ marginTop: 18 }}>{ctx.levels.map((l) => <span key={l}><i style={{ background: ctx.groupColor(l) }} />{levelName(l)}</span>)}</div>
         </div>
       </div>
       <About><p>Mantel (Spearman) compares the microbiome {dist} distances with the Euclidean distances of the scaled second table. Procrustes rotates the second table onto the microbiome; 999 permutations each.</p></About>
@@ -228,7 +232,7 @@ function CorrHeatmap({ ctx, pairs, hits, taxon, features, fdr, method, controls 
 }
 
 function Bipartite({ ctx, hits, taxon, features, layerName }: { ctx: Ctx; hits: ReturnType<typeof crossCorrelation>; taxon: (i: number) => string; features: string[]; layerName: string }) {
-  const [layout, setLayout] = useState<Layout>('fcose');
+  const [layout, setLayout] = useKept<Layout>('integration layout', 'fcose', (v) => LAYOUTS.some((l) => l.value === v));
   const top = useMemo(() => hits.slice(0, 300), [hits]);
   const view = useMemo(() => {
     const call = new Map(ctx.da?.map((r) => [r.taxon, hitDirection(r, ctx.methods, ctx.st.alpha)]) ?? []);
@@ -264,11 +268,12 @@ function Bipartite({ ctx, hits, taxon, features, layerName }: { ctx: Ctx; hits: 
   );
 }
 
+const KEEP_X = [5, 10, 15, 20, 30], KEEP_Y = [3, 5, 8, 10, 15, 20];
 function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[][]; Yt: number[][]; taxon: (i: number) => string; features: string[]; shared: { j: number; l: number }[] }) {
   const narrow = useNarrow();
-  const [keepX, setKeepX] = useState(10);
-  const [keepY, setKeepY] = useState(8);
-  const [comp, setComp] = useState<'1' | '2'>('1');
+  const [keepX, setKeepX] = useKept('integration spls taxa', 10, (v) => KEEP_X.includes(v));
+  const [keepY, setKeepY] = useKept('integration spls features', 8, (v) => KEEP_Y.includes(v));
+  const [comp, setComp] = useKept<'1' | '2'>('view integration component', '1', (v) => ['1', '2'].includes(v));
   const task = useTask('spls', () => {
     const X = Xt[0].map((_, s) => Xt.map((r) => r[s]));
     // missing values in the second table → feature median
@@ -299,13 +304,13 @@ function Spls({ ctx, Xt, Yt, taxon, features, shared }: { ctx: Ctx; Xt: number[]
         subtitle={<>Sparse PLS picks the {Math.min(keepX, Xt.length)} taxa and {Math.min(keepY, Yt.length)} features that best follow each other (bars, component {comp}). The two tables correlate with r = {rText(corr(res.variatesX[0], res.variatesY[0]))} on component 1 and {rText(corr(res.variatesX[1], res.variatesY[1]))} on component 2.</>}
         tools={<>
           <Seg value={comp} options={[{ value: '1', label: 'Component 1' }, { value: '2', label: 'Component 2' }]} onChange={setComp} />
-          <select className="input" value={keepX} onChange={(e) => setKeepX(+e.target.value)} aria-label="Taxa kept">{[5, 10, 15, 20, 30].map((v) => <option key={v} value={v}>Keep {v} taxa</option>)}</select>
-          <select className="input" value={keepY} onChange={(e) => setKeepY(+e.target.value)} aria-label="Features kept">{[3, 5, 8, 10, 15, 20].map((v) => <option key={v} value={v}>Keep {v} features</option>)}</select>
+          <select className="input" value={keepX} onChange={(e) => setKeepX(+e.target.value)} aria-label="Taxa kept">{KEEP_X.map((v) => <option key={v} value={v}>Keep {v} taxa</option>)}</select>
+          <select className="input" value={keepY} onChange={(e) => setKeepY(+e.target.value)} aria-label="Features kept">{KEEP_Y.map((v) => <option key={v} value={v}>Keep {v} features</option>)}</select>
         </>}
         onCsv={() => download('spls_loadings.tsv', toTsv(['block', 'variable', 'comp1', 'comp2'], [...res.loadingsX[0].map((v, i) => ['microbiome', taxon(i), v, res.loadingsX[1][i]]), ...res.loadingsY[0].map((v, i) => ['second table', features[i], v, res.loadingsY[1][i]])].filter((r) => r[2] !== 0 || r[3] !== 0)))}>
         <div className="grid2">
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="sPLS loadings" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
-            {niceTicks(-mx, mx, 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={6} y2={H - 26} /><text x={x(t)} y={H - 10} textAnchor="middle">{+t.toFixed(2)}</text></g>)}
+            {niceTicks(-mx, mx, 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={6} y2={H - 26} /><text x={x(t)} y={H - 10} textAnchor="middle">{t}</text></g>)}
             {bars.map((b, i) => (
               <g key={b.kind + b.name} onClick={() => b.kind === 'taxon' && ctx.toggle(b.name)} style={{ cursor: b.kind === 'taxon' ? 'pointer' : 'default' }}>
                 <text x={ml - 6} y={14 + i * rowH} textAnchor="end" fontSize={11.5} fill="var(--ink)" {...(narrow && { onMouseMove: (e: React.MouseEvent) => showTip(e, `<b>${esc(b.name)}</b>`), onMouseLeave: hideTip })}>{narrow ? phoneName(b.name) : trunc(b.name, 32)}</text>

@@ -17,6 +17,7 @@ opt = opt.parse_args()
 ARMS, SETS, TESTS = ['common', 'closest', 'default'], ['smokers', 'twins'], ['mannwhitney', 'ttest_clr', 'linda']
 NOT_RUN, NOT_GIVEN, ALPHA = 'not run yet', 'not given', 0.05
 MA = 'MicrobiomeAnalyst'
+REFUSED = {('closest', 'smokers', 'ttest_clr'): 'refused by the server'}  # "Negative counts not allowed": no genera from CLR values
 # column names that its downloads may have, compared without case and punctuation; the first that fits is used
 P_NAMES = ['pvalues', 'pvalue', 'pval', 'pvals', 'rawp', 'p', 'pvalueraw']
 Q_NAMES = ['fdr', 'qvalue', 'qvalues', 'padj', 'adjp', 'adjpval', 'adjpvalue', 'adjustedp', 'adjustedpvalue', 'pvaluefdr', 'q', 'qval', 'pvalfdr']
@@ -138,7 +139,7 @@ for arm in ARMS:
             for tool, t in tables.items():
                 if t is None:
                     if tool == MA:
-                        summary.append([arm, dataset, test, tool, NOT_RUN, NOT_RUN, ''])
+                        summary.append([arm, dataset, test, tool, *[REFUSED.get((arm, dataset, test), NOT_RUN)] * 2, ''])
                     continue
                 h = hits(t)
                 summary.append([arm, dataset, test, tool, sum(v[1] is not None for v in t.values()), NOT_GIVEN if h is None else len(h), ', '.join(sorted(h or []))])
@@ -146,7 +147,7 @@ for arm in ARMS:
                 if tables[x] is not None and tables[y] is not None:
                     pairs.append([arm, dataset, test, x, y, *agreement(tables[x], effects[y] if x == MA else tables[y])])
                 elif tables[x] is None and tables[y] is not None:
-                    pairs.append([arm, dataset, test, x, y, *[NOT_RUN] * 8])
+                    pairs.append([arm, dataset, test, x, y, *[REFUSED.get((arm, dataset, test), NOT_RUN)] * 8])
 for test in TESTS:  # a second, separate run on the server
     a, b = theirs(f'common_smokers_{test}'), theirs(f'run2_smokers_{test}')
     pairs.append(['run 2', 'smokers', test, MA, f'{MA}, run 2', *(agreement(a, b) if a and b else [NOT_RUN] * 8)])
@@ -175,7 +176,8 @@ def shannon(path):
     col = names.index('shannon') if 'shannon' in names else names.index('value') if 'value' in names else None
     if col is None:
         raise SystemExit(f'{path.name}: no column "Shannon" or "value" among {head}')
-    return {clean(x[0]): number(x[col]) for x in rows}
+    name = names.index('sampleid') if 'sampleid' in names else names.index('sample_id') if 'sample_id' in names else 0  # their first column is a row number
+    return {clean(x[name]): number(x[col]) for x in rows if len(x) > col}
 
 
 lines = [['arm', 'dataset', 'tool_1', 'tool_2', 'shared_samples', 'largest_difference']]

@@ -1,14 +1,14 @@
 // Every page of the menu opens on the example, on a desktop, on tablets and on phones, without console errors and without the
 // page scrolling sideways. The specialist pages are also opened with the data they are made for.
 import { WORKSPACE, parentOf, viewOf, type TabId } from '../src/app/navigation';
-import { expect, expectNoSidewaysScroll, openSession, session, test, openStep, steps } from './helpers';
+import { sessionEntry, sessionMenu, expect, expectNoSidewaysScroll, openSession, session, test, openStep, steps } from './helpers';
 
 const SMALL = { width: 320, height: 640 }, PHONE = { width: 375, height: 812 }, TABLET = { width: 768, height: 1024 }, WIDE_TABLET = { width: 1024, height: 768 }, DESKTOP = { width: 1440, height: 900 };
 
 for (const group of WORKSPACE) {
   test(`${group.label}: every page opens on a desktop, a tablet and a phone`, async ({ page }) => {
     // nothing here may depend on the services behind these relays
-    await page.route('**/proxy/**', (route) => route.fulfill({ json: { data: [] } }));
+    await page.route('**/relay/**', (route) => route.fulfill({ json: { data: [] } }));
     await page.goto('/#home');
     for (const { id } of group.tabs) {
       await page.goto(`/#${id}`);
@@ -49,7 +49,7 @@ for (const part of [0, 1, 2]) {
   test(`tutorials open their page on a phone, part ${part + 1} of 3`, async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto('/#data/tutorial');
-    const open = page.locator('.result').getByRole('button');
+    const open = page.locator('.result').getByRole('button', { name: /^Load and open / });
     await expect(open.first()).toBeVisible();
     const n = await open.count();
     expect(n).toBeGreaterThan(5);
@@ -74,8 +74,10 @@ test('help has one title and opens at the topic in the address', async ({ page }
 
 test('the first page answers three questions with the open data, and names what the session buttons do', async ({ page }) => {
   await page.goto('/#home');
-  await expect(page.getByRole('banner').getByText('Open session')).toBeVisible();
-  await expect(page.getByRole('banner').getByText('Save session')).toBeVisible();
+  await sessionMenu(page).click();
+  await expect(page.getByRole('menuitem', { name: /^Open session/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^Save session/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   const picture = page.locator('.crowd'), said = picture.locator('.crowd-say p[aria-live]'), ask = (q: string) => picture.getByRole('button', { name: q });
   await expect(ask('Who is there?')).toHaveAttribute('aria-pressed', 'true');
   await expect(said).toContainText('Each column is one of 50 samples');
@@ -99,14 +101,14 @@ test('the first page answers three questions with the open data, and names what 
   await expect(ask('What differs?')).toBeDisabled();
 });
 
-test('on small screens the session buttons are one named menu', async ({ page }) => {
-  for (const [width, height] of [[820, 1100], [390, 844]]) {
+test('the Session menu works at every width', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [820, 1100], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.goto('/#differential');
-    const menu = page.getByRole('banner').getByRole('button', { name: 'Session: open or save' }), save = page.getByRole('button', { name: /Save session/ });
+    const menu = sessionMenu(page), save = page.getByRole('menuitem', { name: /^Save session/ });
     await expect(save).toBeHidden();
     await menu.click();
-    await expect(page.getByRole('button', { name: /Open session/ })).toBeFocused();
+    await expect(save).toBeFocused();
     const panel = (await page.locator('.session-panel').boundingBox())!;
     expect(panel.x).toBeGreaterThanOrEqual(0);
     expect(panel.x + panel.width).toBeLessThanOrEqual(width);
@@ -119,16 +121,20 @@ test('on small screens the session buttons are one named menu', async ({ page })
     expect((await download).suggestedFilename()).toMatch(/\.madame\.json$/);
     await menu.click();
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: /Open session/ }).click();
+    await page.getByRole('menuitem', { name: /^Open session/ }).click();
     await chooser;
   }
-  // the open menu keeps its button in view while the page scrolls, and closes when the window becomes wide
-  const menu = page.getByRole('button', { name: 'Session: open or save' }), panel = page.locator('.session-panel');
+  // the open menu keeps its button in view while the page scrolls, and stays in the window when that gets another width
+  const menu = sessionMenu(page), panel = page.locator('.session-panel');
   await page.setViewportSize({ width: 820, height: 1100 });
   await menu.click();
   await page.evaluate(() => window.scrollTo(0, 600));
   await expect(menu).toBeInViewport();
   await page.setViewportSize({ width: 1180, height: 820 });
+  const wide = (await panel.boundingBox())!;
+  expect(wide.x).toBeGreaterThanOrEqual(0);
+  expect(wide.x + wide.width).toBeLessThanOrEqual(1180);
+  await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   // choosing the page that is already open closes the other menu too
   await page.goto('/#sources');

@@ -1,8 +1,7 @@
-// MADAME db-RDA / RPCA / DMM / FEAST vs vegan, gemelli, DirichletMultinomial and FEAST.
+// MADAME db-RDA / RPCA / DMM vs vegan, gemelli and DirichletMultinomial. Source tracking: sources_check.ts.
 import { readFileSync } from 'node:fs';
 import { dbrda, dbrdaResidualEigen, rpca } from '../../app/src/lib/stats/ordination';
 import { dmmFit } from '../../app/src/lib/methods/dmm';
-import { feast } from '../../app/src/lib/methods/feast';
 import { protest } from '../../app/src/lib/methods/integration';
 const ref = JSON.parse(readFileSync('reference.json', 'utf8'));
 const readM = (f: string) => { const L = readFileSync(f, 'utf8').trimEnd().split('\n'); return { cols: L[0].split('\t').slice(1), rows: L.slice(1).map((l) => l.split('\t')) }; };
@@ -28,15 +27,6 @@ const fits = [1, 2, 3, 4, 5].map((k) => dmmFit(Xs, k, 1));
 console.log(`DMM (Twins, ${Xs.length} samples × ${Xs[0].length} taxa, seed 1), K = 1…5 in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 fits.forEach((f, i) => console.log(`  K=${f.k}: Laplace ${f.laplace.toFixed(2)} vs dmn ${ref.dmm.laplace[i].toFixed(2)}; BIC ${f.bic.toFixed(2)} vs ${ref.dmm.bic[i].toFixed(2)}; AIC ${f.aic.toFixed(2)} vs ${ref.dmm.aic[i].toFixed(2)}${ref.dmm['assign' + f.k] ? `; ARI of assignments ${ari(f.assignment, ref.dmm['assign' + f.k]).toFixed(3)}` : ''}`));
 console.log(`  best K by Laplace: ${fits.map((f) => f.laplace).indexOf(Math.min(...fits.map((f) => f.laplace))) + 1} vs dmn ${ref.dmm.laplace.indexOf(Math.min(...ref.dmm.laplace)) + 1}`);
-// ---- FEAST ----
-const F = readM('feast_counts.tsv');
-const C = F.rows.map((row) => row.slice(1).map(Number)); // taxa × samples (4 sources, 10 sinks)
-const mine = feast(C, [0, 1, 2, 3], [4, 5, 6, 7, 8, 9, 10, 11, 12, 13], { seed: 2 });
-const truth: number[][] = ref.feast.truth, Rp: number[][] = ref.feast.props;
-const flat = (M: number[][]) => M.flat();
-const corr = (a: number[], b: number[]) => { const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let sab = 0, saa = 0, sbb = 0; a.forEach((v, i) => { sab += (v - ma) * (b[i] - mb); saa += (v - ma) ** 2; sbb += (b[i] - mb) ** 2; }); return sab / Math.sqrt(saa * sbb); };
-const mae = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
-console.log(`FEAST (10 sinks = known mixtures of 4 sources + an unseen sample): r(MADAME, truth) ${corr(flat(mine), flat(truth)).toFixed(3)}, MAE ${mae(flat(mine), flat(truth)).toFixed(3)}; r(FEAST R, truth) ${corr(flat(Rp), flat(truth)).toFixed(3)}, MAE ${mae(flat(Rp), flat(truth)).toFixed(3)}; r(MADAME, FEAST R) ${corr(flat(mine), flat(Rp)).toFixed(3)}, MAE ${mae(flat(mine), flat(Rp)).toFixed(3)}`);
 // ---- RPCA vs gemelli ----
 const G = JSON.parse(readFileSync('gemelli_ref.json', 'utf8'));
 const counts = T.rows.map((row) => row.slice(1).map(Number)); // taxa × samples

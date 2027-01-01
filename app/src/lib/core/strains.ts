@@ -5,9 +5,10 @@
 //   inStrain compare genomeWide_compare.tsv → popANI per genome and sample pair (same strain at ≥ 99.999%)
 //   any table: species, sample1, sample2 and a distance or an ANI column
 // Two samples share a strain when their distance is below the species' threshold (by default the 3rd percentile of
-// distances between unrelated people, as in Valles-Colomer et al., or a fixed value) or their ANI is above a cut-off.
+// distances between unrelated people, as in Valles-Colomer et al., and of all pairs of different people when there are
+// fewer than ten unrelated ones; or a fixed value) or their ANI is above a cut-off.
 import { notRecorded } from './missing';
-import { numberReader } from './numbers';
+import { isNumberColumn, numberReader } from './numbers';
 import { parseGrid } from './parse';
 import { parseNewick } from './newick';
 import type { Dataset } from './types';
@@ -55,7 +56,7 @@ export function treeDistances(newick: string, samples: string[]): StrainPair[] {
 export type StrainFile = 'tree' | 'instrain' | 'pairs' | null;
 export function sniffStrain(text: string): StrainFile {
   const t = text.trimStart();
-  if (t.startsWith('(')) return 'tree';
+  if (/^(\[[^\]]*\]\s*)*\(/.test(t)) return 'tree'; // a tree may start with a comment, such as [&R]
   let g; try { g = parseGrid(text); } catch { return null; }
   const h = g.header.map((x) => x.trim().toLowerCase());
   if (h.includes('popani') && h.includes('name1') && h.includes('name2')) return 'instrain';
@@ -77,7 +78,8 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
   const read: StrainData['species'] = Object.create(null);
   if (kind === 'tree') {
     if (data.measure !== 'distance') throw new Error(`${name}: trees give distances, but ANI tables are loaded; load one kind.`);
-    data.species[speciesFromFile(name)] = treeDistances(text, samples); n = 1;
+    const pairs = treeDistances(text, samples);
+    data.species[speciesFromFile(name)] = pairs; n = pairs.length;
   } else if (kind === 'instrain') {
     if (data.measure !== 'ani') throw new Error(`${name}: inStrain gives ANI, but distance data are loaded; load one kind.`);
     const g = parseGrid(text), num = numberReader(g);
@@ -93,7 +95,9 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
   } else if (kind === 'pairs') {
     const g = parseGrid(text), num = numberReader(g);
     const c = (re: RegExp) => g.header.findIndex((x) => re.test(x.trim().toLowerCase()));
-    const iS = c(/^(species|sgb|genome|taxon)$/), i1 = c(/^(sample_?1|sample_?a|name1|s1)$/), i2 = c(/^(sample_?2|sample_?b|name2|s2)$/), iD = c(/dist|ngd|ani/);
+    const iS = c(/^(species|sgb|genome|taxon|organism)$/), i1 = c(/^(sample_?1|sample_?a|name1|s1)$/), i2 = c(/^(sample_?2|sample_?b|name2|s2)$/), values = g.header.flatMap((x, i) => (i !== iS && /dist|ngd|ani/i.test(x) ? [i] : []));
+    const iD = values.find((i) => isNumberColumn(g, i)) ?? values[0]; // “organism” has “ani” in it
+    if (iD === undefined) throw new Error(`${name}: no column holds the distance or the ANI of the pairs.`);
     const isAni = /ani/i.test(g.header[iD]);
     if (d && (isAni ? 'ani' : 'distance') !== data.measure) throw new Error(`${name}: mixes ANI and distances with the data already loaded.`);
     if (!d) data.measure = isAni ? 'ani' : 'distance';
@@ -112,6 +116,7 @@ export function addStrainFile(d: StrainData | undefined, text: string, name: str
     const again = new Set(d?.sources.includes(name) ? pairs.map(pairOf) : []);
     data.species[sp] = [...(data.species[sp] ?? []).filter((p) => !again.has(pairOf(p))), ...pairs];
   }
+  if (!n) throw new Error(`${name}: no two loaded samples are compared in it${kind === 'instrain' ? ' over at least half of a genome' : ''}. Check that it uses the same sample IDs as your table.`);
   return { data, kind: kind!, n };
 }
 
@@ -129,8 +134,11 @@ export function relation(ds: Dataset, a: string, b: string, subjectField?: strin
 
 const quantile = (xs: number[], p: number) => { const s = [...xs].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))] : NaN; };
 
+/** What the same-strain threshold was taken from. */
+export type ThresholdBasis = 'unrelated' | 'different people' | 'fixed' | 'cut-off' | 'none';
+
 export interface SharingResult {
-  perSpecies: { species: string; threshold: number; pairs: number; shared: number; byRel: Record<Relation, { n: number; shared: number }> }[];
+  perSpecies: { species: string; threshold: number; basis: ThresholdBasis; pairs: number; shared: number; byRel: Record<Relation, { n: number; shared: number }> }[];
   /** per sample pair: species profiled in both, shared strains, relationship */
   pairRates: { a: string; b: string; rel: Relation; profiled: number; shared: number; rate: number; species: string[] }[];
 }
@@ -139,12 +147,24 @@ export interface SharingResult {
 export function strainSharing(ds: Dataset, data: StrainData, opts: { subjectField?: string; familyField?: string; fixed?: number; percentile?: number; aniCut?: number }): SharingResult {
   const perSpecies: SharingResult['perSpecies'] = [];
   const pairMap = new Map<string, SharingResult['pairRates'][number]>();
-  for (const [sp, pairs] of Object.entries(data.species)) {
+  for (const [sp, all] of Object.entries(data.species)) {
+    // two samples with several runs are still one pair of samples: the closest strains count
+    const closest = new Map<string, StrainPair>();
+    for (const p of all) { const key = [p.a, p.b].sort().join('\t'), old = closest.get(key); if (!old || (data.measure === 'ani' ? p.d > old.d : p.d < old.d)) closest.set(key, p); }
+    const pairs = [...closest.values()];
     const rels = pairs.map((p) => relation(ds, p.a, p.b, opts.subjectField, opts.familyField));
-    let threshold: number;
-    if (data.measure === 'ani') threshold = opts.aniCut ?? 0.99999;
+    let threshold: number, basis: ThresholdBasis = 'fixed';
+    if (data.measure === 'ani') { threshold = opts.aniCut ?? 0.99999; basis = 'cut-off'; }
     else if (opts.fixed !== undefined) threshold = opts.fixed;
-    else { const un = pairs.filter((_, i) => rels[i] === 'unrelated').map((p) => p.d); threshold = un.length >= 10 ? quantile(un, opts.percentile ?? 0.03) : quantile(pairs.map((p) => p.d), 0.03); }
+    else {
+      // percentile of the distances between unrelated people (Valles-Colomer et al. 2023). With too few of those, all
+      // pairs of different people are used: pairs of one person are near zero and would make the threshold far too low.
+      const un = pairs.filter((_, i) => rels[i] === 'unrelated').map((p) => p.d);
+      const others = pairs.filter((_, i) => rels[i] !== 'same person').map((p) => p.d);
+      const from = un.length >= 10 ? un : others;
+      basis = !from.length ? 'none' : from === un ? 'unrelated' : 'different people';
+      threshold = from.length ? quantile(from, opts.percentile ?? 0.03) : NaN;
+    }
     const byRel: Record<Relation, { n: number; shared: number }> = { 'same person': { n: 0, shared: 0 }, related: { n: 0, shared: 0 }, unrelated: { n: 0, shared: 0 } };
     let shared = 0;
     pairs.forEach((p, i) => {
@@ -155,7 +175,7 @@ export function strainSharing(ds: Dataset, data: StrainData, opts: { subjectFiel
       e.profiled++; if (s) { e.shared++; e.species.push(sp); }
       pairMap.set(key, e);
     });
-    perSpecies.push({ species: sp, threshold, pairs: pairs.length, shared, byRel });
+    perSpecies.push({ species: sp, threshold, basis, pairs: pairs.length, shared, byRel });
   }
   const pairRates = [...pairMap.values()].map((e) => ({ ...e, rate: e.shared / Math.max(1, e.profiled) }));
   return { perSpecies: perSpecies.sort((x, y) => y.shared - x.shared), pairRates };

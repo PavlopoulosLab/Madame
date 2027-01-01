@@ -1,13 +1,15 @@
 // Absolute abundance: set up the microbial load (measured, or from a spike-in), see how it differs between groups,
 // and compare differences in relative and in absolute abundance (compositional effects: a taxon can look "up" in
 // proportion only because others went down).
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { openTutorial } from '../data/tutorials';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { idOf } from '../../workers/useTask';
-import { exampleDataset } from '../../data/example';
-import { absoluteExample, absoluteMatrix, computeLoad, validLoad, numericFields, suggestSpikes, type AbsoluteSettings } from '../../lib/core/absolute';
+import { absoluteMatrix, computeLoad, validLoad, numericFields, suggestSpikes, type AbsoluteSettings } from '../../lib/core/absolute';
 import { rankLabel } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
+import { isStrArr } from '../../lib/io/sessionParts';
 import { bh, mannWhitney, median } from '../../lib/stats/stats';
 import { About, Empty, Field, Figure, RowButton, Seg, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import NoGroups from '../compare/NoGroups';
@@ -30,22 +32,37 @@ function suggestLoad(fields: string[]): Pick<AbsoluteSettings, 'loadField' | 'un
   return { unit: 'cells/g' };
 }
 
-// the set-up form starts again (with suggestions for the new metadata) whenever another dataset is loaded
+/** A form as this page keeps it; empty until the user changes something, as a suggestion is no work of the user. */
+type Draft = Partial<AbsoluteSettings>;
+const isDraft = ({ method, spike, spikeAmount, qmp, ...texts }: Draft) => (!method || method === 'load' || method === 'spike') && (!spike || isStrArr(spike))
+  && ['undefined', 'number'].includes(typeof spikeAmount) && ['undefined', 'boolean'].includes(typeof qmp) && Object.values(texts).every((t) => t === undefined || typeof t === 'string');
+
+// starts again when the data change; columns and taxa that the new data do not have give way to the suggestions
 export default function Absolute({ ctx }: { ctx: Ctx }) { return <AbsoluteSetup key={idOf(ctx.dsAll)} ctx={ctx} />; }
 
 function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
   const { dsAll, st, setSt } = ctx;
   const nums = useMemo(()=>numericFields(dsAll),[dsAll]);
   const spikes = useMemo(() => suggestSpikes(dsAll), [dsAll]);
-  const [draft, setDraft] = useState<AbsoluteSettings>(() => st.absolute ?? { method: 'load', ...suggestLoad(nums) });
+  const [own, setDraft] = useKept<Draft>('absolute draft', {}, isDraft);
+  const draft = useMemo((): AbsoluteSettings => {
+    const { method, loadField, spikeField, massField, spike } = own, guess = suggestLoad(nums), there = spike?.filter((f) => dsAll.features.includes(f));
+    if (!method) return st.absolute ?? { method: 'load', ...guess };
+    const column = (f: string | undefined) => (f && nums.includes(f) ? f : undefined);
+    const now: AbsoluteSettings = { ...own, method, loadField: loadField === '' ? '' : column(loadField) ?? guess.loadField, spikeField: column(spikeField), massField: column(massField), spike: spike?.length && !there!.length ? spikes : there };
+    return Object.fromEntries(Object.entries(now).filter(([, v]) => v !== undefined)) as unknown as AbsoluteSettings; // settings with an empty field are refused in a session
+  }, [own, st.absolute, nums, spikes, dsAll]);
   const [search, setSearch] = useState('');
+  const [unread, setUnread] = useState(false); // the browser cannot read the amount as a number
+  useEffect(() => setUnread(false), [draft.method, draft.spikeField]); // the box is a new one
   const preview = useMemo(() => computeLoad(dsAll, draft), [dsAll, draft]);
   const valid = preview.filter(validLoad);
   const okN = valid.length;
-  const apply = () => setSt({ absolute: draft, normalisation: 'absolute' });
+  // once it is applied, the form shows the settings themselves, also when a branch with another load is opened
+  const apply = () => { setSt({ absolute: { ...draft, ...(draft.unit && { unit: draft.unit.trim() }) }, normalisation: 'absolute' }); setDraft({}); };
   const applyButton = useRef<HTMLButtonElement>(null);
   // the button that was pressed goes away, so the keyboard focus moves to the one that applies the load again
-  const clear = () => { setSt({ absolute: undefined, normalisation: st.normalisation === 'absolute' ? 'relative' : st.normalisation }); applyButton.current?.focus(); };
+  const clear = () => { setDraft(draft); setSt({ absolute: undefined, normalisation: st.normalisation === 'absolute' ? 'relative' : st.normalisation }); applyButton.current?.focus(); };
   // the search looks through the taxonomy, so a feature named by an ID shows its lowest taxon too
   const spikeName = (f: string) => { const t = (dsAll.taxonomy[f] ?? []).filter(Boolean).at(-1); return t && t !== f ? `${trunc(t, 28)} (${trunc(f, 14)})` : trunc(f, 30); };
   const up = (p: Partial<AbsoluteSettings>) => setDraft({ ...draft, ...p });
@@ -53,7 +70,7 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
 
   const spike = draft.spike ?? [];
   const numbers = nums.map((f) => <option key={f} value={f}>{f}</option>);
-  const example = <button className="btn" onClick={() => { ctx.loadDataset(absoluteExample(exampleDataset())); ctx.goto('absolute'); }}>Load an example with loads</button>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('absolute', 'absolute'))}>Load an example with loads</button>;
   const results = st.absolute && ctx.ds.sampleLoad;
   return (
     <>
@@ -67,7 +84,7 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
               ? <Field label="Load column (per sample)"><select value={draft.loadField ?? ''} onChange={(e) => up({ loadField: e.target.value })}><option value="">Choose a column</option>{numbers}</select></Field>
               : <>
                 <Field label="Amount of spike-in added"><select value={draft.spikeField ?? ''} onChange={(e) => up({ spikeField: e.target.value || undefined })}><option value="">Same for all samples</option>{numbers}</select></Field>
-                {!draft.spikeField && <Field label="Cells or copies per sample"><input type="number" min={0} value={draft.spikeAmount ?? ''} onChange={(e) => up({ spikeAmount: +e.target.value })} /></Field>}
+                {!draft.spikeField && <Field label="Cells or copies per sample"><input type="number" min={0} value={draft.spikeAmount ?? ''} step="any" onInput={(e) => setUnread(e.currentTarget.validity.badInput)} onChange={(e) => up({ spikeAmount: e.target.value === '' ? undefined : +e.target.value })} /></Field>}
               </>}
             <Field label="Divide by mass or volume"><select value={draft.massField ?? ''} onChange={(e) => up({ massField: e.target.value || undefined })}><option value="">No</option>{numbers}</select></Field>
             <Field label="Unit shown"><input type="text" value={draft.unit ?? ''} onChange={(e) => up({ unit: e.target.value })} placeholder="cells/g" /></Field>
@@ -81,13 +98,13 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
           </>}
           <label className="check-row"><input type="checkbox" checked={!!draft.qmp} disabled={dsAll.isRelative} onChange={(e) => up({ qmp: e.target.checked })} />
             <span>Rarefy to even sampling depth first (QMP)<br /><span className="small muted">Keeps reads in proportion to the load, so that samples with a low load are not over-represented. Needs read counts.</span></span></label>
-          <p role="status" className="small muted">{okN ? <>{okN} of {dsAll.samples.length} samples have a positive load, with a median of {sci(median(valid))} {draft.unit}. {okN < dsAll.samples.length && 'Samples without a valid measurement are left out on the absolute scale.'}</> : draft.method === 'load' ? 'Choose a column that measures microbial load. Age, weight and other traits of the host are unsuitable.' : 'Choose the spike-in taxon and the amount that was added.'}</p>
+          <p role="status" className="small muted">{okN ? <>{okN} of {dsAll.samples.length} samples {okN === 1 ? 'has' : 'have'} a positive load, with a median of {sci(median(valid))}{draft.unit?.trim() && ` ${draft.unit.trim()}`}. {okN < dsAll.samples.length && 'Samples without a valid measurement are left out on the absolute scale.'}</> : draft.method === 'load' ? 'Choose a column that measures microbial load. Age, weight and other traits of the host are unsuitable.' : unread && !draft.spikeField ? 'The amount is not a number. Write it with a point, such as 2.5.' : 'Choose the spike-in taxon and the amount that was added.'}</p>
           <div className="row">
             <button ref={applyButton} className={st.absolute ? 'btn' : 'btn primary'} disabled={okN < 2} onClick={apply}>Use absolute abundances</button>
             {st.absolute ? <button key="back" className="btn" onClick={clear}>Back to relative</button> : example}
           </div>
         </>}
-        {st.absolute && <p className="note info">The load comes from {st.absolute.method === 'load' ? st.absolute.loadField : 'the spike-in'} ({st.absolute.unit}). {st.normalisation === 'absolute' ? 'Composition shows absolute abundances.' : <>To see amounts on Composition too, <button className="link-btn" onClick={() => ctx.goto('composition')}>choose the absolute scale there</button>.</>} The tests on other pages still compare proportions.</p>}
+        {st.absolute && <p className="note info">The load comes from {st.absolute.method === 'load' ? st.absolute.loadField : 'the spike-in'}{st.absolute.unit && ` (${st.absolute.unit})`}. {st.normalisation === 'absolute' ? 'Composition shows absolute abundances.' : <>To see amounts on Composition too, <button className="link-btn" onClick={() => ctx.goto('composition')}>choose the absolute scale there</button>.</>} The tests on other pages still compare proportions.</p>}
         <About>
           <p>The absolute abundance of a taxon is the load of the sample multiplied by its proportion. The load is a number of cells or 16S copies, per gram or mL, or per sample if you also give the mass or volume. It comes from flow cytometry, from qPCR, or from a spike-in of known amount. Spike-in taxa are removed from every page once they are applied. A lower load means fewer microbes overall, which proportions cannot show.</p>
           <p>The option to rarefy first gives every sample the same number of reads per unit of load (quantitative microbiome profiling, Vandeputte et al. 2017).</p>
@@ -119,7 +136,7 @@ function LoadByGroup({ ctx }: { ctx: Ctx }) {
   const ticks = Array.from({ length: Math.ceil(hi + pad) - first + 1 }, (_, k) => steps.map((s) => first + k + Math.log10(s))).flat().filter((t) => t >= lo - pad && t <= hi + pad);
   return (
       <Figure title="Total load per group" name="microbial_load" subtitle={`One dot per sample (${unit || 'load'}, log scale), with the median as a line. ${Number.isFinite(p) ? `${st.groupB} against ${st.groupA}: p = ${fmtP(p)} (Wilcoxon).` : ''}`}
-        onCsv={() => download('microbial_load.tsv', toTsv(['sample', 'group', `load_${unit}`], samples.map((s, j) => [s, groupOf.get(s) ?? '', load[j]])))}>
+        onCsv={() => download('microbial_load.tsv', toTsv(['sample', 'group', unit ? `load_${unit}` : 'load'], samples.map((s, j) => [s, groupOf.get(s) ?? '', load[j]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} className={narrow && W <= PHONE_W ? 'fit-plot' : undefined} width={W} role="img" aria-label="Microbial load by group">
           {ticks.map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{Number.isInteger(t) ? power(t) : sci(10 ** t, 0)}</text></g>)}
           {groups.map((g, k) => {
@@ -144,7 +161,7 @@ function RelVsAbs({ ctx, load: loadFigure }: { ctx: Ctx; load: ReactNode }) {
   const res = useMemo(() => {
     if (idxA.length < 2 || idxB.length < 2) return null;
     const load = proc.samples.map((s) => ds.sampleLoad![s] ?? NaN);
-    const abs = st.normalisation==='absolute' ? proc.norm : absoluteMatrix(proc.rel, proc.counts, load, !!st.absolute?.qmp, proc.isRelative);
+    const abs = st.normalisation==='absolute' ? proc.norm : absoluteMatrix(proc.rel, proc.counts, load, !!st.absolute?.qmp, proc.isRelative, undefined, proc.kept);
     const ok = (j: number) => validLoad(load[j]);
     const A = idxA.filter(ok), B = idxB.filter(ok);
     if (A.length < 2 || B.length < 2) return null;

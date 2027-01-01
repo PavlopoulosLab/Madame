@@ -61,7 +61,7 @@ test('every kind of evidence has its own column, a row opens its numbers, and th
   expect(lines.length).toBe(before.length + 1);
   expect(lines.every((l) => l.length === lines[0].length)).toBe(true);
   expect(lines[0]).toEqual(expect.arrayContaining(['votes_for', 'votes_against', 'age: change', 'study North: log2FC']));
-  expect(lines[0].join()).not.toMatch(/score|confidence|rank/i);
+  expect(lines[0].filter((h) => !h.startsWith('machine learning, ')).join()).not.toMatch(/score|confidence|rank/i); // the ranks of the models stand in columns of their own
 
   // the choices are kept while other pages are open, and so is the result
   await page.goto('/#composition');
@@ -169,4 +169,67 @@ test('a finding leads to its robustness and back, and what can explain the diffe
   await expect(page).toHaveURL(/#robustness/);
   await expect(page.locator('main')).toContainText('Before you interpret the comparison');
   await expect(card(page).locator('[aria-expanded=true]').filter({ hasText: 'Down1' })).toBeVisible();
+});
+
+const change = (page: Page) => page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How does the result change?' }) });
+/** The test cohort, with a genus that is only in a fifth of the samples. */
+function withRare() {
+  const s = cohort();
+  s.dataset.features.push('Rare');
+  s.dataset.counts.push(s.dataset.samples.map((_, j) => (j > 7 && j < 12 ? 900 : 0)));
+  return s;
+}
+
+test('one decision before and after: lines, what cannot be compared, the shared selection and the file', async ({ page }) => {
+  await page.goto('/#home');
+  await openSession(page, withRare());
+  await page.goto('/#robustness');
+  await expect(change(page)).toHaveCount(0);
+  await start(page);
+  const box = change(page), menu = box.getByLabel('What is changed');
+  await expect(box).toContainText('Both sides use 17 samples.');
+  await expect(menu.locator('option').first()).toHaveText(/^Without and with age/);
+  await expect(box.locator('.slope')).not.toHaveCount(0);
+  await expect(box).toContainText('before and after a batch correction');
+
+  // the filter removes a genus: it is named with its reason, and no line is drawn for it
+  await menu.selectOption({ label: 'Filter: in at least 30% of samples' });
+  await expect(box).toContainText('The number of tests that the FDR is corrected for differs: 21 on the left, 20 on the right');
+  await expect(box.locator('.changes-apart')).toContainText('1 removed by the other filter');
+  await expect(box.locator('.changes-apart').getByRole('button', { name: 'Rare' })).toBeVisible();
+  await box.getByLabel('Which features').selectOption('all');
+  await expect(box.locator('.slope')).toHaveCount(20);
+  await expect(box.locator('.slope', { hasText: 'Rare' })).toHaveCount(0);
+
+  // the keyboard moves between the lines and selects one; the table above can show the selected ones alone
+  await box.getByLabel('Find a feature').fill('up1');
+  await expect(box.locator('.slope')).toHaveCount(1);
+  await box.locator('.slope').focus();
+  await page.keyboard.press('Enter');
+  await expect(box.locator('.slope')).toHaveAttribute('aria-pressed', 'true');
+  await box.getByLabel('Find a feature').fill('');
+  const names = card(page).locator('.ev-table tbody tr');
+  expect(await names.count()).toBeGreaterThan(1);
+  await card(page).getByRole('checkbox', { name: 'Selected only (1)' }).check();
+  await expect(names).toHaveCount(1);
+  await expect(names).toContainText('Up1');
+
+  const saved = page.waitForEvent('download');
+  await box.getByRole('button', { name: 'TSV' }).click();
+  const lines = readFileSync(await (await saved).path(), 'utf8').split('\n'), rare = lines.find((l) => l.startsWith('Rare\t'))!.split('\t');
+  expect(rare.slice(5, 9)).toEqual(['NA', 'NA', 'NA', 'NA']);
+  expect(lines.find((l) => l.startsWith('Up1\t'))).toMatch(/yes$/);
+  await box.getByRole('button', { name: 'Clear the selection' }).click();
+  await expect(names).not.toHaveCount(1);
+
+  // effects are offered where they mean the same on both sides
+  await menu.selectOption({ index: 0 });
+  await box.getByLabel('Quantity').selectOption('effect');
+  await expect(box.locator('svg[aria-label^="How does"]')).toContainText('log2 change');
+  for (const theme of ['light', 'dark']) for (const width of [320, 390, 768, 1280, 1920]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.setViewportSize({ width, height: 900 });
+    await expect(box.locator('.slope').first()).toBeVisible();
+    await expectNoSidewaysScroll(page, `the slopegraph at ${width} px, ${theme}`);
+  }
 });

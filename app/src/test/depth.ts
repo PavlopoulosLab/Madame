@@ -1,6 +1,5 @@
 // Read depth of the compared groups. The reference values come from validation/consensus_benchmark/depth_check.R.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { dataChecks, studyDesign } from '../lib/core/checks';
 import { defaultSettings } from '../lib/core/defaults';
 import { resolveDesign } from '../lib/core/design';
@@ -8,9 +7,9 @@ import { diagnostics } from '../lib/core/diagnostics';
 import { groupsOf, processDataset } from '../lib/core/process';
 import type { Dataset, Settings } from '../lib/core/types';
 import { differential, buildContext } from '../../server/analysis';
+import { example } from './examples';
 
 const near = (a: number, b: number, tol: number) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`);
-const example = (id: string): Dataset => JSON.parse(readFileSync(`public/examples/${id}.json`, 'utf8'));
 const look = (ds: Dataset, over: Partial<Settings>) => {
   const st = { ...defaultSettings(ds), ...over }, proc = processDataset(ds, st), g = groupsOf(ds, proc.samples, st.groupField), info = resolveDesign(ds, proc, st);
   const c = { dsAll: ds, ds, proc, st, idxA: g.get(st.groupA) ?? [], idxB: g.get(st.groupB) ?? [], design: info?.ok ? info : null };

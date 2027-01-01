@@ -1,0 +1,433 @@
+model	scheme	what	metric	value	lo	hi
+lasso	kfold	Metadata only	auroc	0.5102	0.4651	0.5613
+lasso	kfold	Metadata only	ap	0.5417	0.5127	0.5871
+lasso	kfold	Metadata only	sensitivity	0.7293	0.6761	0.7837
+lasso	kfold	Metadata only	specificity	0.2542	0.2135	0.2994
+lasso	kfold	Metadata only	accuracy	0.4964	0.4637	0.5302
+lasso	kfold	Metadata only	balanced	0.4918	0.4591	0.5263
+lasso	kfold	Metadata only	precision	0.5041	0.4816	0.5277
+lasso	kfold	Metadata only	f1	0.5959	0.5649	0.628
+lasso	kfold	Metadata only	mcc	-0.0186	-0.0917	0.0593
+lasso	kfold	Metadata only	brier	0.2517	0.2485	0.2545
+lasso	kfold	Metadata only	calibration intercept	0.0084	-0.0043	0.021
+lasso	kfold	Metadata only	calibration slope	0.0391	-0.9499	1.1573
+lasso	kfold	Microbiome only	auroc	0.8135	0.775	0.8515
+lasso	kfold	Microbiome only	ap	0.8435	0.8121	0.8759
+lasso	kfold	Microbiome only	sensitivity	0.6946	0.6402	0.7511
+lasso	kfold	Microbiome only	specificity	0.8023	0.7548	0.8463
+lasso	kfold	Microbiome only	accuracy	0.7474	0.7113	0.7823
+lasso	kfold	Microbiome only	balanced	0.7484	0.7123	0.7833
+lasso	kfold	Microbiome only	precision	0.786	0.7464	0.8276
+lasso	kfold	Microbiome only	f1	0.7368	0.6952	0.7752
+lasso	kfold	Microbiome only	mcc	0.4999	0.4292	0.5698
+lasso	kfold	Microbiome only	brier	0.1768	0.1613	0.192
+lasso	kfold	Microbiome only	calibration intercept	0.0293	-0.0813	0.1296
+lasso	kfold	Microbiome only	calibration slope	1.1577	0.9245	1.5059
+lasso	kfold	Microbiome and metadata	auroc	0.8065	0.7685	0.8426
+lasso	kfold	Microbiome and metadata	ap	0.8332	0.7993	0.8666
+lasso	kfold	Microbiome and metadata	sensitivity	0.6967	0.6467	0.7543
+lasso	kfold	Microbiome and metadata	specificity	0.7944	0.748	0.8384
+lasso	kfold	Microbiome and metadata	accuracy	0.7446	0.708	0.779
+lasso	kfold	Microbiome and metadata	balanced	0.7455	0.7095	0.7797
+lasso	kfold	Microbiome and metadata	precision	0.7788	0.7395	0.8211
+lasso	kfold	Microbiome and metadata	f1	0.7354	0.6946	0.7747
+lasso	kfold	Microbiome and metadata	mcc	0.493	0.4216	0.5618
+lasso	kfold	Microbiome and metadata	brier	0.1809	0.165	0.1966
+lasso	kfold	Microbiome and metadata	calibration intercept	0.0229	-0.094	0.1246
+lasso	kfold	Microbiome and metadata	calibration slope	1.0552	0.8545	1.347
+lasso	kfold	both minus metadata	auroc	0.2964	0.2359	0.3572
+lasso	kfold	both minus metadata	ap	0.2915	0.2366	0.3355
+lasso	kfold	both minus metadata	sensitivity	-0.0326	-0.1033	0.0402
+lasso	kfold	both minus metadata	specificity	0.5401	0.4768	0.6068
+lasso	kfold	both minus metadata	accuracy	0.2482	0.1989	0.2975
+lasso	kfold	both minus metadata	balanced	0.2538	0.2044	0.3034
+lasso	kfold	both minus metadata	precision	0.2747	0.2292	0.3249
+lasso	kfold	both minus metadata	f1	0.1395	0.0886	0.1901
+lasso	kfold	both minus metadata	mcc	0.5115	0.4059	0.618
+lasso	kfold	both minus metadata	brier	-0.0708	-0.0876	-0.0546
+lasso	kfold	both minus microbiome	auroc	-0.007	-0.0148	0.0009
+lasso	kfold	both minus microbiome	ap	-0.0102	-0.0168	-0.0034
+lasso	kfold	both minus microbiome	sensitivity	0.0022	-0.012	0.0163
+lasso	kfold	both minus microbiome	specificity	-0.0079	-0.0237	0.0079
+lasso	kfold	both minus microbiome	accuracy	-0.0028	-0.0127	0.0072
+lasso	kfold	both minus microbiome	balanced	-0.0029	-0.0129	0.0073
+lasso	kfold	both minus microbiome	precision	-0.0072	-0.0217	0.0067
+lasso	kfold	both minus microbiome	f1	-0.0014	-0.0123	0.0094
+lasso	kfold	both minus microbiome	mcc	-0.0069	-0.0276	0.0142
+lasso	kfold	both minus microbiome	brier	0.0041	0.0009	0.0074
+lasso	kfold	microbiome minus metadata	auroc	0.3034	0.2407	0.3631
+lasso	kfold	microbiome minus metadata	ap	0.3017	0.2454	0.3475
+lasso	kfold	microbiome minus metadata	sensitivity	-0.0348	-0.112	0.0424
+lasso	kfold	microbiome minus metadata	specificity	0.548	0.4802	0.6147
+lasso	kfold	microbiome minus metadata	accuracy	0.251	0.1989	0.3019
+lasso	kfold	microbiome minus metadata	balanced	0.2566	0.2045	0.3079
+lasso	kfold	microbiome minus metadata	precision	0.2819	0.2346	0.3345
+lasso	kfold	microbiome minus metadata	f1	0.1409	0.0872	0.1934
+lasso	kfold	microbiome minus metadata	mcc	0.5184	0.4057	0.6267
+lasso	kfold	microbiome minus metadata	brier	-0.0749	-0.0906	-0.0594
+lasso	kfold	both minus metadata	calibration intercept	0.0145	-0.1054	0.1146
+lasso	kfold	both minus metadata	calibration slope	1.0161	-0.0608	2.0332
+lasso	kfold	both minus microbiome	calibration intercept	-0.0064	-0.0287	0.0139
+lasso	kfold	both minus microbiome	calibration slope	-0.1025	-0.2088	-0.0174
+lasso	kfold	microbiome minus metadata	calibration intercept	0.0209	-0.0909	0.1191
+lasso	kfold	microbiome minus metadata	calibration slope	1.1186	0.0576	2.1559
+lasso	study	Metadata only	auroc	0.4163	0.3603	0.4721
+lasso	study	Metadata only	ap	0.5106	0.4727	0.5596
+lasso	study	Metadata only	sensitivity	0.4185	0.3478	0.4891
+lasso	study	Metadata only	specificity	0.4463	0.3729	0.5254
+lasso	study	Metadata only	accuracy	0.4321	0.3823	0.482
+lasso	study	Metadata only	balanced	0.4324	0.3827	0.4821
+lasso	study	Metadata only	precision	0.44	0.3846	0.4916
+lasso	study	Metadata only	f1	0.429	0.3678	0.4875
+lasso	study	Metadata only	mcc	-0.1352	-0.2348	-0.0358
+lasso	study	Metadata only	brier	0.258	0.2538	0.2624
+lasso	study	Metadata only	calibration intercept	0.0343	0.0161	0.0523
+lasso	study	Metadata only	calibration slope	-1.6337	-2.7541	-0.5199
+lasso	study	Microbiome only	auroc	0.7406	0.6903	0.7903
+lasso	study	Microbiome only	ap	0.7828	0.7408	0.827
+lasso	study	Microbiome only	sensitivity	0.6685	0.6033	0.7391
+lasso	study	Microbiome only	specificity	0.7006	0.6271	0.7684
+lasso	study	Microbiome only	accuracy	0.6842	0.6343	0.7341
+lasso	study	Microbiome only	balanced	0.6845	0.6353	0.734
+lasso	study	Microbiome only	precision	0.6989	0.6474	0.7516
+lasso	study	Microbiome only	f1	0.6833	0.6301	0.7354
+lasso	study	Microbiome only	mcc	0.3691	0.2717	0.4679
+lasso	study	Microbiome only	brier	0.2141	0.1888	0.2389
+lasso	study	Microbiome only	calibration intercept	-0.0085	-0.183	0.1631
+lasso	study	Microbiome only	calibration slope	0.5044	0.3934	0.6705
+lasso	study	Microbiome and metadata	auroc	0.7367	0.6835	0.7885
+lasso	study	Microbiome and metadata	ap	0.7782	0.7333	0.8249
+lasso	study	Microbiome and metadata	sensitivity	0.6793	0.6141	0.75
+lasso	study	Microbiome and metadata	specificity	0.6893	0.6215	0.7571
+lasso	study	Microbiome and metadata	accuracy	0.6842	0.6343	0.7313
+lasso	study	Microbiome and metadata	balanced	0.6843	0.6335	0.7317
+lasso	study	Microbiome and metadata	precision	0.6944	0.6441	0.7486
+lasso	study	Microbiome and metadata	f1	0.6868	0.6353	0.7355
+lasso	study	Microbiome and metadata	mcc	0.3685	0.2681	0.4635
+lasso	study	Microbiome and metadata	brier	0.2208	0.1948	0.2471
+lasso	study	Microbiome and metadata	calibration intercept	0.004	-0.1859	0.1805
+lasso	study	Microbiome and metadata	calibration slope	0.3769	0.2817	0.5272
+lasso	study	both minus metadata	auroc	0.3204	0.2454	0.3945
+lasso	study	both minus metadata	ap	0.2677	0.1999	0.3304
+lasso	study	both minus metadata	sensitivity	0.2609	0.1739	0.3587
+lasso	study	both minus metadata	specificity	0.2429	0.1412	0.3446
+lasso	study	both minus metadata	accuracy	0.2521	0.1883	0.3186
+lasso	study	both minus metadata	balanced	0.2519	0.1869	0.3191
+lasso	study	both minus metadata	precision	0.2544	0.1828	0.3315
+lasso	study	both minus metadata	f1	0.2578	0.1887	0.3344
+lasso	study	both minus metadata	mcc	0.5038	0.3744	0.6382
+lasso	study	both minus metadata	brier	-0.0372	-0.0628	-0.0104
+lasso	study	both minus microbiome	auroc	-0.0039	-0.0242	0.0163
+lasso	study	both minus microbiome	ap	-0.0046	-0.0264	0.0192
+lasso	study	both minus microbiome	sensitivity	0.0109	-0.0219	0.0489
+lasso	study	both minus microbiome	specificity	-0.0113	-0.0452	0.0226
+lasso	study	both minus microbiome	accuracy	0.0	-0.0249	0.025
+lasso	study	both minus microbiome	balanced	-0.0002	-0.0253	0.025
+lasso	study	both minus microbiome	precision	-0.0044	-0.0308	0.021
+lasso	study	both minus microbiome	f1	0.0035	-0.0238	0.0309
+lasso	study	both minus microbiome	mcc	-0.0005	-0.0507	0.0504
+lasso	study	both minus microbiome	brier	0.0067	-0.0043	0.0178
+lasso	study	microbiome minus metadata	auroc	0.3243	0.2488	0.399
+lasso	study	microbiome minus metadata	ap	0.2723	0.2033	0.3364
+lasso	study	microbiome minus metadata	sensitivity	0.25	0.1576	0.3478
+lasso	study	microbiome minus metadata	specificity	0.2542	0.1525	0.3559
+lasso	study	microbiome minus metadata	accuracy	0.2521	0.1856	0.3213
+lasso	study	microbiome minus metadata	balanced	0.2521	0.1846	0.3217
+lasso	study	microbiome minus metadata	precision	0.2589	0.1882	0.337
+lasso	study	microbiome minus metadata	f1	0.2544	0.182	0.3324
+lasso	study	microbiome minus metadata	mcc	0.5043	0.3696	0.6444
+lasso	study	microbiome minus metadata	brier	-0.0439	-0.069	-0.0198
+lasso	study	both minus metadata	calibration intercept	-0.0303	-0.2206	0.1455
+lasso	study	both minus metadata	calibration slope	2.0106	0.8947	3.1608
+lasso	study	both minus microbiome	calibration intercept	0.0125	-0.0499	0.0782
+lasso	study	both minus microbiome	calibration slope	-0.1275	-0.1956	-0.0629
+lasso	study	microbiome minus metadata	calibration intercept	-0.0428	-0.2211	0.127
+lasso	study	microbiome minus metadata	calibration slope	2.138	1.0105	3.3003
+ridge	kfold	Metadata only	auroc	0.5309	0.4771	0.5853
+ridge	kfold	Metadata only	ap	0.5664	0.5278	0.6224
+ridge	kfold	Metadata only	sensitivity	0.6598	0.6022	0.7152
+ridge	kfold	Metadata only	specificity	0.3695	0.313	0.4317
+ridge	kfold	Metadata only	accuracy	0.5175	0.4776	0.5563
+ridge	kfold	Metadata only	balanced	0.5146	0.4751	0.5538
+ridge	kfold	Metadata only	precision	0.5208	0.4897	0.5519
+ridge	kfold	Metadata only	f1	0.5817	0.5424	0.62
+ridge	kfold	Metadata only	mcc	0.031	-0.0509	0.1136
+ridge	kfold	Metadata only	brier	0.2507	0.2463	0.2549
+ridge	kfold	Metadata only	calibration intercept	0.0073	-0.0112	0.0249
+ridge	kfold	Metadata only	calibration slope	0.3436	-0.5886	1.3506
+ridge	kfold	Microbiome only	auroc	0.817	0.7731	0.8601
+ridge	kfold	Microbiome only	ap	0.8395	0.8006	0.8775
+ridge	kfold	Microbiome only	sensitivity	0.7489	0.6924	0.8076
+ridge	kfold	Microbiome only	specificity	0.7209	0.6587	0.7808
+ridge	kfold	Microbiome only	accuracy	0.7352	0.6958	0.7778
+ridge	kfold	Microbiome only	balanced	0.7349	0.6953	0.7772
+ridge	kfold	Microbiome only	precision	0.7362	0.6936	0.7832
+ridge	kfold	Microbiome only	f1	0.7424	0.7004	0.7849
+ridge	kfold	Microbiome only	mcc	0.4701	0.3918	0.5556
+ridge	kfold	Microbiome only	brier	0.1825	0.1674	0.1975
+ridge	kfold	Microbiome only	calibration intercept	-0.0002	-0.0822	0.0828
+ridge	kfold	Microbiome only	calibration slope	1.6549	1.2896	2.1567
+ridge	kfold	Microbiome and metadata	auroc	0.8204	0.7753	0.8632
+ridge	kfold	Microbiome and metadata	ap	0.8423	0.8036	0.8802
+ridge	kfold	Microbiome and metadata	sensitivity	0.7457	0.688	0.8033
+ridge	kfold	Microbiome and metadata	specificity	0.7266	0.6655	0.7842
+ridge	kfold	Microbiome and metadata	accuracy	0.7363	0.6975	0.7789
+ridge	kfold	Microbiome and metadata	balanced	0.7361	0.6973	0.7786
+ridge	kfold	Microbiome and metadata	precision	0.7393	0.6974	0.7854
+ridge	kfold	Microbiome and metadata	f1	0.7424	0.7	0.7851
+ridge	kfold	Microbiome and metadata	mcc	0.4724	0.3948	0.5579
+ridge	kfold	Microbiome and metadata	brier	0.1808	0.1661	0.1958
+ridge	kfold	Microbiome and metadata	calibration intercept	-0.0018	-0.0859	0.081
+ridge	kfold	Microbiome and metadata	calibration slope	1.6626	1.2884	2.1787
+ridge	kfold	both minus metadata	auroc	0.2895	0.2203	0.3569
+ridge	kfold	both minus metadata	ap	0.2759	0.2144	0.3281
+ridge	kfold	both minus metadata	sensitivity	0.0859	0.0098	0.1598
+ridge	kfold	both minus metadata	specificity	0.3571	0.2814	0.4328
+ridge	kfold	both minus metadata	accuracy	0.2188	0.1623	0.2748
+ridge	kfold	both minus metadata	balanced	0.2215	0.1646	0.2773
+ridge	kfold	both minus metadata	precision	0.2185	0.1663	0.2716
+ridge	kfold	both minus metadata	f1	0.1607	0.1083	0.2153
+ridge	kfold	both minus metadata	mcc	0.4414	0.327	0.5562
+ridge	kfold	both minus metadata	brier	-0.0699	-0.0858	-0.0541
+ridge	kfold	both minus microbiome	auroc	0.0033	-0.0018	0.0085
+ridge	kfold	both minus microbiome	ap	0.0028	-0.0023	0.0083
+ridge	kfold	both minus microbiome	sensitivity	-0.0033	-0.0141	0.0087
+ridge	kfold	both minus microbiome	specificity	0.0056	-0.0113	0.0215
+ridge	kfold	both minus microbiome	accuracy	0.0011	-0.0094	0.0111
+ridge	kfold	both minus microbiome	balanced	0.0012	-0.0093	0.0112
+ridge	kfold	both minus microbiome	precision	0.0031	-0.0094	0.0144
+ridge	kfold	both minus microbiome	f1	-0.0	-0.0093	0.0088
+ridge	kfold	both minus microbiome	mcc	0.0023	-0.0186	0.0222
+ridge	kfold	both minus microbiome	brier	-0.0017	-0.0032	-0.0
+ridge	kfold	microbiome minus metadata	auroc	0.2862	0.2156	0.3558
+ridge	kfold	microbiome minus metadata	ap	0.2731	0.2092	0.3273
+ridge	kfold	microbiome minus metadata	sensitivity	0.0891	0.0076	0.1653
+ridge	kfold	microbiome minus metadata	specificity	0.3514	0.2712	0.4317
+ridge	kfold	microbiome minus metadata	accuracy	0.2177	0.1601	0.2759
+ridge	kfold	microbiome minus metadata	balanced	0.2203	0.1626	0.2781
+ridge	kfold	microbiome minus metadata	precision	0.2154	0.1628	0.2721
+ridge	kfold	microbiome minus metadata	f1	0.1607	0.106	0.2164
+ridge	kfold	microbiome minus metadata	mcc	0.4391	0.3215	0.5596
+ridge	kfold	microbiome minus metadata	brier	-0.0682	-0.0842	-0.0526
+ridge	kfold	both minus metadata	calibration intercept	-0.0091	-0.0928	0.0703
+ridge	kfold	both minus metadata	calibration slope	1.319	0.2976	2.3991
+ridge	kfold	both minus microbiome	calibration intercept	-0.0016	-0.0113	0.0076
+ridge	kfold	both minus microbiome	calibration slope	0.0077	-0.0504	0.0682
+ridge	kfold	microbiome minus metadata	calibration intercept	-0.0075	-0.0926	0.0743
+ridge	kfold	microbiome minus metadata	calibration slope	1.3112	0.266	2.4356
+ridge	study	Metadata only	auroc	0.4176	0.3597	0.4697
+ridge	study	Metadata only	ap	0.4735	0.4362	0.5244
+ridge	study	Metadata only	sensitivity	0.5	0.4239	0.5707
+ridge	study	Metadata only	specificity	0.3898	0.322	0.4633
+ridge	study	Metadata only	accuracy	0.446	0.3906	0.4931
+ridge	study	Metadata only	balanced	0.4449	0.3901	0.4922
+ridge	study	Metadata only	precision	0.46	0.4103	0.5025
+ridge	study	Metadata only	f1	0.4792	0.4213	0.5285
+ridge	study	Metadata only	mcc	-0.1108	-0.2199	-0.0157
+ridge	study	Metadata only	brier	0.2648	0.2581	0.272
+ridge	study	Metadata only	calibration intercept	-0.0124	-0.0423	0.0172
+ridge	study	Metadata only	calibration slope	-1.0099	-1.77	-0.3216
+ridge	study	Microbiome only	auroc	0.7368	0.6855	0.789
+ridge	study	Microbiome only	ap	0.7049	0.6501	0.7635
+ridge	study	Microbiome only	sensitivity	0.7065	0.6413	0.7663
+ridge	study	Microbiome only	specificity	0.7006	0.6326	0.774
+ridge	study	Microbiome only	accuracy	0.7036	0.6592	0.7507
+ridge	study	Microbiome only	balanced	0.7035	0.6584	0.7505
+ridge	study	Microbiome only	precision	0.7104	0.6632	0.7651
+ridge	study	Microbiome only	f1	0.7084	0.6614	0.754
+ridge	study	Microbiome only	mcc	0.407	0.3179	0.5012
+ridge	study	Microbiome only	brier	0.2205	0.2068	0.2344
+ridge	study	Microbiome only	calibration intercept	-0.1117	-0.1857	-0.0426
+ridge	study	Microbiome only	calibration slope	0.9881	0.6439	1.5347
+ridge	study	Microbiome and metadata	auroc	0.7267	0.6705	0.7771
+ridge	study	Microbiome and metadata	ap	0.7095	0.6519	0.7666
+ridge	study	Microbiome and metadata	sensitivity	0.7337	0.6685	0.7935
+ridge	study	Microbiome and metadata	specificity	0.6384	0.565	0.7175
+ridge	study	Microbiome and metadata	accuracy	0.687	0.6399	0.7313
+ridge	study	Microbiome and metadata	balanced	0.6861	0.6394	0.7305
+ridge	study	Microbiome and metadata	precision	0.6784	0.6339	0.7258
+ridge	study	Microbiome and metadata	f1	0.705	0.6565	0.7494
+ridge	study	Microbiome and metadata	mcc	0.374	0.2815	0.4644
+ridge	study	Microbiome and metadata	brier	0.221	0.2095	0.2331
+ridge	study	Microbiome and metadata	calibration intercept	-0.1224	-0.1808	-0.0647
+ridge	study	Microbiome and metadata	calibration slope	1.4205	0.9793	2.0152
+ridge	study	both minus metadata	auroc	0.3092	0.2399	0.3853
+ridge	study	both minus metadata	ap	0.236	0.1596	0.3117
+ridge	study	both minus metadata	sensitivity	0.2337	0.1467	0.3207
+ridge	study	both minus metadata	specificity	0.2486	0.1581	0.339
+ridge	study	both minus metadata	accuracy	0.241	0.1772	0.3047
+ridge	study	both minus metadata	balanced	0.2411	0.1767	0.3047
+ridge	study	both minus metadata	precision	0.2184	0.1594	0.2835
+ridge	study	both minus metadata	f1	0.2258	0.1601	0.2936
+ridge	study	both minus metadata	mcc	0.4848	0.3557	0.6128
+ridge	study	both minus metadata	brier	-0.0438	-0.058	-0.0297
+ridge	study	both minus microbiome	auroc	-0.0101	-0.0306	0.0088
+ridge	study	both minus microbiome	ap	0.0046	-0.0136	0.0229
+ridge	study	both minus microbiome	sensitivity	0.0272	-0.0054	0.0652
+ridge	study	both minus microbiome	specificity	-0.0621	-0.1018	-0.0282
+ridge	study	both minus microbiome	accuracy	-0.0166	-0.0443	0.0083
+ridge	study	both minus microbiome	balanced	-0.0175	-0.0453	0.0076
+ridge	study	both minus microbiome	precision	-0.032	-0.0608	-0.0065
+ridge	study	both minus microbiome	f1	-0.0035	-0.0283	0.0224
+ridge	study	both minus microbiome	mcc	-0.033	-0.0875	0.0189
+ridge	study	both minus microbiome	brier	0.0005	-0.0041	0.0052
+ridge	study	microbiome minus metadata	auroc	0.3192	0.2442	0.4003
+ridge	study	microbiome minus metadata	ap	0.2314	0.1511	0.3087
+ridge	study	microbiome minus metadata	sensitivity	0.2065	0.1087	0.2936
+ridge	study	microbiome minus metadata	specificity	0.3107	0.2147	0.4124
+ridge	study	microbiome minus metadata	accuracy	0.2576	0.1938	0.3269
+ridge	study	microbiome minus metadata	balanced	0.2586	0.1938	0.3273
+ridge	study	microbiome minus metadata	precision	0.2504	0.1899	0.3209
+ridge	study	microbiome minus metadata	f1	0.2293	0.1609	0.3
+ridge	study	microbiome minus metadata	mcc	0.5178	0.3882	0.6562
+ridge	study	microbiome minus metadata	brier	-0.0443	-0.0611	-0.0275
+ridge	study	both minus metadata	calibration intercept	-0.11	-0.171	-0.0515
+ridge	study	both minus metadata	calibration slope	2.4304	1.6426	3.4347
+ridge	study	both minus microbiome	calibration intercept	-0.0107	-0.0357	0.0147
+ridge	study	both minus microbiome	calibration slope	0.4324	0.2434	0.6317
+ridge	study	microbiome minus metadata	calibration intercept	-0.0993	-0.1761	-0.026
+ridge	study	microbiome minus metadata	calibration slope	1.998	1.2452	2.9566
+forest	kfold	Metadata only	auroc	0.6052	0.5523	0.6579
+forest	kfold	Metadata only	ap	0.607	0.5623	0.6655
+forest	kfold	Metadata only	sensitivity	0.6359	0.5772	0.6989
+forest	kfold	Metadata only	specificity	0.522	0.4554	0.5819
+forest	kfold	Metadata only	accuracy	0.5801	0.5363	0.6261
+forest	kfold	Metadata only	balanced	0.579	0.5354	0.6253
+forest	kfold	Metadata only	precision	0.5802	0.5414	0.6206
+forest	kfold	Metadata only	f1	0.6067	0.5634	0.6533
+forest	kfold	Metadata only	mcc	0.1591	0.0713	0.2521
+forest	kfold	Metadata only	brier	0.2424	0.2357	0.2493
+forest	kfold	Metadata only	calibration intercept	-0.0041	-0.0346	0.0229
+forest	kfold	Metadata only	calibration slope	1.2004	0.5614	1.9114
+forest	kfold	Microbiome only	auroc	0.8342	0.7926	0.8742
+forest	kfold	Microbiome only	ap	0.8657	0.8326	0.8981
+forest	kfold	Microbiome only	sensitivity	0.737	0.6771	0.7946
+forest	kfold	Microbiome only	specificity	0.7458	0.6859	0.7989
+forest	kfold	Microbiome only	accuracy	0.7413	0.697	0.7828
+forest	kfold	Microbiome only	balanced	0.7414	0.6972	0.783
+forest	kfold	Microbiome only	precision	0.7511	0.7054	0.7963
+forest	kfold	Microbiome only	f1	0.7439	0.6988	0.7847
+forest	kfold	Microbiome only	mcc	0.4827	0.3953	0.5662
+forest	kfold	Microbiome only	brier	0.1653	0.1461	0.1846
+forest	kfold	Microbiome only	calibration intercept	0.0213	-0.1207	0.1573
+forest	kfold	Microbiome only	calibration slope	1.0694	0.883	1.3145
+forest	kfold	Microbiome and metadata	auroc	0.8342	0.7937	0.8739
+forest	kfold	Microbiome and metadata	ap	0.8641	0.832	0.8965
+forest	kfold	Microbiome and metadata	sensitivity	0.7228	0.662	0.7815
+forest	kfold	Microbiome and metadata	specificity	0.7435	0.6892	0.7966
+forest	kfold	Microbiome and metadata	accuracy	0.733	0.6914	0.7729
+forest	kfold	Microbiome and metadata	balanced	0.7332	0.692	0.7728
+forest	kfold	Microbiome and metadata	precision	0.7456	0.7019	0.7907
+forest	kfold	Microbiome and metadata	f1	0.734	0.6885	0.7757
+forest	kfold	Microbiome and metadata	mcc	0.4664	0.3845	0.5459
+forest	kfold	Microbiome and metadata	brier	0.1648	0.1455	0.1842
+forest	kfold	Microbiome and metadata	calibration intercept	0.0214	-0.1206	0.1583
+forest	kfold	Microbiome and metadata	calibration slope	1.0672	0.8854	1.3116
+forest	kfold	both minus metadata	auroc	0.229	0.1696	0.2896
+forest	kfold	both minus metadata	ap	0.2571	0.1961	0.3091
+forest	kfold	both minus metadata	sensitivity	0.087	0.0043	0.1631
+forest	kfold	both minus metadata	specificity	0.2215	0.1457	0.2994
+forest	kfold	both minus metadata	accuracy	0.1529	0.1003	0.2072
+forest	kfold	both minus metadata	balanced	0.1542	0.1013	0.2089
+forest	kfold	both minus metadata	precision	0.1654	0.1153	0.2201
+forest	kfold	both minus metadata	f1	0.1273	0.0686	0.1827
+forest	kfold	both minus metadata	mcc	0.3073	0.2014	0.4171
+forest	kfold	both minus metadata	brier	-0.0776	-0.0976	-0.0582
+forest	kfold	both minus microbiome	auroc	0.0001	-0.0052	0.0056
+forest	kfold	both minus microbiome	ap	-0.0016	-0.0057	0.0024
+forest	kfold	both minus microbiome	sensitivity	-0.0141	-0.0304	0.0011
+forest	kfold	both minus microbiome	specificity	-0.0023	-0.0215	0.0169
+forest	kfold	both minus microbiome	accuracy	-0.0083	-0.0199	0.0044
+forest	kfold	both minus microbiome	balanced	-0.0082	-0.0198	0.0047
+forest	kfold	both minus microbiome	precision	-0.0054	-0.0196	0.0093
+forest	kfold	both minus microbiome	f1	-0.0099	-0.0217	0.0023
+forest	kfold	both minus microbiome	mcc	-0.0164	-0.0393	0.0092
+forest	kfold	both minus microbiome	brier	-0.0005	-0.0032	0.0019
+forest	kfold	microbiome minus metadata	auroc	0.229	0.1667	0.2907
+forest	kfold	microbiome minus metadata	ap	0.2587	0.1965	0.3105
+forest	kfold	microbiome minus metadata	sensitivity	0.1011	0.0174	0.1794
+forest	kfold	microbiome minus metadata	specificity	0.2237	0.1446	0.3073
+forest	kfold	microbiome minus metadata	accuracy	0.1612	0.1069	0.2161
+forest	kfold	microbiome minus metadata	balanced	0.1624	0.1082	0.217
+forest	kfold	microbiome minus metadata	precision	0.1708	0.1201	0.2254
+forest	kfold	microbiome minus metadata	f1	0.1372	0.078	0.1922
+forest	kfold	microbiome minus metadata	mcc	0.3236	0.2155	0.4333
+forest	kfold	microbiome minus metadata	brier	-0.0771	-0.0976	-0.0566
+forest	kfold	both minus metadata	calibration intercept	0.0255	-0.1173	0.1563
+forest	kfold	both minus metadata	calibration slope	-0.1332	-0.8439	0.5251
+forest	kfold	both minus microbiome	calibration intercept	0.0001	-0.0151	0.0151
+forest	kfold	both minus microbiome	calibration slope	-0.0022	-0.0353	0.032
+forest	kfold	microbiome minus metadata	calibration intercept	0.0254	-0.1179	0.1562
+forest	kfold	microbiome minus metadata	calibration slope	-0.131	-0.8514	0.5317
+forest	study	Metadata only	auroc	0.5351	0.4769	0.5935
+forest	study	Metadata only	ap	0.5761	0.5261	0.6327
+forest	study	Metadata only	sensitivity	0.6685	0.5978	0.7391
+forest	study	Metadata only	specificity	0.339	0.2655	0.4068
+forest	study	Metadata only	accuracy	0.5069	0.4543	0.5568
+forest	study	Metadata only	balanced	0.5037	0.4518	0.5533
+forest	study	Metadata only	precision	0.5125	0.4743	0.5496
+forest	study	Metadata only	f1	0.5802	0.5321	0.6253
+forest	study	Metadata only	mcc	0.0079	-0.0998	0.1131
+forest	study	Metadata only	brier	0.2542	0.2455	0.2629
+forest	study	Metadata only	calibration intercept	-0.0598	-0.0983	-0.024
+forest	study	Metadata only	calibration slope	0.2117	-0.3618	0.8264
+forest	study	Microbiome only	auroc	0.7719	0.7236	0.8172
+forest	study	Microbiome only	ap	0.7884	0.7372	0.8395
+forest	study	Microbiome only	sensitivity	0.7391	0.6739	0.8043
+forest	study	Microbiome only	specificity	0.6441	0.5706	0.712
+forest	study	Microbiome only	accuracy	0.6925	0.6454	0.7397
+forest	study	Microbiome only	balanced	0.6916	0.6445	0.7391
+forest	study	Microbiome only	precision	0.6834	0.639	0.732
+forest	study	Microbiome only	f1	0.7102	0.6614	0.7557
+forest	study	Microbiome only	mcc	0.3852	0.2904	0.4815
+forest	study	Microbiome only	brier	0.2003	0.1781	0.2232
+forest	study	Microbiome only	calibration intercept	-0.226	-0.3853	-0.0749
+forest	study	Microbiome only	calibration slope	0.799	0.6334	0.9876
+forest	study	Microbiome and metadata	auroc	0.7815	0.7332	0.8287
+forest	study	Microbiome and metadata	ap	0.796	0.7482	0.8465
+forest	study	Microbiome and metadata	sensitivity	0.7391	0.6685	0.8043
+forest	study	Microbiome and metadata	specificity	0.6497	0.5763	0.7232
+forest	study	Microbiome and metadata	accuracy	0.6953	0.651	0.7425
+forest	study	Microbiome and metadata	balanced	0.6944	0.6497	0.742
+forest	study	Microbiome and metadata	precision	0.6869	0.6402	0.7366
+forest	study	Microbiome and metadata	f1	0.712	0.6666	0.7585
+forest	study	Microbiome and metadata	mcc	0.3906	0.3014	0.4887
+forest	study	Microbiome and metadata	brier	0.1942	0.1729	0.216
+forest	study	Microbiome and metadata	calibration intercept	-0.2054	-0.3457	-0.0702
+forest	study	Microbiome and metadata	calibration slope	0.9011	0.7201	1.1118
+forest	study	both minus metadata	auroc	0.2464	0.1751	0.321
+forest	study	both minus metadata	ap	0.2199	0.1489	0.2827
+forest	study	both minus metadata	sensitivity	0.0707	-0.0217	0.1685
+forest	study	both minus metadata	specificity	0.3107	0.209	0.4237
+forest	study	both minus metadata	accuracy	0.1884	0.1246	0.2632
+forest	study	both minus metadata	balanced	0.1907	0.1249	0.266
+forest	study	both minus metadata	precision	0.1744	0.1178	0.2447
+forest	study	both minus metadata	f1	0.1319	0.0708	0.2013
+forest	study	both minus metadata	mcc	0.3827	0.2497	0.5386
+forest	study	both minus metadata	brier	-0.06	-0.0826	-0.0368
+forest	study	both minus microbiome	auroc	0.0096	-0.0024	0.0208
+forest	study	both minus microbiome	ap	0.0076	-0.0045	0.02
+forest	study	both minus microbiome	sensitivity	0.0	-0.0326	0.0326
+forest	study	both minus microbiome	specificity	0.0056	-0.0282	0.0395
+forest	study	both minus microbiome	accuracy	0.0028	-0.0194	0.0249
+forest	study	both minus microbiome	balanced	0.0028	-0.0193	0.025
+forest	study	both minus microbiome	precision	0.0035	-0.0181	0.0256
+forest	study	both minus microbiome	f1	0.0019	-0.0196	0.0241
+forest	study	both minus microbiome	mcc	0.0055	-0.0392	0.0499
+forest	study	both minus microbiome	brier	-0.0061	-0.0118	-0.0004
+forest	study	microbiome minus metadata	auroc	0.2368	0.1661	0.3137
+forest	study	microbiome minus metadata	ap	0.2124	0.1395	0.2748
+forest	study	microbiome minus metadata	sensitivity	0.0707	-0.0272	0.163
+forest	study	microbiome minus metadata	specificity	0.3051	0.2034	0.4124
+forest	study	microbiome minus metadata	accuracy	0.1856	0.1163	0.2577
+forest	study	microbiome minus metadata	balanced	0.1879	0.1191	0.2606
+forest	study	microbiome minus metadata	precision	0.1709	0.1126	0.2364
+forest	study	microbiome minus metadata	f1	0.13	0.0684	0.1961
+forest	study	microbiome minus metadata	mcc	0.3773	0.2373	0.5272
+forest	study	microbiome minus metadata	brier	-0.0539	-0.0775	-0.0302
+forest	study	both minus metadata	calibration intercept	-0.1455	-0.2869	-0.0087
+forest	study	both minus metadata	calibration slope	0.6894	0.0462	1.3144
+forest	study	both minus microbiome	calibration intercept	0.0207	-0.0117	0.052
+forest	study	both minus microbiome	calibration slope	0.1021	0.0486	0.1609
+forest	study	microbiome minus metadata	calibration intercept	-0.1662	-0.321	-0.014
+forest	study	microbiome minus metadata	calibration slope	0.5873	-0.0343	1.2072

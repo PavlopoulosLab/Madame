@@ -1,12 +1,13 @@
 // NMDS stress of MADAME (the app code) on the Bray-Curtis distances of four published example datasets.
 // Writes the distance matrices for nmds/reference.R, which runs vegan's metaMDS on the same matrices.
 // Usage (in validation/): ../app/node_modules/.bin/esbuild nmds/compare.ts --bundle --platform=node --format=esm --outfile=build/nmds.mjs && node build/nmds.mjs && Rscript nmds/reference.R
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { nmds } from '../../app/src/lib/stats/nmds';
+import { example } from '../../app/src/test/examples';
 
 const out = ['dataset\tsamples\tmadame_stress'];
 for (const name of ['dietswap', 'crc_zeller', 'globalpatterns', 'twins']) {
-  const j = JSON.parse(readFileSync(`../app/public/examples/${name}.json`, 'utf8')) as { samples: string[]; counts: number[][] };
+  const j = example(name) as { samples: string[]; counts: number[][] };
   const n = j.samples.length;
   const prop = j.samples.map((_, s) => { const v = j.counts.map((r) => r[s]), t = v.reduce((a, b) => a + b, 0); return v.map((x) => x / t); });
   const D = prop.map((a) => prop.map((b) => a.reduce((u, x, i) => u + Math.abs(x - b[i]), 0) / 2)); // Bray-Curtis on proportions

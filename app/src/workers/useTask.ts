@@ -1,6 +1,6 @@
 // React hook around the worker pool: runs a task whenever its key changes (or on demand), exposes progress,
 // cancels the previous run when inputs change, and never returns a result computed for other inputs.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Cancelled, runTask } from './pool';
 import type { TaskArgs, TaskName, TaskResult } from './tasks';
 import type { ProgressStore } from './progressStore';
@@ -14,7 +14,12 @@ function remember(id: string, data: unknown) {
   cache.delete(id);
   cache.set(id, data);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  watching.forEach((f) => f());
 }
+const watching = new Set<() => void>();
+const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
+/** The finished result of a cached task of another page, or null. It only reads: nothing is started, taken over or stopped. */
+export const useCalculated = <K extends TaskName>(name: K, key: string): TaskResult<K> | null => useSyncExternalStore(watch, () => (cache.get(`${name}|${key}`) as TaskResult<K> | undefined) ?? null);
 // A calculation the user started keeps running when they look at another page, and its page picks it up again. At most one
 // does, which leaves the other workers free for the page on screen.
 interface Running { id: string; promise: Promise<unknown>; cancel: () => void; progress: number; tick?: (f: number) => void }
@@ -28,6 +33,10 @@ function toBackground(job: Running) {
 }
 /** other data were loaded: nobody will come back for the old result */
 export function stopBackground() { background?.cancel(); background = null; }
+
+let hear: ((name: TaskName) => () => void) | null = null;
+/** App hears of every calculation that the user starts with a button; the function that it gives back is called when the result is there. */
+export const onUserRun = (f: NonNullable<typeof hear>) => { hear = f; return () => { if (hear === f) hear = null; }; };
 
 /** tasks shorter than this finish silently for screen readers */
 const ANNOUNCE_MS = 1000;
@@ -92,7 +101,9 @@ export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K>
     );
   }, [store]);
 
-  const run = useCallback(() => {
+  // A retained task can finish while navigating away. Only a new input invalidates its result.
+  const enabled = retain || auto;
+  const begin = useCallback((byUser: boolean) => {
     ++generation.current;
     jobRef.current?.cancel();
     jobRef.current = null;
@@ -101,17 +112,17 @@ export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K>
     if (args === null) { setState({ key: k, data: null, busy: false, progress: 0, error: null }); return; }
     const id = `${name}|${k}`;
     const t = runTask(name, args, (f) => { job.progress = f; job.tick?.(f); });
-    const job: Running = { id, cancel: t.cancel, progress: 0, promise: keep ? t.promise.then((data) => { remember(id, data); return data; }) : t.promise };
+    const ended = byUser && keep && !enabled ? hear?.(name) : undefined; // not a quick preview, and not one that starts by itself
+    const job: Running = { id, cancel: t.cancel, progress: 0, promise: keep ? t.promise.then((data) => { remember(id, data); ended?.(); return data; }) : t.promise };
     follow(job, k);
-  }, [name, keep, follow]);
+  }, [name, keep, follow, enabled]);
+  const run = useCallback(() => begin(true), [begin]), runByItself = useCallback(() => begin(false), [begin]);
 
-  // A retained task can finish while navigating away. Only a new input invalidates its result.
-  const enabled = retain || auto;
   useEffect(() => {
     const known = keep ? cache.get(`${name}|${key}`) as TaskResult<K> | undefined : undefined;
     if (known !== undefined) setState({ key, data: known, busy: false, progress: 1, error: null });
     else if (background?.id === `${name}|${key}`) { const job = background; background = null; follow(job, key); }
-    else if (!retain && enabled) run();
+    else if (!retain && enabled) runByItself();
     else setState({ key, data: null, busy: false, progress: 0, error: null });
     return () => {
       ++generation.current;
@@ -119,15 +130,26 @@ export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K>
       jobRef.current = null;
       if (job && leaving.current && keep && !enabled) toBackground(job); else job?.cancel();
     };
-  }, [key, enabled, retain, run, follow, keep, name]);
+  }, [key, enabled, retain, runByItself, follow, keep, name]);
   const hasResult = state.key === key && state.data !== null;
   useEffect(() => {
-    if (retain && auto && !hasResult && !jobRef.current) run();
-  }, [key, auto, retain, run, hasResult]);
+    if (retain && auto && !hasResult && !jobRef.current) runByItself();
+  }, [key, auto, retain, runByItself, hasResult]);
 
   const cancel = useCallback(() => { ++generation.current; jobRef.current?.cancel(); jobRef.current = null; announce('Calculation cancelled'); setState((s) => ({ ...s, busy: false })); }, []);
   const current = state.key === key;
   return { data: current ? state.data : null, busy: current && state.busy, progress: current ? state.progress : 0, error: current ? state.error : null, run, cancel };
+}
+
+/** more taxa than this are calculated in a worker by useQuickTask */
+export const LARGE = 500;
+
+/** useTask for a calculation that is quick for most tables: with `here` it is done at once, and a large table (`here` = null)
+ *  goes to a worker, because it would hold up the page. `make` must not depend on anything that is not in the key. */
+export function useQuickTask<K extends TaskName>(name: K, make: () => TaskArgs<K> | null, key: string, here: ((args: TaskArgs<K>) => TaskResult<K>) | null): { data: TaskResult<K> | null; task: TaskState<TaskResult<K>> } {
+  const now = useMemo(() => { const args = here && make(); return args ? here!(args) : null; }, [name, key]);
+  const task = useTask(name, () => (here ? null : make()), key, { cache: true });
+  return { data: here ? now : task.data, task };
 }
 
 /** A stable numeric id per object (for building task keys from large inputs without serialising them). */

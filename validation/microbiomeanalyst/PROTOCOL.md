@@ -20,7 +20,7 @@ R is the reference for both tools. **The settings of the main R reference are th
 
 | | Primary: smokers | Secondary: twins |
 |---|---|---|
-| Source | Charlson et al. 2010, throat 16S, `app/public/examples/smokers.json` | Turnbaugh et al. 2009, gut 16S, `app/public/examples/twins.json` |
+| Source | Charlson et al. 2010, throat 16S, study `smokers` of MADAME | Turnbaugh et al. 2009, gut 16S, study `twins` of MADAME |
 | Samples | 73 people, one sample each: 36 nonsmokers, 37 smokers | 254 samples: 61 lean, 193 obese (24 overweight left out) |
 | Values | read counts, 460 OTUs with taxonomy | read counts, 129 genera |
 | Metadata given to the tools | `smoker`, `sex`, `age` | `phenotype`, `subject` |
@@ -185,3 +185,23 @@ Made on 1 January 2027 by a second reader, still before any data were sent to Mi
 2. Direction in the Mann-Whitney test. The script compared the fold change of MicrobiomeAnalyst with the side of the ranks in MADAME and R. These differ in 26 of 85 genera of the smokers and 10 of 56 of the twins with R alone, so a correct result would have looked wrong. Fold changes are now compared with fold changes.
 3. Rounding. R prints 0.1 for 0.1000 and 1 for 1.0000. The script read this as rounding to one digit and accepted differences up to 0.05 or 0.5 as equal. The limit now uses the digits of the whole column.
 4. Sources of the statements about MicrobiomeAnalyst are named, MaAsLin2 models and DIABLO were added to its list, and the meaning of "fixed in advance" and of the t-test in the `default` arm is stated.
+
+## Changes and notes of the server run
+
+Written on 1 January 2027, after the server run. The text above was not changed.
+
+**What was run.** MicrobiomeAnalyst (the page shows "3.0", last updated 28 October 2026; it does not show its R version), as a guest, with the uploads U1, U2 and U6 of the smokers. The twins (U3, U4) and the probe (U5) were not uploaded, so the secondary data and items 2a, 2b, 3 and 5 have no answer for MicrobiomeAnalyst. The tables were read from the page's own download form and saved with a script, not typed. The numbers in `values.tsv` were copied from the pages.
+
+**Different from the plan**
+
+1. Filters in `common`: the lowest prevalence that the slider offers is 10%. With a count of 0 and a variance filter of 0 all 85 taxa stayed, so the arm is `common` as defined.
+2. `closest`: the 5 samples below 1,000 reads were removed by hand in the site's sample editor. Minimum count 1, prevalence 10%, variance 0. The site filters OTUs before it sums them, and puts all OTUs without a genus into one group, `Not_Assigned`.
+3. `closest`, t-test on CLR: not possible. At the genus level the site stops with "Negative counts not allowed" (three attempts). The table says "refused by the server".
+4. `default`: proposed values are 4 reads, 20% prevalence and 10% by interquartile range. Proposed normalisation is total sum scaling, so the file `default_smokers_ttest_clr.csv` is a t-test on proportions (see `normalisation` in `values.tsv`).
+5. The number of permutations is not shown. Pictures of the check page were not kept. A PDF report was not available to guests.
+6. Two results were discarded before they were used: a t-test for which the page had not applied CLR ("No data transformation was performed"), and a filter that had kept values of an earlier step. Both were repeated with the right settings.
+
+**Added after we saw the results** (so they explain, and do not test)
+
+7. `scripts/explain.R` repeats the three tests of `common` in R with the settings that the server seems to use. They were found by trial. The result is in `results/explained_differences.tsv`.
+8. `scripts/compare.py` reads the sample names of the Shannon file from its column `sample_id` and prints "refused by the server" for point 3.

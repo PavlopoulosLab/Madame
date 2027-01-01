@@ -31,12 +31,13 @@ export function reduceLarge(ds: Dataset, maxFeatures = MAX_FEATURES, minSamples 
   // share of each sample's reads that the removed features held
   const lost = new Array(nS).fill(0);
   ds.counts.forEach((r, i) => { if (!keep.has(i)) for (let j = 0; j < nS; j++) lost[j] += r[j] || 0; });
+  const loadShare = Object.fromEntries(ds.samples.map((s, j) => [s, 1 - lost[j] / tot[j]]));
   const share = lost.map((v, j) => v / tot[j]).sort((a, b) => a - b);
   const medShare = nS ? (nS % 2 ? share[(nS - 1) / 2] : (share[nS / 2 - 1] + share[nS / 2]) / 2) : 0;
   const idx = [...keep].sort((a, b) => a - b);
   const features = idx.map((i) => ds.features[i]);
   const counts = idx.map((i) => ds.counts[i]);
-  const taxonomy: Record<string, string[]> = {};
+  const taxonomy: Record<string, string[]> = Object.create(null);
   features.forEach((f) => { if (ds.taxonomy[f]) taxonomy[f] = ds.taxonomy[f]; });
   const dropped = ds.features.length - idx.length;
   const sequences = ds.sequences ? Object.fromEntries(features.filter((f) => ds.sequences![f]).map((f) => [f, ds.sequences![f]])) : undefined;
@@ -44,7 +45,7 @@ export function reduceLarge(ds: Dataset, maxFeatures = MAX_FEATURES, minSamples 
   const coverage = ds.coverage?.breadth ? { ...ds.coverage, breadth: idx.map((i) => ds.coverage!.breadth![i]) } : ds.coverage;
   const pct = medShare * 100;
   return {
-    ds: { ...ds, features, counts, taxonomy, sequences, coverage, notes: [...ds.notes, `Large table reduced in the browser: ${dropped.toLocaleString('en')} of ${ds.features.length.toLocaleString('en')} features (seen in fewer than ${minSamples} ${minSamples === 1 ? 'sample' : 'samples'}, or beyond the ${maxFeatures.toLocaleString('en')} most abundant) were removed; they held a median of ${pct < 0.1 && pct > 0 ? '< 0.1' : pct.toFixed(1)}% of the reads per sample.`] },
+    ds: { ...ds, features, counts, taxonomy, sequences, coverage, loadShare, notes: [...ds.notes, `Large table reduced in the browser: ${dropped.toLocaleString('en')} of ${ds.features.length.toLocaleString('en')} features (seen in fewer than ${minSamples} ${minSamples === 1 ? 'sample' : 'samples'}, or beyond the ${maxFeatures.toLocaleString('en')} most abundant) were removed; they held a median of ${pct < 0.1 && pct > 0 ? '< 0.1' : pct.toFixed(1)}% of the reads per sample.`] },
     dropped,
   };
 }

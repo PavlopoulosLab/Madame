@@ -1,0 +1,22 @@
+.hint-pop.wide { max-width: min(560px, calc(100vw - 24px)); max-height: min(70vh, 560px); }
+.fp { display: flex; flex-direction: column; gap: 8px; }
+.fp-title { font-size: 15px; }
+.fp-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.fp-tools button { min-height: 30px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.fp-tools button:hover { border-color: var(--teal); }
+.fp-tools button[aria-pressed=true] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 700; }
+.fp-file { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; font-size: 13px; }
+.fp-file code { overflow-wrap: anywhere; font-weight: 700; }
+.fp-also { color: var(--muted); font-size: 13px; }
+.fp-link { font-weight: 700; }
+.fp-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.fp-table { width: 100%; border-collapse: collapse; font: 13px/1.35 var(--font); }
+.fp-table :is(th, td) { padding: 4px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.fp-table tr:last-child td { border-bottom: 0; }
+.fp-table th { background: var(--panel-2); color: var(--muted); font-weight: 700; }
+.fp-code { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* in the corner of a drop box, or right after a file button */
+.drop-wrap > .hint { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.drop-wrap .drop > b { padding: 0 22px; }
+.file-btn { display: inline-flex; align-items: center; gap: 7px; }
+@media (pointer: coarse) { .fp-tools button { min-height: 40px; } }

@@ -3,14 +3,17 @@
 // Security: no user-supplied text reaches R as code. Fields, levels, samples and features are replaced by safe
 // tokens (V1.., L1.., S1.., F1..) and a fixed script builds formulas from those tokens only.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { fieldType } from '../src/lib/stats/lm';
+import { isMissing, notRecorded } from '../src/lib/core/missing';
 import { ApiError } from './analysis';
 import { toJson } from './compute';
 import { parseJson, storeInTurn } from './limits';
+import { openapi } from './openapi';
 
 const ENABLED = (process.env.MADAME_R ?? 'on') !== 'off';
 const RSCRIPT = process.env.MADAME_RSCRIPT || 'Rscript';
@@ -100,14 +103,24 @@ interface Job {
 const jobs = new Map<string, Job>();
 const queue: Job[] = [];
 let running: Job | null = null;
+let rProcess: ReturnType<typeof spawn> | undefined; // R, while it runs
 
-const SAFE = /^[A-Za-z0-9_.-]{1,200}$/;
+/** When the server stops: R would go on without it, and the table would stay on disk. */
+export function stopRJobs() {
+  rProcess?.kill('SIGKILL');
+  if (jobFolderReady) try { rmSync(JOB_DIR, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.error(`${JOB_DIR} could not be removed.`, e); }
+}
+
 export interface RJobInput {
   taxa: string[]; samples: string[]; counts: number[][]; // taxa × samples
   metadata: Record<string, Record<string, string>>;
   main: string; mainType: 'categorical' | 'numeric'; reference?: string; contrast?: string;
   covariates?: string[]; block?: string; alpha?: number; methods: string[];
+  /** false: the effect of a number is per unit, not per standard deviation */
+  standardise?: boolean;
 }
+
+const NAMES = Object.keys(openapi.components.schemas.RJobRequest.properties!);
 
 // jobs still being checked and written, per address: they already hold their place in the limits
 const submitting: string[] = [];
@@ -130,9 +143,12 @@ interface RStatus { available: boolean; reason?: string; methods: { id: string; 
 async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: string; status: string; position: number }> {
   const inp: RJobInput = parseJson(body, 'Body must be JSON.');
   if (!inp || typeof inp !== 'object') throw new ApiError(400, 'Body must be a JSON object.');
+  for (const k of Object.keys(inp)) if (!NAMES.includes(k)) throw new ApiError(400, `There is no "${k}" in an R job. Allowed: ${NAMES.join(', ')}.`);
   const { taxa, samples, counts, metadata } = inp;
   if (!Array.isArray(taxa) || !Array.isArray(samples) || !Array.isArray(counts) || counts.length !== taxa.length) throw new ApiError(400, 'taxa, samples and counts (taxa × samples) are required.');
   if (taxa.length * samples.length > MAX_CELLS) throw new ApiError(413, `Table too large for the R backend (${taxa.length} × ${samples.length}).`);
+  const named = (x: unknown) => typeof x === 'string' || typeof x === 'number'; // JSON clients may send numbers as numbers
+  if (![...taxa, ...samples].every(named)) throw new ApiError(400, 'taxa and samples must be lists of names.');
   if (new Set(samples).size !== samples.length) throw new ApiError(400, 'Sample names must be distinct.');
   if (inp.covariates != null && !Array.isArray(inp.covariates)) throw new ApiError(400, 'covariates must be a list of variables.');
   if (samples.length < 4) throw new ApiError(422, 'At least 4 samples are needed.');
@@ -140,27 +156,33 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
   // R gets whole numbers: rounding would turn proportions into zeros
   if (counts.some((r) => r.some((v) => !Number.isInteger(v)))) throw new ApiError(400, 'counts must be read counts, thus whole numbers. The R methods cannot use proportions; round estimated counts first.');
   if (inp.mainType !== 'categorical' && inp.mainType !== 'numeric') throw new ApiError(400, 'mainType must be categorical or numeric.');
-  if (inp.alpha != null && !(inp.alpha > 0 && inp.alpha < 1)) throw new ApiError(400, 'alpha must be between 0 and 1.');
+  if (inp.alpha != null && !(typeof inp.alpha === 'number' && inp.alpha > 0 && inp.alpha < 1)) throw new ApiError(400, 'alpha must be between 0 and 1.');
+  if (inp.standardise !== undefined && typeof inp.standardise !== 'boolean') throw new ApiError(400, 'standardise must be true or false.');
   if (!Array.isArray(inp.methods)) throw new ApiError(400, 'methods must be a list.');
-  const methods = [...new Set(inp.methods)].filter((m) => R_METHODS.some((x) => x.id === m)) as MethodId[];
-  if (!methods.length) throw new ApiError(400, `methods must include one of ${R_METHODS.map((m) => m.id).join(', ')}`);
+  const methods = [...new Set(inp.methods)] as MethodId[];
+  if (!methods.length || methods.some((m) => !R_METHODS.some((x) => x.id === m))) throw new ApiError(400, `methods must be a list with one or more of ${R_METHODS.map((m) => m.id).join(', ')}`);
   const unavailable = methods.filter((m) => !st.methods.find((x) => x.id === m)?.available);
   if (unavailable.length) throw new ApiError(503, `Not installed on this server: ${unavailable.join(', ')}`);
   const vars = [inp.main, ...(inp.covariates ?? []), ...(inp.block ? [inp.block] : [])];
   if (vars.length > 100 || !vars.every((v) => typeof v === 'string')) throw new ApiError(400, 'main, covariates and block must be names of variables, 100 at most.');
   if (new Set(vars).size !== vars.length) throw new ApiError(400, 'main, covariates and block must be different variables.');
-  // JSON clients may send numbers as numbers
-  const value = (s: string, v: string) => { const x: unknown = metadata?.[s]?.[v]; return typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? String(x) : ''; };
-  const reference = String(inp.reference ?? ''), contrast = String(inp.contrast ?? '');
-  for (const s of samples) for (const v of vars) if (value(s, v) === '') throw new ApiError(422, `Sample ${s} has no value for ${v}; subset samples with complete metadata first.`);
+  const own = (o: unknown, k: string): unknown => (o && typeof o === 'object' && Object.hasOwn(o, k) ? (o as Record<string, unknown>)[k] : undefined); // a sample may be called "constructor"
+  const text = (x: unknown) => (named(x) || typeof x === 'boolean' ? String(x) : '');
+  const value = (s: string, v: string) => text(own(own(metadata, s), v));
+  const reference = text(inp.reference), contrast = text(inp.contrast);
+  // the words for "no value" that the app knows; "none" is a group, but no number and no subject
+  for (const v of vars) {
+    const missing = v === inp.block || fieldType(samples.map((s) => value(s, v))) === 'numeric' ? notRecorded : isMissing, without = samples.find((s) => missing(value(s, v)));
+    if (without !== undefined) throw new ApiError(422, `Sample ${without} has no value for ${v}; subset samples with complete metadata first.`);
+  }
   // ---- safe tokens ----
   const vTok = new Map(vars.map((v, i) => [v, `V${i + 1}`]));
   const levelTok = new Map<string, Map<string, string>>();
   const isNumber = (x: string) => x.trim() !== '' && Number.isFinite(Number(x));
   const isNum = (v: string) => samples.every((s) => isNumber(value(s, v)));
   if (inp.mainType === 'numeric') {
-    const text = samples.find((s) => !isNumber(value(s, inp.main)));
-    if (text !== undefined) throw new ApiError(400, `${inp.main} must be a number in every sample when mainType is numeric: sample ${text} has "${value(text, inp.main)}".`);
+    const word = samples.find((s) => !isNumber(value(s, inp.main)));
+    if (word !== undefined) throw new ApiError(400, `${inp.main} must be a number in every sample when mainType is numeric: sample ${word} has "${value(word, inp.main)}".`);
   }
   for (const v of vars) {
     const numeric = v === inp.main ? inp.mainType === 'numeric' : v !== inp.block && isNum(v);
@@ -181,7 +203,7 @@ async function submitRJob(body: Buffer, ip: string, st: RStatus): Promise<{ id: 
     const spec = {
       methods: methods.includes('maaslin3_prev') && !methods.includes('maaslin3') ? [...methods.filter((m) => m !== 'maaslin3_prev'), 'maaslin3'] : methods.filter((m) => m !== 'maaslin3_prev'),
       main: vTok.get(inp.main), main_type: inp.mainType, reference: lt?.get(reference) ?? null, contrast: lt?.get(contrast) ?? null,
-      covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05,
+      covariates: (inp.covariates ?? []).map((c) => vTok.get(c)), block: inp.block ? vTok.get(inp.block) : null, alpha: Number(inp.alpha) || 0.05, standardise: inp.standardise !== false,
     };
     await writeFile(join(dir, 'spec.json'), JSON.stringify(spec), { mode: 0o600 });
   } catch (e) { await rm(dir, { recursive: true, force: true }); throw e; } // nothing of a refused job stays on disk
@@ -209,7 +231,7 @@ function pump() {
     job.finished = Date.now();
     keepAnswer(job);
     await rm(job.dir, { recursive: true, force: true }).catch(() => undefined);
-    running = null;
+    running = null; rProcess = undefined;
     pump();
   };
   const notStarted = (e: Error) => {
@@ -221,6 +243,7 @@ function pump() {
   const timer = setTimeout(() => { stopped = `Stopped after ${TIMEOUT_MS / 1000} s, the time limit of this server.`; job.log.push(stopped); child?.kill('SIGKILL'); }, TIMEOUT_MS);
   try { child = spawn(RSCRIPT, ['--vanilla', SCRIPT, job.dir], { env: { ...process.env, MADAME_R_LIBS: LIBS, R_MAX_VSIZE: `${R_MEMORY_MB}Mb` } }); }
   catch (e) { return notStarted(e as Error); }
+  rProcess = child;
   const onData = (d: Buffer) => { for (const l of d.toString().split('\n')) if (l.trim()) job.log.push(l.trim().slice(0, 300)); if (job.log.length > 200) job.log.splice(0, job.log.length - 200); };
   child.on('error', notStarted);
   child.on('close', (code) => void finish(null, code));
@@ -266,4 +289,5 @@ function view(j: Job) {
   };
 }
 
-setInterval(() => { const cut = Date.now() - KEEP_MS; for (const [k, j] of jobs) if ((j.finished ?? j.created) < cut) jobs.delete(k); }, 10 * 60 * 1000).unref();
+// a job that still waits or runs is kept, however long that takes
+setInterval(() => { const cut = Date.now() - KEEP_MS; for (const [k, j] of jobs) if (j.finished && j.finished < cut) jobs.delete(k); }, 10 * 60 * 1000).unref();

@@ -2,13 +2,15 @@
 // metabolic complementarity between genomes (Levy & Borenstein 2013 PNAS) from module completeness (DRAM).
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { bgcPotential, exampleBgcs, matchBgcs, parseBgcFile, type Bgc } from '../../lib/core/bgc';
 import { corTest } from '../../lib/methods/integration';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney } from '../../lib/stats/stats';
 import { moveFocus } from '../integrate/AddFiles';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Empty, Figure, Seg, TAXON_COLORS, contrast, esc, fmtP, hideTip, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
+import { About, Empty, Figure, Seg, TAXON_COLORS, esc, fmtP, hideTip, inkOn, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
+import { FormatPreview } from '../data/FormatPreview';
 
 const nameOf = (ctx: Ctx, g: string) => `${[...(ctx.dsAll.mags?.[g]?.lineage ?? ctx.dsAll.taxonomy[g] ?? [])].reverse().find(Boolean) ?? ''} ${g}`.trim();
 
@@ -29,7 +31,7 @@ export function Bgcs({ ctx }: { ctx: Ctx }) {
     if (m.unmatched.length) say(`${m.unmatched.length} genome name(s) did not match the table: ${m.unmatched.slice(0, 4).join(', ')}${m.unmatched.length > 4 ? '…' : ''}`);
   };
   const add = (
-    <FileButton kind="bgc" multiple onFiles={upload}>Add antiSMASH or GECCO results</FileButton>
+    <FileButton kind="bgc" hint={<FormatPreview place="bgc" />} multiple onFiles={upload}>Add antiSMASH or GECCO results</FileButton>
   );
   return (
     <div className="card">
@@ -56,12 +58,11 @@ export function Bgcs({ ctx }: { ctx: Ctx }) {
 }
 
 /** white or black, whichever is easier to read on a cell of this colour */
-const inkOn = (rgb: string) => { const c = rgb.match(/\d+/g)!.map(Number); return contrast(c, [255, 255, 255]) >= contrast(c, [0, 0, 0]) ? '#fff' : '#000'; };
 
 function BgcView({ ctx, bgcs }: { ctx: Ctx; bgcs: Bgc[] }) {
   const narrow = useNarrow();
   const { ds, proc, st } = ctx;
-  const [view, setView] = useState<'community' | 'genomes'>('community');
+  const [view, setView] = useKept<'community' | 'genomes'>('view bgc', 'community', (v) => v === 'community' || v === 'genomes');
   const sIdx = useMemo(() => proc.samples.map((s) => ds.samples.indexOf(s)), [ds, proc]);
   const pot = useMemo(() => bgcPotential(ds, bgcs, sIdx), [ds, bgcs, sIdx]);
   const tests = useMemo(() => {
@@ -104,12 +105,13 @@ function BgcView({ ctx, bgcs }: { ctx: Ctx; bgcs: Bgc[] }) {
   );
 }
 
+const TOPS = [10, 15, 20, 30];
 /** Metabolic complementarity: for genomes A and B, the share of modules A lacks (< 50% complete) that B has (≥ 75%). */
 export function Complementarity({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { ds, proc, dsAll } = ctx;
   const F = dsAll.magFunctions!;
-  const [nTop, setNTop] = useState(15);
+  const [nTop, setNTop] = useKept('bgc genomes', 15, (v) => TOPS.includes(v));
   const sIdx = useMemo(() => proc.samples.map((s) => ds.samples.indexOf(s)), [ds, proc]);
   const res = useMemo(() => {
     const tot = sIdx.map((j) => ds.counts.reduce((s, r) => s + r[j], 0) || 1);
@@ -138,7 +140,7 @@ export function Complementarity({ ctx }: { ctx: Ctx }) {
     <div className="card">
       <Figure title="Which genomes could feed each other" name="mag_complementarity"
         subtitle={<>Share of the modules that the row genome lacks and the column genome has; darker is more. It suggests cross-feeding to test, not proven exchange.</>}
-        tools={<select className="input" aria-label="Genomes" value={nTop} onChange={(e) => setNTop(+e.target.value)}>{[10, 15, 20, 30].map((n) => <option key={n} value={n}>Top {n} genomes</option>)}</select>}
+        tools={<select className="input" aria-label="Genomes" value={nTop} onChange={(e) => setNTop(+e.target.value)}>{TOPS.map((n) => <option key={n} value={n}>Top {n} genomes</option>)}</select>}
         onCsv={() => download('mag_complementarity.tsv', toTsv(['genome_A', 'genome_B', 'A_lacks_B_has', 'B_lacks_A_has', 'spearman_rho', 'p', 'modules'], res.pairs.map((r) => [r.a, r.b, r.ab, r.ba, r.rho, r.p, r.mods.join('; ')])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Metabolic complementarity between genomes" style={{ maxWidth: W }}>
           {res.gs.map((g, k) => <text key={g} transform={`translate(${ml + k * cell + cell / 2 + 3},${mt - 6}) rotate(-60)`} fontSize={11}>{trunc(nameOf(ctx, g), 30)}</text>)}

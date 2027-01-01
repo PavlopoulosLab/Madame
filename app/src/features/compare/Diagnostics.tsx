@@ -11,15 +11,18 @@ export default function DesignChecks({ctx}: {ctx: Ctx}) {
   const {proc, ds, st, idxA, idxB, design, da} = ctx;
   const review = useMemo(() => diagnostics({proc,ds,st,idxA,idxB,design}), [proc,ds,st,idxA,idxB,design]);
   const unavailable = da?.filter(r => Object.values(r.methods).some(m => !Number.isFinite(m.q))).length;
-  const points = review.points.length, testable = canTest(ctx), noted = points > 0 || !!review.confounding;
+  // the same points as on the Data check page, so that both pages give one number; then facts that are no weakness of the design
+  const open = ctx.review.design.checks.filter((c) => c.level === 'warn' || c.level === 'stop'), points = open.length, testable = canTest(ctx);
+  const facts = review.warnings.filter((w) => !open.some((c) => w.startsWith(c.title)) && !review.points.some((p) => p.text === w && p.kind !== 'missing'));
   const size = `${review.samples.length} samples, ${proc.taxa.length.toLocaleString('en')} ${rowsNoun(ds, proc, proc.taxa.length)}${review.sparsity !== null ? `, ${(review.sparsity*100).toFixed(1)}% zeros` : ''}`;
   return <div className={'da-checks'}>
     <details open={!testable}>
       <summary><h3>Study design checks</h3> <span role="status">{!testable ? 'The groups cannot be tested yet'
-        : points ? `${points} ${points === 1 ? 'point' : 'points'} to read before you trust the result` : noted ? 'Read this before you trust the result' : 'Basic checks passed'}</span></summary>
+        : points ? `${points} ${points === 1 ? 'point' : 'points'} to read before you trust the result` : 'Basic checks passed'}</span></summary>
       <p>{size}.</p>
-      {(!!unavailable || review.warnings.length > 0) && <ul>
-        {review.warnings.map(w => <li key={w}>{w}</li>)}
+      {(!!unavailable || points > 0 || facts.length > 0) && <ul>
+        {open.map((c) => <li key={`${c.id} ${c.kind ?? ''}`} className="point">{c.title}. {c.id !== 'confounding' && c.detail}</li>)}
+        {facts.map(w => <li key={w}>{w}</li>)}
         {!!unavailable && <li>{unavailable} {rowsNoun(ds, proc, unavailable)} without a result in at least one method. That method does not count as agreeing.</li>}
       </ul>}
       <p className="small">These checks cannot show that there were enough samples or rule out confounding. Also check that samples are independent, and think of batches and covariates that your metadata do not record.</p>

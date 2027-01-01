@@ -1,5 +1,5 @@
 // From this folder: node check_export.mjs OUT   writes tables of every condition (own seeds) and real tables with the calls of the app, for the recomputation in R (check.R).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { processDataset } from '../../app/src/lib/core/process';
 import { runDA, type DARow } from '../../app/src/lib/methods/da';
@@ -7,6 +7,7 @@ import { mulberry32 } from '../../app/src/lib/stats/stats';
 import * as counts16 from '../consensus_benchmark/simulator';
 import { analyse, score } from './analyse';
 import { loadTemplate, resparse, SCENARIOS, shuffled, simulate } from './simulator';
+import { example } from '../../app/src/test/examples';
 
 const out = process.argv[2], tables: object[] = [];
 const result = (rows: DARow[]) => ({ call: rows.map((r) => r.call), methods: Object.fromEntries(Object.keys(rows[0].methods).map((m) => [m, { p: rows.map((r) => r.methods[m].p), q: rows.map((r) => r.methods[m].q) }])) });
@@ -24,7 +25,7 @@ for (const s of shared) {
 }
 // the two example tables: the real labels, then nine permutations
 for (const [file, field] of [['crc_zeller', 'Group'], ['crc_multistudy', 'study_condition']]) for (const rank of ['Genus', 'Species']) {
-  const ds = JSON.parse(readFileSync(`../../app/public/examples/${file}.json`, 'utf8')), p = processDataset(ds, { ...defaultSettings(ds), rank } as never);
+  const ds = example(file), p = processDataset(ds, { ...defaultSettings(ds), rank } as never);
   const real: number[] = ds.samples.map((s: string) => (ds.metadata[s][field] === 'CRC' ? 1 : 0));
   for (let k = 0; k < 10; k++) {
     const group = k ? shuffled(real.length, mulberry32(seed())).map((i) => real[i]) : real;

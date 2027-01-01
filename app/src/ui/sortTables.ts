@@ -1,10 +1,10 @@
 // Click a column header of any data table (table.data) to sort its rows; click again to reverse, a third time to
 // restore the original order. Values are read as numbers when most cells of the column are numbers (thousands
-// separators, %, scientific notation, "× 10^n", "< 1e-16" and leading numbers such as "12 kb" are understood),
-// otherwise as text (natural order). Empty cells and "—" go last. The sort is kept when the table re-renders.
+// separators, %, scientific notation, "× 10^n", "< 1e-16", "> 2000", "↓ -2.1", "×2.5", a typeset minus and leading numbers such as
+// "12 kb" are understood), otherwise as text (natural order). Empty cells, "—" and "no estimate" go last. The sort is kept when the table re-renders.
 // Tables that sort themselves carry data-nosort; rows with data-pin stay on top (e.g. a total row).
 
-const NA = /^(|—|–|-|n\/a|na|nan)$/i;
+const NA = /^(|—|–|-|n\/a|na|nan|no estimate|not (available|assessed)|unavailable|needs \d+ studies)$/i;
 
 // one comma that cannot separate thousands
 const DECIMAL_COMMA = /^[-+]?(0\d*,\d+|\d+,(\d{1,2}|\d{4,}))(?![\d,.])/;
@@ -12,16 +12,16 @@ const DECIMAL_COMMA = /^[-+]?(0\d*,\d+|\d+,(\d{1,2}|\d{4,}))(?![\d,.])/;
 const commaDecimals = (texts: string[]) => texts.some((t) => DECIMAL_COMMA.test(t.trim()));
 
 export function cellValue(text: string, comma = false): number {
-  let t = text.trim().replace(/[ \s]+/g, ' ');
+  let t = text.trim().replace(/\s+/g, ' ').replace(/\u2212/g, '-').replace(/^[↑↓▲▼×] ?(?=[-+<≤>≥]? ?[\d.])/, '');
   if (NA.test(t)) return NaN;
-  const lt = t.match(/^[<≤]\s*(.*)$/); // "< 1e-16": just below the bound
-  if (lt) t = lt[1];
+  const bound = t.match(/^([<≤>≥])\s*(.*)$/); // "< 1e-16": just below the bound, "> 2000": just above it
+  if (bound) t = bound[2];
   // 1,234 has a thousands separator; 0,5 and 0,125 have a decimal comma, as in an uploaded metadata table
   t = !comma && /^[-+]?[1-9]\d{0,2}(,\d{3})+(?![\d,])/.test(t) ? t.replace(/,(?=\d{3}\b)/g, '') : t.replace(/^([-+]?\d*),(\d+)(?![\d,])/, '$1.$2');
   const pow = t.match(/^([-+]?\d*\.?\d+)\s*[×x]\s*10\^?\s*([-+]?\d+)/);
   let v = pow ? Number(pow[1]) * 10 ** Number(pow[2]) : NaN;
   if (!pow) { const m = t.match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)/i); if (m) v = Number(m[1]); }
-  if (Number.isFinite(v) && lt) v *= 0.999;
+  if (Number.isFinite(v) && bound) v += Math.abs(v) * ('<≤'.includes(bound[1]) ? -0.001 : 0.001);
   return v;
 }
 

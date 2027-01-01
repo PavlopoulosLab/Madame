@@ -4,6 +4,7 @@
 Sys.setenv(OPENBLAS_NUM_THREADS = 1, OMP_NUM_THREADS = 1, VECLIB_MAXIMUM_THREADS = 1)
 .libPaths(c(normalizePath("../Rlib"), .libPaths())); library(jsonlite); library(parallel)
 out <- commandArgs(TRUE)[1]; CORES <- 4; PERMUTATIONS <- 4000
+source("../examples.R") # example_path
 templates <- lapply(c(genus = "genus", species = "species", smokers = "smokers", americangut = "americangut"), function(n) fromJSON(file.path(out, paste0(n, ".json"))))
 conditions <- fromJSON(file.path(out, "scenarios.json"))
 close1 <- function(x) sweep(x, 2, colSums(x), "/")
@@ -71,7 +72,7 @@ simulated <- function(s, t, logq, reads) {
 
 # ---- real tables
 load_example <- function(f, field) {
-  e <- fromJSON(sprintf("../../app/public/examples/%s.json", f), simplifyVector = FALSE); meta <- function(k) unname(sapply(e$samples, function(s) { v <- e$metadata[[s]][[k]]; if (is.null(v)) "" else v }))
+  e <- fromJSON(example_path(f), simplifyVector = FALSE); meta <- function(k) unname(sapply(e$samples, function(s) { v <- e$metadata[[s]][[k]]; if (is.null(v)) "" else v }))
   list(m = do.call(rbind, lapply(e$counts, unlist)), lineage = t(sapply(e$features, function(x) unlist(e$taxonomy[[x]]))), case = meta(field) == "CRC", study = meta("study"))
 }
 french <- load_example("crc_zeller", "Group"); five <- load_example("crc_multistudy", "study_condition"); yu <- five$m[, five$study == "YuJ_2015"]

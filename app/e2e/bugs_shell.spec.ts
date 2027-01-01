@@ -48,7 +48,14 @@ test('a column of dates, words or numbers with a decimal comma sorts in its own 
 });
 
 test('a long table that shows its first rows again gives up its sorting', async ({ page }) => {
+  // 15 conditions, each reported by two signatures with six of the genera of the example
+  const genera = ['Blautia', 'Streptococcus', 'Enterococcus', 'Veillonella', 'Bifidobacterium', 'Faecalibacterium', 'Roseburia', 'Bacteroides', 'Lactobacillus', 'Intestinibacter'];
+  const signatures = Array.from({ length: 30 }, (_, i) => `bsdb:${i + 1}/1/1,1,2020,Reviewed,Homo sapiens,Feces,Condition ${(i % 15) + 1},a,b,increased,"${genera.filter((_, g) => (g * 3 + (i % 15)) % 10 < 6).map((g) => `g__${g}`).join(',')}",Complete`);
+  await page.route('https://raw.githubusercontent.com/waldronlab/**', (r) => r.fulfill({ contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: ['# BugSigDB 2026-01-01, made up', 'BSDB ID,PMID,Year,Review state,Host species,Body site,Condition,Group 0 name,Group 1 name,Abundance in Group 1,MetaPhlAn taxon names,State', ...signatures].join('\n') }));
   await page.goto('/#enrichment');
+  await page.getByRole('checkbox', { name: 'Traits (genus level)' }).uncheck();
+  await page.getByRole('button', { name: /^Read BugSigDB/ }).click();
   const t = page.locator('table.data').filter({ hasText: 'Library' }).first();
   const rows = () => t.locator('tbody tr td:first-child').evaluateAll((e) => e.slice(0, 6).map((x) => x.textContent));
   await expect(t).toBeVisible({ timeout: 30000 });

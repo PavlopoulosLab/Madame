@@ -23,6 +23,10 @@ crc_counts.tsv: vs MMUPHin with zero SDs handled consistently: max |Δ| 0.00e+0,
 
 MMUPHin replaces a within-batch SD of 0 by 1. This happens when a feature's non-zero values in a batch are all identical, which is common with counts. In R, floating-point rounding often leaves noise of about 1e-12 instead of an exact 0, so the replacement fires or not depending on that noise: 5 SDs in the proportions data and 8 in the counts data. MADAME treats SD < 1e-8 as zero. Rerunning MMUPHin's own internal pipeline with the same rule (`ties_check.R`) gives results identical to MADAME in every cell, for both proportions and counts. The raw `adjust_batch` output differs only through those noise-level SDs. Before this rule was added, MADAME matched `adjust_batch` on proportions to 1.5e-14.
 
+## Results before and after the correction
+
+The Robustness page compares the differential-abundance result before and after the correction. `before_after.R` repeats this for five colorectal cancer cohorts (551 samples) with MMUPHin (zero SDs handled as in `ties_check.R`), `MicrobiomeStat::linda` and `t.test`. Counts: 183 taxa before and 197 after, 56 and 62 with FDR < 0.05, the same taxa in both programs, largest difference 2.9e-9. Proportions: 178 and 181 taxa, 50 and 50, largest difference 4.1e-12.
+
 ## Reproduce
 
 ```

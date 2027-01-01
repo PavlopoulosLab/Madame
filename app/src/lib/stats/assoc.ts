@@ -126,7 +126,9 @@ export function d2k(D: number[][]): Kernel {
     const val = (useNeg ? (B[i * n + j] + B[j * n + i]) / 2 : 0) + sg * K[i * n + j];
     K[i * n + j] = val; K[j * n + i] = val;
   }
-  return { K, n, negEigen: neg.length, negShare: sAbs > 0 ? sNeg / sAbs : 0 };
+  // rounding leaves values just below 0 for a Euclidean distance: these are not counted (the limit of permdisp)
+  const most = d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return { K, n, negEigen: neg.filter((k) => d[k] < -Math.sqrt(2 ** -52) * most).length, negShare: sAbs > 0 ? sNeg / sAbs : 0 };
 }
 
 // ---------------- MiRKAT ----------------

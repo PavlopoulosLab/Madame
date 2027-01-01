@@ -1,0 +1,29 @@
+1. Reference data: 10 sinks, 4 sources and one unseen source (MAE = mean absolute error of a share)
+  MADAME    all shares: r 0.913, MAE 0.050; known sources: r 0.983, MAE 0.032; unknown: r 0.814, MAE 0.123, mean 0.046 (truth 0.169)
+  FEAST R   all shares: r 0.846, MAE 0.064; known sources: r 0.954, MAE 0.047; unknown: r 0.624, MAE 0.130, mean 0.042 (truth 0.169)
+  MADAME against FEAST R: r 0.948, MAE 0.043
+  MADAME is closer to the truth in 6 of 10 sinks. Without the sink with the largest gain:
+  MADAME    all shares: r 0.915, MAE 0.051; known sources: r 0.982, MAE 0.032; unknown: r 0.954, MAE 0.124, mean 0.019 (truth 0.142)
+  FEAST R   all shares: r 0.900, MAE 0.055; known sources: r 0.963, MAE 0.043; unknown: r 0.770, MAE 0.104, mean 0.041 (truth 0.142)
+  sink  source 1-4 and unknown: truth | MADAME (MAE) | FEAST R (MAE)
+     1  0.020 0.161 0.672 0.058 0.090 | 0.029 0.190 0.712 0.066 0.003 (0.035) | 0.090 0.225 0.565 0.089 0.031 (0.066)
+     2  0.038 0.425 0.148 0.134 0.255 | 0.043 0.581 0.174 0.163 0.039 (0.086) | 0.107 0.531 0.186 0.126 0.051 (0.085)
+     3  0.345 0.108 0.049 0.376 0.123 | 0.410 0.137 0.041 0.412 0.000 (0.052) | 0.378 0.118 0.053 0.439 0.013 (0.044)
+     4  0.058 0.001 0.230 0.644 0.067 | 0.052 0.005 0.274 0.669 0.000 (0.029) | 0.066 0.020 0.265 0.622 0.027 (0.025)
+     5  0.306 0.367 0.141 0.112 0.075 | 0.343 0.393 0.139 0.124 0.000 (0.030) | 0.337 0.345 0.151 0.112 0.055 (0.017)
+     6  0.027 0.337 0.103 0.123 0.410 | 0.029 0.401 0.150 0.127 0.292 (0.047) | 0.157 0.490 0.112 0.197 0.044 (0.146)
+     7  0.239 0.378 0.024 0.305 0.054 | 0.262 0.390 0.019 0.330 0.000 (0.024) | 0.315 0.374 0.001 0.300 0.011 (0.030)
+     8  0.046 0.349 0.581 0.011 0.012 | 0.061 0.352 0.578 0.009 0.000 (0.007) | 0.089 0.296 0.591 0.000 0.024 (0.026)
+     9  0.162 0.362 0.054 0.151 0.271 | 0.172 0.509 0.068 0.205 0.046 (0.090) | 0.269 0.455 0.000 0.185 0.092 (0.093)
+    10  0.310 0.015 0.147 0.193 0.335 | 0.356 0.062 0.186 0.317 0.078 (0.103) | 0.431 0.068 0.225 0.207 0.069 (0.107)
+
+2. Simulation: 1, 2, 4, 10 and 20 sources, 3 data sets each, 6 sinks per data set with an unknown share of 0, 0.1, 0.3, 0.5, 0.7, 0.9
+  equal depth = 10,000 reads; unequal = 300 to 60,000 reads, for sources and sinks
+  distinct equal   depth: r 1.000, MAE 0.003; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.01 / 0.09 / 0.30 / 0.49 / 0.70 / 0.90
+  distinct unequal depth: r 0.996, MAE 0.009; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.04 / 0.13 / 0.31 / 0.51 / 0.70 / 0.91
+  similar  equal   depth: r 0.798, MAE 0.067; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.01 / 0.02 / 0.09 / 0.17 / 0.29 / 0.44
+  similar  unequal depth: r 0.760, MAE 0.077; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.04 / 0.04 / 0.09 / 0.16 / 0.28 / 0.40
+  real gut equal   depth: r 0.915, MAE 0.034; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.00 / 0.04 / 0.17 / 0.36 / 0.55 / 0.72
+  real gut unequal depth: r 0.855, MAE 0.053; mean unknown for true 0 / 0.1 / 0.3 / 0.5 / 0.7 / 0.9: 0.00 / 0.02 / 0.12 / 0.29 / 0.46 / 0.62
+  largest |sum of a row - 1|: 3.3e-16; largest change when the sources are reversed: 8.3e-16; same seed, same result: yes
+  The unknown is a cautious estimate: clearly too low when the unseen source resembles the listed ones.

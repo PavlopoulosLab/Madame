@@ -3,10 +3,11 @@
 //   CheckV   quality_summary.tsv    → checkv_quality, completeness, contamination, provirus
 //   iPHoP    Host_prediction_to_genus*.csv → host lineage (GTDB) + confidence
 //   BACPHLIP (*.bacphlip) / PhaTYP / generic "lifestyle" column → virulent | temperate
+//   PhaBOX 2 (PhaTYP, CHERRY, PhaGCN) → lifestyle, host with score, lineage
 //   vConTACT2 genome_by_genome_overview.csv → viral cluster (≈ genus)
 //   any table with an id column and some of: taxonomy, host, lifestyle, quality, completeness, length, cluster
 // Viruses get their own hierarchy: realm → kingdom → phylum → class → order → family → vOTU.
-import { isNumberColumn, numberReader } from './numbers';
+import { isNumberColumn, noValue, numberReader } from './numbers';
 import { parseGrid } from './parse';
 import { parseLineage } from './taxonomy';
 import type { Dataset } from './types';
@@ -41,6 +42,15 @@ export interface ParsedAnnotation { tool: string; records: ViromeAnnotation; fie
 
 const lower = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g, '_');
 
+const NAMED_RANKS = ['realm', 'kingdom', 'phylum', 'class', 'order', 'family'];
+/** A host in a cell of its own: a lineage, or the name of a genus or species. Undefined for an empty cell or a dash. */
+function hostLineage(cell: string | undefined): string[] | undefined {
+  if (noValue(cell)) return undefined;
+  if (/[;|]/.test(cell!)) return parseLineage(cell!);
+  const name = cell!.replace(/^(genus|species):|^[gs]__/i, '').replace(/_/g, ' ').trim(), species = /^([A-Z][a-z]+) (?!sensu )[a-z]/.exec(name);
+  return parseLineage(species && !/^(Candidatus|Uncultured)$/i.test(species[1]) ? `g__${species[1]};s__${name}` : `g__${name}`);
+}
+
 /** geNomad/ICTV string ("Viruses;Duplodnaviria;Heunggongvirae;Uroviricota;Caudoviricetes;;") → 6 ranks realm…family. */
 export function ictvLineage(s: string): string[] {
   const parts = s.split(/[;|]/).map((p) => p.trim().replace(/^[a-z]__/i, ''));
@@ -49,8 +59,11 @@ export function ictvLineage(s: string): string[] {
   // ranked by ICTV suffixes when present, else positional
   const suffix: [RegExp, number][] = [[/viria$/, 0], [/virae$/, 1], [/viricota$/, 2], [/viricetes$/, 3], [/virales$/, 4], [/viridae$/, 5]];
   let positional = 0;
-  for (const p of parts) {
-    if (!p || /^unclassified/i.test(p)) { positional++; continue; }
+  for (const part of parts) {
+    // PhaGCN names the rank: realm:Duplodnaviria
+    const [, rank, name] = /^(\w+):(.*)$/.exec(part) ?? [], p = (name ?? part).trim();
+    if (rank) { const k = NAMED_RANKS.indexOf(rank.toLowerCase()); if (k >= 0 && !noValue(p) && !/^unclassified/i.test(p)) out[k] = p; continue; }
+    if (noValue(p) || /^unclassified/i.test(p)) { positional++; continue; }
     const hit = suffix.find(([re]) => re.test(p.toLowerCase()));
     if (hit) { out[hit[1]] = p; positional = hit[1] + 1; } else if (positional < 6) out[positional++] = p;
   }
@@ -119,18 +132,22 @@ export function parseViralAnnotation(text: string, filename = ''): ParsedAnnotat
     // PhaTYP (Accession, Pred, Score), virus–host pairs (CRISPR spacer matches…) or any table with recognisable columns
     // words such as "high" in a score column are left out
     const scores = (c: number) => (c >= 0 && isNumberColumn(g, c) ? c : -1);
-    const iT = col('taxonomy', 'lineage', 'viral_taxonomy', 'ictv'), iH = col('host', 'host_genus', 'predicted_host', 'host_lineage'), iHC = scores(col('host_confidence', 'confidence'));
-    const iLf = col('lifestyle', 'pred', 'prediction'), iLs = scores(col('score', 'lifestyle_score')), iQ = col('quality', 'checkv_quality', 'miuvig_quality');
+    const iT = col('taxonomy', 'lineage', 'viral_taxonomy', 'ictv'), iH = col('host', 'host_genus', 'predicted_host', 'host_lineage'), iHC = scores(col('host_confidence', 'confidence', 'cherryscore'));
+    const iPha = col('phatypscore'); // PhaTYP in PhaBOX 2: Accession, Length, TYPE, PhaTYPScore
+    const iLf = iPha >= 0 ? col('type') : col('lifestyle', 'pred', 'prediction'), iLs = scores(iPha >= 0 ? iPha : col('score', 'lifestyle_score')), iQ = col('quality', 'checkv_quality', 'miuvig_quality');
     const iC = col('completeness'), iL = col('length', 'contig_length'), iCl = col('cluster', 'vc', 'viral_cluster', 'genus_cluster');
-    tool = iLf >= 0 && h.includes('pred') ? 'PhaTYP' : 'annotation table';
+    tool = iLf >= 0 && (iPha >= 0 || h.includes('pred')) ? 'PhaTYP' : 'annotation table';
     for (const r of g.rows) {
       const lf = iLf >= 0 ? (r[iLf] ?? '').toLowerCase() : '';
-      const hostLin = iH >= 0 && r[iH] ? parseLineage(/[;|]/.test(r[iH]) ? r[iH] : `g__${r[iH]}`) : undefined;
-      if (hostLin && r[iId]) { const rec = (records[r[iId]] ??= {}); rec.hosts = addHost(rec.hosts, hostLin, num(r, iHC)); fields.add('hosts'); }
+      const hostLin = iH >= 0 ? hostLineage(r[iH]) : undefined;
+      const sure = num(r, iHC), before = records[r[iId]];
+      // the best prediction becomes the host, together with its own confidence
+      const best = hostLin && (!before?.host || (sure ?? 0) > (before.hostConfidence ?? 0));
+      if (hostLin && r[iId]) { const rec = (records[r[iId]] ??= {}); rec.hosts = addHost(rec.hosts, hostLin, sure); fields.add('hosts'); }
       put(r[iId], {
-        taxonomy: iT >= 0 && r[iT] ? ictvLineage(r[iT]) : undefined,
-        host: hostLin && !records[r[iId]]?.host ? hostLin : undefined,
-        hostConfidence: num(r, iHC),
+        taxonomy: iT >= 0 && !noValue(r[iT]) ? ictvLineage(r[iT]) : undefined,
+        host: best ? hostLin : undefined,
+        hostConfidence: best ? sure : undefined,
         lifestyle: /temperate|lysogen/.test(lf) ? 'temperate' : /virulent|lytic/.test(lf) ? 'virulent' : undefined,
         lifestyleScore: num(r, iLs),
         quality: iQ >= 0 ? QUALITY_MAP[(r[iQ] ?? '').toLowerCase()] : undefined,
@@ -168,14 +185,26 @@ export function hostsOf(info: VirusInfo | undefined): { lineage: string[]; confi
   return info.host && info.host.some((x) => x) ? [{ lineage: info.host, confidence: info.hostConfidence }] : [];
 }
 
+const hostKey = (lineage: string[] | undefined) => (lineage ? lineage[5] || lineage.filter(Boolean).pop() || '' : '');
+
 /** Merge annotations (later files fill in or override fields; host lists are combined). */
 export function mergeAnnotations(a: ViromeAnnotation, b: ViromeAnnotation): ViromeAnnotation {
-  const out: ViromeAnnotation = { ...a };
+  const out: ViromeAnnotation = Object.assign(Object.create(null), a);
   for (const [id, info] of Object.entries(b)) {
     const prev = out[id] ?? {};
     let hosts = prev.hosts;
     for (const h of info.hosts ?? []) hosts = addHost(hosts, h.lineage, h.confidence);
-    out[id] = { ...prev, ...info, ...(hosts ? { hosts } : {}) };
+    const merged: VirusInfo = { ...prev, ...info, ...(hosts ? { hosts } : {}) };
+    // the best host of the merged list is the host, whichever file it came from: a later file with no confidence must
+    // not replace a confident prediction, and the confidence and method must stay with their own host
+    const best = hosts?.[0];
+    if (best) {
+      const method = (r: VirusInfo) => (hostKey(r.host) === hostKey(best.lineage) ? r.hostMethod : undefined);
+      merged.host = best.lineage;
+      merged.hostConfidence = best.confidence;
+      merged.hostMethod = method(info) ?? method(prev);
+    }
+    out[id] = merged;
   }
   return out;
 }
@@ -187,17 +216,17 @@ function matchIds(features: string[], ann: ViromeAnnotation): Map<string, VirusI
   for (const [id, info] of Object.entries(ann)) { const k = norm(id); byNorm.set(k, mergeAnnotations({ x: byNorm.get(k) ?? {} }, { x: info }).x); }
   const out = new Map<string, VirusInfo>();
   // merge every annotation of the same contig (e.g. CheckV on "c2" and geNomad on "c2|provirus_10_5000"); exact ids win
-  for (const f of features) { const a = byNorm.get(norm(f)), b = ann[f]; if (a || b) out.set(f, { ...(a ?? {}), ...(b ?? {}) }); }
+  for (const f of features) { const a = byNorm.get(norm(f)), b = ann[f]; if (a || b) out.set(f, mergeAnnotations({ x: a ?? {} }, { x: b ?? {} }).x); }
   return out;
 }
 
 /** Turn a table into a virome dataset: ICTV hierarchy (realm … family → vOTU) and per-vOTU annotation. */
 export function applyVirome(ds: Dataset, ann: ViromeAnnotation): { ds: Dataset; matched: number } {
   const m = matchIds(ds.features, ann);
-  const virome: ViromeAnnotation = { ...(ds.virome ?? {}) };
-  const taxonomy: Record<string, string[]> = {};
+  const virome: ViromeAnnotation = Object.assign(Object.create(null), ds.virome);
+  const taxonomy: Record<string, string[]> = Object.create(null);
   for (const f of ds.features) {
-    const info = { ...(virome[f] ?? {}), ...(m.get(f) ?? {}) };
+    const info = mergeAnnotations({ x: virome[f] ?? {} }, { x: m.get(f) ?? {} }).x;
     if (Object.keys(info).length) virome[f] = info;
     // keep an earlier viral lineage; else read one from the table's own taxonomy column if it looks ICTV-like
     const own = ds.taxonomy[f] ?? [];
@@ -245,6 +274,7 @@ export function hostLevelDataset(ds: Dataset, rankIdx = 5): Dataset {
     samples: [...ds.samples], features, counts: entries.map(([, g]) => g.row),
     taxonomy: Object.fromEntries(entries.map(([, g], k) => [features[k], g.lineage])),
     metadata: ds.metadata, metaFields: ds.metaFields, isRelative: ds.isRelative,
+    ...(ds.provenance ? { provenance: ds.provenance, edited: true } : {}), // the metadata are still those of the source
     notes: ['Each feature is the summed abundance of the vOTUs predicted to infect one host (iPHoP or similar). vOTUs without a prediction are pooled as "No host predicted".'],
     hostOf: ds,
   };

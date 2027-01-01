@@ -1,13 +1,15 @@
 // Strains: same strain in two samples? Persistence within people, and sharing between related people
 // (mother–infant, household, donor–recipient), from StrainPhlAn trees or inStrain comparisons.
+import { openTutorial } from '../data/tutorials';
 import { useMemo, useState, type ReactNode } from 'react';
 import { offered } from '../../app/postponed';
 import type { Ctx } from '../../app/context';
-import { addStrainFile, relation, sharingNetwork, strainExample, strainSharing, type Relation } from '../../lib/core/strains';
+import { fieldOr, useKept } from '../../app/kept';
+import { addStrainFile, relation, sharingNetwork, strainSharing, type Relation, type ThresholdBasis } from '../../lib/core/strains';
 import { download, toTsv } from '../../lib/io/export';
-import { mannWhitney, quantile } from '../../lib/stats/stats';
+import { mannWhitney, maxOf, minOf, quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { Hint, About, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, About, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow, shade } from '../../ui';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import LabExports from '../network/LabExports';
 import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
@@ -41,18 +43,20 @@ export default function Strains({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>{ready ? 'Add more strain files' : 'Add your strain files'}</h2>
         {!ready && <p className="lede">See which strains stay in a person over time, and which are shared by related people such as mother and infant. You need StrainPhlAn trees (one per species) or inStrain comparisons.</p>}
-        <AddFiles kind="strains" title="Choose or drop strain files" onFiles={upload}
+        <AddFiles place="strains" kind="strains" title="Choose or drop strain files" onFiles={upload}
           formats={<>StrainPhlAn <code>RAxML_bestTree.s__*.tre</code> (several at once), inStrain <code>genomeWide_compare.tsv</code>, or a table of sample pairs</>}>
-          <button className="btn" onClick={() => { ctx.loadDataset(strainExample()); ctx.goto('strains'); }}>Load the simulated mother–infant example</button>
+          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('strains', 'strains'))}>Load the simulated mother–infant example</button>
         </AddFiles>
         <About title="Formats and methods">
           <p>Two samples share a strain of a species when their genomes are nearly identical. Within a person this shows persistence; between related people (mother and infant, household members, faecal-transplant donor and recipient) it fits transmission, but does not prove it or show its direction.</p>
-          <p>Load StrainPhlAn trees (one per species), inStrain comparisons, or a table with species, sample1, sample2 and a distance or ANI; sample names are matched to the loaded table. A threshold set per species is the 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023). <a href="#help/format-strains">See the formats with examples</a>.</p>
+          <p>Load StrainPhlAn trees (one per species), inStrain comparisons, or a table with species, sample1, sample2 and a distance or ANI; sample names are matched to the loaded table. A threshold set per species is the 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023); where fewer than 10 unrelated pairs exist, all pairs of different people are used, and the figure says which. <a href="#help/format-strains">See the formats with examples</a>.</p>
         </About>
       </div>
     </>
   );
 }
+
+const ANI_CUTS = [0.999, 0.9999, 0.99999, 0.999999];
 
 function Analysis({ ctx }: { ctx: Ctx }) {
   const { dsAll, ds } = ctx;
@@ -62,11 +66,12 @@ function Analysis({ ctx }: { ctx: Ctx }) {
     return out.size ? { ...all, species: Object.fromEntries(Object.entries(all.species).map(([s, p]) => [s, p.filter((x) => !out.has(x.a) && !out.has(x.b))] as const).filter(([, p]) => p.length)) } : all;
   }, [dsAll, ds]);
   const fields = dsAll.metaFields;
-  const [subject, setSubject] = useState(fields.find((f) => /^(subject|individual|participant|person|host_?id|patient)/i.test(f)) ?? '');
-  const [family, setFamily] = useState(fields.find((f) => /family|household|pair|donor|dyad|cage/i.test(f)) ?? '');
-  const [mode, setMode] = useState<'auto' | 'fixed'>('auto');
-  const [fixed, setFixed] = useState(0.01);
-  const [aniCut, setAniCut] = useState(0.99999);
+  // null until the user chooses, as a guess of the page is no work of the user
+  const [ownSubject, setSubject] = useKept<string | null>('strains subject', null), subject = fieldOr(ownSubject, fields, fields.find((f) => /^(subject|individual|participant|person|host_?id|patient)/i.test(f)) ?? '');
+  const [ownFamily, setFamily] = useKept<string | null>('strains family', null), family = fieldOr(ownFamily, fields, fields.find((f) => /family|household|pair|donor|dyad|cage/i.test(f)) ?? '');
+  const [mode, setMode] = useKept<'auto' | 'fixed'>('strains threshold', 'auto', (v) => v === 'auto' || v === 'fixed');
+  const [fixed, setFixed] = useKept('strains distance', 0.01, (v) => v >= 0 && v < 1e3);
+  const [aniCut, setAniCut] = useKept('strains ani', 0.99999, (v) => ANI_CUTS.includes(v));
   const res = useMemo(() => strainSharing(dsAll, data, { subjectField: subject || undefined, familyField: family || undefined, fixed: mode === 'fixed' ? fixed : undefined, aniCut }), [dsAll, data, subject, family, mode, fixed, aniCut]);
   const nSamples = new Set(Object.values(data.species).flatMap((p) => p.flatMap((x) => [x.a, x.b]))).size;
   const byRel = RELS.map((r) => res.pairRates.filter((p) => p.rel === r));
@@ -75,17 +80,17 @@ function Analysis({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <RateFigure res={res} pRel={pRel} controls={
+      <RateFigure res={res} pRel={pRel} family={family} controls={
         <FigureFields>
           <Field label="Same person (subject)" hint="Samples of one person: persistence"><select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           <Field label="Related people (family, pair)" hint="Family, household or donor pair: different people sharing this value are 'related'"><select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">none</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           {data.measure === 'distance' ? <>
-            <Field label="Same-strain threshold" hint={mode === 'auto' ? 'Per species: 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023)' : 'Normalised phylogenetic distance'}>
+            <Field label="Same-strain threshold" hint={mode === 'auto' ? 'Per species: 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023), or between all pairs of different people where there are fewer than 10 unrelated pairs' : 'Normalised phylogenetic distance'}>
               <select value={mode} onChange={(e) => setMode(e.target.value as 'auto' | 'fixed')}><option value="auto">set per species</option><option value="fixed">fixed distance</option></select>
             </Field>
             {mode === 'fixed' && <Field label="Distance"><NumberField label="Same-strain distance" min={0} step={0.001} value={fixed} onCommit={setFixed} /></Field>}
           </> : (
-            <Field label="Same strain at popANI ≥" hint="inStrain recommends 99.999%"><select value={aniCut} onChange={(e) => setAniCut(+e.target.value)}>{[0.999, 0.9999, 0.99999, 0.999999].map((v) => <option key={v} value={v}>{(v * 100).toFixed(4).replace(/0+$/, '')}%</option>)}</select></Field>
+            <Field label="Same strain at popANI ≥" hint="inStrain recommends 99.999%"><select value={aniCut} onChange={(e) => setAniCut(+e.target.value)}>{ANI_CUTS.map((v) => <option key={v} value={v}>{(v * 100).toFixed(4).replace(/0+$/, '')}%</option>)}</select></Field>
           )}
         </FigureFields>
       }>
@@ -108,13 +113,13 @@ function Analysis({ ctx }: { ctx: Ctx }) {
 const pValue = (p: number) => { const t = fmtP(p); return /^[<>]/.test(t) ? t : `= ${t}`; };
 
 /** `controls` above the chart, `children` beside it */
-function RateFigure({ res, pRel, controls, children }: { res: ReturnType<typeof strainSharing>; pRel: number; controls: ReactNode; children: ReactNode }) {
+function RateFigure({ res, pRel, family, controls, children }: { res: ReturnType<typeof strainSharing>; pRel: number; family: string; controls: ReactNode; children: ReactNode }) {
   const narrow = useNarrow();
   const W = narrow ? PHONE_W : 520, H = 280, m = { l: 50, r: 10, t: 10, b: 36 };
-  const y = lin(0, 1, H - m.b, m.t), bw = (W - m.l - m.r) / RELS.length;
+  const y = lin(0, 1, H - m.b, m.t), bw = (W - m.l - m.r) / RELS.length, byRelated = res.pairRates.some((p) => p.rel === 'related');
   return (
     <div className="card split">
-      <Figure title="Strain-sharing rate by relationship" name="strain_sharing_rate" subtitle={`For each pair of samples: shared strains ÷ species profiled in both. ${Number.isFinite(pRel) ? `Related vs unrelated: Wilcoxon p ${pValue(pRel)}.` : 'Set a family field to compare related and unrelated people.'}`}
+      <Figure title="Strain-sharing rate by relationship" name="strain_sharing_rate" subtitle={`For each pair of samples: shared strains ÷ species profiled in both. ${Number.isFinite(pRel) ? `Related vs unrelated: Wilcoxon p ${pValue(pRel)}.` : byRelated ? 'Too few pairs to compare related and unrelated people.' : family ? `No two people share a value of ${family}, so related and unrelated people cannot be compared.` : 'Set a family field to compare related and unrelated people.'}`}
         tools={controls}
         onCsv={() => download('strain_sharing_pairs.tsv', toTsv(['sample_a', 'sample_b', 'relationship', 'species_profiled_in_both', 'shared_strains', 'sharing_rate', 'shared_species'], res.pairRates.map((p) => [p.a, p.b, p.rel, p.profiled, p.shared, p.rate, p.species.join('; ')])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain-sharing rate by relationship" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
@@ -142,6 +147,16 @@ function RateFigure({ res, pRel, controls, children }: { res: ReturnType<typeof 
 /** a popANI needs more digits than a distance: 99.999% is not 1 */
 const cutText = (v: number, ani: boolean) => (ani ? `${+(v * 100).toFixed(5)}%` : `${+v.toPrecision(3)}`);
 
+/** Where this species' threshold comes from, so that a fallback is never read as the published rule. */
+function basisText(basis: ThresholdBasis | undefined, thr: number, ani: boolean): string {
+  const at = Number.isFinite(thr) ? cutText(thr, ani) : '';
+  if (basis === 'unrelated') return `Threshold ${at}: 3rd percentile of the distances between unrelated people.`;
+  if (basis === 'different people') return `Threshold ${at}: 3rd percentile of the distances between all pairs of different people, because this species has fewer than 10 unrelated pairs.`;
+  if (basis === 'none') return 'No threshold: this species has no pair of different people to take one from. Set a fixed distance above, or add samples of other people.';
+  if (basis === 'cut-off') return `Same strain at popANI ${at} or above, as chosen above.`;
+  return `Fixed threshold ${at}, as chosen above.`;
+}
+
 function PerSpecies({ res, ani }: { res: ReturnType<typeof strainSharing>; ani: boolean }) {
   const narrow = useNarrow();
   const rows = res.perSpecies.map((s) => ({ ...s, rel: s.byRel.related.n ? s.byRel.related.shared / s.byRel.related.n : NaN, un: s.byRel.unrelated.n ? s.byRel.unrelated.shared / s.byRel.unrelated.n : NaN, same: s.byRel['same person'].n ? s.byRel['same person'].shared / s.byRel['same person'].n : NaN }))
@@ -151,7 +166,7 @@ function PerSpecies({ res, ani }: { res: ReturnType<typeof strainSharing>; ani: 
   return (
     <div className="card">
       <Figure title="Which species are shared" name="strain_sharing_species" subtitle="Share of sample pairs with the same strain, per species and relationship: persistence within a person (violet), sharing between related people (red), background between unrelated people (grey)."
-        onCsv={() => download('strain_sharing_species.tsv', toTsv(['species', 'threshold', 'same_person_pairs', 'same_person_shared', 'related_pairs', 'related_shared', 'unrelated_pairs', 'unrelated_shared'], res.perSpecies.map((s) => [s.species, s.threshold, s.byRel['same person'].n, s.byRel['same person'].shared, s.byRel.related.n, s.byRel.related.shared, s.byRel.unrelated.n, s.byRel.unrelated.shared])))}>
+        onCsv={() => download('strain_sharing_species.tsv', toTsv(['species', 'threshold', 'threshold_from', 'same_person_pairs', 'same_person_shared', 'related_pairs', 'related_shared', 'unrelated_pairs', 'unrelated_shared'], res.perSpecies.map((s) => [s.species, s.threshold, s.basis, s.byRel['same person'].n, s.byRel['same person'].shared, s.byRel.related.n, s.byRel.related.shared, s.byRel.unrelated.n, s.byRel.unrelated.shared])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain sharing per species" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - 6} textAnchor="middle">{Math.round(t * 100)}%</text></g>)}
           {rows.map((r, i) => <g key={r.species} transform={`translate(0 ${m.t + i * rowH})`} onMouseMove={(e) => showTip(e, `<b>${esc(r.species)}</b><br>same person ${r.byRel['same person'].shared}/${r.byRel['same person'].n}, related ${r.byRel.related.shared}/${r.byRel.related.n}, unrelated ${r.byRel.unrelated.shared}/${r.byRel.unrelated.n}<br>threshold ${cutText(r.threshold, ani)}`)} onMouseLeave={hideTip}>
@@ -166,11 +181,11 @@ function PerSpecies({ res, ani }: { res: ReturnType<typeof strainSharing>; ani: 
 }
 
 function TransmissionNetwork({ ctx, res, subject, family }: { ctx: Ctx; res: ReturnType<typeof strainSharing>; subject: string; family: string }) {
-  const [showUnrelated, setShowUnrelated] = useState(false);
+  const [showUnrelated, setShowUnrelated] = useKept('view strains unrelated', false);
   const { people, edges } = sharingNetwork(ctx.dsAll, res.pairRates, { subjectField: subject || undefined, familyField: family || undefined, unrelated: showUnrelated });
   if (!edges.length) return null;
   const fams = [...new Set(people.map((p) => p.family))];
-  const nodes: VNode[] = people.map((p) => ({ id: p.id, label: p.id, color: TAXON_COLORS[fams.indexOf(p.family) % TAXON_COLORS.length], size: 6 + Math.min(8, edges.filter((e) => e.a === p.id || e.b === p.id).length), group: p.family, tip: `<b>${esc(p.id)}</b>${p.family ? `<br>${esc(family)}: ${esc(p.family)}` : ''}` }));
+  const nodes: VNode[] = people.map((p) => ({ id: p.id, label: p.id, color: shade(TAXON_COLORS, fams.indexOf(p.family)), size: 6 + Math.min(8, edges.filter((e) => e.a === p.id || e.b === p.id).length), group: p.family, tip: `<b>${esc(p.id)}</b>${p.family ? `<br>${esc(family)}: ${esc(p.family)}` : ''}` }));
   const vedges: VEdge[] = edges.map((e) => ({ source: e.a, target: e.b, color: e.rel === 'related' ? 'var(--coral)' : 'var(--line-strong)', width: 0.8 + Math.min(4, e.species.size), dash: e.rel === 'unrelated', tip: `${esc(e.a)} – ${esc(e.b)}: ${e.species.size} shared strain(s)<br>${[...e.species].map(esc).join(', ')}` }));
   return (
     <div className="card">
@@ -187,13 +202,15 @@ function TransmissionNetwork({ ctx, res, subject, family }: { ctx: Ctx; res: Ret
 function Distances({ ctx, data, res, subject, family }: { ctx: Ctx; data: NonNullable<Ctx['dsAll']['strains']>; res: ReturnType<typeof strainSharing>; subject: string; family: string }) {
   const narrow = useNarrow();
   const species = res.perSpecies.map((s) => s.species);
-  const [chosen, setSp] = useState(species[0]), sp = species.includes(chosen) ? chosen : species[0];
+  const [guess] = useState(species[0]); // the order changes with the threshold, the species shown does not
+  const [chosen, setSp] = useKept('view strains species', ''), sp = [chosen, guess].find((s) => species.includes(s)) ?? species[0];
   const pairs = data.species[sp] ?? [];
-  const thr = res.perSpecies.find((s) => s.species === sp)?.threshold ?? NaN;
+  const found = res.perSpecies.find((s) => s.species === sp);
+  const thr = found?.threshold ?? NaN;
   const vals = pairs.map((p) => p.d);
   if (!vals.length) return null;
   // the threshold is drawn too, so the axis reaches it
-  const all = Number.isFinite(thr) ? [...vals, thr] : vals, lo = Math.min(...all), hi = Math.max(...all), ani = data.measure === 'ani';
+  const all = Number.isFinite(thr) ? [...vals, thr] : vals, lo = minOf(all), hi = maxOf(all), ani = data.measure === 'ani';
   const bins = 40, bwid = (hi - lo) / bins || 1;
   const rels = pairs.map((p) => relation(ctx.dsAll, p.a, p.b, subject || undefined, family || undefined));
   const hist = RELS.map((r) => { const h = new Array(bins).fill(0); pairs.forEach((p, i) => { if (rels[i] === r) h[Math.min(bins - 1, Math.floor((p.d - lo) / bwid))]++; }); return h; });
@@ -211,6 +228,7 @@ function Distances({ ctx, data, res, subject, family }: { ctx: Ctx; data: NonNul
           {niceTicks(lo, hi, narrow ? 4 : 6).map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={narrow ? 11 : 10.5}>{cutText(t, ani)}</text>)}
         </svg>
         <div className="legend">{RELS.map((r) => <span key={r}><i style={{ background: REL_COLOR[r] }} />{r}</span>)}<span><i style={{ background: 'var(--amber)' }} />threshold {Number.isFinite(thr) ? cutText(thr, ani) : ''}</span></div>
+        <p className="small muted">{basisText(found?.basis, thr, ani)}</p>
       </Figure>
     </div>
   );

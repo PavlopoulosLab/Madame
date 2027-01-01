@@ -21,7 +21,7 @@ export default function Cautions({ ctx }: { ctx: Ctx }) {
   if (!list.length) return null;
   return (
     <section className="note cautions" aria-label="Before you read the results">
-      <h3>Before you read the results</h3>
+      <h2>Before you read the results</h2>
       <ul>{list.map((c) => <li key={c.id + (c.kind ?? '')}>
         {c.id === 'confounding' ? <span role="alert"><b>{c.title}.</b> {c.detail}</span> : <b>{c.title}.</b>}{' '}
         {c.kind === 'depth' ? <button type="button" className="link-btn" onClick={() => go(ctx, c)}>See the depth of the groups</button>

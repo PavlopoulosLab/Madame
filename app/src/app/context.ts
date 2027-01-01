@@ -10,6 +10,7 @@ import type { Place } from './findTopics';
 import type { Need } from './needs';
 import type { TabId } from './navigation';
 import type { Diversity } from './usePhylo';
+import type { Incoming, Outcome, Workspace } from './workspace/types';
 
 export type { TabId } from './navigation';
 
@@ -54,7 +55,8 @@ export interface Ctx {
   toggle: (taxon: string) => void;
   groupColor: (level: string) => string;
   sampleGroup: (j: number) => string;
-  loadDataset: (ds: Dataset) => void;
+  /** The one way to open other data: asks about unsaved work, gets the data, then replaces everything in one step. */
+  requestWorkspace: (r: Incoming) => Promise<Outcome>;
   setSt: (patch: Partial<Settings>) => void;
   goto: (tab: TabId, topic?: string) => void;
   /** opens a page at one of its sections, also inside a tab or a folded section */
@@ -63,6 +65,9 @@ export interface Ctx {
   need: (tab: TabId) => Need | null;
   /** checks of the input files, and what the chosen comparison can show */
   review: { input: DataCheck[]; design: StudyDesign };
+  /** the manuscript draft with the user's edits */
+  draft: Workspace['texts']['draft'];
+  setDraft: (d: Workspace['texts']['draft']) => void;
   saveSession: () => void;
   /** opens Settings at one section, e.g. from the button beside a warning */
   openSettings: (section: SettingsSection) => void;

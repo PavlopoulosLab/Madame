@@ -4,12 +4,13 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { activityRatios, activityTest, matchActivity, type ActivityData } from '../../lib/core/activity';
-import { parseAnyAbundance } from '../../lib/core/parse';
+import { parseAnyAbundance } from '../../lib/core/parseAny';
 import { download, toTsv } from '../../lib/io/export';
 import { mulberry32 } from '../../lib/stats/stats';
 import { PAGE_W, widest } from './chart';
 import { fileMessage, readFile } from '../../lib/core/files';
 import { About, Figure, esc, fmtP, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton } from '../../ui';
+import { FormatPreview } from '../data/FormatPreview';
 
 /** A demonstration RNA table: DNA × log-normal activity, with a few features more active in group B. Labelled as simulated. */
 function simulateRna(ctx: Ctx): ActivityData {
@@ -44,7 +45,7 @@ export default function Activity({ ctx }: { ctx: Ctx }) {
       <h2>Activity: RNA / DNA</h2>
       <p className="lede">DNA says who <i>could</i> do something; transcripts say who is doing it. Add an RNA table for the same samples to compare the two in {ctx.st.groupA || 'group A'} and {ctx.st.groupB || 'group B'}.</p>
       <div className="row">
-        <FileButton kind="table" onFiles={([f]) => upload(f)}>Add the RNA table</FileButton>
+        <FileButton kind="table" hint={<FormatPreview place="rna" />} onFiles={([f]) => upload(f)}>Add the RNA table</FileButton>
         <button ref={demo} className="btn" onClick={() => ctx.patchDataset({ ...dsAll, activity: simulateRna(ctx) })} title="Simulated RNA, to see what the view shows">Try with simulated RNA</button>
         {dsAll.activity && <button className="btn" onClick={() => { demo.current?.focus({ preventScroll: true }); ctx.patchDataset({ ...dsAll, activity: undefined }); }}>Remove RNA</button>}
       </div>
@@ -90,7 +91,7 @@ function ActivityView({ ctx, act }: { ctx: Ctx; act: ActivityData }) {
         subtitle={hasGroups ? <>Median log<sub>2</sub> RNA/DNA in <b style={{ color: 'var(--teal)' }}>{st.groupA}</b> and <b style={{ color: 'var(--coral)' }}>{st.groupB}</b>, the {top.length} features that differ most (Wilcoxon, BH).</> : <>Median log<sub>2</sub> RNA/DNA across samples; set a group field to compare.</>}
         onCsv={() => download('rna_dna_ratios.tsv', toTsv(['feature', 'label', 'median_log2_ratio', `median_${st.groupA}`, `median_${st.groupB}`, 'n', 'p', 'q', ...proc.samples], features.map((f, i) => [f, label(f), tests[i].medAll, tests[i].medA, tests[i].medB, tests[i].n, tests[i].p, tests[i].q, ...ratios[i]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Median RNA to DNA ratios per feature" className={narrow ? 'fit-plot' : undefined} width={W}>
-          {[-ext, -ext / 2, 0, ext / 2, ext].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={10} y2={H - 40} /><text x={x(t)} y={H - 25} textAnchor="middle">{t.toFixed(1)}</text></g>)}
+          {[-ext, -ext / 2, 0, ext / 2, ext].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={10} y2={H - 40} /><text x={x(t)} y={H - 25} textAnchor="middle">{+t.toPrecision(2)}</text></g>)}
           <line x1={x(0)} x2={x(0)} y1={10} y2={H - 40} stroke="var(--line-strong)" />
           {top.map((r, i) => {
             const y = 18 + i * rowH;

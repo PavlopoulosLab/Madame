@@ -4,6 +4,7 @@ import { mulberry32, randNormal } from '../../app/src/lib/stats/stats';
 import { growForest, randomForest } from '../../app/src/lib/methods/rf';
 import { processDataset } from '../../app/src/lib/core/process';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
+import { example } from '../../app/src/test/examples';
 mkdirSync('work', { recursive: true });
 
 // ---- single trees
@@ -27,7 +28,7 @@ for (let i = 1; i < 200; i++) {
 console.log('199 pairs of neighbouring values are split');
 
 // ---- blocks: no subject may be in and out of the bag of one tree
-const ds = JSON.parse(readFileSync('../../app/public/examples/dietswap.json', 'utf8'));
+const ds = example('dietswap');
 const p = processDataset(ds, { ...defaultSettings(ds), rank: 'Genus' });
 const diet = { X: p.samples.map((_, j) => p.rel.map((r) => r[j])), y: p.samples.map((s) => ds.metadata[s].nationality), block: p.samples.map((s) => ds.metadata[s].subject) };
 const split = (oob: number[], block: string[]) => {

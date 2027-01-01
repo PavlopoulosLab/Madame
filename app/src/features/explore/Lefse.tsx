@@ -1,5 +1,5 @@
 // LEfSe LDA effect sizes: the bar chart LEfSe users expect, next to the cladogram.
-import { useKept } from '../../app/kept';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { LDA_BLOCKS, LDA_MAX, drawSize } from '../../lib/methods/lefse';
 import { idOf, useTask } from '../../workers/useTask';
@@ -8,14 +8,15 @@ import { hitName } from '../../lib/methods/da';
 import NoGroups from '../compare/NoGroups';
 import { depthNames } from './names';
 import { PAGE_W, widest } from './chart';
+import { unadjusted } from './diversityControls';
 import { Hint, About, Empty, Figure, TaskProgress, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 export default function Lefse({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, st } = ctx;
-  const [thr, setThr] = useKept('lefse threshold', 2);
-  const [alpha, setAlpha] = useKept('lefse alpha', 0.05);
+  const [thr, setThr] = useKept('lefse threshold', 2, oneOf(2, 2.5, 3, 3.5, 4));
+  const [alpha, setAlpha] = useKept('lefse alpha', 0.05, oneOf(0.01, 0.05, 0.1));
   const ok = ctx.idxA.length > 1 && ctx.idxB.length > 1;
   const task = useTask('lefse', () => (ok ? { paths: proc.lineage, rel: proc.rel, idxA: ctx.idxA, idxB: ctx.idxB, alpha } : null),
     JSON.stringify([idOf(proc), ctx.idxA, ctx.idxB, alpha]));
@@ -37,7 +38,7 @@ export default function Lefse({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="LEfSe LDA scores" name="lefse_lda"
-        subtitle={<>{task.data ? <>{shown.length} of {rows.length} significant clades, at every rank down to {names[names.length - 1].toLowerCase()}, have an LDA score (log10) of at least {thr}. </> : <>Clades at every rank that differ between {st.groupA} and {st.groupB}. </>}LEfSe does not correct for multiple testing. <Hint>Clades pass Kruskal–Wallis p &lt; {alpha}. For FDR-controlled calls use the {ctx.methods.length === 1 ? `${hitName(ctx.methods)} results` : 'consensus'} on the Differential abundance page.</Hint></>}
+        subtitle={<>{task.data ? <>{shown.length} of {rows.length} significant clades, at every rank down to {names[names.length - 1].toLowerCase()}, {shown.length === 1 ? 'has' : 'have'} an LDA score (log10) of at least {thr}. </> : <>Clades at every rank that differ between {st.groupA} and {st.groupB}. </>}LEfSe does not correct for multiple testing.{unadjusted(ctx)} <Hint>Clades pass Kruskal–Wallis p &lt; {alpha}. For FDR-controlled calls use the {ctx.methods.length === 1 ? `${hitName(ctx.methods)} results` : 'consensus'} on the Differential abundance page.</Hint></>}
         tools={<>
           <select value={thr} onChange={(e) => setThr(+e.target.value)} aria-label="Lowest LDA score">{[2, 2.5, 3, 3.5, 4].map((v) => <option key={v} value={v}>LDA score at least {v}</option>)}</select>
           <select value={alpha} onChange={(e) => setAlpha(+e.target.value)} aria-label="Kruskal–Wallis threshold">{[0.01, 0.05, 0.1].map((v) => <option key={v} value={v}>Kruskal–Wallis p &lt; {v}</option>)}</select>

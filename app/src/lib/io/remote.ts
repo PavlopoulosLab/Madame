@@ -1,45 +1,43 @@
-// Public-data client for MGnify. Only public, read-only API calls go out; user data never does. SRAscout is only linked.
+// MGnify: search, study records, tables of taxa and sample metadata. The browser reads tables from the file server of EMBL-EBI
+// and metadata from the European Nucleotide Archive (ENA). Search and study records pass through the relay of this server,
+// because MGnify itself does not answer other websites; so do the metadata when ENA does not have them or does not answer.
+// Only search words and accessions go out. SRAscout is only linked.
 
 import { notRecorded } from '../core/missing';
 import { parseAbundanceTable } from '../core/parse';
-import type { Dataset } from '../core/types';
+import type { Dataset, Provenance } from '../core/types';
+import { download, downloadJson, DownloadError, type DownloadOptions } from './download';
+import { recordProvenance, sha256 } from './provenance';
+import { termsOf } from './sources';
 
 const SRASCOUT_WEB = 'https://www.srascout.com';
-const MGNIFY_API = '/proxy/mgnify';
-const MGNIFY_DIRECT = 'https://www.ebi.ac.uk/metagenomics/api/v1';
-// the present interface of MGnify and its file server; links made before 2027 name tables of the first interface (above)
-const MGNIFY_V2 = '/proxy/mgnify2';
-const MGNIFY_FILES = '/proxy/mgnify-files/';
-const MGNIFY_FILES_DIRECT = 'https://ftp.ebi.ac.uk/pub/databases/metagenomics/mgnify_results/';
+const RELAY = '/relay/mgnify/';
+const MGNIFY = 'https://www.ebi.ac.uk/metagenomics/api/v2/'; // what the relay asks
+const FILES = 'https://ftp.ebi.ac.uk/pub/databases/metagenomics/mgnify_results/';
+const ENA = 'https://www.ebi.ac.uk/ena/portal/api/';
 const PAGE = 100; // the most that MGnify sends at once
 const MAX_PAGES = 100;
 
 const cache = new Map<string, unknown>();
-
-function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  if (cache.has(key)) return Promise.resolve(cache.get(key) as T);
-  try {
+/** Keeps an answer while the page is open; `tab` also keeps it when the page is loaded again. Never for metadata of samples. */
+async function cached<T>(key: string, tab: boolean, ask: () => Promise<T>): Promise<T> {
+  if (cache.has(key)) return cache.get(key) as T;
+  if (tab) try {
     const s = sessionStorage.getItem('madame:' + key);
-    if (s) { const v = JSON.parse(s); cache.set(key, v); return Promise.resolve(v); }
+    if (s) { const v = JSON.parse(s); cache.set(key, v); return v; }
   } catch { /* storage unavailable */ }
-  return fn().then((v) => {
-    cache.set(key, v);
-    try { sessionStorage.setItem('madame:' + key, JSON.stringify(v)); } catch { /* quota */ }
-    return v;
-  });
+  const v = await ask();
+  cache.set(key, v);
+  if (tab) try { sessionStorage.setItem('madame:' + key, JSON.stringify(v)); } catch { /* quota */ }
+  return v;
 }
 
-// without the relay the app itself answers, with HTML; the relay passes a page of MGnify (maintenance) on as plain text
-const jsonOf = (r: Response) => {
-  const ct = r.headers.get('content-type') || '';
-  if (!ct.includes('json')) throw new Error(ct.includes('html') ? 'The API proxy is not available (run MADAME with `npm run dev` or `npm run preview`).' : 'MGnify did not answer as expected; try again later.');
-  return r.json();
-};
-const refusal = async (r: Response) => new Error((await r.json().catch(() => null))?.error ?? `MGnify answered ${r.status}`); // the relay explains its limits
-async function getJson(url: string) {
-  const r = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw await refusal(r);
-  return jsonOf(r);
+const askMgnify = (path: string, signal?: AbortSignal) => downloadJson(RELAY + path, { from: 'MGnify', signal });
+/** the rows of a list of MGnify, and how many there are in all */
+async function list(path: string, signal?: AbortSignal): Promise<{ count: number; items: any[] }> {
+  const j = await askMgnify(path, signal);
+  if (!Array.isArray(j?.items)) throw new DownloadError('MGnify did not answer as expected; try again later.', RELAY + path, 502);
+  return { count: j.count ?? j.items.length, items: j.items };
 }
 
 export type Filters = Record<string, string>;
@@ -61,18 +59,16 @@ export const SEQUENCING: Record<string, string> = { AMPLI: 'Amplicon', METAG: 'S
 export interface MgnifyHit { accession: string; name: string; biome: string; bioproject: string; secondary: string; centre: string; updated: string; abstract: string; sequencing: string[] }
 export interface MgnifyPage { count: number; page: number; pages: number; results: MgnifyHit[] }
 const biomeLabel = (id: string) => id.replace(/^root:/, '').split(':').slice(-2).join(' › ');
-const unexpected = () => new Error('MGnify did not answer as expected; try again later.');
 
 /** MGnify study search: free text or an accession, biome and sequencing type; only studies that MGnify has analysed. */
 export function searchMgnify(p: { search?: string; lineage?: string; sequencing?: string; page?: number; pageSize?: number }): Promise<MgnifyPage> {
   const size = p.pageSize ?? 15;
-  const url = `${MGNIFY_V2}/studies/?${qs({ search: p.search ?? '', biome_lineage: p.lineage ?? '', experiment_type: p.sequencing ?? '', order: '-updated_at', page: String(p.page ?? 1), page_size: String(size) })}`;
-  return cached(url, async () => {
-    const j = await getJson(url);
-    if (!Array.isArray(j?.items)) throw unexpected();
+  const path = `studies/?${qs({ search: p.search ?? '', biome_lineage: p.lineage ?? '', experiment_type: p.sequencing ?? '', order: '-updated_at', page: String(p.page ?? 1), page_size: String(size) })}`;
+  return cached(path, true, async () => {
+    const { count, items } = await list(path);
     return {
-      count: j.count ?? 0, page: p.page ?? 1, pages: Math.max(1, Math.ceil((j.count ?? 0) / size)),
-      results: (j.items as any[]).map((d) => {
+      count, page: p.page ?? 1, pages: Math.max(1, Math.ceil(count / size)),
+      results: items.map((d) => {
         const md = d.metadata ?? {}, acc: string[] = d.ena_accessions ?? [];
         return {
           accession: d.accession, name: d.title || md.study_title || d.accession, biome: biomeLabel(d.biome?.lineage ?? ''),
@@ -85,27 +81,85 @@ export function searchMgnify(p: { search?: string; lineage?: string; sequencing?
   });
 }
 
+// ---------- the record of a study and its tables ----------
+
 export interface MgnifyTable { label: string; pipeline: string; url: string; file: string; marker: string }
+/** What MGnify says about a study. `files` has the address of every table by its name, `downloads` the tables of taxa. */
+export interface MgnifyRecord { accession: string; name: string; ena: string[]; downloads: MgnifyTable[]; best: string; files: Record<string, string> }
 /** A field of the sample metadata: its values with the number of samples, most frequent first. `groups`: it could define the groups of a comparison. */
 export interface MgnifyField { name: string; values: [string, number][]; filled: number; groups: boolean }
 /** `read` is the number of samples that the fields were read from: the first 100 of a study. */
-export interface MgnifyStudy { accession: string; name: string; samples: number; read: number; downloads: MgnifyTable[]; best: string; fields: MgnifyField[] }
+export interface MgnifyStudy extends MgnifyRecord { samples: number; read: number; fields: MgnifyField[] }
 
-const MARKERS: [RegExp, string][] = [[/_SSU_/, 'small-subunit rRNA (16S/18S)'], [/_LSU_/, 'large-subunit rRNA (23S/28S)'], [/_unite_/i, 'ITS of fungi (UNITE)'], [/_itsonedb_/i, 'ITS1 (ITSoneDB)'], [/_pr2_/i, 'protists (PR2)']];
+// by the names of the files, in the order in which a table is recommended: SSU covers every run, and pipelines 4 to 6 have it
+const MARKERS: [RegExp, string][] = [
+  [/DADA2-SILVA/, 'sequence variants of 16S/18S (DADA2, SILVA)'], [/DADA2-PR2/, 'sequence variants, protists (DADA2, PR2)'], [/[_-]SSU_/i, 'small-subunit rRNA (16S/18S)'], [/[_-]LSU_/i, 'large-subunit rRNA (23S/28S)'],
+  [/_unite_/i, 'ITS of fungi (UNITE)'], [/_itsonedb_/i, 'ITS1 (ITSoneDB)'], [/_pr2_/i, 'protists (PR2)'], [/_motus_/i, 'marker genes of species (mOTUs)'],
+];
+const RANKING = [/^small|^rRNA/, /SILVA/, /mOTUs/, /^large/, /UNITE/, /ITSoneDB/, /PR2/];
+/** Pipeline, marker and name of a table, all of which MGnify writes into the name of the file: ERP1_taxonomy_abundances_SSU_v5.0.tsv, ERP1_DADA2-SILVA_16S-V3-V4_study_summary.tsv */
+export function describeTable(file: string, said = ''): Omit<MgnifyTable, 'url'> {
+  const six = /^[A-Z]+\d+_(.+)_study_summary\.tsv$/.exec(file)?.[1]; // pipeline 6 does not name itself
+  const region = six && /_(1[68]S-\S+|ITS\S*)$/.exec(six)?.[1];
+  return {
+    file, pipeline: six ? '6' : /_v([\d.]+)\.tsv$/.exec(file)?.[1] ?? '',
+    marker: (MARKERS.find(([re]) => re.test(file))?.[1] ?? 'rRNA reads') + (region ? `, region ${region.replace(/-/g, ' ')}` : ''),
+    label: six ? `Taxonomic assignments ${six.replace(/_/g, ' ')}` : said || file,
+  };
+}
 /** The tables of taxa among the files of a study: the newest pipeline first and, within it, the 16S/18S table first. */
 function taxonTables(files: any[]): MgnifyTable[] {
-  const rank = (t: MgnifyTable) => Math.max(0, MARKERS.findIndex(([, m]) => m === t.marker));
+  const rank = (t: MgnifyTable) => RANKING.findIndex((re) => re.test(t.marker));
   return files
-    .filter((d) => String(d?.download_type ?? '').startsWith('Taxonomic') && d.file_type === 'tsv' && String(d.url).startsWith(MGNIFY_FILES_DIRECT) && !/phylum/i.test(`${d.alias}${d.short_description}`))
-    .map((d) => {
-      const file = String(d.alias ?? d.url.split('/').pop());
-      return { label: d.short_description || file, pipeline: file.match(/_v([\d.]+)\.tsv$/)?.[1] ?? '', url: d.url.replace(MGNIFY_FILES_DIRECT, MGNIFY_FILES), file, marker: MARKERS.find(([re]) => re.test(file))?.[1] ?? 'rRNA reads' };
-    })
+    .filter((d) => String(d.download_type ?? '').startsWith('Taxonomic') && !/phylum/i.test(`${d.alias}${d.short_description}`))
+    .map((d) => ({ ...describeTable(nameOf(d), d.short_description), url: d.url }))
     .sort((a, b) => Number(b.pipeline) - Number(a.pipeline) || rank(a) - rank(b));
 }
+const nameOf = (d: any) => String(d.alias ?? d.url.split('/').pop());
 
-/** Entries that describe the record in the archive, not the sample. */
-const BOOKKEEPING = new Set(['tag', 'status', 'datahub', 'checklist', 'tax_id', 'tax_lineage', 'first_public', 'last_updated', 'location', 'location_start', 'location_end', 'collection_date_start', 'collection_date_end', 'ncbi_reporting_standard', 'broker_name', 'center_name', 'host_tax_id', 'study_accession', 'secondary_sample_accession', 'sample_accession', 'project_name']);
+/** The record of a study, by its own or its BioProject or SRA accession; null if MGnify does not have it. */
+export async function studyRecord(acc: string, signal?: AbortSignal): Promise<MgnifyRecord | null> {
+  const id = acc.trim().toUpperCase();
+  if (!/^(MGYS\d{8}|[A-Z]{3,6}\d{3,12})$/.test(id)) return null;
+  return cached(`study:${id}`, true, async () => {
+    try {
+      // for the accession of an archive MGnify sends its own accession and nothing else
+      const own = id.startsWith('MGYS') ? id : (await askMgnify(`studies/insdc/${id}`, signal))?.accession, path = `studies/${own}`, s = own && await askMgnify(path, signal);
+      if (!s?.accession || !Array.isArray(s.downloads)) throw new DownloadError('MGnify did not answer as expected; try again later.', RELAY + path, 502);
+      const files = s.downloads.filter((d: any) => d?.file_type === 'tsv' && String(d.url).startsWith(FILES)), downloads = taxonTables(files);
+      // a study of fungi is read from its ITS table; otherwise the first of the list
+      const fungal = /\bITS[12]?\b|fung|mycobio/i.test(s.title ?? '') ? downloads.find((d) => d.pipeline === downloads[0].pipeline && /UNITE/.test(d.marker)) : undefined;
+      return { accession: s.accession, name: s.title ?? s.accession, ena: s.ena_accessions ?? [], downloads, best: (fungal ?? downloads[0])?.url ?? '', files: Object.fromEntries(files.map((d: any) => [nameOf(d), d.url])) };
+    } catch (e) {
+      if (e instanceof DownloadError && e.status === 404) return null;
+      throw e;
+    }
+  });
+}
+
+/** the accession of a study in MGnify or in an archive, among other words of a search */
+export const isStudyAccession = (words: string) => /^(MGYS\d{8}|PRJ[A-Z]{2}\d+|[SED]RP\d+)$/i.test(words);
+
+/** Look a study up in MGnify: its tables of taxa and the metadata of its first samples. */
+export async function mgnifyLookup(acc: string, signal?: AbortSignal): Promise<MgnifyStudy | null> {
+  const record = await studyRecord(acc, signal);
+  return record && cached(`samples:${record.accession}`, false, async () => {
+    const first = await enaSamples(record, PAGE, signal) ?? await mgnifySamples(`studies/${record.accession}/samples/?page_size=${PAGE}`, signal);
+    return { ...record, samples: first.count, read: first.items.length, fields: describeFields(tidy(first.items.map((s) => s.fields))) };
+  });
+}
+
+// ---------- metadata of samples ----------
+
+type Row = Record<string, string>;
+interface Sample { accession: string; also: string[]; fields: Record<string, unknown> }
+interface Run { id: string; also?: string; sample: string; type?: string; instrument?: string }
+/** Metadata by the accession of run, assembly and sample (tables use any of them). `missing`: what could not be read. */
+export interface MgnifyMetadata { rows: Record<string, Row>; from: string; urls: string[]; missing?: string }
+
+/** Entries that describe the record in the archive, not the sample, and three that only ENA sends: the metadata, and their
+ * checksum, must not depend on which of the two has answered. */
+const BOOKKEEPING = new Set(['accession', 'size_fraction_lower_threshold', 'size_fraction_upper_threshold', 'surveillance_target', 'tag', 'status', 'datahub', 'checklist', 'tax_id', 'tax_lineage', 'first_public', 'last_updated', 'location', 'location_start', 'location_end', 'collection_date_start', 'collection_date_end', 'ncbi_reporting_standard', 'broker_name', 'center_name', 'host_tax_id', 'study_accession', 'secondary_sample_accession', 'sample_accession', 'project_name']);
 
 /** The metadata of samples without empty entries, the bookkeeping of the archive, and fields that repeat an earlier one. */
 function tidy(rows: Record<string, unknown>[]): Record<string, string>[] {
@@ -135,155 +189,181 @@ export function describeFields(rows: Record<string, string>[]): MgnifyField[] {
   }).filter((f) => f.filled > 0).sort((a, b) => order(a) - order(b));
 }
 
-/** Look a study up in MGnify, by its own or its BioProject/SRA accession: its tables of taxa and the metadata of its first samples. */
-export function mgnifyLookup(acc: string): Promise<MgnifyStudy | null> {
-  return cached(`mgnify3:${acc}`, async () => {
-    const r = await fetch(`${MGNIFY_V2}/studies/${/^MGYS/i.test(acc) ? '' : 'insdc/'}${encodeURIComponent(acc)}`, { headers: { Accept: 'application/json' } });
-    if (r.status === 404) return null;
-    if (!r.ok) throw await refusal(r);
-    const s = await jsonOf(r);
-    if (!s?.accession || !Array.isArray(s.downloads)) throw unexpected();
-    const first = await getJson(`${MGNIFY_V2}/studies/${s.accession}/samples/?page_size=${PAGE}`);
-    if (!Array.isArray(first?.items)) throw unexpected();
-    const downloads = taxonTables(s.downloads);
-    // a study of fungi is read from its ITS table; otherwise the first of the list
-    const fungal = /\bITS[12]?\b|fung|mycobio/i.test(s.title ?? '') ? downloads.find((d) => d.pipeline === downloads[0].pipeline && /UNITE/.test(d.marker)) : undefined;
-    return {
-      accession: s.accession, name: s.title ?? s.accession, samples: first.count ?? first.items.length, read: first.items.length,
-      downloads, best: (fungal ?? downloads[0])?.url ?? '', fields: describeFields(tidy(first.items.map((x: any) => x.metadata ?? {}))),
-    };
-  });
+function byAccession(samples: Sample[], runs: Run[]): Record<string, Row> {
+  const rows = tidy(samples.map((s) => s.fields)), out: Record<string, Row> = {};
+  samples.forEach((s, i) => { for (const acc of [s.accession, ...s.also]) out[acc] = { sample_accession: s.accession, ...rows[i] }; });
+  const bySample = { ...out };
+  for (const r of runs) {
+    const row = bySample[r.sample];
+    if (row) for (const acc of [r.id, r.also]) if (acc) out[acc] = { ...row, run_accession: r.id, ...(r.type ? { sequencing_type: r.type } : {}), ...(r.instrument ? { instrument: r.instrument } : {}) };
+  }
+  return out;
 }
+
+const ENA_NAME = 'European Nucleotide Archive', ENA_SILENT = 8_000, ENA_MAX = 40_000, ENA_REST = 10 * 60_000;
+let enaRests = 0;
+/**
+ * Something that ENA has, or null where MGnify has to be asked instead. On a busy day ENA needs minutes for an answer, or leaves
+ * records out without saying so: `work` gives null for an answer that is not complete, there is a limit of time, and after
+ * either of them MGnify, which has the same records, is asked at once for ten minutes.
+ */
+async function fromEna<T>(work: (ask: (path: string, query: Filters) => Promise<any>) => Promise<T | null>, signal?: AbortSignal): Promise<T | null> {
+  if (Date.now() < enaRests) return null;
+  const stop = new AbortController(), leave = () => stop.abort();
+  signal?.addEventListener('abort', leave, { once: true });
+  const timer = setTimeout(leave, ENA_MAX);
+  const answer = await work((path, query) => downloadJson(enaUrl(path, query), { from: ENA_NAME, signal: stop.signal, timeout: ENA_SILENT, tries: 1 })).catch(() => null);
+  clearTimeout(timer); signal?.removeEventListener('abort', leave); stop.abort();
+  signal?.throwIfAborted();
+  if (!answer) enaRests = Date.now() + ENA_REST;
+  return answer;
+}
+const enaUrl = (path: string, query: Filters) => `${ENA}${path}?${qs({ ...query, format: 'json' })}`;
+const sampleQuery = (project: string): Filters => ({ result: 'sample', query: `study_accession="${project}"` });
+const runQuery = (project: string): Filters => ({ result: 'read_run', accession: project, fields: 'run_accession,sample_accession,library_strategy,library_source,instrument_model', limit: '0' });
+const projectOf = (s: MgnifyRecord) => s.ena.find((a) => /^PRJ/.test(a));
+
+/** The samples of a project, the first `limit` of them or all (0). */
+async function enaSamples(s: MgnifyRecord, limit: number, signal?: AbortSignal): Promise<{ count: number; items: Sample[] } | null> {
+  const project = projectOf(s);
+  const answer = project && await fromEna(async (ask) => {
+    const [n, rows] = await Promise.all([ask('count', sampleQuery(project)), ask('search', { ...sampleQuery(project), fields: 'all', limit: String(limit) })]);
+    const count = Number(n?.count);
+    return Array.isArray(rows) && rows.length === (limit ? Math.min(limit, count) : count) ? { count, items: rows.map((r: any): Sample => ({ accession: r.sample_accession, also: [r.secondary_sample_accession].filter(Boolean), fields: r })) } : null;
+  }, signal);
+  return answer && answer.count ? answer : null; // none: a project that only holds other projects
+}
+
+/** How a run was sequenced, in the words of MGnify. */
+const sequencingType = (strategy = '', source = '') => (strategy === 'AMPLICON' ? 'Amplicon' : source === 'METATRANSCRIPTOMIC' ? 'Metatranscriptomic' : source === 'METAGENOMIC' ? 'Metagenomic' : undefined);
+
+async function enaMetadata(s: MgnifyRecord, signal?: AbortSignal): Promise<MgnifyMetadata | null> {
+  const project = projectOf(s);
+  if (!project) return null;
+  const [samples, runs] = await Promise.all([enaSamples(s, 0, signal), fromEna(async (ask) => { const r = await ask('filereport', runQuery(project)); return Array.isArray(r) ? r : null; }, signal)]);
+  return samples && runs && {
+    rows: byAccession(samples.items, runs.map((r) => ({ id: r.run_accession, sample: r.sample_accession, type: sequencingType(r.library_strategy, r.library_source), instrument: r.instrument_model }))),
+    from: `the ${ENA_NAME}`, urls: [enaUrl('search', { ...sampleQuery(project), fields: 'all', limit: '0' }), enaUrl('filereport', runQuery(project))],
+  };
+}
+
+const mgnifySamples = async (path: string, signal?: AbortSignal) => {
+  const { count, items } = await list(path, signal);
+  return { count, items: items.map((s): Sample => ({ accession: s.accession, also: s.ena_accessions ?? [], fields: { sample_title: s.sample_title, ...s.metadata } })) };
+};
+/** Every page of a list of MGnify, three at a time. */
+async function allPages<T>(path: string, read: (path: string, signal?: AbortSignal) => Promise<{ count: number; items: T[] }>, progress: (done: number) => void, signal?: AbortSignal): Promise<T[]> {
+  const page = (n: number) => read(`${path}?page_size=${PAGE}&page=${n}`, signal);
+  const first = await page(1), pages = Math.min(MAX_PAGES, Math.max(1, Math.ceil(first.count / PAGE))), out: T[][] = [first.items];
+  let next = 2, done = 1;
+  progress(done / pages);
+  await Promise.all([1, 2, 3].map(async () => { while (next <= pages) { const n = next++; out[n - 1] = (await page(n)).items; progress(++done / pages); } }));
+  return out.flat();
+}
+
+async function mgnifyMetadata(mgys: string, progress: (done: number) => void, signal?: AbortSignal): Promise<MgnifyMetadata> {
+  const paths = [`studies/${mgys}/samples/`, `studies/${mgys}/analyses/`];
+  let a = 0, b = 0, missing: string | undefined;
+  const [samples, analyses] = await Promise.all([
+    allPages(paths[0], mgnifySamples, (d) => { a = d; progress((a + b) / 2); }, signal),
+    allPages(paths[1], list, (d) => { b = d; progress((a + b) / 2); }, signal).catch((e) => { signal?.throwIfAborted(); missing = `The list of runs could not be read: ${(e as Error).message}`; return [] as any[]; }),
+  ]);
+  const runs = analyses.flatMap((x): Run[] => {
+    const id = x.run?.accession ?? x.assembly?.accession;
+    return id && x.sample ? [{ id, also: x.assembly?.accession, sample: x.sample.accession, type: x.experiment_type, instrument: x.run?.instrument_model }] : [];
+  });
+  return { rows: byAccession(samples, runs), from: 'MGnify', urls: paths.map((p) => MGNIFY + p), missing };
+}
+
+// ---------- import ----------
 
 /** What the page shows while something is read: how much of the whole is done (0 to 1), if that is known. */
 export type Progress = (text: string, done?: number) => void;
 
-export async function fetchText(url: string, progress?: (read: number, all: number) => void): Promise<string> {
-  const r = await fetch(url);
-  if (!r.ok) throw await refusal(r);
-  if (!progress || !r.body) return r.text();
-  const all = Number(r.headers.get('x-size') ?? r.headers.get('content-length')) || 0, reader = r.body.getReader(), decode = new TextDecoder();
-  const parts: string[] = [];
-  for (let read = 0; ;) {
-    const { done, value } = await reader.read();
-    if (done) return parts.join('') + decode.decode();
-    parts.push(decode.decode(value, { stream: true }));
-    progress(read += value.length, all);
-  }
-}
-
-const TRIES = 7;
-/** EBI's file server refuses connections for some seconds at a time: try for about half a minute, and say so. */
-async function persist<T>(work: () => Promise<T>, again: (n: number) => void): Promise<T> {
-  for (let n = 1; ; n++) {
-    try { return await work(); } catch (e) {
-      if (n > TRIES || !/could not be reached|answered 50\d/.test((e as Error).message)) throw e;
-      again(n);
-      await new Promise((r) => setTimeout(r, Math.min(6000, 700 * 1.6 ** (n - 1))));
-    }
-  }
-}
-
-/** Every page of a list of MGnify, three at a time. */
-async function allPages(path: string, progress: (done: number, all: number) => void): Promise<any[]> {
-  const page = async (n: number) => { const j = await getJson(`${MGNIFY_V2}/${path}?page_size=${PAGE}&page=${n}`); if (!Array.isArray(j?.items)) throw unexpected(); return j; };
-  const first = await page(1), pages = Math.min(MAX_PAGES, Math.max(1, Math.ceil((first.count ?? 0) / PAGE))), out: any[][] = [first.items];
-  let next = 2, done = 1;
-  progress(done, pages);
-  await Promise.all([1, 2, 3].map(async () => { while (next <= pages) { const n = next++; out[n - 1] = (await page(n)).items; progress(++done, pages); } }));
-  return out.flat();
-}
-
-/** Sample metadata, keyed by run, assembly and sample accession (tables use any of them), with how each run was sequenced. */
-export async function mgnifyMetadata(mgys: string, progress: (done: number) => void = () => {}): Promise<Record<string, Record<string, string>>> {
-  let a = 0, b = 0;
-  const tell = () => progress((a + b) / 2);
-  const [samples, analyses] = await Promise.all([
-    allPages(`studies/${mgys}/samples/`, (d, n) => { a = d / n; tell(); }),
-    allPages(`studies/${mgys}/analyses/`, (d, n) => { b = d / n; tell(); }).catch(() => []),
-  ]);
-  const rows = tidy(samples.map((s) => ({ sample_title: s.sample_title, ...s.metadata })));
-  const out: Record<string, Record<string, string>> = {}, bySample: Record<string, Record<string, string>> = {};
-  samples.forEach((s, i) => {
-    const row = { sample_accession: s.accession, ...rows[i] };
-    for (const acc of new Set<string>([s.accession, ...(s.ena_accessions ?? [])])) bySample[acc] = out[acc] = row;
-  });
-  for (const x of analyses) {
-    const row = bySample[x.sample?.accession], id = x.run?.accession ?? x.assembly?.accession;
-    if (!row || !id) continue;
-    const how = { ...(x.experiment_type ? { sequencing_type: x.experiment_type } : {}), ...(x.run?.instrument_model ? { instrument: x.run.instrument_model } : {}) };
-    for (const acc of [x.run?.accession, x.assembly?.accession]) if (acc) out[acc] = { ...row, run_accession: id, ...how };
-  }
-  return out;
-}
-
-/** The same from the first interface, whose fields have other names: for links that were made with it. */
-async function firstMetadata(mgys: string): Promise<Record<string, Record<string, string>>> {
-  const pages = async (start: string) => {
-    const rows: any[] = [];
-    let url: string | null = start;
-    for (let k = 0; url && k < 100; k++) {
-      const j: any = await getJson(url);
-      rows.push(...j.data);
-      url = j.links?.next ? String(j.links.next).replace(MGNIFY_DIRECT, MGNIFY_API) : null;
-    }
-    return rows;
-  };
-  const samples = await pages(`${MGNIFY_API}/studies/${mgys}/samples?page_size=100`);
-  const bySample: Record<string, Record<string, string>> = {};
-  for (const s of samples) {
-    const md: Record<string, string> = { sample_accession: s.id, sample_name: s.attributes['sample-name'] || '' };
-    for (const m of s.attributes['sample-metadata'] || []) md[m.key] = String(m.value);
-    bySample[s.id] = md;
-  }
-  const out: Record<string, Record<string, string>> = { ...bySample };
-  const analyses = await pages(`${MGNIFY_API}/studies/${mgys}/analyses?page_size=100`).catch(() => []);
-  for (const a of analyses) {
-    const run = a.relationships?.run?.data?.id;
-    const smp = a.relationships?.sample?.data?.id;
-    if (run && smp && bySample[smp]) out[run] = { ...bySample[smp], run_accession: run };
-  }
-  return out;
-}
-
 /**
- * Shared links carry the MGnify table URL: only MGnify download URLs (through this server's relay, or EBI directly)
- * are accepted, so a crafted link cannot make the page load data from an arbitrary host.
+ * Shared links carry the address of a table. Only places of MGnify are accepted, so that a crafted link cannot load data from
+ * elsewhere: its file server, the relay that MADAME had for it until January 2027, and the first interface of MGnify.
  */
-export function assertMgnifyUrl(url: string): void {
+export function assertMgnifyUrl(url: string): URL {
+  const here = typeof location === 'undefined' ? 'http://localhost' : location.origin;
   let u: URL;
-  try { u = new URL(url, typeof location !== 'undefined' ? location.origin : 'http://localhost'); } catch { throw new Error('Invalid MGnify table URL.'); }
-  const relay = typeof location !== 'undefined' && u.origin === location.origin && u.pathname.startsWith(`${MGNIFY_API}/`);
-  const files = typeof location !== 'undefined' && u.origin === location.origin && u.pathname.startsWith(MGNIFY_FILES);
-  const direct = (u.origin === 'https://www.ebi.ac.uk' && u.pathname.startsWith('/metagenomics/api/')) || u.href.startsWith(MGNIFY_FILES_DIRECT);
-  if (!relay && !files && !direct) throw new Error('This link points to a table outside MGnify; it was not loaded.');
+  try { u = new URL(url, here); } catch { throw new Error('Invalid MGnify table URL.'); }
+  const relay = u.origin === here && /^\/proxy\/mgnify(-files)?\//.test(u.pathname), first = u.origin === 'https://www.ebi.ac.uk' && u.pathname.startsWith('/metagenomics/api/');
+  if (!relay && !first && !u.href.startsWith(FILES)) throw new Error('This link points to a table outside MGnify; it was not loaded.');
+  return u;
+}
+/** The present address of a table. The first interface of MGnify is closed: its tables are found by their names. */
+function presentAddress(url: string, study: MgnifyRecord): { url: string; file: string; old: boolean } {
+  const u = assertMgnifyUrl(url), direct = u.href.startsWith(FILES) ? u.href : u.pathname.startsWith('/proxy/mgnify-files/') ? FILES + u.pathname.slice('/proxy/mgnify-files/'.length) : '';
+  if (direct) return { url: direct, file: Object.entries(study.files).find(([, x]) => x === direct)?.[0] ?? direct.split('/').pop()!, old: false };
+  const file = decodeURIComponent(/\/file\/([^/]+)$/.exec(u.pathname)?.[1] ?? ''), now = study.files[file];
+  if (!now) throw new Error(`This link was made with an earlier interface of MGnify, and its table ${file ? `“${file}” ` : ''}is no longer among the files of ${study.accession}. Search for ${study.accession} under “Public repositories” and choose one of its present tables.`);
+  return { url: now, file, old: true };
 }
 
+/** the papers of a study as MGnify has linked them; few studies have any */
+async function publications(mgys: string, signal?: AbortSignal): Promise<NonNullable<Provenance['publications']>> {
+  const { items } = await list(`studies/${mgys}/publications/`, signal);
+  return items.map((p) => ({ text: `${p.metadata?.authors ?? ''} ${p.title ?? ''} ${p.metadata?.iso_journal ?? ''}${p.published_year ? ` (${p.published_year})` : ''}`.trim(), ...(p.metadata?.doi ? { doi: p.metadata.doi } : {}), ...(p.pubmed_id ? { pmid: String(p.pubmed_id) } : {}) }));
+}
+
+const TRIES = 6;
 /** Download a table of taxa plus the sample metadata and turn them into a dataset (used by the search and by shared links). */
-export async function importMgnify(accession: string, mgys: string, studyName: string, tableUrl: string, label: string, progress: Progress = () => {}): Promise<Dataset> {
+export async function importMgnify(accession: string, mgys: string, studyName: string, tableUrl: string, label: string, progress: Progress = () => {}, signal?: AbortSignal): Promise<Dataset> {
   if (!/^MGYS\d+$/.test(mgys)) throw new Error('Invalid MGnify study accession.');
   assertMgnifyUrl(tableUrl);
-  const first = tableUrl.includes('/metagenomics/api/v1/') || tableUrl.includes(`${MGNIFY_API}/`); // a link to the first interface
-  const file = first ? /\/file\/([^/?]+)$/.exec(tableUrl)?.[1] : undefined; // the same file is now on the file server
-  const url = (file && (await mgnifyLookup(mgys).catch(() => null))?.downloads.find((d) => d.file === file)?.url) || tableUrl;
+  progress(`Asking MGnify about ${mgys}`, 0);
+  const study = await studyRecord(mgys, signal);
+  if (!study) throw new Error(`MGnify does not have the study ${mgys}.`);
+  const { url, file, old } = presentAddress(tableUrl, study), { pipeline, marker } = describeTable(file);
+
   const MB = (n: number) => (n / 1e6).toFixed(1);
-  let table = 0, size = '', samples = 0, tries = 0;
-  const tell = () => progress(tries ? `The file server of EMBL-EBI refused the connection; trying again (${tries} of ${TRIES})` : `Downloading the table${size} and the sample metadata from MGnify`, 0.6 * table + 0.4 * samples);
+  let table = 0, size = '', samples = 0, tries = 0, changed = '';
+  const tell = () => progress(tries ? `The file server of EMBL-EBI refused the connection; trying again (${tries} of ${TRIES - 1})` : `Reading the table${size} and the sample metadata from EMBL-EBI`, 0.6 * table + 0.4 * samples);
   tell();
-  const metadata = () => mgnifyMetadata(mgys, (done) => { samples = done; tell(); });
-  const reading = (read: number, all: number) => { tries = 0; table = all ? Math.min(1, read / all) : 0; size = all ? ` (${MB(read)} of ${MB(all)} MB)` : ` (${MB(read)} MB)`; tell(); };
-  const [text, meta] = await Promise.all([
-    persist(() => fetchText(url, reading), (n) => { tries = n; tell(); }).then((t) => { table = 1; tries = 0; tell(); return t; }),
-    (first ? firstMetadata(mgys).catch(metadata) : metadata()).catch(() => null),
+  const options: DownloadOptions = {
+    from: 'The file server of EMBL-EBI', signal, tries: TRIES, again: (n) => { tries = n; tell(); }, answered: (h) => { changed = h.get('last-modified') ?? ''; },
+    progress: (read, all) => { tries = 0; table = all ? Math.min(1, read / all) : 0; size = all ? ` (${MB(read)} of ${MB(all)} MB)` : ` (${MB(read)} MB)`; tell(); },
+  };
+  const [bytes, direct, papers] = await Promise.all([
+    download(url, options).then((b) => { table = 1; tries = 0; tell(); return b; }, (e) => {
+      // the file server does not let the browser read its "not found", which then looks like a refused connection
+      throw e instanceof DownloadError && e.status === 0 ? new DownloadError(`${e.message} It is busy, or it no longer has this table. Try again in a minute, or choose another table.`, url) : e;
+    }),
+    enaMetadata(study, signal),
+    publications(mgys, signal).catch(() => { signal?.throwIfAborted(); return null; }),
   ]);
+  const ds = parseAbundanceTable(new TextDecoder().decode(bytes), `${accession} · ${studyName}`);
+  if (!ds.samples.length || !ds.features.length) throw new Error(`The table “${file}” of MGnify is empty. Choose another table of this study.`);
+  const known = (m: MgnifyMetadata | null) => (m ? ds.samples.filter((s) => m.rows[s]).length : -1);
+  let meta = direct, problem = '';
+  if (known(direct) < ds.samples.length) { // assemblies, umbrella projects, or ENA did not answer
+    size = '';
+    const other = await mgnifyMetadata(mgys, (done) => { samples = done; tell(); }, signal).catch((e) => { signal?.throwIfAborted(); problem = `The sample metadata could not be read: ${(e as Error).message}`; return null; });
+    if (known(other) > known(direct)) { meta = other; problem = other!.missing ?? ''; }
+  }
   progress('Reading the table', 1);
-  const ds = parseAbundanceTable(text, `${accession} · ${studyName}`);
   ds.source = 'MGnify';
-  ds.metadata = Object.fromEntries(ds.samples.map((s) => [s, meta?.[s] ?? {}]));
+  ds.metadata = Object.fromEntries(ds.samples.map((s) => [s, meta?.rows[s] ?? {}]));
   const described = describeFields(ds.samples.map((s) => ds.metadata[s])).map((f) => f.name);
   ds.metaFields = [...new Set([...described, ...Object.values(ds.metadata).flatMap((md) => Object.keys(md))])];
-  const bare = meta ? ds.samples.filter((s) => !meta[s]).length : 0; // samples without metadata, or beyond the first 10,000
-  ds.notes.unshift(`Imported from MGnify ${mgys} (${label}). ${meta ? 'Sample metadata from MGnify; check that the grouping field is what you expect.' + (bare ? ` ${bare} of ${ds.samples.length} samples have no metadata from MGnify, so they are in no group; add a metadata table for them.` : '') : 'MGnify did not send the sample metadata. Load the study again in a minute, or add a metadata table.'}`);
-  ds.ref = { kind: 'mgnify', accession, mgys, studyName, tableUrl, label };
-  return ds;
+  const bare = ds.samples.length - Math.max(0, known(meta));
+  ds.notes.unshift([
+    `Imported from MGnify ${mgys} (${label}).`,
+    meta && bare < ds.samples.length && `Sample metadata from ${meta.from}; check that the grouping field is what you expect.`,
+    bare > 0 && !problem && `${bare} of ${ds.samples.length} samples ${bare === 1 ? 'has' : 'have'} no metadata from ${meta?.from ?? 'MGnify'}, so ${bare === 1 ? 'it is' : 'they are'} in no group; add a metadata table for ${bare === 1 ? 'it' : 'them'}.`,
+    bare > 0 && problem && `${problem} ${bare} of ${ds.samples.length} samples ${bare === 1 ? 'is' : 'are'} therefore in no group. Load the study again in a minute, or add a metadata table.`,
+    old && 'The link was made with an earlier interface of MGnify, which named some fields of the metadata differently: check the groups.',
+  ].filter(Boolean).join(' '));
+  ds.ref = { kind: 'mgnify', accession, mgys, studyName, tableUrl: url, label };
+  const hash = await sha256(bytes);
+  return recordProvenance(ds, {
+    source: 'mgnify', repository: 'MGnify', accessions: [mgys, ...study.ena], urls: [mgnifyStudyLink(mgys), url, ...(meta?.urls ?? [])],
+    ...(Number.isNaN(Date.parse(changed)) ? {} : { release: new Date(changed).toISOString().slice(0, 10) }), ...(pipeline ? { pipeline: `MGnify pipeline ${pipeline}` } : {}),
+    ...(papers?.length ? { publications: papers } : {}), terms: termsOf('mgnify'), ...(hash ? { files: { [file]: hash } } : {}),
+    settings: {
+      Table: file, Marker: marker, 'Size of the table': `${bytes.length} bytes`, ...(changed ? { 'Table last changed': changed } : {}), 'Sample metadata from': meta?.from ?? 'none', ...(bare ? { 'Samples without metadata': String(bare) } : {}),
+      ...(papers ? {} : { Publications: 'could not be read' }),
+    },
+  });
 }

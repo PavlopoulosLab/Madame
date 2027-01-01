@@ -7,7 +7,8 @@ import { defaultSettings } from '../src/lib/core/defaults';
 import { viromeExample } from '../src/data/virome';
 import { resistomeExample } from '../src/lib/core/resistome';
 import type { Dataset, Settings } from '../src/lib/core/types';
-import { expect, openSession, session, study, test } from './helpers';
+import { example } from '../src/test/examples';
+import { expect, openLiterature, openSession, session, study, test } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -40,9 +41,9 @@ test('the chart of every method shows both directions when there are many hits',
 });
 
 test('the chart of published studies shows both directions', async ({ page }) => {
-  const dataset = JSON.parse(readFileSync('public/examples/crc_zeller.json', 'utf8'));
+  const dataset = example('crc_zeller');
   await openSession(page, { ...session('enrichment', study()), dataset, settings: { groupField: 'Group', groupA: 'Control', groupB: 'CRC', rank: 'Genus', minDepth: 0, minPrevalence: 0.05 } });
-  await page.getByRole('tab', { name: 'Published studies' }).click();
+  await openLiterature(page);
   await expect(page.getByRole('heading', { name: /hits agree with published studies/ })).toBeVisible();
   const box = page.getByLabel('Add a condition');
   for (const c of ["Crohn's disease", 'Obesity', 'Type II diabetes mellitus', "Parkinson's disease", 'COVID-19']) { await box.fill(c); await box.press('Enter'); }

@@ -1,22 +1,27 @@
 // Words and lists shared by the pages that compare groups. No React here, so the sentences can be tested in Node.
-import { groupsOf, rankLabel } from '../../lib/core/process';
+import { groupsOf, levelWord } from '../../lib/core/process';
 import { isMissing } from '../../lib/core/missing';
 import type { Dataset, Processed, Settings } from '../../lib/core/types';
 import { hitDirection, requiredVotes, type DARow, type MethodDef } from '../../lib/methods/da';
-import { fmtPct } from '../../ui/format';
+import { fixed, fmtPct } from '../../ui/format';
 
 type Named = Pick<Processed, 'rank' | 'unranked'>;
 
-/** "genus-level taxa", "pathway-level features", or "features" when the table came without a taxonomy */
-export function rowsName(ds: Dataset, proc: Named): string {
-  if (proc.unranked && !ds.rankNames) return 'features';
-  return `${rankLabel(ds, proc).toLowerCase()}-level ${ds.rankNames ? 'features' : 'taxa'}`;
+/** "genus-level taxa", "pathway-level features", or "features" when the table came without a taxonomy; `n` of them */
+export function rowsName(ds: Dataset, proc: Named, n = 2): string {
+  const noun = rowsNoun(ds, proc, n);
+  return proc.unranked && !ds.rankNames ? noun : `${levelWord(ds, proc)}-level ${noun}`;
 }
 /** the plain word for n rows: taxon / taxa, or feature / features */
 export function rowsNoun(ds: Dataset, proc: Named, n: number): string {
   const feature = !!ds.rankNames || !!proc.unranked;
   return n === 1 ? (feature ? 'feature' : 'taxon') : feature ? 'features' : 'taxa';
 }
+
+/** Some method has a result: a taxon of another group can be absent from every compared sample, and is then not tested. */
+export const wasTested = (r: DARow, methods: MethodDef[]) => methods.some((m) => Number.isFinite(r.methods[m.id]?.p));
+/** "3 taxa are", "1 taxon is" */
+export const rowsAre = (ds: Dataset, proc: Named, n: number) => `${n} ${rowsNoun(ds, proc, n)} ${n === 1 ? 'is' : 'are'}`;
 
 /** hitName inside a sentence: "consensus", or the short name of the only method */
 export const hitWord = (methods: MethodDef[]) => (methods.length === 1 ? methods[0].short : 'consensus');
@@ -61,7 +66,7 @@ export const averagesDisagree = (r: DARow) => r.consensusEffect !== 0 && (r.mean
 
 /** "11.7% → 1.0%" for two groups; "+0.42" (log2, per unit) for a numeric variable */
 export const hitChange = (r: DARow, { contrast }: Pick<AnswerInput, 'contrast'>): string => (contrast.numeric
-  ? `${r.consensusEffect > 0 ? '+' : ''}${r.consensusEffect.toFixed(2)}`
+  ? `${r.consensusEffect > 0 ? '+' : ''}${fixed(r.consensusEffect, 2)}`
   : `${fmtPct(r.meanA)} → ${fmtPct(r.meanB)}`);
 
 // ---------- samples without a group ----------

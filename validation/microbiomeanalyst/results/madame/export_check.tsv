@@ -5,7 +5,7 @@ common_smokers	PERMANOVA R2	1	1.67e-15
 common_smokers	PERMANOVA P	1	0.008	random permutations
 common_smokers	LinDA P	85	4.36e-09	
 common_smokers	LinDA effect	85	8.98e-10	
-common_smokers	Mann-Whitney P	85	3.96e-14	normal approximation in both
+common_smokers	Mann-Whitney P	85	1.55e-15	normal approximation in both
 common_smokers	Mann-Whitney taxa with adjusted P below 0.05, script	2		
 common_smokers	Mann-Whitney taxa with adjusted P below 0.05, MADAME	2		
 common_smokers	ALDEx2 P	85	0.0963	random Monte Carlo draws
@@ -16,7 +16,7 @@ common_twins	PERMANOVA R2	1	4.58e-15
 common_twins	PERMANOVA P	1	0.012	random permutations
 common_twins	LinDA P	56	1.73e-08	
 common_twins	LinDA effect	56	2.47e-09	
-common_twins	Mann-Whitney P	56	3.87e-14	normal approximation in both
+common_twins	Mann-Whitney P	56	1.89e-15	normal approximation in both
 common_twins	Mann-Whitney taxa with adjusted P below 0.05, script	16		
 common_twins	Mann-Whitney taxa with adjusted P below 0.05, MADAME	16		
 common_twins	ALDEx2 P	56	0.0796	random Monte Carlo draws

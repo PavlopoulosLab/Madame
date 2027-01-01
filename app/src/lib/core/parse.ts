@@ -1,13 +1,13 @@
 // Client-side parsers. Nothing here sends data anywhere.
 import type { Dataset } from './types';
-import { lineageFromRanks, looksLikeLineage, parseLineage, rankColumns } from './taxonomy';
+import { SINTAX, lineageFromRanks, looksLikeLineage, parseLineage, rankColumns } from './taxonomy';
 import { assertCells } from './large';
-import { hashKeys, hashSequenceIds, parseConfidence } from './marker';
+import { hashKeys, parseConfidence } from './marker';
 import { isFunctionalGrid, parseFunctional } from './functional';
 import { coverMDataset, parseCoverM } from './coverage';
 import { isMissing } from './missing';
 import { fromSheetText } from '../io/export';
-import { DECIMAL_COMMA, THOUSANDS, THOUSANDS_POINT, commaColumns, commaHint, commasToPoints, twoWays } from './numbers';
+import { DECIMAL_COMMA, THOUSANDS, THOUSANDS_POINT, commaColumns, commaHint, commasToPoints, looksLikeNumber, twoWays } from './numbers';
 
 export interface Grid {
   header: string[];
@@ -17,6 +17,8 @@ export interface Grid {
   decimalCommas?: boolean;
   /** rows and columns were swapped after reading, so messages about a column mean a row of the file */
   turned?: boolean;
+  /** first cells of the rows that begin with # and are as wide as the table: remarks by the rule of QIIME 2, but perhaps data */
+  remarks?: string[];
 }
 
 export interface ParseOptions {
@@ -115,17 +117,23 @@ const width = (cells: string[]) => { let n = cells.length; while (n && !cells[n 
 /** Parse a delimited text table. Handles BIOM-TSV comment headers ("# Constructed from biom file", "#OTU ID"), QIIME 2
  *  "#q2:types" rows, quoted cells, and R tables without a name above the row names. */
 export function parseGrid(text: string): Grid {
-  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim().length);
+  // Excel writes the separator in a line of its own: sep=;
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/^"?sep=[,;\t]"?[,;\t]*\n/i, '').split('\n').filter((l) => l.trim().length);
   const start = headerLine(lines);
   if (start >= lines.length) throw new Error('The file looks empty.');
   const d = detectDelimiter(lines.slice(start, start + 2));
   const quoted = new RegExp(` *"([^"]*(?:""[^"]*)*)" *(?=${d}|$)`, 'y');
   const first = readRecord(lines, start, d, quoted);
-  let header = first.cells.map((h) => h.replace(/^#\s*/, ''));
-  const rows: string[][] = [];
+  const quast = /^assembly$/i.test(first.cells[0]); // its rows and columns have names such as “# contigs”
+  let header = quast ? first.cells : first.cells.map((h) => h.replace(/^#\s*/, ''));
+  const rows: string[][] = [], remarks: string[] = [], wide = separators(lines[start], d);
   let used = width(header);
   for (let at = first.next; at < lines.length;) {
-    if (isComment(lines[at])) { at++; continue; }
+    if (!quast && isComment(lines[at])) {
+      if (wide && separators(lines[at], d) >= wide && !/^"?#q2:/i.test(lines[at])) remarks.push(lines[at].split(d)[0].replace(/"/g, '').trim());
+      at++;
+      continue;
+    }
     const { cells, next } = readRecord(lines, at, d, quoted);
     at = next;
     const w = width(cells);
@@ -138,8 +146,10 @@ export function parseGrid(text: string): Grid {
   for (const r of rows) if (r.length > used) r.length = used;
   // R's write.table leaves out the header cell above the row names
   if (rows.length && rows.every((r) => r.length === header.length + 1)) header.unshift('');
-  return { header, rows, delimiter: d };
+  return { header, rows, delimiter: d, ...(remarks.length ? { remarks } : {}) };
 }
+
+const remarkNote = ({ remarks: r }: Grid) => (r ? [`${r.length} ${r.length === 1 ? 'row begins' : 'rows begin'} with # and ${r.length === 1 ? 'was' : 'were'} left out as a remark (${r.slice(0, 3).join(', ').slice(0, 80)}${r.length > 3 ? ', …' : ''}). If ${r.length === 1 ? 'it holds' : 'they hold'} data, take the # away from the ${r.length === 1 ? 'name' : 'names'}.`] : []);
 
 /** The name above the first column. */
 export const firstHeader = (text: string): string => parseGrid(text.split('\n', 100).join('\n')).header[0];
@@ -205,22 +215,56 @@ export function transposeGrid(g: Grid): Grid {
 /** DADA2 sequence tables and other tables whose column names, not row names, are sequences or lineages. */
 function samplesAreRows(g: Grid): boolean {
   if (g.rows.slice(0, 10).filter((r) => looksLikeLineage(r[0])).length >= 3 || g.header.some((h, i) => i > 0 && TAX_COL.test(h))) return false;
+  if (/^index$/i.test(g.header[0]) && g.header.some(looksLikeLineage)) return true; // the table of a taxa bar plot of QIIME 2
   return g.header.slice(1).filter((h) => looksLikeLineage(h) || /^[ACGT]{50,}$/.test(h)).length > g.header.length / 2;
 }
 
-function emptyDataset(name: string, source: string): Dataset {
+const isTaxon = (h: string) => looksLikeLineage(h) || /[;|]/.test(h) || /^[ACGTN]{20,}$/i.test(h) || TOTAL.test(h) || /^(un(assigned|classified|known|identified)|root|others?)$/i.test(h);
+/** QIIME 2 writes the sample metadata behind the taxa of a bar plot; a column such as age would count as a taxon. */
+function onlyTaxa(g: Grid, notes: string[]): Grid {
+  const other = g.header.filter((h, i) => i > 0 && !isTaxon(h)), keep = (_: string, i: number) => i === 0 || i >= g.header.length || isTaxon(g.header[i]);
+  if (!other.length) return g;
+  notes.push(`Columns that are not taxa were left out: ${other.slice(0, 10).join(', ')}${other.length > 10 ? ` and ${other.length - 10} more` : ''}. If they describe the samples, load them as sample metadata.`);
+  return { ...g, header: g.header.filter(keep), rows: g.rows.map((r) => r.filter(keep)) };
+}
+
+/** A .shared file of mothur: the level, the sample and the number of OTUs, then the OTUs. Null for other tables. */
+function sharedOfMothur(g: Grid): Grid | null {
+  if (g.header.slice(0, 3).join(' ').toLowerCase() !== 'label group numotus') return null;
+  const levels = [...new Set(g.rows.map((r) => r[0]))];
+  if (levels.length > 1) throw Error(`This mothur file holds ${levels.length} levels (${levels.slice(0, 5).join(', ')}), so each sample is in it more than once. Keep the rows of one level, or make the file again with one label.`);
+  return { ...g, header: ['Group', ...g.header.slice(3)], rows: g.rows.map((r) => [r[1], ...r.slice(3)]) };
+}
+
+/** Programs that describe the sequences of one sample (or one assembly) in columns of numbers: two names tell each of them. */
+const MEASUREMENTS: [string, string, string][] = [['samtools coverage', 'startpos', 'meandepth'], ['jgi_summarize_bam_contig_depths', 'contiglen', 'totalavgdepth'], ['salmon', 'effectivelength', 'numreads'],
+  ['kallisto', 'eff_length', 'est_counts'], ['RSEM', 'effective_length', 'expected_count'], ['BBMap', 'avg_fold', 'covered_percent']];
+
+/** Refuses tables whose first line does not name samples. Their numbers would be read as names, or lengths as samples. */
+function checkHeader(g: Grid) {
+  const names = g.header.map((h) => h.toLowerCase()), [tool] = MEASUREMENTS.find(([, a, b]) => names.includes(a) && names.includes(b)) ?? [];
+  if (tool) throw Error(`This is the output of ${tool}. Its columns are measurements, such as the length of a sequence, and not samples. Make a table with one row per feature and one column per sample, which holds only the counts or the depths, and load that.`);
+  const [first, ...rest] = g.header, shape = (s = '') => s.replace(/\d+/g, '0');
+  if (rest.length && rest.every(isNumber) && (looksLikeLineage(first) || (/\d/.test(first) && shape(first) === shape(g.rows[0]?.[0]))))
+    throw Error(`The first line already holds data (${first.slice(0, 60)}), so the names of the columns are missing. Add a line above it with a name for the first column and the name of each sample.`);
+}
+
+export function emptyDataset(name: string, source: string): Dataset {
   return { name, source, samples: [], features: [], counts: [], taxonomy: Object.create(null), metadata: Object.create(null), metaFields: [], isRelative: false, notes: [] };
 }
 
 /** Generic abundance table (TSV/CSV, BIOM-TSV, QIIME 2 exported, DADA2 seqtab, Kraken/Bracken combined, MGnify). */
 export function parseAbundanceTable(text: string, name = 'Uploaded table', opts: ParseOptions = {}): ParsedTable {
-  const g = parseGrid(text);
+  const read = parseGrid(text), mothur = sharedOfMothur(read);
+  let g = mothur ?? read;
   assertCells(g.rows.length, g.header.length - 1, opts.maxCells);
-  const notes: string[] = [];
+  checkHeader(g);
+  const notes = remarkNote(g);
+  const asked = opts.orientation === 'rows', turned = samplesAreRows(g);
+  const samplesInRows = !!mothur || asked || (opts.orientation !== 'columns' && turned);
+  if (samplesInRows && turned) g = onlyTaxa(g, notes);
   convertDecimalCommas(g, notes);
-  const asked = opts.orientation === 'rows';
-  const samplesInRows = asked || (opts.orientation !== 'columns' && samplesAreRows(g));
-  if (samplesInRows) notes.push(asked ? 'Samples were read from the rows of the file, as you chose.' : 'Detected samples as rows (DADA2-style); transposed.');
+  if (samplesInRows) notes.push(mothur ? 'mothur table: the groups in its rows are the samples.' : asked ? 'Samples were read from the rows of the file, as you chose.' : 'Detected samples as rows (DADA2-style); transposed.');
   const ds: ParsedTable = readTable(samplesInRows ? transposeGrid(g) : g, name, opts);
   ds.notes.unshift(...notes);
   if (samplesInRows) ds.samplesInRows = true;
@@ -234,7 +278,7 @@ function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
   if (cm) return coverMDataset(cm, name);
   // Kraken 2 starts with d__, and MetaPhlAn may start with the share it could not classify
   const top = g.rows.find((r) => !/^un(classified|known|assigned)$/i.test(r[0]));
-  if (g.header.some((h) => /^clade_name$/i.test(h)) || (top && /^(k|d|sk)__|\|/.test(top[0]) && g.rows.some((r) => r[0].includes('|')))) {
+  if (g.header.some((h) => /^clade_name$/i.test(h)) || (top && /(^|\|)(k|d|sk|p|c|o|f|g|s)__/.test(top[0]) && g.rows.some((r) => r[0].includes('|')))) {
     return parseMetaPhlAn(g, name);
   }
   const ds = emptyDataset(name, 'table');
@@ -273,17 +317,19 @@ function readTable(g: Grid, name: string, opts: ParseOptions): Dataset {
 const repeatedNote = (names: string[]) => `${names.length} ${names.length === 1 ? 'row has' : 'rows have'} the same name as an earlier row (e.g. ${names[0].slice(0, 60)}); their values were added up.`;
 
 /** Adds up the rows that have the same name, because results are looked up by name. */
-function addRepeated(ds: Dataset) {
-  const at = new Map<string, number>(), counts: number[][] = [], repeated: string[] = [];
+export function addRepeated(ds: Dataset) {
+  const at = new Map<string, number>(), counts: number[][] = [], repeated: string[] = [], all = ds.coverage?.breadth, breadth: number[][] = [];
   ds.features.forEach((f, i) => {
     const k = at.get(f);
-    if (k === undefined) { at.set(f, counts.length); counts.push(ds.counts[i]); return; }
+    if (k === undefined) { at.set(f, counts.length); counts.push(ds.counts[i]); if (all) breadth.push(all[i]); return; }
     ds.counts[i].forEach((v, j) => (counts[k][j] += v));
+    all?.[i].forEach((v, j) => { if (!(breadth[k][j] >= v)) breadth[k][j] = v; }); // at least as much is covered as in the better of the two rows
     repeated.push(f);
   });
   if (!repeated.length) return;
   ds.features = [...at.keys()];
   ds.counts = counts;
+  if (all) ds.coverage = { ...ds.coverage!, breadth };
   ds.notes.push(repeatedNote(repeated));
 }
 
@@ -293,6 +339,7 @@ function tableColumns(g: Grid, notes: string[]): { samples: { col: number; name:
   const column = (c: number) => g.rows.map((r) => r[c]).filter((v) => !isMissing(v));
   const noNumbers = (c: number) => !g.rows.some((r) => isNumber(r[c]));
   const isText = (c: number) => noNumbers(c) && column(c).length > 0;
+  const isWords = (c: number) => isText(c) && !column(c).some(looksLikeNumber); // 50% and 0,5 are numbers that were written in another way
   if (header.some((h) => /^kraken_assigned_reads$/i.test(h)) && header.some((h) => /^new_est_reads$/i.test(h)))
     throw Error('This is the Bracken output of one sample. Combine the files of all samples with combine_bracken_outputs.py and load the result.');
   const taxCol = header.findIndex((h, i) => i > 0 && TAX_COL.test(h));
@@ -300,7 +347,7 @@ function tableColumns(g: Grid, notes: string[]): { samples: { col: number; name:
   // one rank name alone could be anything; with two or more, a rank that is NA throughout belongs to them too
   const named = ranks.filter((c) => c >= 0 && isText(c)).length >= 2 ? ranks.map((c) => (c >= 0 && noNumbers(c) ? c : -1)) : [];
   const rankCols = taxCol < 0 && named.length ? named : null;
-  const notSample = (h: string, c: number) => TAX_ID_COL.test(h)
+  const notSample = (h: string, c: number) => TAX_ID_COL.test(h) || /^boot\./i.test(h)
     || (/^(rank|sequence|confidence)$/i.test(h) && isText(c))
     || (/^confidence$/i.test(h) && column(c).every((v) => Number(v) >= 0 && Number(v) <= 1));
   const skipped: string[] = [];
@@ -310,7 +357,7 @@ function tableColumns(g: Grid, notes: string[]): { samples: { col: number; name:
     if (notSample(name, col)) skipped.push(name); else samples.push({ col, name });
   });
   if (!samples.length && (taxCol >= 0 || named.length)) throw Error('This looks like a taxonomy file, not an abundance table. Load it as the taxonomy file.');
-  if ((!header[0] || META_ID.test(header[0])) && samples.length && samples.filter((s) => isText(s.col)).length > samples.length / 2)
+  if ((!header[0] || META_ID.test(header[0])) && samples.length && samples.filter((s) => isWords(s.col)).length > samples.length / 2)
     throw Error('This looks like a sample metadata table (one row per sample, mostly text columns), not an abundance table. Load it as the sample metadata file.');
   // Bracken's combined table has reads (_num) and fractions (_frac) for each sample
   const names = new Set(samples.map((s) => s.name));
@@ -357,8 +404,9 @@ function dropTotals(ds: Dataset) {
   }
 }
 
+const CLADES: [RegExp, string][] = [[/^s__/, 'species'], [/^g__/, 'genus'], [/^f__/, 'family'], [/^o__/, 'order'], [/^c__/, 'class'], [/^p__/, 'phylum'], [/^(k|d|sk)__/, 'kingdom'], [/^t__/, 'strain']];
 /** MetaPhlAn merged table (clade_name, optional NCBI_tax_id, samples), or the read counts of Kraken 2 in the same form.
- *  Keeps the deepest complete level (species, else genus). */
+ *  Keeps the deepest level that it has: species, else genus, and so on. */
 export function parseMetaPhlAn(g: Grid, name: string): Dataset {
   const ds = emptyDataset(name, 'MetaPhlAn');
   // one run with -t rel_ab_w_read_stats writes more numbers beside the abundance
@@ -369,77 +417,52 @@ export function parseMetaPhlAn(g: Grid, name: string): Dataset {
   // a percentage is never above 100
   ds.isRelative = !(g.rows.every((r) => sampleCols.every((i) => Number(r[i]) % 1 === 0)) && g.rows.some((r) => sampleCols.some((i) => Number(r[i]) > 100)));
   ds.samples = sampleCols.map((i) => g.header[i].replace(/_(metaphlan|profile|taxonomic_profile)$/i, ''));
-  const leaf = (p: string) => p.split('|').pop() || '';
-  const hasSpecies = g.rows.some((r) => /^s__/.test(leaf(r[0])));
-  const want = hasSpecies ? 's__' : 'g__';
+  const leaf = (p: string) => p.split(/[|;]/).pop() || ''; // ; in profiles that were converted to GTDB
+  const [prefix, level] = CLADES.find(([p]) => g.rows.some((r) => p.test(leaf(r[0])))) ?? CLADES[0];
   for (const r of g.rows) {
     const path = r[0];
-    if (!path || !leaf(path).startsWith(want) || path.includes('t__')) continue;
+    if (!prefix.test(leaf(path))) continue;
     ds.features.push(path);
     ds.counts.push(sampleCols.map((i) => Number(r[i])));
     ds.taxonomy[path] = parseLineage(path);
   }
   addRepeated(ds);
-  ds.notes.push(ds.isRelative ? `MetaPhlAn profile: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); values are relative abundances.`
-    : `Table with one row per clade: kept ${hasSpecies ? 'species' : 'genus'}-level rows (${ds.features.length}); the whole numbers above 100 are read as counts.`);
+  ds.notes.push(ds.isRelative ? `MetaPhlAn profile: kept ${level}-level rows (${ds.features.length}); values are relative abundances.`
+    : `Table with one row per clade: kept ${level}-level rows (${ds.features.length}); the whole numbers above 100 are read as counts.`);
   return ds;
 }
 
-/** BIOM 1.0 (JSON). BIOM 2 is HDF5 and needs a server-side reader. */
-export function parseBiomJson(text: string, name = 'BIOM table', opts: ParseOptions = {}): Dataset {
-  const b = JSON.parse(text);
-  if (!b.rows || !b.columns || !b.data) throw new Error('Not a BIOM 1.0 JSON file (BIOM 2.x is HDF5: convert with `biom convert --to-json` or export TSV).');
-  if (!Array.isArray(b.rows) || !Array.isArray(b.columns) || !Array.isArray(b.data)) throw Error('Invalid BIOM dimensions.');
-  assertCells(b.rows.length, b.columns.length, opts.maxCells);
-  const ds = emptyDataset(name, 'BIOM');
-  ds.features = b.rows.map((r: any) => String(r.id));
-  ds.samples = b.columns.map((c: any) => String(c.id));
-  ds.counts = ds.features.map(() => new Array(ds.samples.length).fill(0));
-  const value = (v: unknown) => {
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw Error('Invalid BIOM abundance.');
-    return v;
-  };
-  if (b.matrix_type === 'sparse') for (const [i, j, v] of b.data) {
-    if (!Number.isInteger(i) || !Number.isInteger(j) || !ds.counts[i] || j<0 || j>=ds.samples.length) throw Error('Invalid BIOM index.');
-    ds.counts[i][j] = value(v);
-  }
-  else if (b.data.length!==ds.features.length || b.data.some((r:unknown[])=>!Array.isArray(r)||r.length!==ds.samples.length)) throw Error('Invalid BIOM dimensions.');
-  else b.data.forEach((row: number[], i: number) => row.forEach((v, j) => (ds.counts[i][j] = value(v))));
-  b.rows.forEach((r: any) => {
-    const t = r.metadata?.taxonomy;
-    const str = Array.isArray(t) ? t.join(';') : typeof t === 'string' ? t : looksLikeLineage(String(r.id)) ? String(r.id) : '';
-    ds.taxonomy[String(r.id)] = parseLineage(str);
-  });
-  const fields = new Set<string>();
-  b.columns.forEach((c: any) => {
-    const md: Record<string, string> = Object.create(null);
-    if (c.metadata) for (const [k, v] of Object.entries(c.metadata)) { md[k] = String(v); fields.add(k); }
-    ds.metadata[String(c.id)] = md;
-  });
-  ds.metaFields = [...fields];
-  addRepeated(ds);
-  ds.isRelative = ds.counts.some((r) => r.some((v) => v % 1 !== 0));
-  return ds;
-}
+/** The RDP classifier writes no column names; behind the ID come a name, its rank and the confidence, for every rank. */
+const isRdp = (g: Grid) => rankColumns(g.header).some((c) => c > 1 && isNumber(g.header[c + 1]));
+/** The first line of a taxonomy file without column names is a taxon too. */
+const isLineage = (s: string) => looksLikeLineage(s) || /[;|]/.test(s) || /^(bacteria|archaea|eukaryota|fungi|viruses|unassigned)$/i.test(s);
 
-/** Taxonomy file: QIIME 2 (Feature ID, Taxon, Confidence), or one column per rank. */
+/** Taxonomy file: QIIME 2 (Feature ID, Taxon, Confidence), SINTAX, the RDP classifier, or one column per rank. */
 export function parseTaxonomyFile(text: string): Record<string, string[]> {
   const g = parseGrid(text);
-  checkWidths(g);
   const out: Record<string, string[]> = Object.create(null); // a taxon may be called "constructor"
+  if (isRdp(g)) {
+    for (const r of [g.header, ...g.rows]) if (r[0]) out[r[0]] = lineageFromRanks(rankColumns(r).map((c) => r[c - 1]));
+    return hashKeys(out);
+  }
+  checkWidths(g);
   const rankCols = rankColumns(g.header);
   // “Taxon, Lineage”: the first of two such names heads the IDs
   let taxCol = g.header.findIndex((h, i) => i > 0 && TAX_COL.test(h));
   if (taxCol < 0) taxCol = g.header.findIndex((h) => TAX_COL.test(h));
-  // Greengenes and mothur write no column names: the first line is a taxon too
-  if (taxCol < 0 && g.header.length > 1 && looksLikeLineage(g.header[1])) g.rows.unshift(g.header);
+  const named = taxCol >= 0 || rankCols.some((c) => c >= 0), sintax = !named && g.rows.some((r) => SINTAX.test(r[1]));
+  // Greengenes, mothur and SINTAX write no column names
+  if (!named && g.header.length > 1 && (sintax || isLineage(g.header[1]))) g.rows.unshift(g.header);
+  // SINTAX repeats in its fourth column the ranks above the cut-off. Without a lineage in one cell, each column is a rank.
+  const oneCell = g.rows.some((r) => isLineage(r[1] ?? '') && !/^\w+$/.test(r[1]));
+  const lineageOf = (r: string[]) => (sintax && g.header.length > 3 ? r[3] : oneCell ? r[1] : r.slice(1).map((c) => (isNumber(c) ? '' : c)).join(';'));
   // MADAME's own taxonomy file: "taxon" heads the IDs, and the ranks follow in their own columns
   if (taxCol === 0 && rankCols.some((c) => c > 0)) taxCol = -1;
   for (const r of g.rows) {
     if (!r[0]) continue;
     if (taxCol >= 0) out[r[0]] = parseLineage(r[taxCol]);
     else if (rankCols.some((c) => c >= 0)) out[r[0]] = lineageFromRanks(rankCols.map((c) => r[c]));
-    else out[r[0]] = parseLineage(r[1] || '');
+    else out[r[0]] = parseLineage(lineageOf(r) || '');
   }
   return hashKeys(out);
 }
@@ -448,9 +471,11 @@ export function parseTaxonomyFile(text: string): Record<string, string[]> {
 export function parseMetadata(text: string): { metadata: Record<string, Record<string, string>>; fields: string[]; notes: string[] } {
   const g = parseGrid(text);
   checkWidths(g);
-  const notes: string[] = [];
+  const notes = remarkNote(g);
   const idCol = Math.max(0, g.header.findIndex((h) => META_ID.test(h)));
   const cols = g.header.map((_, i) => i).filter((i) => i !== idCol && g.header[i]);
+  const unnamed = g.header.map((_, i) => i).filter((i) => i !== idCol && !g.header[i] && g.rows.some((r) => !isMissing(r[i])));
+  if (unnamed.length) notes.push(`${unnamed.length === 1 ? `Column ${unnamed[0] + 1} has` : `Columns ${unnamed.map((i) => i + 1).join(', ')} have`} no name and ${unnamed.length === 1 ? 'was' : 'were'} left out. Write a name above every column.`);
   // in other files a comma inside a number is unusual, and the values may be codes, so nothing is changed there
   const twice = [...new Set(cols.map((i) => g.header[i]).filter((h, k, all) => all.indexOf(h) < k))];
   if (twice.length) notes.push(`More than one column is called ${twice.join(', ')}; only the last one is used. Give every column a name of its own.`);
@@ -474,25 +499,13 @@ export function parseMetadata(text: string): { metadata: Record<string, Record<s
   return { metadata, fields: [...new Set(cols.map((i) => g.header[i]))], notes };
 }
 
-/** Detect file kind by name and content, and parse as an abundance table. */
-export function parseAnyAbundance(text: string, filename: string, opts: ParseOptions = {}): ParsedTable {
-  const t = text.trimStart();
-  if (/\.qza$/i.test(filename)) throw new Error('QIIME 2 .qza archives are not read in the browser yet: export with `qiime tools export` and upload the TSV/BIOM-JSON.');
-  if (/^[\u0089\uFFFD]HDF/.test(t)) // the first byte is not valid UTF-8
-    throw new Error('This is BIOM 2 (HDF5). Convert with `biom convert -i table.biom -o table.json --to-json` or export TSV.');
-  // DADA2 names ASVs by sequence: switch to QIIME 2-style MD5 IDs, keeping the sequences
-  const data = t.startsWith('{') ? parseBiomJson(text, filename, opts) : parseAbundanceTable(text, filename, opts);
-  if (data.samples.some((id) => !id.trim())) throw Error('A sample has no name. Give every sample a name.');
-  const names = new Set<string>(), twice = data.samples.find((id) => names.size === names.add(id).size);
-  if (twice !== undefined) throw Error(`The sample name “${twice}” appears more than once. Give every sample a unique name.`);
-  if (data.counts.some(row=>row.length!==data.samples.length || row.some(v=>!Number.isFinite(v)||v<0)))
-    throw Error('Abundance tables require finite nonnegative values and one entry per sample.');
-  return hashSequenceIds(data);
-}
-
 /** Classification confidence from a QIIME 2 taxonomy.tsv (null when the file has none). */
 export function parseTaxonomyConfidence(text: string): Record<string, number> | null {
   const g = parseGrid(text);
+  // of the deepest rank
+  if (isRdp(g)) return hashKeys(Object.fromEntries([g.header, ...g.rows].filter((r) => r[0]).map((r) => [r[0], Number(r[Math.max(...rankColumns(r)) + 1])])));
   const c = parseConfidence(g);
   return c && hashKeys(c);
 }
+
+export { parseAnyAbundance } from './parseAny'; // with the reader for HDF5, which only pages that read files need

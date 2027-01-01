@@ -10,11 +10,20 @@ export const PALETTES: Record<string, { label: string; colors: string[] }> = {
   npg: { label: 'Journal: Nature (NPG)', colors: ['#E64B35', '#4DBBD5', '#00A087', '#3C5488', '#F39B7F', '#8491B4', '#91D1C2', '#DC0000', '#7E6148', '#B09C85', '#7F291D', '#235460', '#006858', '#1B263D', '#F9CDBF', '#565E75', '#5E887E', '#EA6666', '#392C20', '#615649'] },
   lancet: { label: 'Journal: Lancet', colors: ['#00468B', '#ED0000', '#42B540', '#0099B4', '#925E9F', '#FDAF91', '#AD002A', '#ADB6B6', '#1B1919', '#001F3F', '#F46666', '#1E511D', '#005463', '#503457', '#8B6050', '#4E0013', '#5F6464', '#8D8C8C', '#4C7EAE', '#B20000'] },
   viridis: { label: 'Viridis (discrete)', colors: ['#440154', '#3B528B', '#21908C', '#5DC863', '#FDE725', '#A7DB34', '#2DAE7F', '#2D718E', '#44347E', '#D3E229', '#81D24C', '#41BC72', '#20A088', '#26818E', '#34628D', '#471E6F', '#404486', '#6ECE58', '#BCDF2A', '#E8E427'] },
-  grayscale: { label: 'Grayscale', colors: ['#111111', '#777777', '#bbbbbb', '#333333', '#999999', '#dddddd', '#555555', '#aaaaaa', '#222222', '#888888', '#cccccc', '#444444', '#666666', '#eeeeee', '#2a2a2a', '#9a9a9a', '#4a4a4a', '#c4c4c4', '#5e5e5e', '#b0b0b0'] },
+  grayscale: { label: 'Greyscale', colors: ['#111111', '#777777', '#bbbbbb', '#333333', '#999999', '#dddddd', '#555555', '#aaaaaa', '#222222', '#888888', '#cccccc', '#444444', '#666666', '#eeeeee', '#2a2a2a', '#9a9a9a', '#4a4a4a', '#c4c4c4', '#5e5e5e', '#b0b0b0'] },
 };
 export const TAXON_COLORS: string[] = [...PALETTES.madame.colors];
 export const GROUP_COLORS: string[] = [...PALETTES.madame.colors.slice(0, 12)];
 export const OTHER_COLOR = '#94A3B8';
+/** rounds through a palette before a colour comes back unchanged */
+export const SHADES = 3;
+/** Colour k of a palette. After its last colour the same ones follow in another lightness, so that two taxa of a figure never share one. */
+export function shade(colors: readonly string[], k: number): string {
+  const c = colors[k % colors.length], round = Math.floor(k / colors.length) % SHADES;
+  if (!round) return c;
+  const rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), to = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 150 ? 0 : 255;
+  return '#' + rgb.map((v) => Math.round(v + (to - v) * 0.36 * round).toString(16).padStart(2, '0')).join('');
+}
 export function setPalette(id: string) {
   const p = Object.prototype.hasOwnProperty.call(PALETTES, id) ? PALETTES[id] : PALETTES.madame;
   TAXON_COLORS.splice(0, TAXON_COLORS.length, ...p.colors);

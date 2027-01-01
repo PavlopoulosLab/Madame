@@ -5,7 +5,7 @@ import { cpus } from 'node:os';
 import { build } from 'esbuild';
 
 // validation, reference, references and the benchmarks have their own scripts; validation.ts takes in the other files
-const names = ['selftest', 'evidence', 'depth', 'ml', ...readdirSync('src/test').filter((f) => /^bugs_\w+\.ts$/.test(f)).map((f) => f.slice(0, -3))];
+const names = ['selftest', 'evidence', 'depth', 'ml', 'sources', ...readdirSync('src/test').filter((f) => /^bugs_\w+\.ts$/.test(f)).map((f) => f.slice(0, -3))];
 const out = 'node_modules/.cache/tests';
 await build({ entryPoints: names.map((n) => `src/test/${n}.ts`), outdir: out, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', format: 'esm', logLevel: 'warning' });
 const run = (n) => new Promise((done) => {

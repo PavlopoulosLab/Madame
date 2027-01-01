@@ -11,8 +11,8 @@ import { limitSending, setSecurityHeaders } from './security';
 
 export const STATIC_DIR = resolve(process.env.MADAME_STATIC || join(process.cwd(), 'dist'));
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt']);
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '.md']);
 const MIN_COMPRESS = 1024;
 
 const compressors = {
@@ -77,6 +77,7 @@ export async function warmUp() {
 export async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string) {
   let decoded: string;
   try { decoded = decodeURIComponent(pathname); } catch { throw new ApiError(400, 'The address is not valid.'); }
+  if (/[/\\]\./.test(decoded)) return notFound(res, 404, 'File not found.'); // .DS_Store and the like, and any way up
   const wanted = join(STATIC_DIR, normalize(decoded).replace(/^(\.\.[/\\])+/, ''));
   if (wanted !== STATIC_DIR && !wanted.startsWith(STATIC_DIR + sep)) return notFound(res, 403, 'Forbidden');
   let file: string;

@@ -1,0 +1,155 @@
+scheme	model	metric	value	lo	hi
+kfold	boosting	accuracy	0.7586	0.7232	0.7886
+kfold	boosting	ap	0.852	0.8115	0.8873
+kfold	boosting	auroc	0.8291	0.7932	0.8597
+kfold	boosting	balanced	0.7597	0.7241	0.7911
+kfold	boosting	brier	0.1671	0.1508	0.1854
+kfold	boosting	f1	0.7641	0.7265	0.7962
+kfold	boosting	mcc	0.5191	0.4485	0.5829
+kfold	boosting	precision	0.79	0.7528	0.8244
+kfold	boosting	seconds	14.9764		
+kfold	boosting	sensitivity	0.7405	0.6924	0.7852
+kfold	boosting	specificity	0.7788	0.7308	0.8231
+kfold	enet	accuracy	0.7405	0.7051	0.7723
+kfold	enet	ap	0.841	0.8036	0.8756
+kfold	enet	auroc	0.8098	0.7729	0.8431
+kfold	enet	balanced	0.7427	0.7071	0.7747
+kfold	enet	brier	0.1803	0.1686	0.1935
+kfold	enet	f1	0.7409	0.7026	0.7752
+kfold	enet	mcc	0.4853	0.4145	0.549
+kfold	enet	precision	0.7835	0.7444	0.8206
+kfold	enet	seconds	20.3135		
+kfold	enet	sensitivity	0.7027	0.6546	0.7491
+kfold	enet	specificity	0.7827	0.7365	0.8269
+kfold	forest	accuracy	0.7232	0.686	0.7577
+kfold	forest	ap	0.8566	0.8204	0.8918
+kfold	forest	auroc	0.8293	0.7915	0.8609
+kfold	forest	balanced	0.7229	0.6861	0.7575
+kfold	forest	brier	0.1673	0.1519	0.1849
+kfold	forest	f1	0.7355	0.6972	0.769
+kfold	forest	mcc	0.4454	0.3716	0.5145
+kfold	forest	precision	0.7425	0.7056	0.7787
+kfold	forest	seconds	6.462		
+kfold	forest	sensitivity	0.7285	0.677	0.7732
+kfold	forest	specificity	0.7173	0.6692	0.7674
+kfold	lasso	accuracy	0.7396	0.7032	0.7722
+kfold	lasso	ap	0.8416	0.8038	0.8767
+kfold	lasso	auroc	0.8088	0.7718	0.8405
+kfold	lasso	balanced	0.7425	0.7064	0.7748
+kfold	lasso	brier	0.1781	0.1662	0.1921
+kfold	lasso	f1	0.737	0.696	0.7711
+kfold	lasso	mcc	0.4856	0.4138	0.55
+kfold	lasso	precision	0.7898	0.7526	0.8265
+kfold	lasso	seconds	36.5666		
+kfold	lasso	sensitivity	0.6907	0.6375	0.7388
+kfold	lasso	specificity	0.7942	0.75	0.8365
+kfold	ridge	accuracy	0.7405	0.7033	0.7731
+kfold	ridge	ap	0.848	0.8119	0.8828
+kfold	ridge	auroc	0.8248	0.789	0.8567
+kfold	ridge	balanced	0.7403	0.7033	0.773
+kfold	ridge	brier	0.1758	0.1633	0.1889
+kfold	ridge	f1	0.7517	0.7151	0.7837
+kfold	ridge	mcc	0.4801	0.406	0.5456
+kfold	ridge	precision	0.7597	0.7186	0.7944
+kfold	ridge	seconds	11.5547		
+kfold	ridge	sensitivity	0.744	0.6976	0.7869
+kfold	ridge	specificity	0.7365	0.6808	0.7827
+kfold	svm_linear	accuracy	0.735	0.6978	0.7677
+kfold	svm_linear	ap	0.8455	0.8097	0.8778
+kfold	svm_linear	auroc	0.8181	0.7816	0.8522
+kfold	svm_linear	balanced	0.7352	0.6984	0.7677
+kfold	svm_linear	brier	0.1737	0.1573	0.1912
+kfold	svm_linear	f1	0.7448	0.7059	0.7777
+kfold	svm_linear	mcc	0.4698	0.3964	0.5348
+kfold	svm_linear	precision	0.758	0.719	0.7944
+kfold	svm_linear	seconds	3.4211		
+kfold	svm_linear	sensitivity	0.732	0.6804	0.7784
+kfold	svm_linear	specificity	0.7385	0.6846	0.7865
+kfold	svm_rbf	accuracy	0.7278	0.6897	0.7596
+kfold	svm_rbf	ap	0.8417	0.8059	0.874
+kfold	svm_rbf	auroc	0.8138	0.7769	0.847
+kfold	svm_rbf	balanced	0.7276	0.6906	0.7596
+kfold	svm_rbf	brier	0.176	0.16	0.1932
+kfold	svm_rbf	f1	0.7392	0.7032	0.7709
+kfold	svm_rbf	mcc	0.4547	0.3809	0.5187
+kfold	svm_rbf	precision	0.7483	0.711	0.7831
+kfold	svm_rbf	seconds	4.1903		
+kfold	svm_rbf	sensitivity	0.7302	0.6838	0.7732
+kfold	svm_rbf	specificity	0.725	0.6712	0.7712
+study	boosting	accuracy	0.7223	0.6806	0.7569
+study	boosting	ap	0.824	0.7858	0.8605
+study	boosting	auroc	0.7941	0.7548	0.8295
+study	boosting	balanced	0.7236	0.6826	0.7593
+study	boosting	brier	0.1905	0.1697	0.213
+study	boosting	f1	0.7273	0.6862	0.7642
+study	boosting	mcc	0.4466	0.3655	0.5187
+study	boosting	precision	0.7556	0.7117	0.7977
+study	boosting	seconds	7.2542		
+study	boosting	sensitivity	0.701	0.646	0.7526
+study	boosting	specificity	0.7462	0.6923	0.7962
+study	enet	accuracy	0.7151	0.6733	0.7532
+study	enet	ap	0.8267	0.7879	0.8632
+study	enet	auroc	0.7927	0.7519	0.8291
+study	enet	balanced	0.7153	0.6735	0.753
+study	enet	brier	0.1837	0.1683	0.2
+study	enet	f1	0.725	0.684	0.7632
+study	enet	mcc	0.4299	0.3465	0.5055
+study	enet	precision	0.7393	0.6979	0.7799
+study	enet	seconds	10.0517		
+study	enet	sensitivity	0.7113	0.6598	0.7629
+study	enet	specificity	0.7192	0.6654	0.7769
+study	forest	accuracy	0.7187	0.677	0.7568
+study	forest	ap	0.8252	0.7859	0.8648
+study	forest	auroc	0.7906	0.7494	0.8261
+study	forest	balanced	0.7177	0.6759	0.7568
+study	forest	brier	0.1873	0.1695	0.2079
+study	forest	f1	0.7341	0.6924	0.7715
+study	forest	mcc	0.4355	0.3518	0.5145
+study	forest	precision	0.7329	0.6937	0.7778
+study	forest	seconds	3.2207		
+study	forest	sensitivity	0.7354	0.6838	0.7835
+study	forest	specificity	0.7	0.6423	0.7615
+study	lasso	accuracy	0.7169	0.6769	0.755
+study	lasso	ap	0.8301	0.7911	0.8657
+study	lasso	auroc	0.7949	0.7555	0.8309
+study	lasso	balanced	0.7188	0.6787	0.7577
+study	lasso	brier	0.182	0.1669	0.1984
+study	lasso	f1	0.7184	0.6752	0.7573
+study	lasso	mcc	0.4375	0.358	0.5146
+study	lasso	precision	0.7567	0.7132	0.8008
+study	lasso	seconds	19.2635		
+study	lasso	sensitivity	0.6838	0.6323	0.7354
+study	lasso	specificity	0.7538	0.6962	0.8039
+study	ridge	accuracy	0.6987	0.6552	0.7368
+study	ridge	ap	0.8295	0.7925	0.8661
+study	ridge	auroc	0.7921	0.7523	0.8304
+study	ridge	balanced	0.6961	0.6539	0.7357
+study	ridge	brier	0.1885	0.1741	0.2032
+study	ridge	f1	0.7224	0.6823	0.758
+study	ridge	mcc	0.3942	0.3079	0.4726
+study	ridge	precision	0.7036	0.6646	0.7424
+study	ridge	seconds	6.0377		
+study	ridge	sensitivity	0.7423	0.6942	0.7904
+study	ridge	specificity	0.65	0.5885	0.7077
+study	svm_linear	accuracy	0.7114	0.6715	0.7459
+study	svm_linear	ap	0.8138	0.7757	0.8506
+study	svm_linear	auroc	0.7818	0.7408	0.8186
+study	svm_linear	balanced	0.7092	0.6689	0.7439
+study	svm_linear	brier	0.191	0.1743	0.2087
+study	svm_linear	f1	0.7328	0.6931	0.7658
+study	svm_linear	mcc	0.42	0.3394	0.4897
+study	svm_linear	precision	0.7171	0.679	0.7544
+study	svm_linear	seconds	1.6789		
+study	svm_linear	sensitivity	0.7491	0.6976	0.7939
+study	svm_linear	specificity	0.6692	0.6115	0.7269
+study	svm_rbf	accuracy	0.6915	0.6497	0.7296
+study	svm_rbf	ap	0.7976	0.7575	0.841
+study	svm_rbf	auroc	0.7646	0.7231	0.8041
+study	svm_rbf	balanced	0.6893	0.6473	0.7277
+study	svm_rbf	brier	0.1992	0.1814	0.2177
+study	svm_rbf	f1	0.7138	0.6756	0.7504
+study	svm_rbf	mcc	0.3798	0.2959	0.4567
+study	svm_rbf	precision	0.6997	0.6616	0.738
+study	svm_rbf	seconds	2.073		
+study	svm_rbf	sensitivity	0.7285	0.677	0.7766
+study	svm_rbf	specificity	0.65	0.5923	0.7039

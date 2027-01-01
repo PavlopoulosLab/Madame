@@ -65,7 +65,7 @@ Genus	lasso	transfer	FengQ_2015	VogtmannE_2016	0.54216	0.429845	0.654474
 Genus	lasso	transfer	FengQ_2015	YuJ_2015	0.680503	0.585887	0.77512
 Genus	lasso	transfer	FengQ_2015	ZellerG_2014	0.647519	0.559886	0.735153
 Genus	lasso	transfer	HanniganGD_2017	FengQ_2015	0.645759	0.53733	0.754188
-Genus	lasso	within	HanniganGD_2017	HanniganGD_2017	0.493386	0.334565	0.652208
+Genus	lasso	within	HanniganGD_2017	HanniganGD_2017	0.5	0.340884	0.659116
 Genus	lasso	transfer	HanniganGD_2017	VogtmannE_2016	0.516272	0.402721	0.629823
 Genus	lasso	transfer	HanniganGD_2017	YuJ_2015	0.549937	0.448251	0.651624
 Genus	lasso	transfer	HanniganGD_2017	ZellerG_2014	0.625208	0.537109	0.713307
@@ -198,7 +198,7 @@ Species	lasso	transfer	YuJ_2015	FengQ_2015	0.756058	0.662075	0.850042
 Species	lasso	transfer	YuJ_2015	HanniganGD_2017	0.522487	0.444804	0.600169
 Species	lasso	transfer	YuJ_2015	VogtmannE_2016	0.720784	0.621735	0.819833
 Species	lasso	within	YuJ_2015	YuJ_2015	0.766792	0.684566	0.849019
-Species	lasso	transfer	YuJ_2015	ZellerG_2014	0.708458	0.628309	0.788607
+Species	lasso	transfer	YuJ_2015	ZellerG_2014	0.708625	0.628499	0.788751
 Species	lasso	transfer	ZellerG_2014	FengQ_2015	0.850677	0.773797	0.927557
 Species	lasso	transfer	ZellerG_2014	HanniganGD_2017	0.613757	0.462843	0.76467
 Species	lasso	transfer	ZellerG_2014	VogtmannE_2016	0.622411	0.513955	0.730868

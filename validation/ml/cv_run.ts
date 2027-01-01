@@ -12,10 +12,9 @@ writeFileSync('ml/cv_rel.tsv', ['sample\t' + keep.map((i) => p.taxa[i].replace(/
 writeFileSync('ml/cv_y.tsv', p.samples.map((s, j) => `${s}\t${y[j]}`).join('\n'));
 const out: string[] = [];
 for (const seed of [1, 2, 3]) {
-  const t0 = performance.now();
   const r = await crossValidate(rel, y, { alpha: 1, folds: 5, repeats: 5, innerFolds: 5, nLambda: 30, norm: 'log.std', seed });
-  out.push(`${seed}\t${r.auc.auc}\t${r.ap}\t${(performance.now() - t0).toFixed(0)}`);
+  out.push(`${seed}\t${r.auc.auc}\t${r.ap}`);
   if (seed === 1) writeFileSync('ml/cv_weights.tsv', ['feature\tmedian\trobustness', ...r.weights.slice(0, 15).map((w) => `${p.taxa[keep[w.feature]]}\t${w.median}\t${w.robustness}`)].join('\n'));
 }
-writeFileSync('ml/cv_madame.tsv', 'seed\tauroc\tap\tms\n' + out.join('\n'));
+writeFileSync('ml/cv_madame.tsv', 'seed\tauroc\tap\n' + out.join('\n'));
 console.log(out.join(' | '));

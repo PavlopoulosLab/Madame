@@ -1,31 +1,34 @@
 // Log-ratio signature (coda4microbiome, Calle et al. 2023, Bioinformatics): penalised regression on all pairwise
 // log-ratios, collapsed into one balance of "numerator" taxa against "denominator" taxa. Complements the elastic net
 // and random forest beside it: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
-import { useMemo, useState } from 'react';
-import { useKept } from '../../app/kept';
+import { useMemo, type ReactNode } from 'react';
+import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
 import type { TaskResult } from '../../workers/tasks';
+import { notRecorded } from '../../lib/core/missing';
 import { topPrevalent } from '../../lib/methods/balances';
 import { fieldType } from '../../lib/stats/lm';
 import { maxOf, minOf } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { Hint, About, Field, Figure, NumberField, Pending, Seg, diverging, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { useRoving } from '../overlap/roving';
 import { rowsName } from './wording';
 
 const MEASURE: Record<string, string> = { auc: 'AUC', deviance: 'binomial deviance', mse: 'mean squared error' };
 const jit = (j: number) => ((Math.sin(j * 12.9898) * 43758.5453) % 1 + 1) % 1 - 0.5; // stable jitter per sample
 
-export default function Balances({ ctx }: { ctx: Ctx }) {
-  const { proc, st, dsAll } = ctx;
-  const numFields = useMemo(() => dsAll.metaFields.filter((f) => f !== st.groupField && fieldType(proc.samples.map((s) => dsAll.metadata[s]?.[f] ?? '')) === 'numeric'), [dsAll, proc, st.groupField]);
-  const [outcome, setOutcome] = useState(''); // '' = the two groups; otherwise a numeric metadata field
-  const [kTop, setKTop] = useKept('balances taxa', 60);
-  const [alpha, setAlpha] = useKept('balances alpha', 0.9);
-  const [rule, setRule] = useKept<'lambda.1se' | 'lambda.min'>('balances rule', 'lambda.1se');
-  const [nfolds, setNfolds] = useKept('balances folds', 10);
-  const [seed, setSeed] = useKept('balances seed', 1);
-  const numeric = outcome !== '' && numFields.includes(outcome);
+/** `block`: the field whose samples stay in one fold, '' for none; `keep`: where it is chosen */
+export default function Balances({ ctx, block, keep }: { ctx: Ctx; block: string; keep: ReactNode }) {
+  const { proc, st, dsAll } = ctx, field = ctx.contrast.numeric ? st.groupField : ''; // a numeric field of interest is the outcome to start with
+  const numFields = useMemo(() => dsAll.metaFields.filter((f) => (f === st.groupField ? f === field : fieldType(proc.samples.map((s) => dsAll.metadata[s]?.[f] ?? '')) === 'numeric')), [dsAll, proc, st.groupField, field]);
+  const [chosen, setOutcome] = useKept('balances outcome', ''), outcome = numFields.includes(chosen) ? chosen : field; // '' = the two groups; otherwise a numeric metadata field
+  const [kTop, setKTop] = useKept('balances taxa', 60, oneOf(20, 40, 60, 80, 100));
+  const [alpha, setAlpha] = useKept('balances alpha', 0.9, oneOf(1, 0.9, 0.5));
+  const [rule, setRule] = useKept<'lambda.1se' | 'lambda.min'>('balances rule', 'lambda.1se', oneOf('lambda.1se', 'lambda.min'));
+  const [nfolds, setNfolds] = useKept('balances folds', 10, oneOf(5, 10));
+  const [seed, setSeed] = useKept('balances seed', 1, Number.isSafeInteger);
+  const numeric = outcome !== '';
   const twoGroups = !ctx.contrast.numeric && ctx.idxA.length >= 3 && ctx.idxB.length >= 3;
   const { samples, y } = useMemo(() => {
     if (numeric) {
@@ -39,12 +42,14 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
   const M = proc.isRelative ? proc.rel : proc.counts;
   const taxa = useMemo(() => topPrevalent(M, samples, kTop), [M, samples, kTop]);
   const yVaries = y.some((v) => v !== y[0]);
-  const canRun = taxa.length >= 3 && yVaries && (numeric ? samples.length >= Math.max(10, nfolds) : twoGroups && samples.length >= nfolds);
+  const blocks = useMemo(() => (block ? samples.map((j) => (dsAll.metadata[proc.samples[j]]?.[block] ?? '').trim()) : undefined), [block, samples, dsAll, proc]);
+  const units = new Set(blocks), nameless = !!blocks?.some(notRecorded), few = !!blocks && !nameless && (units.size < nfolds || (!numeric && [0, 1].some((g) => new Set(blocks.filter((_, k) => y[k] === g)).size < 3)));
+  const canRun = taxa.length >= 3 && yVaries && !nameless && !few && (numeric ? samples.length >= Math.max(10, nfolds) : twoGroups && samples.length >= nfolds);
   // the key carries the outcome and exactly which samples (and labels) enter: another field can share level names.
   // The λ rule is not in it: the result carries the signature at both λ min and λ 1-SE
   const quick = samples.length <= 100 && taxa.length <= 60; // starts by itself; larger models start with a button
-  const task = useTask('balances', () => (canRun ? { x: samples.map((j) => taxa.map((i) => M[i][j])), y, opts: { family: numeric ? 'gaussian' as const : 'binomial' as const, alpha, nfolds, seed } } : null),
-    JSON.stringify([idOf(proc), st.groupField, outcome, samples, y, kTop, alpha, nfolds, seed]), { auto: quick, cache: true });
+  const task = useTask('balances', () => (canRun ? { x: samples.map((j) => taxa.map((i) => M[i][j])), y, opts: { family: numeric ? 'gaussian' as const : 'binomial' as const, alpha, nfolds, seed, blocks } } : null),
+    JSON.stringify([idOf(proc), st.groupField, outcome, samples, y, kTop, alpha, nfolds, seed, blocks]), { auto: quick, cache: true });
   const r = task.data, f = r?.fits[rule];
   const usedFolds = r ? maxOf(r.foldid) + 1 : nfolds; // a small group can leave some folds unused
   const labA = ctx.contrast.a, labB = ctx.contrast.b;
@@ -58,19 +63,20 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <h2>{sig.length ? <>Log-ratio signature: {nPos} against {nNeg} taxa</> : 'Log-ratio signature (balance)'}</h2>
-      <p className="lede">The signature is one ratio: some taxa (<b>numerator</b>) against others (<b>denominator</b>). {canRun ? `Samples where the numerator is relatively abundant are predicted ${numeric ? `to have a higher ${outcome}` : `to be ${labB}`}.` : 'It can predict two groups or a numeric field.'}</p>
+      <p className="lede">The signature is one ratio: some taxa (<b>numerator</b>) against others (<b>denominator</b>). {canRun ? `Samples where the numerator is relatively abundant are predicted ${numeric ? `to have a higher ${outcome}` : `to be ${labB}`}.` : 'It can predict two groups or a numeric field.'}{block && <> Samples of the same <b>{block}</b> stay in the same fold.</>}</p>
       <div className="fields snug">
         <Field label="Outcome"><select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-          <option value="">{ctx.contrast.numeric ? 'choose a field' : `${trunc(labB, 12)} vs ${trunc(labA, 12)}`}</option>
+          {!field && <option value="">{labA && labB ? `${trunc(labB, 12)} vs ${trunc(labA, 12)}` : 'choose a field'}</option>}
           {numFields.length > 0 && <optgroup label="Numeric fields">{numFields.map((n) => <option key={n} value={n}>{trunc(n, 24)}</option>)}</optgroup>}
         </select></Field>
         <Field label="Taxa"><select value={kTop} onChange={(e) => setKTop(+e.target.value)}>{[20, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} most prevalent</option>)}</select></Field>
         <Field label="Penalty (λ)"><select value={rule} onChange={(e) => setRule(e.target.value as typeof rule)}><option value="lambda.1se">1-SE: fewest taxa</option><option value="lambda.min">Min: best fit</option></select></Field>
         <Field label="Mixing (α)"><select value={alpha} onChange={(e) => setAlpha(+e.target.value)}>{[[1, 'LASSO 1'], [0.9, '0.9 (default)'], [0.5, '0.5']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Folds"><select value={nfolds} onChange={(e) => setNfolds(+e.target.value)}>{[5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
+        {keep}
         <Field label="Seed"><NumberField label="Seed" value={seed} step={1} onCommit={(v) => setSeed(v || 1)} /></Field>
       </div>
-      {!canRun ? <p className="muted">{taxa.length < 3 ? `Needs at least 3 taxa present in these samples (found ${taxa.length}).` : numeric ? (yVaries ? `Needs at least ${Math.max(10, nfolds)} samples with a value of ${outcome}.` : `${outcome} has the same value in every sample.`) : 'Needs two groups with at least 3 samples each (and at least as many samples as folds), or a numeric outcome.'}</p>
+      {!canRun ? <p className="muted">{taxa.length < 3 ? `Needs at least 3 taxa present in these samples (found ${taxa.length}).` : nameless ? `Some samples have no value for ${block}, the field that is kept together. Choose another field or none.` : few ? `${block} names ${units.size} independent ${units.size === 1 ? 'unit' : 'units'} here. This needs at least ${nfolds}, one per fold${numeric ? '' : ', and three in each group'}.` : numeric ? (yVaries ? `Needs at least ${Math.max(10, nfolds)} samples with a value of ${outcome}.` : `${outcome} has the same value in every sample.`) : 'Needs two groups with at least 3 samples each (and at least as many samples as folds), or a numeric outcome.'}</p>
         : !r && <Pending task={task} label={`Cross-validating ${nRatios.toLocaleString('en')} log-ratios`} />}
       {r && f && sig.length === 0 && <p className="note info">No log-ratio was selected at this λ: {rule === 'lambda.1se'
         ? <>no signature did better than the null model (intercept only) by more than one standard error. Try the best-fit λ for a less conservative choice{r.fits['lambda.min'].taxa.length ? ` (it keeps ${r.fits['lambda.min'].taxa.length} taxa)` : ''}.</>
@@ -80,7 +86,7 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
         <div className="beside sub">
           <Figure title="Weight of each taxon in the balance" name="logratio_signature" subtitle="A weight is relative to the other side, not a difference of that taxon alone. Click a taxon to select it."
             onCsv={() => download('logratio_signature.tsv', toTsv(['taxon', 'role', 'weight_normalised', 'coefficient'], sig.map((s) => [name(s.t), s.w > 0 ? 'numerator' : 'denominator', s.w, s.c])))}>
-            <SignatureBars sig={sig} name={name} colPos={colPos} colNeg={colNeg} posLabel={numeric ? `higher ${outcome}` : labB} negLabel={numeric ? `lower ${outcome}` : labA} onClick={(t) => ctx.toggle(name(t))} />
+            <SignatureBars sig={sig} name={name} colPos={colPos} colNeg={colNeg} posLabel={numeric ? `higher ${outcome}` : labB} negLabel={numeric ? `lower ${outcome}` : labA} selected={(t) => ctx.selected.has(name(t))} onClick={(t) => ctx.toggle(name(t))} />
           </Figure>
           <aside>
             <h3>How well it predicts</h3>
@@ -104,20 +110,20 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function SignatureBars({ sig, name, colPos, colNeg, posLabel, negLabel, onClick }: { sig: { t: number; w: number; c: number }[]; name: (t: number) => string; colPos: string; colNeg: string; posLabel: string; negLabel: string; onClick: (t: number) => void }) {
+function SignatureBars({ sig, name, colPos, colNeg, posLabel, negLabel, selected, onClick }: { sig: { t: number; w: number; c: number }[]; name: (t: number) => string; colPos: string; colNeg: string; posLabel: string; negLabel: string; selected: (t: number) => boolean; onClick: (t: number) => void }) {
   const narrow = useNarrow();
   const W = narrow ? PHONE_W : 640, rh = 20, ml = narrow ? 118 : 220, mr = narrow ? 6 : 44, cut = narrow ? 9 : 18, room = narrow ? 1.5 : 1.3, mt = 40, H = mt + sig.length * rh + 34;
-  const mx = maxOf(sig.map((s) => Math.abs(s.w)), 1e-9);
+  const mx = maxOf(sig.map((s) => Math.abs(s.w)), 1e-9), { box, mark } = useRoving<SVGSVGElement>(sig.length, '.roving', 'y');
   const x = lin(-mx * room, mx * room, ml, W - mr); // room for the numbers beside the longest bars
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Log-ratio signature: taxon weights in the balance" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
+    <svg viewBox={`0 0 ${W} ${H}`} ref={box} role="group" aria-label="Log-ratio signature: taxon weights in the balance" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
       <text x={x(0) - 8} y={14} fontSize={12} textAnchor="end">← Denominator<tspan x={x(0) - 8} dy={15} style={{ fill: 'var(--muted)' }}>points to {trunc(negLabel, cut)}</tspan></text>
       <text x={x(0) + 8} y={14} fontSize={12}>Numerator →<tspan x={x(0) + 8} dy={15} style={{ fill: 'var(--muted)' }}>points to {trunc(posLabel, cut)}</tspan></text>
       <line x1={x(0)} x2={x(0)} y1={mt - 2} y2={mt + sig.length * rh} stroke="var(--line, #ccc)" />
       {sig.map((s, k) => (
-        <g key={s.t} style={{ cursor: 'pointer' }} onClick={() => onClick(s.t)} onMouseLeave={hideTip}
-          onMouseMove={(e) => showTip(e, `<b>${esc(name(s.t))}</b><br>${s.w > 0 ? 'numerator' : 'denominator'}, weight ${s.w.toFixed(3)}<br>raw log-contrast coefficient ${s.c.toPrecision(3)}`)}>
-          <text x={ml - 6} y={mt + k * rh + rh * 0.62} textAnchor="end" fontSize={12}>{narrow ? phoneName(name(s.t)) : trunc(name(s.t), 32)}</text>
+        <g key={s.t} className="roving" {...mark(k, () => onClick(s.t), () => `<b>${esc(name(s.t))}</b><br>${s.w > 0 ? 'numerator' : 'denominator'}, weight ${s.w.toFixed(3)}<br>raw log-contrast coefficient ${s.c.toPrecision(3)}`)} aria-pressed={selected(s.t)} aria-label={`${name(s.t)}: ${s.w > 0 ? 'numerator' : 'denominator'}, weight ${s.w.toFixed(2)}`}>
+          <rect className="roving-hit" x={0} y={mt + k * rh - 1} width={W} height={rh} rx={4} fill="transparent" />
+          <text x={ml - 6} y={mt + k * rh + rh * 0.62} textAnchor="end" fontSize={12} fontWeight={selected(s.t) ? 700 : 400}>{narrow ? phoneName(name(s.t)) : trunc(name(s.t), 32)}</text>
           <rect x={Math.min(x(0), x(s.w))} y={mt + k * rh + 2} width={Math.abs(x(s.w) - x(0))} height={rh - 5} rx={2} fill={s.w > 0 ? colPos : colNeg} />
           <text x={s.w > 0 ? x(s.w) + 4 : x(s.w) - 4} y={mt + k * rh + rh * 0.62} textAnchor={s.w > 0 ? 'start' : 'end'} fontSize={11} style={{ fill: 'var(--muted)' }}>{s.w.toFixed(2)}</text>
         </g>

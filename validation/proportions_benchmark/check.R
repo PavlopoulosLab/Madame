@@ -1,8 +1,9 @@
 # Rscript check.R OUT   recomputes filter, CLR, tests, votes and scores of the tables of check_export.ts with base R (t.test, wilcox.test, lm, p.adjust).
 .libPaths(c(normalizePath("../Rlib"), .libPaths())); library(jsonlite)
+source("../examples.R") # example_path
 d <- fromJSON(file.path(commandArgs(TRUE)[1], "check.json"), simplifyVector = FALSE)
 example <- lapply(c(crc_zeller = "crc_zeller", crc_multistudy = "crc_multistudy"), function(f) {
-  e <- fromJSON(sprintf("../../app/public/examples/%s.json", f), simplifyVector = FALSE)
+  e <- fromJSON(example_path(f), simplifyVector = FALSE)
   list(m = do.call(rbind, lapply(e$counts, unlist)), lineage = t(sapply(e$features, function(x) unlist(e$taxonomy[[x]]))))
 })
 check <- function(t) {

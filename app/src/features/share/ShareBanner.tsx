@@ -2,21 +2,27 @@
 import './share.css';
 
 export interface ShareNotice {
-  kind: 'loading' | 'opened' | 'settings-only' | 'error' | 'delete-offer' | 'deleted';
+  /** 'ask': the data of the link come from outside, and nothing is asked there before the user agrees. 'changed': they are not those of the sender */
+  kind: 'ask' | 'opened' | 'changed' | 'settings-only' | 'error' | 'delete-offer' | 'deleted';
   text: string;
   snapshot?: { id: string; token: string };
+  /** what the user can do about it */
+  action?: { label: string; run: () => void };
 }
 
+const WARNING = new Set<ShareNotice['kind']>(['error', 'changed', 'settings-only', 'delete-offer']);
+
 export function ShareBanner({ notice, onClose, onApply, onDelete }: { notice: ShareNotice; onClose: () => void; onApply?: () => void; onDelete?: () => void }) {
-  const cls = notice.kind === 'error' || notice.kind === 'settings-only' || notice.kind === 'delete-offer' ? 'note' : 'note info';
+  const { action } = notice;
   return (
     <div className="share-banner">
-      <div className={cls} role="status">
+      <div className={WARNING.has(notice.kind) ? 'note' : 'note info'} role="status">
         <span>{notice.text}</span>
         <span className="share-banner-actions">
+          {action && <button className={notice.kind === 'ask' ? 'btn small primary' : 'btn small'} onClick={action.run}>{action.label}</button>}
           {notice.kind === 'settings-only' && onApply && <button className="btn small" onClick={onApply}>Apply shared settings to the current data</button>}
           {notice.kind === 'delete-offer' && onDelete && <button className="btn small" onClick={onDelete}>Delete this snapshot</button>}
-          {notice.kind !== 'loading' && <button className="btn small" onClick={onClose}>Dismiss</button>}
+          <button className="btn small" onClick={onClose}>{notice.kind === 'ask' ? 'Cancel' : 'Dismiss'}</button>
         </span>
       </div>
     </div>

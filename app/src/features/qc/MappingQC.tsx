@@ -1,16 +1,24 @@
 // Mapping & assembly QC: breadth-of-coverage detection filter, length normalisation, mapping rates and QUAST statistics.
+import { openTutorial } from '../data/tutorials';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
-import { featureLengths, isQuast, parseBreadthTable, parseMappingStats, parseQuast } from '../../lib/core/coverage';
+import { useKept } from '../../app/kept';
+import { featureLengths, isQuast, parseBreadthTable, parseMappingStats, parseQuast, withoutLength } from '../../lib/core/coverage';
 import { parseGrid } from '../../lib/core/parse';
-import { magsExample } from '../../data/mags';
 import { download, toTsv } from '../../lib/io/export';
 import { mannWhitney, quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
 import { levelName } from '../explore/names';
 import { About, Empty, Field, Figure, esc, fmtP, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, useNarrow, useRowCap, FileButton } from '../../ui';
+import { FormatPreview } from '../data/FormatPreview';
 
 const BREADTHS = [0, 0.1, 0.25, 0.5, 0.7, 0.75, 0.9];
+
+/** A file about other samples would be taken and then show nothing. */
+function ofSamples<T extends object>(read: T, samples: string[]): T {
+  if (samples.some((s) => s in read)) return read;
+  throw new Error(`No row or column has the name of a loaded sample (found ${Object.keys(read).slice(0, 3).join(', ') || 'none'}). Check that both tables use the same sample IDs.`);
+}
 
 export default function MappingQC({ ctx }: { ctx: Ctx }) {
   const { dsAll, st } = ctx;
@@ -19,12 +27,13 @@ export default function MappingQC({ ctx }: { ctx: Ctx }) {
     setErr('');
     try {
       const g = parseGrid(await readFile(f, 'grid'));
-      if (isQuast(g)) ctx.patchDataset({ ...dsAll, assembly: { ...(dsAll.assembly ?? {}), ...parseQuast(g) } });
+      if (isQuast(g)) ctx.patchDataset({ ...dsAll, assembly: { ...(dsAll.assembly ?? {}), ...ofSamples(parseQuast(g), dsAll.samples) } });
       else if (g.header.slice(1).some((h) => dsAll.samples.includes(h.replace(/ Covered Fraction$/, '').replace(/\.(sorted|bam)$/i, ''))) && g.rows.some((r) => dsAll.features.includes(r[0]))) ctx.patchDataset({ ...dsAll, coverage: parseBreadthTable(g, dsAll) });
-      else ctx.patchDataset({ ...dsAll, mapping: { ...(dsAll.mapping ?? {}), ...parseMappingStats(g) } });
+      else ctx.patchDataset({ ...dsAll, mapping: { ...(dsAll.mapping ?? {}), ...ofSamples(parseMappingStats(g), dsAll.samples) } });
     } catch (e) { setErr(fileMessage(f, e)); }
   };
   const lengths = useMemo(() => featureLengths(dsAll), [dsAll]);
+  const noLength = useMemo(() => withoutLength(dsAll), [dsAll]);
   const has = { breadth: !!dsAll.coverage?.breadth, mapping: !!dsAll.mapping && Object.keys(dsAll.mapping).length > 0, assembly: !!dsAll.assembly && Object.keys(dsAll.assembly).length > 0 };
   const addToMetadata = () => {
     const md = { ...dsAll.metadata };
@@ -39,14 +48,17 @@ export default function MappingQC({ ctx }: { ctx: Ctx }) {
     }
     ctx.patchDataset({ ...dsAll, metadata: md, metaFields: [...fields] });
   };
-  const file = (label: string, primary: boolean) => <FileButton kind="grid" className={'btn' + (primary ? ' primary' : '')} onFiles={([f]) => upload(f)}>{label}</FileButton>;
-  const example = <button className="btn" onClick={() => { ctx.loadDataset(magsExample()); ctx.goto('mapping'); }}>Load the genome example</button>;
+  const file = (label: string, primary: boolean) => <FileButton kind="grid" hint={<FormatPreview place="mapping" />} className={'btn' + (primary ? ' primary' : '')} onFiles={([f]) => upload(f)}>{label}</FileButton>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('mags', 'mapping'))}>Load the genome example</button>;
   const any = has.breadth || has.mapping || has.assembly;
-  const lengthNorm = <select aria-label="Length normalisation" value={st.lengthNorm ? 'on' : 'off'} disabled={!lengths} onChange={(e) => ctx.setSt({ lengthNorm: e.target.value === 'on' || undefined })}><option value="off">Read counts, not divided by length</option><option value="on">Reads per kb of length</option></select>;
+  const lengthNorm = <>
+    <select aria-label="Length normalisation" value={st.lengthNorm ? 'on' : 'off'} disabled={!lengths} onChange={(e) => ctx.setSt({ lengthNorm: e.target.value === 'on' || undefined })}><option value="off">Not divided by length</option><option value="on">Reads per kb of length</option></select>
+    {st.lengthNorm && noLength.length > 0 && <span className="small muted">{noLength.length === 1 ? '1 feature has no known length, so it is left out' : `${noLength.length.toLocaleString('en')} features have no known length, so they are left out`} ({noLength.slice(0, 3).join(', ')}{noLength.length > 3 ? ' …' : ''}).</span>}
+  </>;
   const about = <About title="Which files work">
-    <p>Coverage: CoverM output with <code>-m count covered_fraction length</code>, or a table of covered fractions. Mapping: a samtools flagstat summary, MultiQC general stats, or columns for sample, total and mapped reads. Assembly: QUAST <code>report.tsv</code>.</p>
+    <p>Coverage: CoverM output with <code>-m count covered_fraction length</code>, or a table of covered fractions. Mapping: the flagstat table or the general statistics of MultiQC, or columns for sample, total and mapped reads. Assembly: QUAST <code>report.tsv</code>.</p>
     <p>A contig, vOTU or genome counts as present only when reads cover enough of its length, because a few reads on a conserved region are not a detection. Common thresholds are 70 to 75% for vOTUs (MIUViG, Roux et al.) and 50% for genomes (inStrain).</p>
-    <p>Length normalisation divides the counts by the length of the feature (reads per kb), so that long genomes or contigs do not look more abundant than they are.</p>
+    <p>Length normalisation divides the counts by the length of the feature (reads per kb), so that long genomes or contigs do not look more abundant than they are. A feature whose length is unknown is left out while it is on, and values that a tool already divided by length (CoverM mean coverage, RPKM, TPM) are never divided again.</p>
   </About>;
   return (
     <>
@@ -161,7 +173,7 @@ function PerSample({ ctx, title, name, values, pct, note, tools }: { ctx: Ctx; t
 function AssemblyView({ ctx }: { ctx: Ctx }) {
   const A = ctx.dsAll.assembly!;
   const metrics = [...new Set(Object.values(A).flatMap((r) => Object.keys(r)))];
-  const [metric, setMetric] = useState(metrics.includes('N50') ? 'N50' : metrics[0]);
+  const [chosen, setMetric] = useKept('view assembly statistic', ''), metric = metrics.includes(chosen) ? chosen : metrics.includes('N50') ? 'N50' : metrics[0];
   const matched = ctx.proc.samples.filter((s) => A[s]).length, total = ctx.proc.samples.length;
   return <PerSample ctx={ctx} title={`Assembly ${metric}`} name={`assembly_${metric}`} values={(s) => A[s]?.[metric]}
     tools={<select aria-label="Assembly statistic" value={metric} onChange={(e) => setMetric(e.target.value)}>{metrics.map((m) => <option key={m} value={m}>{m}</option>)}</select>}

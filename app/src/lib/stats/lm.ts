@@ -30,12 +30,17 @@ export function fieldType(values: string[]): VarType {
   return nums && new Set(v).size > 2 ? 'numeric' : 'categorical';
 }
 
+const termsOf = (spec: DesignSpec): Term[] => [spec.main, ...spec.covariates, ...(spec.block ? [{ name: spec.block, type: 'categorical' as const }] : [])];
+/** Whether a value can enter the model. */
+const usable = (t: Term, v: string | undefined, block?: string) => !(t.type === 'numeric' || t.code || t.name === block ? notRecorded(v) : isMissing(v));
+/** The fields of the model that a sample has no value for; a sample without any enters it. */
+export const lackingFields = (meta: Record<string, string> | undefined, spec: DesignSpec): string[] => termsOf(spec).filter((t) => !usable(t, meta?.[t.name], spec.block)).map((t) => t.name);
+/** Complete cases: the places of the samples that have a value for every field of the model. */
+export const completeSamples = (samples: string[], meta: Record<string, Record<string, string>>, spec: DesignSpec): number[] => samples.flatMap((s, j) => (lackingFields(meta[s], spec).length ? [] : [j]));
+
 /** Build the model matrix: intercept + main term + covariates (+ block), treatment (reference) coding like R. */
 export function buildDesign(samples: string[], meta: Record<string, Record<string, string>>, spec: DesignSpec): Design {
-  const terms: Term[] = [spec.main, ...spec.covariates];
-  if (spec.block) terms.push({ name: spec.block, type: 'categorical' });
-  const usable = (t: Term, v: string | undefined) => !(t.type === 'numeric' || t.code || t.name === spec.block ? notRecorded(v) : isMissing(v));
-  const keep = samples.map((_, j) => j).filter((j) => terms.every((t) => usable(t, meta[samples[j]]?.[t.name])));
+  const terms = termsOf(spec), keep = completeSamples(samples, meta, spec);
   const val = (j: number, t: string) => meta[samples[j]][t];
   const X: number[][] = keep.map(() => [1]);
   const colNames = ['(Intercept)'];

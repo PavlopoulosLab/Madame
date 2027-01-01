@@ -4,6 +4,7 @@
 # comparison.tsv holds every value of the two examples as the page opens them, and of the other cases only what is not equal.
 .libPaths(c(normalizePath("Rlib"), .libPaths()))
 suppressPackageStartupMessages({ library(jsonlite); library(metafor); library(modeest) })
+source("examples.R") # example_path
 build <- file.path(tempdir(), "evidence"); dir.create(build)
 stopifnot(system2("../app/node_modules/.bin/esbuild", c("evidence/run.ts", "--bundle", "--platform=node", "--format=esm", "--log-level=warning", paste0("--outfile=", build, "/run.mjs"))) == 0)
 stopifnot(system2("node", c(file.path(build, "run.mjs"), file.path(build, "madame.json"))) == 0)
@@ -14,7 +15,7 @@ none <- function(v) is.na(v) | grepl("^\\s*(na|n/a|nan|null|unknown|missing)?\\s
 
 # ---------- the data ----------
 read_example <- function(file) {
-  j <- fromJSON(sprintf("../app/public/examples/%s.json", file), simplifyVector = FALSE)
+  j <- fromJSON(example_path(file), simplifyVector = FALSE)
   x <- t(sapply(j$counts, unlist)); colnames(x) <- unlist(j$samples)
   tax <- t(sapply(unlist(j$features), function(f) unlist(j$taxonomy[[f]])))
   md <- as.data.frame(t(sapply(unlist(j$samples), function(s) sapply(unlist(j$metaFields), function(f) j$metadata[[s]][[f]] %or% ""))), stringsAsFactors = FALSE)

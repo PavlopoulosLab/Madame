@@ -17,7 +17,7 @@ export function isFunctionalGrid(g: Grid): boolean {
 }
 
 function functionType(id: string): string {
-  if (/^K\d{5}\b/.test(id)) return 'KEGG ortholog';
+  if (/^(ko:)?K\d{5}\b/.test(id)) return 'KEGG ortholog';
   if (/^(EC:)?\d+\.[\d-]+\.[\d-]+\.[\d-]+/.test(id)) return 'Enzyme (EC)';
   if (/^UniRef\d+_/.test(id)) return 'UniRef gene family';
   if (/^(COG|NOG|ENOG)\d+/.test(id)) return 'COG';
@@ -34,6 +34,16 @@ export function functionLineage(id: string, label: string): string[] {
     return [type, c, sc, ssc, ssc, ssc, label];
   }
   return [type, type, type, type, type, type, label];
+}
+
+/**
+ * Which taxa drive the change of a function between two groups. Contributions are read counts (PICRUSt2) or RPK
+ * (HUMAnN), so each is taken as a share of all the functions measured in its sample: raw group means would mostly show
+ * the sequencing depth and could contradict the test of the function itself, which uses shares.
+ */
+export function contributionShift(rows: { taxon: string; v: number[] }[], depth: number[], a: number[], b: number[]): { taxon: string; a: number; b: number; d: number }[] {
+  const mean = (v: number[], idx: number[]) => idx.reduce((s, j) => s + (depth[j] > 0 ? v[j] / depth[j] : 0), 0) / Math.max(1, idx.length);
+  return rows.map((r) => { const x = mean(r.v, a), y = mean(r.v, b); return { taxon: r.taxon, a: x, b: y, d: y - x }; });
 }
 
 /** "g__Bacteroides.s__Bacteroides_vulgatus" → "Bacteroides vulgatus"; other ids are kept. */
@@ -54,7 +64,7 @@ function num(s: string | undefined, sample: string, feature: string) {
 
 export function parseFunctional(g: Grid, name: string, maxCells?: number): Dataset {
   const lower = g.header.map((h) => h.toLowerCase());
-  const ds: Dataset = { name, source: 'functions', kind: 'functions', rankNames: FUNCTION_RANKS, samples: [], features: [], counts: [], taxonomy: {}, metadata: {}, metaFields: [], isRelative: true, notes: [] };
+  const ds: Dataset = { name, source: 'functions', kind: 'functions', rankNames: FUNCTION_RANKS, samples: [], features: [], counts: [], taxonomy: Object.create(null), metadata: {}, metaFields: [], isRelative: true, notes: [] };
   const contribTaxa = new Map<string, number>();
   const rows: FunctionContrib['rows'] = Object.create(null); // keys come from the file
   const contribRow = (feat: string, taxon: string): number[] => {
@@ -104,16 +114,21 @@ export function parseFunctional(g: Grid, name: string, maxCells?: number): Datas
     const off = lower[1] === 'description' ? 2 : 1;
     ds.samples = g.header.slice(off).map(sampleName);
     let skipped = 0, strat = 0;
+    const labels = new Map<string, string>();
     for (const r of g.rows) {
       const raw = r[0];
       if (!raw) continue;
       const vals = ds.samples.map((_, j) => num(r[j + off],ds.samples[j],r[0]));
       const [fn, taxon] = raw.split('|');
-      if (/^(UNMAPPED|UNINTEGRATED|UNGROUPED)$/i.test(fn.trim())) { if (!taxon) skipped++; continue; }
+      if (/^((READS_)?UNMAPPED|UNINTEGRATED|UNGROUPED)$/i.test(fn.trim())) { if (!taxon) skipped++; continue; }
       const { id, label } = off === 2 && r[1] ? { id: fn.trim(), label: `${fn.trim()}: ${r[1]}` } : split(fn);
-      if (taxon) { strat++; add(contribRow(id, taxon), vals); continue; }
+      if (taxon) { strat++; labels.set(id, label); add(contribRow(id, taxon), vals); continue; }
       add(featureRow(id, label), vals);
     }
+    // humann_split_stratified_table puts the rows of the whole community in a file of their own
+    const summed = [...labels].filter(([id]) => !featIdx.has(id));
+    for (const [id, label] of summed) { const row = featureRow(id, label); for (const c of rows[id]) add(row, c.v); }
+    if (summed.length) ds.notes.push(`${summed.length.toLocaleString('en')} ${summed.length === 1 ? 'function has' : 'functions have'} only stratified rows here, so the values are the sums over the contributing taxa. HUMAnN calculates a pathway of the whole community in another way, so for pathways load the unstratified table.`);
     if (skipped) ds.notes.push('UNMAPPED / UNINTEGRATED rows were left out of the function table.');
     if (strat) ds.notes.push(`HUMAnN stratified rows: ${strat.toLocaleString('en')} function × taxon contributions kept for Functional profiles.`);
   }

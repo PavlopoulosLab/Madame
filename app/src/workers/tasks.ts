@@ -8,24 +8,31 @@ import { sparcc, sparccPermutation } from '../lib/methods/sparcc';
 import { permanova, type Distance } from '../lib/stats/diversity';
 import type { DistSource } from '../lib/stats/assoc';
 import { permanovaDesign } from '../lib/stats/permanova';
-import { buildDesign, fieldType, type Design } from '../lib/stats/lm';
+import { termOf } from '../lib/core/design';
+import { buildDesign, type Design } from '../lib/stats/lm';
 import { crossCorrelation, euclideanSamples, mantel, pcaScores, protest, scaleColumns, spls } from '../lib/methods/integration';
 import { pcoa } from '../lib/stats/diversity';
-import { breakaway } from '../lib/stats/richness';
-import { modules, nodf, nullTest } from '../lib/stats/bipartiteNet';
-import { crossValidate, trainTest, type MLOptions } from '../lib/methods/ml';
-import { harmonise, studyEffects, type Study } from '../lib/methods/meta';
+import { breakaway } from '../lib/stats/richnessRatios';
+import { moduleStarts, modules, nodf, nullTest } from '../lib/stats/bipartiteNet';
+import { crossValidate, type MLOptions } from '../lib/methods/ml';
+import type { Study } from '../lib/methods/meta';
+import type { Design as MLDesign, ModelId } from '../lib/ml/types';
+import type { PlanOptions } from '../lib/ml/plan';
+import type { EvaluateOptions } from '../lib/ml/evaluate';
+import { testStudies } from '../lib/methods/crossStudy';
 import { isMissing } from '../lib/core/missing';
 import { reportProgress, subProgress } from '../lib/progress';
 import { adjustBatch } from '../lib/methods/batch';
 import { dbrda, rpca } from '../lib/stats/ordination';
 import { dmmSelect } from '../lib/methods/dmm';
-import { feast } from '../lib/methods/feast';
+import { feast } from '../lib/methods/sourceTracking';
 import { matchSpacers } from '../lib/core/crispr';
 import { permanovaPower } from '../lib/methods/power';
+import { powerTaxa } from '../lib/methods/powerTaxa';
 import { nmds } from '../lib/stats/nmds';
 import { randomForest } from '../lib/methods/rf';
-import { pairwisePermanova } from '../lib/methods/multigroup';
+import { multiGroup, pairwisePermanova } from '../lib/methods/multigroup';
+import { correlateAll } from '../lib/methods/patterns';
 import { lefse } from '../lib/methods/lefse';
 import { computeLayout, layout3D, type Layout, type LEdge, type LNode } from '../features/network/layouts';
 
@@ -111,11 +118,14 @@ export const TASKS = {
     const known = a.keep.map((_, k) => k).filter(k => !isMissing(a.labels[k])), rows = known.map(k => a.keep[k]);
     return pairwisePermanova(rows.map(i => rows.map(j => D[i][j])), known.map(k => a.labels[k]), a.perms);
   },
-  randomForest: (a: { X: number[][]; labels: string[]; trees: number; blocks?: string[] }) => randomForest(a.X, a.labels, { trees: a.trees, blocks:a.blocks }),
+  randomForest: (a: { X: number[][]; labels: string[]; trees: number; mtry?: number; minLeaf?: number; blocks?: string[] }) => randomForest(a.X, a.labels, { trees: a.trees, mtry: a.mtry, minLeaf: a.minLeaf, blocks:a.blocks }),
   /** LEfSe: Kruskal–Wallis on every clade, then bootstrapped LDA effect sizes */
   lefse: (a: { paths: string[][]; rel: number[][]; idxA: number[]; idxB: number[]; alpha: number }) => lefse(a.paths, a.rel, a.idxA, a.idxB, { alpha: a.alpha }),
   nmds: (a: { D: number[][]; k: number }) => nmds(a.D, a.k, { tries: a.D.length > 300 ? 3 : a.D.length > 100 ? 10 : 30, iters: a.D.length > 300 ? 100 : 200 }),
   powerPermanova: async (a: MatrixInput & { idxA: number[]; idxB: number[]; ns: number[]; reps: number; perms: number; alpha: number }) => permanovaPower(await matrix(a), a.idxA, a.idxB, a.ns, a.reps, a.perms, a.alpha),
+  powerTaxa,
+  multiGroup: (a: { clr: number[][]; rel: number[][]; groups: Record<string, number[]> }) => multiGroup(a.clr, a.rel, a.groups),
+  correlateAll,
   crisprMatch: (a: { arrays: { id: string; host: string; spacers: string[] }[]; viruses: Record<string, string>; maxMm: number }) => matchSpacers(a.arrays, a.viruses, a.maxMm),
   /** network layouts: d3 or headless cytoscape.js */
   layout: (a: { nodes: LNode[]; edges: LEdge[]; layout: Layout; W: number; H: number }) => computeLayout(a.nodes, a.edges, a.layout, a.W, a.H),
@@ -152,11 +162,11 @@ export const TASKS = {
     a.fields.forEach((f, k) => {
       reportProgress(k / a.fields.length);
       const vals = a.samples.map((s) => a.metadata[s]?.[f] ?? '');
-      const type = fieldType(vals);
+      const term = termOf(f, vals), { type } = term;
       const lv = new Set(vals.filter((v) => !isMissing(v))).size;
       if (type === 'categorical' && (lv < 2 || lv >= a.samples.length * 0.8)) return;
       try {
-        const d = buildDesign(a.samples, a.metadata, { main: { name: f, type }, covariates: [], standardise: true });
+        const d = buildDesign(a.samples, a.metadata, { main: term, covariates: [], standardise: true });
         if (d.samples.length < 6) return;
         const r = subProgress(k / a.fields.length, (k + 1) / a.fields.length, () => permanovaDesign(a.D, d, a.perms));
         out.push({ field: f, type, n: d.samples.length, r2: r.rows[0].r2, p: r.rows[0].p, df: r.rows[0].df });
@@ -186,47 +196,32 @@ export const TASKS = {
   breakaway: (a: { samples: number[][] }) => a.samples.map((c, k) => { reportProgress(k / a.samples.length); return breakaway(c); }),
 
   /** phage–host matrix: modularity (and NODF) */
-  bipartiteStructure: (a: { M: number[][] }) => ({ nodf: subProgress(0, 0.05, () => nodf(a.M)), mod: subProgress(0.05, 1, () => modules(a.M, 20)) }),
+  bipartiteStructure: (a: { M: number[][] }) => ({ nodf: subProgress(0, 0.05, () => nodf(a.M)), mod: subProgress(0.05, 1, () => modules(a.M, moduleStarts(a.M))) }),
   bipartiteNulls: (a: { M: number[][] }) => ({
     nodf: subProgress(0, 0.3, () => nullTest(a.M, (A) => nodf(A).nodf, 'curveball', 499, 11)),
-    q: subProgress(0.3, 1, () => nullTest(a.M, (A) => modules(A, 3, 5).Q, 'curveball', 99, 13)),
+    // the same search as the observed Q above (same starts and seed), or the test would compare two different maxima
+    q: subProgress(0.3, 1, () => nullTest(a.M, (A) => modules(A, moduleStarts(a.M)).Q, 'curveball', 99, 13)),
   }),
+
+  /** the two-group comparison inside each study of the meta-analysis (lib/methods/crossStudy) */
+  crossStudyTests: (a: { studies: Study[]; settings: Settings }) => testStudies(a.studies, a.settings),
 
   /** machine learning: repeated cross-validation */
   crossValidate: (a: { rel: Float64Array[]; y: number[]; opts: MLOptions }) => crossValidate(a.rel, a.y, a.opts),
-  /** machine learning across studies: within-study CV, study-to-study transfer, leave-one-study-out */
-  crossStudy: async (a: { studies: Study[]; settings: Settings; rank: string; opts: MLOptions }) => {
-    const eff = a.studies.map((s) => studyEffects(s, { ...a.settings, minPrevalence: 0, minRelAbundance: 0, minCount:0, varDrop:0 }, 'clr'));
-    a.studies.forEach((s, i) => {
-      if (s.a === s.b) throw Error(`${s.name}: choose two different groups.`);
-      if (Math.min(eff[i].nA, eff[i].nB) < a.opts.folds) throw Error(`${s.name} has ${eff[i].nA} and ${eff[i].nB} usable samples in its groups; ${a.opts.folds} folds need at least ${a.opts.folds} in each.`);
-    });
-    const groups = harmonise(eff, a.rank).filter((g) => g.members.every((m) => m !== null));
-    if(!groups.length) throw Error('No unambiguous features are shared across studies.');
-    const data = eff.map((e, s) => {
-      const idx = [...e.idxA, ...e.idxB];
-      return { rel: idx.map((j) => Float64Array.from(groups.map((g) => e.proc.rel[g.members[s]!][j]))), y: idx.map((j) => (e.idxB.includes(j) ? 1 : 0)) };
-    });
-    // a sample in two studies would be trained on and tested on
-    const profiles = data.map((d) => new Set(d.rel.map((r) => r.join())));
-    const shared = profiles.reduce((n, own, x) => n + [...own].filter((r) => profiles.some((other, b) => b < x && other.has(r))).length, 0);
-    const k = eff.length;
-    // DeLong intervals: valid for a transfer and for leave-one-study-out (separate test samples), approximate on the diagonal
-    const fits = Array.from({ length: k }, () => new Array<ReturnType<typeof trainTest>['auc']>(k));
-    for (let x = 0; x < k; x++) {
-      fits[x][x] = (await subProgress(x / (k + 1), (x + 0.7) / (k + 1), () => crossValidate(data[x].rel, data[x].y, a.opts))).auc;
-      for (let b = 0; b < k; b++) if (x !== b) fits[x][b] = trainTest(data[x].rel, data[x].y, data[b].rel, data[b].y, a.opts).auc;
-      reportProgress((x + 1) / (k + 1));
-    }
-    const left = eff.map((_, b) => {
-      const tr = data.filter((_, s) => s !== b);
-      return trainTest(tr.flatMap((d) => d.rel), tr.flatMap((d) => d.y), data[b].rel, data[b].y, a.opts).auc;
-    });
-    return {
-      names: eff.map((e) => e.study), n: eff.map((e): [number, number] => [e.nA, e.nB]), features: groups.length, shared,
-      auc: fits.map((r) => r.map((f) => f.auc)), ci: fits.map((r) => r.map((f) => f.ci)),
-      loso: left.map((f) => f.auc), losoCi: left.map((f) => f.ci),
-    };
+  /** machine learning: several models on one plan of splits (lib/ml/evaluate) */
+  mlCompare: async (a: { design: MLDesign; y: number[]; samples: string[]; models: ModelId[]; plan: PlanOptions; options?: Partial<EvaluateOptions> }) => {
+    const [{ evaluate }, { makePlan }, { LEARNERS }] = await Promise.all([import('../lib/ml/evaluate'), import('../lib/ml/plan'), import('../lib/ml/learners')]);
+    return evaluate(a.design, a.y, a.samples, makePlan(a.y, a.plan), a.models.map((m) => LEARNERS[m]), { blocks: a.plan.blocks, ...a.options });
+  },
+  /** machine learning: one model with the metadata, with the taxa, and with both (lib/ml/evaluate) */
+  mlMetadata: async (a: { design: MLDesign; y: number[]; samples: string[]; model: ModelId; plan: PlanOptions; options?: Partial<EvaluateOptions> }) => {
+    const [{ compareSources }, { makePlan }, { LEARNERS }] = await Promise.all([import('../lib/ml/evaluate'), import('../lib/ml/plan'), import('../lib/ml/learners')]);
+    return compareSources(a.design, a.y, a.samples, makePlan(a.y, a.plan), LEARNERS[a.model], { blocks: a.plan.blocks, ...a.options });
+  },
+  /** machine learning across studies: within a study, from one to another, and each study left out (lib/ml/crossStudy) */
+  mlCrossStudy: async (a: { studies: Study[]; settings: Settings; models: import('../lib/ml/types').ModelId[]; options: Partial<import('../lib/ml/crossStudy').CrossOptions> }) => {
+    const [{ crossData, crossStudyML }, { LEARNERS }] = await Promise.all([import('../lib/ml/crossStudy'), import('../lib/ml/learners')]);
+    return crossStudyML(crossData(a.studies, a.settings), a.models.map((m) => LEARNERS[m]), a.options);
   },
 };
 

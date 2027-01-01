@@ -1,25 +1,31 @@
 // How robust is each finding? One row per taxon, one column per kind of evidence. The columns are never combined into a score:
 // most of them use the same samples, so agreement between them does not add up.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
-import { useKept } from '../../app/kept';
+import { oneOf, useKept } from '../../app/kept';
+import { undoBatch } from '../../lib/core/edits';
 import { repeatedSubjects, repeatsNote } from '../../lib/core/repeats';
-import type { Dataset } from '../../lib/core/types';
+import { subsetDataset } from '../../lib/core/subset';
 import { direction, hitDirection, voteText, type DARow } from '../../lib/methods/da';
 import { CHANGE, comparedData, comparesNumbers, covariatesFor, covariatesKept, filterVariants, filtersKept, heterogeneity, likelyStudyField, lostWith, percentChange, sameGroups, studiesLeftOut, studyFields, studyLevels, suspects, usableStudies, usualCovariates,
   type Count, type Evidence as Matrix, type EvidenceRow, type Kept, type Unpooled } from '../../lib/methods/evidence';
 import type { PoolTest } from '../../lib/methods/meta';
 import { download, toTsv } from '../../lib/io/export';
-import { About, AllNone, Empty, Field, Pending, RowButton, fmtP, fmtPct, useRowCap } from '../../ui';
+import { About, AllNone, Empty, Field, Pending, RowButton, fixed, fmtP, fmtPct, useRowCap } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
+import { Changes } from '../changes/Changes';
+import { useSeen } from './ml/seen';
 import { answer, hitSide, rowsNoun, twoGroups } from './wording';
 
+const TaxonInModels = lazy(() => import('./ml/TaxonInModels')); // opened by few, and the models' code is large
+interface MoreColumns { head: string[]; cells: string[][] }
 const LOADED = '\0loaded'; // no metadata field has this name
 /** what was chosen for these data, so that a calculation that went on in the background is found again */
-const chosen = new WeakMap<Dataset, { fields?: string[]; source?: string }>();
+interface Chosen { fields?: string[]; source?: string }
+const isChosen = (v: Chosen) => (v.fields === undefined || (Array.isArray(v.fields) && v.fields.every((f) => typeof f === 'string'))) && ['string', 'undefined'].includes(typeof v.source);
 
 const WORD: Record<Kept, string> = { kept: 'found', lost: 'not found', turned: 'opposite direction', gone: 'removed by the filter' };
-const signed = (x: number) => (Number.isFinite(x) ? `${x > 0 ? '+' : ''}${x.toFixed(2)}` : '–');
+const signed = (x: number) => { const t = fixed(x, 2); return Number.isFinite(x) ? (Number(t) > 0 ? `+${t}` : t) : '–'; };
 const changed = (c: number) => (!Number.isFinite(c) ? '' : Math.abs(c) < 0.005 ? 'no change' : c < -1 ? 'effect turns round' : `effect ${percentChange(c)}% ${c < 0 ? 'smaller' : 'larger'}`);
 const share = ([k, n]: Count) => (n ? k / n : NaN);
 /** why a taxon has no pooled effect: short for the table, and as a sentence */
@@ -74,39 +80,48 @@ function sorted(e: Matrix, id: string, dir: 1 | -1): EvidenceRow[] {
   return e.rows.map((r) => [r, Number(column.value(r, e))] as const).sort(([, x], [, y]) => (Number.isFinite(x) && Number.isFinite(y) ? (x - y) * dir : Number(Number.isFinite(y)) - Number(Number.isFinite(x)))).map(([r]) => r);
 }
 
-const evidenceTsv = (e: Matrix) => toTsv(
+/** `more`: columns that stand at the end, apart from the evidence */
+const evidenceTsv = (e: Matrix, more: MoreColumns) => toTsv(
   ['taxon', 'lineage', 'direction', 'median_log2FC', 'votes_for', 'votes_against', 'methods', 'methods_same_direction', 'methods_with_direction', 'averages_agree', 'filters_found', 'filters_tested', 'covariates_kept', 'covariates_assessed', 'possible_confounders',
     'studies_same_direction', 'studies', 'pooled_log2FC', 'pooled_low', 'pooled_high', 'pooled_q', 'leave_one_out_kept', 'leave_one_out', 'I2',
-    ...e.filters.map((f) => `filter: ${f.label}`), ...e.covariates.flatMap((c) => [`${c.field}: result`, `${c.field}: found_without`, `${c.field}: effect_without`, `${c.field}: effect_with`, `${c.field}: change`]), ...e.studies.map((s) => `study ${s.name}: log2FC`), ...e.studies.map((s) => `without study ${s.name}: P<0.05 and same direction`)],
-  e.rows.map((r) => [r.taxon, r.lineage.join(';'), r.dir, r.effect, r.votes.for, r.votes.against, r.votes.of, r.sameSign, r.signs, r.averages === null ? '' : r.averages ? 'yes' : 'no', ...filtersKept(r), ...covariatesKept(r), suspects(r, e.covariates).map((s) => s.field).join('; '),
+    ...e.filters.map((f) => `filter: ${f.label}`), ...e.covariates.flatMap((c) => [`${c.field}: result`, `${c.field}: found_without`, `${c.field}: effect_without`, `${c.field}: effect_with`, `${c.field}: change`]), ...e.studies.map((s) => `study ${s.name}: log2FC`), ...e.studies.map((s) => `without study ${s.name}: P<0.05 and same direction`), ...more.head],
+  e.rows.map((r, n) => [r.taxon, r.lineage.join(';'), r.dir, r.effect, r.votes.for, r.votes.against, r.votes.of, r.sameSign, r.signs, r.averages === null ? '' : r.averages ? 'yes' : 'no', ...filtersKept(r), ...covariatesKept(r), suspects(r, e.covariates).map((s) => s.field).join('; '),
     ...(r.pooled ? [r.pooled.same, r.pooled.k, r.pooled.est, ...r.pooled.ci, r.pooled.q, ...studiesLeftOut(r), r.pooled.I2] : Array(9).fill('')),
     ...r.filters.map((f) => WORD[f]), ...r.covariates.flatMap((c) => (c ? [WORD[c.state], c.before ? 'yes' : 'no', c.without, c.effect, Number.isFinite(c.change) ? c.change : ''] : ['', '', '', '', ''])),
-    ...e.studies.map((_, i) => r.pooled?.effects[i] ?? ''), ...e.studies.map((_, i) => { const l = r.pooled?.leftOut.find((x) => x.study === i); return l ? (l.kept ? 'yes' : 'no') : ''; })]));
+    ...e.studies.map((_, i) => r.pooled?.effects[i] ?? ''), ...e.studies.map((_, i) => { const l = r.pooled?.leftOut.find((x) => x.study === i); return l ? (l.kept ? 'yes' : 'no') : ''; }), ...more.cells[n]]));
 
 /** tables up to this many values (taxa × samples) are checked without asking; larger ones take more than a moment */
 const QUICK = 20000;
 
 /** What is varied, and the calculation. The robustness page and the summary beside the results share both. */
 function useEvidence(ctx: Ctx, auto: boolean) {
-  const { ds, st, proc, contrast, studies: loaded } = ctx;
+  const { ds, dsAll, st, proc, contrast, studies: loaded } = ctx;
   const possible = proc.taxa.length > 1 && (st.design?.enabled ? !!ctx.design : twoGroups(ctx)), numeric = possible && comparesNumbers(ds, st);
   const data = useMemo(() => comparedData(ds, st), [ds, ctx.analysisKey]);
   const offered = useMemo(() => (possible ? covariatesFor(data, proc, st) : []), [possible, data, ctx.analysisKey]);
   const splits = useMemo(() => (possible ? studyFields(data, st) : []), [possible, data, ctx.analysisKey]);
   const ready = useMemo(() => (numeric ? [] : usableStudies(loaded, st.groupA, st.groupB)), [loaded, numeric, st.groupA, st.groupB]);
-  const [own, setOwn] = useState(chosen.get(ds) ?? {}), [test, setTest] = useKept<PoolTest>('meta test', 'z'); // the same as on the Meta-analysis page
-  const choose = (patch: typeof own) => { const next = { ...own, ...patch }; chosen.set(ds, next); setOwn(next); };
+  const [own, setOwn] = useKept<Chosen>('evidence choices', {}, isChosen), [test, setTest] = useKept<PoolTest>('meta test', 'z', oneOf('z', 'knha')); // the same as on the Meta-analysis page
+  const choose = (patch: Chosen) => setOwn((old) => ({ ...old, ...patch }));
   const usable = offered.filter((c) => !c.why && !c.tied), tied = offered.filter((c) => c.tied), unusable = offered.filter((c) => c.why);
   const fields = own.fields ? usable.map((c) => c.field).filter((f) => own.fields!.includes(f)) : usualCovariates(offered);
   const sources = [...splits, ...(ready.length >= 2 ? [LOADED] : [])], source = own.source === '' || (own.source && sources.includes(own.source)) ? own.source : likelyStudyField(splits) || (ready.length >= 2 && ready.every((s) => sameGroups(s, st.groupA, st.groupB)) ? LOADED : ''); // other group names may mean another question
   const studies = source === LOADED ? ready : source;
-  const task = useTask('evidence', () => (possible ? { ds, st, variants: filterVariants(st, ds.isRelative), covariates: fields, studies, test } : null),
+  // the same samples and features as `ds`, from the table that the correction can be undone to
+  const task = useTask('evidence', () => (possible ? { ds, st, variants: filterVariants(st, ds.isRelative), covariates: fields, studies, test, uncorrected: dsAll.batchCorrection && subsetDataset(undoBatch(dsAll), st) } : null),
     JSON.stringify([idOf(ds), ctx.analysisKey, st.minPrevalence, st.minRelAbundance, st.minDepth, fields, source === LOADED ? ready.map((s) => [idOf(s.ds), s.name, s.field, s.a, s.b]) : source, test]), { auto, cache: true });
   return { possible, numeric, data, splits, ready, choose, usable, tied, unusable, fields, source, test, setTest, task };
 }
 /** The calculation in words, for the line beside its button. */
 const repeatText = ({ task, fields, source }: Pick<ReturnType<typeof useEvidence>, 'task' | 'fields' | 'source'>) => (task.busy ? 'Repeating the comparison'
   : `Repeat the comparison with other filters${fields.length ? `, ${fields.length} other ${fields.length === 1 ? 'field' : 'fields'}` : ''}${source ? ' and by study' : ''}`);
+
+/** What was done, for the line above the summary: a filter that leaves the same table, or a field that is not there, was not tried. */
+export function repeatedText({ filters, covariates, studies }: Pick<Matrix, 'filters' | 'covariates' | 'studies'>): string {
+  const ways = [filters.length > 1 && 'with other filters', covariates.length > 0 && (covariates.length === 1 ? 'with one other field in the model' : 'with one other field at a time in the model'), studies.length > 0 && 'by study'].filter(Boolean) as string[];
+  if (!ways.length) return 'Nothing could be varied: no other filter changes the table, no other field is in the model and no studies are included.';
+  return `The comparison was repeated ${ways.length > 1 ? `${ways.slice(0, -1).join(', ')} and ${ways[ways.length - 1]}` : ways[0]}.`;
+}
 
 /** the taxon whose row a link on another page asked for */
 let asked = '';
@@ -135,7 +150,7 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
   const repeats = st.design?.enabled && st.design.block ? null : repeatedSubjects(ds, proc.samples, st.groupField);
   const what = numeric ? `the change with ${st.design!.main || st.groupField}` : contrast.title;
   const others = source === LOADED ? ready.filter((s) => s.a !== st.groupA || s.b !== st.groupB) : [];
-  return (
+  return (<>
     <section className="card">
       <h2>How robust is each finding?</h2>
       <p className="lede">Every {rowsNoun(ds, proc, 1)} found in {what}, looked at in eight ways. Read each column by itself: there is no overall score.</p>
@@ -179,16 +194,43 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
         <p>Whole numbers in a field named like a batch, plate, centre or study are taken as groups, not as a measurement.</p>
       </About>
     </section>
+    {e && e.changes.length > 0 && <section className="card"><OneChange ctx={ctx} e={e} /></section>}
+  </>);
+}
+
+/** One decision at a time as a slopegraph: a covariate, or another filter. */
+function OneChange({ ctx, e }: { ctx: Ctx; e: Matrix }) {
+  const [id, choose] = useKept('view changes evidence comparison', ''), now = e.changes.find((c) => c.id === id) ?? e.changes[0];
+  const batch = e.changes.filter((c) => c.id === 'batch_correction'), filters = e.changes.filter((c) => c.id.startsWith('filter_')), fields = e.changes.filter((c) => !filters.includes(c) && !batch.includes(c)), corrected = ctx.ds.batchCorrection;
+  const options = (list: typeof e.changes) => list.map((c) => <option key={c.id} value={c.id}>{c.label}</option>);
+  return (
+    <>
+      <Changes ctx={ctx} name="changes" title="How does the result change?" comparison={now} notes={[['filters', `prevalence ${ctx.st.minPrevalence}, detection ${ctx.st.minRelAbundance}, reads ${ctx.st.minDepth}`]]}
+        tools={<select className="input" aria-label="What is changed" value={now.id} onChange={(ev) => choose(ev.target.value)}>
+          {fields.length > 0 && <optgroup label="Adjust for other fields">{options(fields)}</optgroup>}
+          {batch.length > 0 && <optgroup label="Batch correction">{options(batch)}</optgroup>}
+          {filters.length > 0 && <optgroup label="Another filter">{options(filters)}</optgroup>}
+        </select>} />
+      <p className="small muted">{corrected ? <>Your table was corrected for {corrected.field}. {e.uncorrected ? `The table before the correction could not be compared: ${e.uncorrected.replace(/^./, (c) => c.toLowerCase())}` : '“Before and after the correction” shows what that changed.'} A model that has the batch beside the groups is the safer test, because it also counts what the correction costs: undo the correction on the <button type="button" className="link-btn" onClick={() => ctx.goto('batch')}>Batch correction page</button>, tick {corrected.field} above and choose it here.</>
+        : <>To see the result before and after a batch correction, tick the field that names the batch or the study above and choose it here. The correction is made inside the model, which also counts what it costs. A table that was corrected on the <button type="button" className="link-btn" onClick={() => ctx.goto('batch')}>Batch correction page</button> can be compared here with the one before; its test does not count that cost.</>}</p>
+      {e.together && <p className="small muted">There is no comparison with all ticked fields together: {e.together.replace(/^./, (c) => c.toLowerCase())}</p>}
+    </>
   );
 }
 
 function Table({ ctx, e, save, wanted }: { ctx: Ctx; e: Matrix; save: React.RefObject<HTMLButtonElement>; /** opened, and brought into view */ wanted: string }) {
-  const { ds, proc, st } = ctx;
+  const { ds, proc, st } = ctx, seen = useSeen(ctx);
+  // the numbers of the models have columns of their own; their code is large, so it is read when the file is made
+  const saveTable = async () => {
+    const more = await import('./ml/evidenceColumns').then((m) => m.modelColumns(ctx, e.rows, seen), (): MoreColumns => ({ head: ['machine learning: status'], cells: e.rows.map(() => ['this part of MADAME could not be loaded; reload the page and save again']) }));
+    download(`evidence_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, evidenceTsv(e, more));
+  };
   const [{ id, dir }, setSort] = useState<{ id: string; dir: 1 | -1 }>({ id: 'taxon', dir: 1 });
   // the taxon looked at on another page is open here too
   const at = e.rows.find((r) => r.taxon === (wanted || ctx.focused.taxa));
   const [open, setOpen] = useState<string | null>(at?.key ?? null);
-  const rows = useMemo(() => sorted(e, id, dir), [e, id, dir]), { shown, note } = useRowCap(rows, { first: 100 });
+  const [only, setOnly] = useKept('view evidence selected', false), chosenHere = e.rows.filter((r) => ctx.selected.has(r.taxon)).length, picked = only && chosenHere > 0;
+  const rows = useMemo(() => sorted(e, id, dir).filter((r) => !picked || ctx.selected.has(r.taxon)), [e, id, dir, picked, ctx.selected]), { shown, note } = useRowCap(rows, { first: 100 });
   const row = e.rows.find((r) => r.key === open), detail = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null);
   // the numbers stand below the whole table: the keyboard focus goes there with them, and back to the row when they are closed
   const shownFirst = useRef(!wanted); // a row that was open already does not move the page
@@ -202,7 +244,7 @@ function Table({ ctx, e, save, wanted }: { ctx: Ctx; e: Matrix; save: React.RefO
     <>
       <div className="figure-head">
         <p className="lede">{wanted && !at && <><b>{wanted} is not among the findings</b> with these settings, so it has no row. The table of filters below shows its effect at each threshold. </>}{e.rows.length} {rowsNoun(ds, proc, e.rows.length)} found, listed by name. Choose one to see the numbers behind its row.</p>
-        <div className="figure-tools"><button ref={save} className="btn small" onClick={() => download(`evidence_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, evidenceTsv(e))}>Download TSV</button></div>
+        <div className="figure-tools">{chosenHere > 0 && <label className="small"><input type="checkbox" checked={picked} onChange={(ev) => setOnly(ev.target.checked)} /> Selected only ({chosenHere})</label>}<button ref={save} className="btn small" onClick={saveTable}>Download TSV</button></div>
       </div>
       <div className="scroll tall"><table className="data ev-table" data-nosort>
         <thead>
@@ -227,6 +269,7 @@ function Table({ ctx, e, save, wanted }: { ctx: Ctx; e: Matrix; save: React.RefO
 }
 
 function Detail({ ctx, e, r, close }: { ctx: Ctx; e: Matrix; r: EvidenceRow; close: () => void }) {
+  const [models, setModels] = useKept('view evidence models', false); // stays open from one taxon to the next
   const on = ctx.selected.has(r.taxon), up = r.dir === 'up', fits = e.covariates.map((c, i) => ({ ...c, x: r.covariates[i] })).filter((c) => c.x);
   const table = (head: string[], body: ReactNode[][]) => <div className="ev-wide"><table className="data" data-nosort><thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{body.map((cells, i) => <tr key={i}>{cells.map((c, k) => <td key={k}>{c}</td>)}</tr>)}</tbody></table></div>;
   return (
@@ -249,6 +292,8 @@ function Detail({ ctx, e, r, close }: { ctx: Ctx; e: Matrix; r: EvidenceRow; clo
           <p className="small muted">Pooled effect {signed(r.pooled.est)} (95% interval {signed(r.pooled.ci[0])} to {signed(r.pooled.ci[1])}), FDR {fmtP(r.pooled.q)}, I² {r.pooled.I2.toFixed(0)}%.{r.pooled.leftOut.length > 0 && ' The P of the last column is not corrected for the number of taxa; the FDR is.'}</p></>
           : <p className="small muted">{r.unpooled ? `Not assessed: ${UNPOOLED[r.unpooled][1]}` : <>Not assessed. Choose the field that names the study, or add <button type="button" className="link-btn" onClick={() => ctx.goto('meta')}>studies on the Meta-analysis page</button>.</>}</p>}</div>
       </div>
+      {twoGroups(ctx) && !ctx.contrast.numeric && <details className="choices ev-models" open={models} onToggle={(ev) => setModels(ev.currentTarget.open)}><summary><b>Machine learning</b> <span className="muted">what the models of this visit say about it</span></summary>
+        {models && <Suspense fallback={<p className="small muted" role="status">Opening…</p>}><TaxonInModels ctx={ctx} r={r} /></Suspense>}</details>}
     </section>
   );
 }
@@ -277,7 +322,7 @@ export function RobustSummary({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   return (
     <section className="card">
       <h2 ref={title} tabIndex={-1}>How robust is each finding?</h2>
-          <p className="lede">{e ? 'Each comparison was repeated with other filters, with one other field in the model' + (e.studies.length ? ', and by study' : '') + '.' : 'Does it hold with other filters, when another field is in the model, and in each study?'} Choose a name for the numbers.</p>
+          <p className="lede">{e ? repeatedText(e) : 'Does it hold with other filters, when another field is in the model, and in each study?'} Choose a name for the numbers.</p>
       {!e && <Pending task={task} label={repeatText(plan)} />}
       <div className="scroll ev-short"><table className="data ev-table ev-brief" data-nosort>
         <thead><tr><th scope="col">{rowsNoun(ds, proc, 1).replace(/^./, (c) => c.toUpperCase())}</th>{methods.length > 1 && <th scope="col">Methods</th>}{e && columns.map((c) => <th key={c.id} scope="col" title={c.what}>{c.label.slice(2)}</th>)}</tr></thead>

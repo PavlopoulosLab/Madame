@@ -1,9 +1,10 @@
-import { expect,test } from '@playwright/test';
+import { expect,test,type APIRequestContext } from '@playwright/test';
 
 // one after another: the server allows one address four analyses at a time
 test.describe.configure({mode:'default'});
 
 const endpoint='/api/v1/'; // the server of playwright.config.ts
+const program=async(request:APIRequestContext)=>(await (await request.get('/')).text()).match(/\/assets\/index-[\w-]+\.js/)![0];
 const table='taxon\ts1\ts2\ts3\ts4\nx\t10\t15\t80\t85\ny\t90\t85\t20\t15';
 const metadata='id\tgroup\ns1\tA\ns2\tA\ns3\tB\ns4\tB';
 const settings={groupField:'group',groupA:'A',groupB:'B'};
@@ -15,6 +16,17 @@ test('API rejects invalid thresholds, filters and groups',async({request})=>{
  }
  const conflict=await request.post(endpoint+'report?alpha=abc',{data:{table,metadata,settings}});
  expect(conflict.status()).toBe(400);
+});
+
+test('the API refuses names it does not know, an example beside a table, and public data',async({request})=>{
+ const ask=async(path:string,data:unknown)=>{const r=await request.post(endpoint+path,{data}); return [r.status(),(await r.json()).error];};
+ expect(await ask('alpha',{table,metadta:metadata})).toEqual([400,expect.stringContaining('no "metadta" in the request. Allowed: table, taxonomy, metadata')]);
+ expect(await ask('alpha?groupfield=group',{table,metadata})).toEqual([400,expect.stringContaining('no "groupfield" in the address')]);
+ expect(await ask('alpha',{table,example:true})).toEqual([400,expect.stringContaining('cannot be combined with table')]);
+ expect(await ask('alpha',{table,metadata:'id\tgroup\nS_1\tA'})).toEqual([422,expect.stringContaining('"s1"')]);
+ expect((await request.get(endpoint+'public/mgnify/PRJEB1220')).status()).toBe(410);
+ const wrong=await request.get(endpoint+'alpha');
+ expect([wrong.status(),wrong.headers().allow]).toEqual([405,'POST, OPTIONS']);
 });
 
 test('API preserves measurement type through JSON, multipart and query inputs',async({request})=>{
@@ -123,7 +135,7 @@ test('the app is served compressed, revalidated and without a page for missing f
   expect(missing.status()).toBe(404);
   expect(missing.headers()['content-type']).toContain('text/plain');
   expect((await request.get('/some/route')).headers()['content-type']).toContain('text/html');
-  const file='/enrichment/bugsigdb.json', first=await request.get(file,{headers:{'Accept-Encoding':'br'}});
+  const file=await program(request), first=await request.get(file,{headers:{'Accept-Encoding':'br'}});
   expect(first.headers()).toMatchObject({'content-encoding':'br',vary:'Accept-Encoding'});
   const again=await request.get(file,{headers:{'Accept-Encoding':'br','If-None-Match':first.headers().etag}});
   expect(again.status()).toBe(304);
@@ -176,7 +188,7 @@ test('a crafted address or header does not hold the server up', async ({request}
   expect(Date.now()-start).toBeLessThan(1000);
   // the usual forms still work
   expect((await request.get(endpoint+'health///')).status()).toBe(200);
-  const file='/enrichment/bugsigdb.json', encoding=async(accept:string)=>(await request.get(file,{headers:{'Accept-Encoding':accept}})).headers()['content-encoding'];
+  const file=await program(request), encoding=async(accept:string)=>(await request.get(file,{headers:{'Accept-Encoding':accept}})).headers()['content-encoding'];
   expect([await encoding('gzip;q=1.0, br;q=0'),await encoding('br ; q=0.5'),await encoding('identity')]).toEqual(['gzip','br',undefined]);
 });
 
@@ -188,7 +200,7 @@ test('a differential analysis that needs too much memory is refused, and the rep
   expect(refused.status()).toBe(413);
   expect(await refused.text()).toContain('more memory than the server allows');
   const report=await (await request.post(endpoint+'report',{data:{table,metadata,settings:{...settings,minPrevalence:0,minRelAbundance:0,permutations:99}}})).json();
-  expect(Object.keys(report)).toEqual(['summary','alpha','beta','note']);
+  expect(Object.keys(report)).toEqual(['summary','alpha','beta','note','notes']);
   expect((await request.post(endpoint+'differential',{data:{table:'id\ts1\ts2\ts3\ts4\nx\t10\t15\t80\t85\ny\t90\t85\t20\t15',metadata:'id\tgroup\ns1\tA\ns2\tA\ns3\tB\ns4\tB',settings}})).status()).toBe(200);
 });
 

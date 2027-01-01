@@ -23,7 +23,7 @@ export function manuscript(ctx: Ctx, includeDA = true, figures: string[] = [], d
       (st.normalisation === 'rarefy' && proc.depth.length ? ' Rarefaction used seed 42 and a depth of ' + Math.min(...proc.depth) + ' reads.' : '') +
       (st.normalisation === 'absolute' ? ' Only positive loads were retained (' + (st.absolute?.unit || 'load units') + ').' + (fitted ? ' The differential tests did not use the loads: they compare proportions, not amounts.' : '') : '') +
       (st.absolute?.qmp ? ' Quantitative profiling used seed 42.' : ''),
-    proc.isRelative ? 'Read depths were unavailable. Count models were excluded.' : ''
+    !proc.isRelative ? '' : !dsAll.isRelative && st.lengthNorm ? 'Reads per kb are not read counts, so count models were excluded.' : 'Read depths were unavailable. Count models were excluded.'
   ];
   if (fitted) {
     paragraphs.push(design ? 'The model ' + design.d.formula + ' estimated ' + design.label + ' using ' +

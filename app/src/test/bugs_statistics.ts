@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert';
 import { chi2Upper, kruskalWallis, mannWhitney, mulberry32, randNormal } from '../lib/stats/stats';
 import { buildDesign, logitFit, olsBasis, olsFit, tP } from '../lib/stats/lm';
-import { betta } from '../lib/stats/richness';
+import { betta } from '../lib/stats/richnessRatios';
 import { permanovaDesign } from '../lib/stats/permanova';
 import { permdisp } from '../lib/stats/permdisp';
 import { decontam } from '../lib/methods/contamination';

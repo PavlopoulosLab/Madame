@@ -11,7 +11,7 @@ md <- c(
 "",
 sprintf("Generated %s by `make_report.R` from the files in `results/`. Reproduce everything with `./run_all.sh`.", format(Sys.Date())),
 "",
-"MADAME runs four differential-abundance methods in the browser. Two are textbook tests; two (\"ALDEx2-like\", \"LinDA-like\") re-implement published R packages in JavaScript. This report compares each browser method with its reference R implementation on the same count tables, using the same code that runs in the app (`app/src/lib/da.ts`).",
+"MADAME runs four differential-abundance methods in the browser. Two are textbook tests; two (\"ALDEx2-like\", \"LinDA-like\") re-implement published R packages in JavaScript. This report compares each browser method with its reference R implementation on the same count tables, using the same code that runs in the app (`app/src/lib/methods/da.ts`).",
 "",
 sprintf("Reference software: %s; %s; %s; %s; %s.", si[1], ver("ALDEx2"), ver("MicrobiomeStat"), ver("ANCOMBC"), ver("modeest")),
 "",

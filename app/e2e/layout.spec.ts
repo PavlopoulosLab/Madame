@@ -192,11 +192,11 @@ test('a network turns in 3D and goes back to its layout', async ({ page }) => {
 test('the logo moves over the page while a study loads, and the page before the app is not empty', async ({ page }) => {
   let go = () => {};
   const wait = new Promise<void>((r) => { go = r; });
-  await page.route('**/examples/*.json', async (r) => { await wait; await r.continue(); });
+  await page.route('https://raw.githubusercontent.com/**', async (r) => { await wait; await r.fallback(); });
   await page.goto('/#data/real');
   await page.getByRole('button', { name: /^Load/ }).first().click();
   const cover = page.locator('.loading-over');
-  await expect(cover.getByRole('status')).toContainText(/Loading|Opening/);
+  await expect(cover.getByRole('status')).toContainText(/Loading|Opening|Reading/);
   const place = () => cover.locator('.mark').evaluate((e) => e.getBoundingClientRect().x);
   const x = await place();
   await expect.poll(place).not.toBe(x);
@@ -283,7 +283,7 @@ test('no page scrolls sideways on the smallest phone, also where the letters are
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/#home');
   await page.addStyleTag({ content: '* { letter-spacing: .035em !important }' }); // other systems replace Arial by a wider font
-  for (const id of ['data', 'check', 'composition', 'differential', 'code', 'storms', 'api', 'network', 'help', 'about']) {
+  for (const id of ['data', 'check', 'composition', 'differential', 'code', 'storms', 'api', 'network', 'help', 'about', 'licences']) {
     await page.goto(`/#${id}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText('Opening the page…')).toHaveCount(0);

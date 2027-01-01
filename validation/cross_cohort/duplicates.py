@@ -1,10 +1,14 @@
 """Duplicate and near-duplicate samples in crc_multistudy.json. Run from validation/: python cross_cohort/duplicates.py"""
 import json
+import sys
 import numpy as np
 from scipy.spatial.distance import pdist, squareform
 from scipy.stats import rankdata
 
-d = json.load(open("../app/public/examples/crc_multistudy.json"))
+sys.path.insert(0, ".")
+from examples import example_path
+
+d = json.load(open(example_path("crc_multistudy")))
 X = np.array(d["counts"]).T
 X = X / X.sum(1, keepdims=True)
 study = [d["metadata"][s]["study"] for s in d["samples"]]

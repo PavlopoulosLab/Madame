@@ -28,3 +28,4 @@ export * from './useNarrow';
 export * from './Community';
 export * from './groupText';
 export * from './Experimental';
+export * from './CopyButton';

@@ -1,5 +1,6 @@
 // The settings drawer: which samples, what is compared, how taxa are filtered, how results are shown. It opens from the
 // marked words of the settings sentence. The page stays usable beside it, so figures update while you change a setting.
+import { levelsOf, referenceOf } from '../lib/core/defaults';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { CompositionScale } from '../features/explore/CompositionScale';
@@ -7,11 +8,10 @@ import NoGroups from '../features/compare/NoGroups';
 import { useTask, idOf } from '../workers/useTask';
 import DesignPanel from '../features/setup/DesignPanel';
 import FilterPanel from '../features/setup/FilterPanel';
-import { isMissing } from '../lib/core/missing';
-import { categoricalFields } from '../lib/core/process';
+import { categoricalFields, levelChoices } from '../lib/core/process';
 import { describeFilters } from '../lib/core/subset';
-import { RANKS, type Settings } from '../lib/core/types';
-import { DIV_SCALES, Field, NumberField, PALETTES, SEQ_SCALES, colorStore, diverging, sequential } from '../ui';
+import { type Settings } from '../lib/core/types';
+import { CopyButton, DIV_SCALES, Field, NumberField, PALETTES, SEQ_SCALES, colorStore, diverging, sequential } from '../ui';
 import type { Ctx, SettingsSection } from './context';
 import type { DesignSummary } from './SettingsLine';
 
@@ -59,7 +59,7 @@ export default function SettingsDrawer({ ctx, design, section, show, close, choo
         {section === 'selected' && <SelectionPanel ctx={leave} />}
         {section === 'colours' && <ColoursPanel ctx={ctx} choosePalette={choosePalette} />}
       </div>
-      <div className="drawer-foot small muted">Changes apply at once to every page.</div>
+      <div className="drawer-foot small muted">Changes apply at once to every page. Only the prevalence filter waits for Apply.</div>
     </aside>,
     document.body,
   );
@@ -72,7 +72,7 @@ function DataPanel({ ctx }: { ctx: Ctx }) {
   const { ds, dsAll, st, setSt, proc } = ctx;
   return (
     <>
-      <p>{proc.samples.length} of {dsAll.samples.length} samples are analysed. {proc.dropped.samples.length > 0 && `${proc.dropped.samples.length} were left out because of low depth, the taxon filters or missing absolute measurements.`}</p>
+      <p>{dsAll.samples.length === 1 ? (proc.samples.length ? 'The sample is analysed' : 'The sample is not analysed') : `${proc.samples.length} of ${dsAll.samples.length} samples are analysed`}. {proc.dropped.samples.length > 0 && `${proc.dropped.samples.length} ${proc.dropped.samples.length === 1 ? 'was' : 'were'} left out because of low depth, the taxon filters or missing absolute measurements.`}</p>
       {proc.dropped.samples.length > 0 && <details><summary>Samples left out</summary><p style={{ overflowWrap: 'anywhere' }}>{proc.dropped.samples.join(', ')}</p></details>}
       <FilterPanel dsAll={dsAll} st={st} setSt={setSt} />
       <button className="btn small" onClick={() => ctx.goto('data')}>Load other data</button>
@@ -87,8 +87,8 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
   const { ds, st, setSt } = ctx;
   const cats = categoricalFields(ds);
   // no groups to choose from: how to get them, and the design formula, which can also test a numeric field
-  if (!cats.length && !st.design?.enabled) return <><NoGroups ctx={ctx} inCompare />{ds.metaFields.length > 0 && <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />}</>;
-  const allLevels = st.groupField ? [...new Set(ds.samples.map((s) => ds.metadata[s]?.[st.groupField] ?? ''))].filter((l) => !isMissing(l)).sort() : [];
+  if (!cats.length && !st.design?.enabled) return <><NoGroups ctx={ctx} inCompare />{ds.metaFields.length > 0 && <DesignPanel ds={ds} st={st} setSt={setSt} info={design} samples={ctx.proc.samples} />}</>;
+  const allLevels = levelsOf(ds, st.groupField);
   const groupOptions = (now: string) => withChosen(allLevels, now).map((l) => <option key={l} value={l}>{l ? (allLevels.includes(l) ? l : `${l} (no samples)`) : 'none'}</option>);
   return (
     <>
@@ -96,9 +96,9 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
       <Field label="Group samples by">
         <select aria-label="Group samples by" value={st.groupField} onChange={(e) => {
           const f = e.target.value;
-          const lv = [...new Set(ds.samples.map((s) => ds.metadata[s]?.[f] ?? ''))].filter((l) => !isMissing(l)).sort();
+          const lv = levelsOf(ds, f);
           const d = st.design, follows = d && (!d.main || d.main === st.groupField); // a formula about another field stays
-          setSt({ groupField: f, groupA: lv[0] ?? '', groupB: lv[1] ?? '',
+          setSt({ groupField: f, groupA: referenceOf(lv), groupB: lv.find((l) => l !== referenceOf(lv)) ?? '',
             ...(follows && { design: { ...d, main: d.main && f, mainAsFactor: false, block: d.block === f ? '' : d.block, covariates: d.covariates.filter((c) => c !== f) } }) });
         }}>
           {withChosen(cats, st.groupField).map((f) => <option key={f} value={f}>{f || (cats.length ? 'choose a field' : '(no metadata)')}</option>)}{/* with a value: the text of an option loses double spaces */}
@@ -112,7 +112,7 @@ function ComparePanel({ ctx, design }: { ctx: Ctx; design: DesignSummary | null 
           <select aria-label="Comparison group" title="Selecting the other group swaps A and B" value={st.groupB} onChange={(e) => setSt({ groupB: e.target.value, groupA: e.target.value === st.groupA ? st.groupB : st.groupA })}>{groupOptions(st.groupB)}</select>
         </Field>
       </div>
-      <DesignPanel ds={ds} st={st} setSt={setSt} info={design} />
+      <DesignPanel ds={ds} st={st} setSt={setSt} info={design} samples={ctx.proc.samples} />
     </>
   );
 }
@@ -132,9 +132,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
     <>
       <Field label={ds.rankNames ? 'Level' : 'Taxonomic level'} hint={ds.kind === 'functions' ? 'Functional profile: the last level is the function itself; EC numbers also collapse to their classes' : undefined}>
         <select value={st.rank} onChange={(e) => { setSt({ rank: e.target.value as Settings['rank'] }); setSelected(new Set()); }}>
-          {RANKS.map((r, i) => ({ r, i })).slice(1)
-            .filter(({ i }) => !ds.rankNames || i === RANKS.length - 1 || (ds.rankNames[i] !== ds.rankNames[i - 1] && ds.features.some((f) => ds.taxonomy[f]?.[i] !== ds.taxonomy[f]?.[0])))
-            .map(({ r, i }) => <option key={r} value={r}>{ds.rankNames ? ds.rankNames[i] : r}</option>)}
+          {levelChoices(ds, st.rank).map((c) => <option key={c.rank} value={c.rank}>{c.name}</option>)}
         </select>
       </Field>
       <Field label={`Keep taxa present in at least ${Number(((draft?.value ?? st.minPrevalence) * 100).toFixed(4))}% of samples`} hint="Prevalence filter">
@@ -144,7 +142,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
         }} />
       </Field>
       {draft && <div className="note" role="status">
-        {check.data ? <>This keeps {check.data.samples} samples and {check.data.taxa} taxa (now {proc.samples.length} and {proc.taxa.length}).</> : check.error || 'Calculating preview…'}
+        {check.data ? <>This keeps {check.data.samples} {check.data.samples === 1 ? 'sample' : 'samples'} and {check.data.taxa} {check.data.taxa === 1 ? 'taxon' : 'taxa'} (now {proc.samples.length} and {proc.taxa.length}).</> : check.error || 'Calculating preview…'}
         <div className="row"><button className="btn small" disabled={!check.data?.samples || !check.data?.taxa} onClick={(e) => { keepFocus(e); setSt({minPrevalence: draft.value}); }}>Apply prevalence</button>
         <button className="btn small" onClick={(e) => { keepFocus(e); setPreview(null); }}>Discard</button></div>
       </div>}
@@ -186,7 +184,7 @@ function TaxaPanel({ ctx }: { ctx: Ctx }) {
         <CompositionScale ctx={ctx} label="Composition and heatmap scale" />
       </Field>
       {proc.dropped.samples.length > 0 && <div className="note">{proc.dropped.samples.length} {proc.dropped.samples.length === 1 ? 'sample' : 'samples'} removed after depth, availability and feature checks.</div>}
-      <div className="small muted">{proc.taxa.length} taxa kept, {proc.dropped.taxa} removed by the filters. Statistics use detected taxa only.</div>
+      <div className="small muted">{proc.taxa.length} {proc.taxa.length === 1 ? 'taxon' : 'taxa'} kept, {proc.dropped.taxa} removed by the filters. Statistics use detected taxa only.</div>
     </>
   );
 }
@@ -235,7 +233,7 @@ function SelectionPanel({ ctx }: { ctx: Ctx }) {
     <>
       <div className="taglist">{[...selected].slice(0, 60).map((t) => <button key={t} className="chip on" onClick={(e) => { keepFocus(e); ctx.toggle(t); }} aria-label={`Remove ${t}`}>{t} ×</button>)}</div>
       <div className="row" style={{ marginTop: 8 }}>
-        <button className="btn small" onClick={() => navigator.clipboard?.writeText([...selected].join('\n'))}>Copy list</button>
+        <CopyButton className="btn small" text={[...selected].join('\n')}>Copy list</CopyButton>
         <button className="btn small" onClick={(e) => { keepFocus(e); setSelected(new Set()); }}>Clear</button>
         <button className="btn small" onClick={() => ctx.goto('taxon')}>Explore selected taxa</button>
         <button className="btn small" onClick={() => ctx.goto('lists')}>Save as a list…</button>

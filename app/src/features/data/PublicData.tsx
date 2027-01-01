@@ -1,10 +1,15 @@
 // Public repositories: search the studies that MGnify has analysed, see which are ready to analyse (a table of taxa and a
 // field that can define groups) before anything is imported, and import one with its sample metadata. Only search words and
-// accessions leave the browser. SRAscout, for raw reads that MGnify has not analysed, is linked, not queried.
+// accessions leave the browser. SRAscout is a link.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { importMgnify, mgnifyLookup, mgnifyStudyLink, ncbiLink, runSelectorLink, searchMgnify, srascoutSearchLink, type MgnifyField, type MgnifyHit, type MgnifyPage, type MgnifyStudy, type MgnifyTable } from '../../lib/io/remote';
-import { About, Empty, Field, ProgressBar, trunc, whileLoading } from '../../ui';
+import { OpenElsewhere } from '../../app/workspace/OpenElsewhere';
+import type { DatasetRef } from '../../lib/core/types';
+import { DownloadError } from '../../lib/io/download';
+import { importMgnify, isStudyAccession, mgnifyLookup, mgnifyStudyLink, ncbiLink, runSelectorLink, searchMgnify, srascoutSearchLink, studyRecord, type MgnifyField, type MgnifyHit, type MgnifyPage, type MgnifyStudy, type MgnifyTable } from '../../lib/io/remote';
+import { About, Empty, Field, ProgressBar, trunc } from '../../ui';
+import { recordedText } from './recordedFields';
+import { useTabState } from './tabState';
 
 const BIOMES: { label: string; id: string }[] = [
   { label: 'Any biome', id: '' },
@@ -43,28 +48,40 @@ const CHECKED = [
 ];
 const PAGE_SIZE = 15;
 
+/** `file`: the address of a table that could not be read */
+interface Failure { text: string; again: () => void; file?: string }
 type StudyState = MgnifyStudy | null | 'loading' | { error: string };
 const known = (s: StudyState | undefined): s is MgnifyStudy => !!s && typeof s === 'object' && 'downloads' in s;
 const groupsOf = (s: MgnifyStudy) => s.fields.filter((f) => f.groups);
 const isReady = (s: StudyState | undefined) => known(s) && s.downloads.length > 0 && groupsOf(s).length > 0;
 const words = (field: string) => field.replace(/_/g, ' ');
+const tableName = (d: MgnifyTable) => d.marker + (d.pipeline && `, pipeline ${d.pipeline}`);
+/** What another tab, or a link, needs to open the same table. */
+const labelOf = (d: MgnifyTable) => `${d.label}${d.pipeline && `, pipeline ${d.pipeline}`}`;
+const refOf = (id: string, name: string, d: MgnifyTable): DatasetRef => ({ kind: 'mgnify', accession: id, mgys: id, studyName: name, tableUrl: d.url, label: labelOf(d) });
+/** The table that a study is loaded with, once MGnify has said what there is. */
+const bestOf = (s: StudyState | undefined) => (known(s) ? s.downloads.find((d) => d.url === s.best) : undefined);
 const many = (n: number, one: string, more = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
 
 export default function PublicData({ ctx }: { ctx: Ctx }) {
-  const [search, setSearch] = useState('');
-  const [lineage, setLineage] = useState(biome('Human gut'));
-  const [sequencing, setSequencing] = useState('');
-  const [least, setLeast] = useState(0);
-  const [onlyReady, setOnlyReady] = useState(false);
-  const [page, setPage] = useState<MgnifyPage | null>(null);
-  const [asked, setAsked] = useState({ search: '', lineage, sequencing }); // the search the results belong to, whatever is typed since
+  const [search, setSearch] = useTabState('mgnify words', '');
+  const [lineage, setLineage] = useTabState('mgnify biome', biome('Human gut'));
+  const [sequencing, setSequencing] = useTabState('mgnify sequencing', '');
+  const [least, setLeast] = useTabState('mgnify least', 0);
+  const [onlyReady, setOnlyReady] = useTabState('mgnify ready', false);
+  const [page, setPage] = useTabState<MgnifyPage | null>('mgnify page', null);
+  const [asked, setAsked] = useTabState('mgnify asked', { search: '', lineage, sequencing }); // the search the results belong to, whatever is typed since
   const [busy, setBusy] = useState(false);
   const found = useRef<HTMLHeadingElement>(null);
-  const [err, setErr] = useState('');
-  const [studies, setStudies] = useState<Record<string, StudyState>>({});
-  const [failed, setFailed] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<Failure | null>(null);
+  const [studies, setStudies] = useTabState<Record<string, StudyState>>('mgnify studies', {});
+  const [failed, setFailed] = useState<Record<string, Failure | null>>({});
   const latest = useRef(0);
-  useEffect(() => () => { latest.current = -1; }, []); // nothing more is asked once the page is left
+  useEffect(() => {
+    // back at a list: go on with the studies that were not looked at yet
+    if (page) { latest.current = 1; void lookInto(page.results.filter((h) => !known(studies[h.accession]) && studies[h.accession] !== null), 1); }
+    return () => { latest.current = -1; }; // nothing more is asked once the page is left
+  }, []);
 
   const look = async (acc: string) => {
     setStudies((m) => ({ ...m, [acc]: 'loading' }));
@@ -79,29 +96,32 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   const run = async (p: { search: string; lineage: string; sequencing: string; page?: number }) => {
     if (latest.current < 0) latest.current = 0; // StrictMode runs the clean-up once at the start
     const turn = ++latest.current;
-    setBusy(true); setErr('');
+    setBusy(true); setErr(null);
     try {
       const r = await searchMgnify({ ...p, pageSize: PAGE_SIZE });
       if (latest.current !== turn) return;
       setPage(r); setAsked({ search: p.search, lineage: p.lineage, sequencing: p.sequencing });
       void lookInto(r.results, turn);
-    } catch (e) { if (latest.current === turn) setErr((e as Error).message); }
+    } catch (e) { if (latest.current === turn) setErr({ text: (e as Error).message, again: () => run(p) }); }
     setBusy(false);
     // the button that was pressed is switched off while it works, which drops the focus: go on at the results
     requestAnimationFrame(() => { if (document.activeElement === document.body) found.current?.focus(); });
   };
   const turnTo = (n: number) => run({ ...asked, page: n });
 
-  const load = (id: string, name: string, table?: MgnifyTable) => whileLoading(`Asking MGnify for ${id}…`, async (tell) => {
-    setFailed((m) => ({ ...m, [id]: '' }));
-    try {
+  const load = async (id: string, name: string, table?: MgnifyTable): Promise<void> => {
+    setFailed((m) => ({ ...m, [id]: null }));
+    const first = table ?? bestOf(studies[id]);
+    await ctx.requestWorkspace({ name: name || id, tab: 'check', loading: `Asking MGnify for ${id}…`,
+      elsewhere: first && refOf(id, name, first),
+      get: async (tell, signal) => {
       let d = table;
-      if (!d) { const s = await mgnifyLookup(id); d = s?.downloads.find((x) => x.url === s.best); }
+      if (!d) { const s = await studyRecord(id, signal); d = s?.downloads.find((x) => x.url === s.best); }
       if (!d) throw new Error('MGnify has no table of taxa for this study.');
-      ctx.loadDataset(await importMgnify(id, id, name, d.url, `${d.label}, pipeline ${d.pipeline}`, tell));
-      ctx.goto('check');
-    } catch (e) { setFailed((m) => ({ ...m, [id]: (e as Error).message })); }
-  });
+      return { dataset: await importMgnify(id, id, name, d.url, labelOf(d), tell, signal) };
+      },
+      onError: (e) => setFailed((m) => ({ ...m, [id]: { text: (e as Error).message, again: () => load(id, name, table), file: e instanceof DownloadError && e.url.startsWith('https://ftp.') ? e.url : undefined } })) });
+  };
 
   const wordsId = useId();
   const results = page?.results ?? [];
@@ -114,11 +134,17 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   const shown = results.filter(fits);
   return (
     <>
-      <p className="lede">Find a study that MGnify (EMBL-EBI) has analysed, see its tables and sample metadata, and open it. Only your search words go to MGnify.</p>
-      <form onSubmit={(e) => { e.preventDefault(); run({ search: search.trim(), lineage, sequencing, page: 1 }); }}>
+      <p className="lede">Find a study that MGnify (EMBL-EBI) has analysed, see its tables and sample metadata, and open it.</p>
+      <p className="small muted">Your search words go to MGnify through the server of MADAME. Tables and sample metadata come straight from EMBL-EBI (its file server and the European Nucleotide Archive), which then sees your internet address. If the archive does not answer, MADAME passes the metadata of MGnify on without keeping them.</p>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        const typed = search.trim(), one = isStudyAccession(typed); // names one study, so the other choices could only hide it
+        if (one) { setLineage(''); setSequencing(''); }
+        run(one ? { search: typed.toUpperCase(), lineage: '', sequencing: '', page: 1 } : { search: typed, lineage, sequencing, page: 1 });
+      }}>
         <div className="fields">
           <div className="field wide"><label htmlFor={wordsId}>Keywords or accession</label>
-            <input id={wordsId} type="text" value={search} placeholder="colorectal, PRJEB6070, antibiotic" onChange={(e) => setSearch(e.target.value)} /></div>
+            <input id={wordsId} type="text" maxLength={200} value={search} placeholder="colorectal, PRJEB6070, antibiotic" onChange={(e) => setSearch(e.target.value)} /></div>
           <Field label="Biome"><select value={lineage} onChange={(e) => setLineage(e.target.value)}>{BIOMES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Field>
           <Field label="Sequencing"><select value={sequencing} onChange={(e) => setSequencing(e.target.value)}>
             <option value="">Any</option><option value="AMPLI">Amplicon (16S, 18S, ITS)</option><option value="METAG">Shotgun metagenome</option><option value="METAT">Metatranscriptome</option><option value="ASSEM">Assembly</option>
@@ -130,7 +156,7 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
         {TOPICS.map((p) => <button key={p.label} type="button" className="chip" disabled={busy} onClick={() => { setSearch(p.search); setLineage(p.lineage); run({ search: p.search, lineage: p.lineage, sequencing }); }}>{p.label}</button>)}
       </div>
       {busy && <div className="search-progress" role="status"><span className="small">Searching MGnify…</span><ProgressBar label="Searching MGnify" /></div>}
-      {err && <div className="note" role="alert">MGnify could not be searched: {err}</div>}
+      {err && <Failed {...err} text={`MGnify could not be searched: ${err.text}`} />}
 
       {page && (
         <div className="mgnify-results">
@@ -143,7 +169,7 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
           {results.length === 0 ? <Empty text="No study matches. Try fewer keywords, another biome or any sequencing." /> : <>
             {read < results.length
               ? <div className="search-progress"><span className="small">Looking for tables and metadata, {read} of {results.length} studies</span><ProgressBar label="Looking for tables and metadata" done={read / results.length} /></div>
-              : <p className="small muted">{results.filter((h) => isReady(studies[h.accession])).length} of the {many(results.length, 'study', 'studies')} on this page have both a table of taxa and a field that can define groups.</p>}
+              : <p className="small muted">Ready to analyse: {results.filter((h) => isReady(studies[h.accession])).length} of {many(results.length, 'study', 'studies')} on this page, with both a table of taxa and a field that can define groups.</p>}
             <div className="row result-filters">
               <label className="check"><input type="checkbox" checked={onlyReady} onChange={(e) => setOnlyReady(e.target.checked)} /> Only studies ready to analyse</label>
               <label className="check">Samples <select value={least} onChange={(e) => setLeast(Number(e.target.value))}><option value={0}>any number</option>{[20, 50, 100, 200].map((n) => <option key={n} value={n}>at least {n}</option>)}</select></label>
@@ -157,25 +183,31 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
       <h3 className="checked-head">Studies that are known to work</h3>
       <p className="small muted">Each was imported and compared on {CHECKED_ON}. It opens with the comparison named here.</p>
       <div className="study-cards checked">
-        {CHECKED.map((e) => (
+        {CHECKED.map((e) => { const best = bestOf(studies[e.id]); return (
           <div key={e.id} className="result">
             <h4>{e.title}</h4>
             <div className="small muted">{e.where}</div>
             <p>Compares {e.compares}.</p>
             <div className="row"><button className="btn small" aria-label={`Load ${e.title} from MGnify`} onClick={() => load(e.id, e.title)}>Load from MGnify</button>
+              {best && <OpenElsewhere data={refOf(e.id, e.title, best)} name={e.title} />}
               <a className="small" href={mgnifyStudyLink(e.id)} target="_blank" rel="noreferrer">{e.id}</a></div>
-            {failed[e.id] && <div className="note" role="alert">{failed[e.id]}</div>}
+            {failed[e.id] && <Failed {...failed[e.id]!} />}
           </div>
-        ))}
+        ); })}
       </div>
       <About title="What does “ready to analyse” mean, and what about raw reads?">
         <p>A study is ready when MGnify has a table of taxa for it and its sample metadata have a field with 2 to 12 values, at least two of them with three or more samples. MADAME reads the first 100 samples for this. Whether that field answers your question, and whether the groups differ in something else, is for you to judge; the data check helps.</p>
         <p>Many studies do not give the diagnosis to the archives. You can load their table and add your own metadata table, with the run accessions as sample names.</p>
-        <p>To find raw reads that MGnify has not analysed, <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">search SRAscout</a>, process the reads yourself and load the table under “Your files”.</p>
+        <p>MADAME does not analyse raw reads. <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">SRAscout</a> is another website that helps to find them.</p>
       </About>
     </>
   );
 }
+
+/** What went wrong, and a button that does the same once more. */
+const Failed = ({ text, again, file }: Failure) => (
+  <div className="note" role="alert">{text} <button type="button" className="link-btn" onClick={again}>Try again</button>{file && <> or <a href={file} target="_blank" rel="noreferrer">open the file at EMBL-EBI</a></>}</div>
+);
 
 /** What is known of a study before it is imported, in one line. */
 function Status({ s, retry }: { s: StudyState | undefined; retry: () => void }) {
@@ -189,9 +221,9 @@ function Status({ s, retry }: { s: StudyState | undefined; retry: () => void }) 
 }
 
 /** One study that was found. Its tables and metadata fold out. */
-function Study({ h, s, failed, retry, load }: { h: MgnifyHit; s: StudyState | undefined; failed?: string; retry: () => void; load: (d: MgnifyTable) => void }) {
+function Study({ h, s, failed, retry, load }: { h: MgnifyHit; s: StudyState | undefined; failed?: Failure | null; retry: () => void; load: (d: MgnifyTable) => void }) {
   const facts = [h.biome, h.sequencing.join(' and ').toLowerCase(), h.bioproject || h.secondary, h.centre && trunc(h.centre, 40)].filter(Boolean).join(', ');
-  const best = known(s) ? s.downloads.find((d) => d.url === s.best) : undefined;
+  const best = bestOf(s);
   return (
     <div className="result">
       <h4>{h.name}</h4>
@@ -200,15 +232,16 @@ function Study({ h, s, failed, retry, load }: { h: MgnifyHit; s: StudyState | un
       {h.abstract && <p className="small">{trunc(h.abstract, 260)}</p>}
       <div className="row small">
         {best && <button className="btn small tinted" aria-label={`Load ${h.accession}: ${h.name}`} onClick={() => load(best)}>Load this study</button>}
+        {best && <OpenElsewhere data={refOf(h.accession, h.name, best)} name={h.name} />}
         <a href={mgnifyStudyLink(h.accession)} target="_blank" rel="noreferrer">Study on MGnify</a>
         {h.bioproject && <a href={ncbiLink(h.bioproject)} target="_blank" rel="noreferrer">NCBI BioProject</a>}
       </div>
-      {failed && <div className="note" role="alert">{failed}</div>}
+      {failed && <Failed {...failed} />}
       {known(s) && best && <details className="study-inside"><summary>Sample metadata and {many(s.downloads.length, 'table')}</summary>
         <Metadata s={s} h={h} />
         <h5>Tables of taxa</h5>
-        <p className="small">“Load this study” takes {best.marker}, pipeline {best.pipeline}: {/ITS/.test(best.marker) ? 'the title says that fungi were sequenced' : 'the newest pipeline'}{/16S/.test(best.marker) ? ', and the usual marker for bacteria and archaea' : ''}.</p>
-        <ul className="study-tables">{s.downloads.map((d) => <li key={d.url}><button type="button" className="link-btn" title={d.file} onClick={() => load(d)}>Load {d.marker}, pipeline {d.pipeline}</button>{d === best && <span className="small muted"> recommended</span>}</li>)}</ul>
+        <p className="small">“Load this study” takes {tableName(best)}: {/ITS/.test(best.marker) ? 'the title says that fungi were sequenced' : 'the newest pipeline'}{/16S/.test(best.marker) ? ', and the usual marker for bacteria and archaea' : ''}.</p>
+        <ul className="study-tables">{s.downloads.map((d) => <li key={d.url}><button type="button" className="link-btn" style={{ textAlign: 'left' }} title={d.file} onClick={() => load(d)}>Load {tableName(d)}</button>{d === best && <span className="small muted"> recommended</span>}</li>)}</ul>
       </details>}
     </div>
   );
@@ -222,6 +255,7 @@ function Metadata({ s, h }: { s: MgnifyStudy; h: MgnifyHit }) {
   const values = (f: MgnifyField) => f.values.length > 12 ? `${f.values.length} different values, such as ${f.values.slice(0, 2).map(([v]) => trunc(v, 40)).join(', ')}` : f.values.slice(0, 6).map(([v, n]) => `${trunc(v, 50)} (${n})`).join(', ') + (f.values.length > 6 ? ', …' : '');
   return <>
     <h5>Sample metadata, {from}</h5>
+    {s.fields.length > 0 && <p className="small">{recordedText(s.fields, s.read)}</p>}
     {!groupsOf(s).length && <p className="small">No field here can define groups. Load the table, then add a metadata table with the run accessions as sample names{h.bioproject && <>; <a href={runSelectorLink(h.bioproject)} target="_blank" rel="noreferrer">NCBI’s Run Selector</a> may list more about the samples</>}.</p>}
     {fields.length > 0 && <div className="scroll"><table className="data study-fields"><thead><tr><th>Field</th><th>Values (samples)</th><th>Can define groups</th></tr></thead>
       <tbody>{fields.map((f) => <tr key={f.name}><td>{words(f.name)}</td><td>{values(f)}</td><td>{f.groups ? 'yes' : ''}</td></tr>)}</tbody></table></div>}

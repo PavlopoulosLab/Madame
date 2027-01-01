@@ -1,0 +1,5 @@
+/* The loading page with its Cancel button; the rest is in styles.css, because index.html uses it before the app starts */
+.loading-over { overflow: auto; }
+.loading-over:focus { outline: none; } /* it covers the page, so a ring around it says nothing */
+.loading-stack { display: grid; align-content: center; justify-items: center; padding-bottom: 24px; }
+.loading-stack .btn { min-width: 120px; min-height: 44px; justify-content: center; }

@@ -18,8 +18,15 @@ export const emptyResistome = (): Resistome => ({ hits: [], plasmids: [], source
 const col = (h: string[], ...re: RegExp[]) => h.findIndex((x) => re.some((r) => r.test(x.trim().toLowerCase())));
 /** "fluoroquinolone antibiotic; tetracycline antibiotic" → "fluoroquinolone; tetracycline"; several classes → "multidrug" */
 export function tidyClass(s: string): string {
-  const parts = [...new Set(s.split(/[;/,]/).map((x) => x.trim().toLowerCase().replace(/ antibiotic$/, '').replace(/s$/, '')).filter(Boolean))];
+  const parts = [...new Set(s.split(/[;/,]/).map((x) => {
+    const raw = x.trim(), t = raw.toLowerCase().replace(/ antibiotic$/, '');
+    // a plural s is dropped, but not from an abbreviation such as MLS, which would become "ml"
+    const word = /^[A-Z][A-Z0-9-]*$/.test(raw) ? t : t.replace(/s$/, '');
+    return /^mls[ab]?$/.test(word) ? 'macrolide-lincosamide-streptogramin' : word;
+  }).filter(Boolean))];
   if (!parts.length) return 'unknown';
+  // one methylase (erm) protects from these three, which is one class of resistance and not resistance to many drugs
+  if (parts.length > 2 && parts.every((x) => /^(macrolide|lincosamide|streptogramin( [ab])?)$/.test(x))) return 'macrolide-lincosamide-streptogramin';
   return parts.length > 2 ? 'multidrug' : parts.join('; ');
 }
 const tidyMech = (s: string) => (s || 'unknown').split(';').map((x) => x.trim().replace(/^antibiotic /, '')).filter(Boolean).slice(0, 2).join('; ') || 'unknown';
@@ -40,7 +47,7 @@ export function sniffResistome(text: string): ResistomeFile {
   if (h.includes('best_hit_aro') || (h.includes('aro') && h.includes('cut_off'))) return 'rgi';
   if (h.includes('aro term') && h.some((x) => /all mapped reads|completely mapped reads/.test(x))) return 'rgi-bwt';
   if ((h.includes('gene symbol') || h.includes('element symbol')) && h.includes('class')) return 'amrfinder';
-  if (h.includes('seq_name') && (h.includes('conjugation_genes') || h.includes('plasmid_score') || h.includes('n_hallmarks'))) return 'plasmids';
+  if (h.includes('seq_name') && !h.includes('virus_score') && (h.includes('conjugation_genes') || h.includes('plasmid_score') || h.includes('n_hallmarks'))) return 'plasmids';
   if (g.header.length > 2 && g.rows.length && col(g.header, /^(class|drug_class|drug class|type)$/) >= 0) return 'matrix';
   return null;
 }
@@ -65,27 +72,29 @@ export function addResistomeFile(r: Resistome, text: string, name: string, sampl
       n++;
     }
   } else if (kind === 'rgi-bwt') {
-    const iG = col(g.header, /^aro term$/), iR = col(g.header, /^all mapped reads$/), iD = col(g.header, /^drug class$/), iM = col(g.header, /^resistance mechanism$/), iF = col(g.header, /^amr gene family$/), iCov = col(g.header, /^percent coverage$/);
+    const iG = col(g.header, /^aro term$/), iR = col(g.header, /^all mapped reads$/), iD = col(g.header, /^drug class$/), iM = col(g.header, /^resistance mechanism$/), iF = col(g.header, /^amr gene family$/), iCov = col(g.header, /^(average )?percent coverage$/);
     for (const row of g.rows) {
       const reads = num(row, iR, true) ?? 0;
       if (!row[iG] || !reads) continue;
-      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: '', owner, ownerKind: ok === 'file' ? 'sample' : ok, coverage: num(row, iCov), tool: 'RGI bwt', reads });
+      // the owner stays a "file" when no sample ID is in its name, so that the page can report the file as unassigned
+      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iD] ?? ''), mechanism: tidyMech(row[iM] ?? ''), family: row[iF] || row[iG], contig: '', owner, ownerKind: ok, coverage: num(row, iCov), tool: 'RGI bwt', reads });
       n++;
     }
   } else if (kind === 'amrfinder') {
     const iG = col(g.header, /^(gene|element) symbol$/), iN = col(g.header, /^(sequence|element) name$/), iC = col(g.header, /^contig id$/), iT = col(g.header, /^element type$/, /^type$/);
-    const iCl = col(g.header, /^class$/), iSub = col(g.header, /^subclass$/), iI = col(g.header, /% identity to reference/), iL = col(g.header, /% coverage of reference/);
+    const iCl = col(g.header, /^class$/), iI = col(g.header, /% identity to reference/), iL = col(g.header, /% coverage of reference/);
     const iSam = col(g.header, /^name$/); // amrfinder --name adds the sample as the first column
     for (const row of g.rows) {
       if (!row[iG] || (iT >= 0 && row[iT] && !/^AMR$/i.test(row[iT]))) continue; // resistance genes only (not stress/virulence)
       const own = iSam >= 0 && row[iSam] ? ownerOf(row[iSam], samples, genomes) : { owner, kind: ok };
-      const sub = (row[iSub] ?? '').toLowerCase();
-      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iCl] ?? ''), mechanism: sub && sub !== (row[iCl] ?? '').toLowerCase() ? sub : 'unknown', family: row[iN] || row[iG], contig: row[iC] ?? '', owner: own.owner, ownerKind: own.kind, identity: num(row, iI), coverage: num(row, iL), tool: 'AMRFinderPlus' });
+      res.hits.push({ gene: row[iG], drugClass: tidyClass(row[iCl] ?? ''), mechanism: 'unknown' /* the file has none; its subclass lists drugs */, family: row[iN] || row[iG], contig: row[iC] ?? '', owner: own.owner, ownerKind: own.kind, identity: num(row, iI), coverage: num(row, iL), tool: 'AMRFinderPlus' });
       n++;
     }
   } else if (kind === 'plasmids') {
     const iS = col(g.header, /^seq_name$/);
-    res.plasmids = [...new Set([...res.plasmids, ...g.rows.map((row) => row[iS]).filter(Boolean)])];
+    // assemblers give every sample the same contig names, so a file of one sample marks the contigs of that sample only
+    const own = ok === 'file' ? '' : `${owner}\t`;
+    res.plasmids = [...new Set([...res.plasmids, ...g.rows.map((row) => row[iS]).filter(Boolean).map((x) => own + x)])];
     n = g.rows.length;
   } else if (kind === 'matrix') {
     const iCl = col(g.header, /^(class|drug_class|drug class|type)$/), iM = col(g.header, /^(mechanism|resistance mechanism)$/);
@@ -101,31 +110,44 @@ export function addResistomeFile(r: Resistome, text: string, name: string, sampl
       for (const { h, c } of sCols) { const v = num(row, c) ?? 0; if (v > 0) res.hits.push({ gene: row[0], drugClass: tidyClass(row[iCl] ?? ''), mechanism: iM >= 0 ? tidyMech(row[iM]) : 'unknown', family: row[0], contig: '', owner: h, ownerKind: 'sample', tool: 'ARG table', reads: v }); }
       n++;
     }
+  } else if (g.header.some((h) => /^virus_score$/i.test(h))) {
+    throw new Error(`${name}: this table of geNomad also holds contigs that are not plasmids. Choose the file whose name ends in _plasmid_summary.tsv.`);
   } else {
     throw new Error(`${name}: not recognised as RGI output (main or bwt), AMRFinderPlus output, a genes × samples ARG table with a class column, or a geNomad plasmid summary.`);
   }
   for (const h of res.hits.slice(before)) h.source = name;
+  const { there } = oneMeasure(res.hits);
+  if (there.length > 1) notes.push(`The files measure the genes in different ways (${there.map((k) => COUNTED[k]).join('; ')}), which cannot be added up. The amounts use only the ${COUNTED[there[0]]}; load the other files on their own to see theirs.`);
   return { res, kind: kind!, n, notes };
 }
 
-export const isMobile = (h: ArgHit, plasmids: Set<string>) => !!h.contig && (plasmids.has(h.contig) || /plasmid/i.test(h.contig));
+export const isMobile = (h: ArgHit, plasmids: Set<string>) => !!h.contig && (plasmids.has(h.contig) || plasmids.has(`${h.owner}\t${h.contig}`) || /plasmid/i.test(h.contig));
+
+const COUNTED = { genome: 'genome-weighted copies per million', reads: 'reads or the values of a table', hits: 'numbers of genes found' };
+/** The hits that can be added up: copies in genomes, reads and numbers of genes are different measures. The first of them that is there is used. */
+function oneMeasure(hits: ArgHit[]) {
+  const by: Record<keyof typeof COUNTED, ArgHit[]> = { genome: [], reads: [], hits: [] };
+  for (const h of hits) by[h.ownerKind === 'genome' ? 'genome' : h.reads !== undefined ? 'reads' : 'hits'].push(h);
+  const there = (Object.keys(by) as (keyof typeof COUNTED)[]).filter((k) => by[k].length);
+  return { used: there.length ? by[there[0]] : [], there };
+}
 
 /** Genes × samples abundance: reads (mapping, tables) or hit counts (assemblies); genome hits are weighted by genome abundance. */
 export function resistomeMatrix(r: Resistome, ds: Dataset): { genes: string[]; meta: Record<string, ArgHit>; values: number[][]; unit: string } {
-  const genes = [...new Set(r.hits.map((h) => h.gene))].sort();
-  const meta: Record<string, ArgHit> = {};
-  for (const h of r.hits) meta[h.gene] ??= h;
+  const { used } = oneMeasure(r.hits), genes = [...new Set(used.map((h) => h.gene))].sort();
+  const meta: Record<string, ArgHit> = Object.create(null); // a gene may be called “constructor”
+  for (const h of used) meta[h.gene] ??= h;
   const gi = new Map(genes.map((g, i) => [g, i]));
   const values = genes.map(() => new Array(ds.samples.length).fill(0));
   const si = new Map(ds.samples.map((s, j) => [s, j]));
-  const reads = r.hits.some((h) => h.reads !== undefined), whole = r.hits.every((h) => h.reads === undefined || Number.isInteger(h.reads)); // RPKM, TPM and the like are not reads
-  const byGenome = r.hits.filter((h) => h.ownerKind === 'genome');
+  const reads = used.some((h) => h.reads !== undefined), whole = used.every((h) => h.reads === undefined || Number.isInteger(h.reads)); // RPKM, TPM and the like are not reads
+  const byGenome = used.filter((h) => h.ownerKind === 'genome');
   if (byGenome.length) {
     const fi = new Map(ds.features.map((f, i) => [f, i]));
     const tot = ds.samples.map((_, j) => ds.counts.reduce((s, row) => s + row[j], 0) || 1);
     for (const h of byGenome) { const i = fi.get(h.owner); if (i === undefined) continue; ds.samples.forEach((_, j) => (values[gi.get(h.gene)!][j] += (ds.counts[i][j] / tot[j]) * 1e6)); }
   }
-  for (const h of r.hits) if (h.ownerKind !== 'genome') { const j = si.get(h.owner); if (j !== undefined) values[gi.get(h.gene)!][j] += h.reads ?? 1; }
+  for (const h of used) if (h.ownerKind !== 'genome') { const j = si.get(h.owner); if (j !== undefined) values[gi.get(h.gene)!][j] += h.reads ?? 1; }
   return { genes, meta, values, unit: byGenome.length ? 'genome-weighted copies per million' : reads ? (whole ? 'reads' : 'abundance as in the file') : 'gene hits' };
 }
 
@@ -139,6 +161,7 @@ export function resistomeDataset(r: Resistome, ds: Dataset): Dataset {
     samples: [...ds.samples], features: genes, counts: keep.map((i) => m.values[i]),
     taxonomy: Object.fromEntries(genes.map((g) => { const h = m.meta[g]; return [g, ['Resistome', h.drugClass, h.mechanism, h.family, h.family, h.family, g]]; })),
     metadata: ds.metadata, metaFields: ds.metaFields, isRelative: m.unit !== 'reads' && m.unit !== 'gene hits',
+    ...(ds.provenance ? { provenance: ds.provenance, edited: true } : {}), // the metadata are still those of the source
     resistome: r,
     notes: [`Resistome of ${ds.name}: ${genes.length} resistance genes (${m.unit}); hierarchy drug class → mechanism → gene family → gene.`],
   };

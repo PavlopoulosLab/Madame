@@ -1,6 +1,6 @@
 # Worked example: the robustness row of Fusobacterium
 
-Data: the public example *Colorectal cancer, 5 cohorts* (`app/public/examples/crc_multistudy.json`; 551 metagenomes, 291 CRC, 260 controls), opened with the default settings (genus, prevalence at least 10%, FDR 0.05, CRC vs control, studies = `study`, z-test). `sh evidence/fusobacterium_example.sh` calls `evidence()` as the page does and writes `fusobacterium_example.tsv`. It also writes the numbers behind the marks: how often the genus is detected under each filter and in each cohort, and the pooled effect with one cohort left out. The script stops if these differ from the result of `evidence()`.
+Data: the public example *Colorectal cancer, 5 cohorts* (`crc_multistudy`, read from its source by `app/scripts/fetch_examples.mjs`; 551 metagenomes, 291 CRC, 260 controls), opened with the default settings (genus, prevalence at least 10%, FDR 0.05, CRC vs control, studies = `study`, z-test). `sh evidence/fusobacterium_example.sh` calls `evidence()` as the page does and writes `fusobacterium_example.tsv`. It also writes the numbers behind the marks: how often the genus is detected under each filter and in each cohort, and the pooled effect with one cohort left out. The script stops if these differ from the result of `evidence()`.
 
 ## The reviewer's numbers
 

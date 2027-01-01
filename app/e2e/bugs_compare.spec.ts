@@ -1,7 +1,8 @@
 // Pages that compare groups and studies: what the page shows, what the downloads say and what stays after a change.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, openSession, session, study, test } from './helpers';
+import { example } from '../src/test/examples';
+import { expect, openLiterature, openSession, session, study, test } from './helpers';
 
 type Session = ReturnType<typeof session> & { settings: Record<string, unknown> };
 /** The test cohort with more metadata fields and other settings. */
@@ -249,11 +250,11 @@ test('data without any spread give a sentence instead of numbers that cannot be 
 });
 
 test('published studies: with the condition as the reference, the page says that the hits point the other way', async ({ page }) => {
-  const dataset = JSON.parse(readFileSync('public/examples/crc_zeller.json', 'utf8'));
+  const dataset = example('crc_zeller');
   const data = (groupA: string, groupB: string) => ({ ...cohort('enrichment'), dataset, settings: { groupField: 'Group', groupA, groupB, rank: 'Genus', minDepth: 0, minPrevalence: 0.1 } }) as unknown as Session;
   const note = page.getByText('Your hits say what is higher in Control');
   await open(page, data('CRC', 'Control'), 'enrichment');
-  await page.getByRole('tab', { name: 'Published studies' }).click();
+  await openLiterature(page);
   const box = page.getByLabel('Add a condition');
   await box.fill('colorectal cancer');
   await box.press('Enter');

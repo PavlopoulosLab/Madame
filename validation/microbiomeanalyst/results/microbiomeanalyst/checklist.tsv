@@ -1,0 +1,13 @@
+item	answer	note
+1	not found	the check page gives the lowest, mean and highest number of reads and a plot by sample, not by group; no message in the smokers (78 to 5,753 reads)
+2a	not run	the probe table was not uploaded
+2b	not run	the probe table was not uploaded
+3	not run	the twins were not uploaded
+4	not found	the percentage of zeros was not on the pages that we used
+5	not run	the probe table was not uploaded; the check page says that each group needs three samples
+6	not triggered	no filter for samples with few reads; all 73 samples were kept, one with 78 reads; samples can be removed by hand in an editor
+R1	yes	three of four result files identical byte by byte; in LinDA a few values differ in the fifth digit
+R2	yes	the R command history holds the settings
+R3	yes	the R command history; it needs the package MicrobiomeAnalystR
+R4	not found	no file of a session on the pages for guests
+R5	not run	the package is not installed here; the tests were repeated with other R functions (explained_differences.tsv)

@@ -3,13 +3,14 @@
 // under each filter and in each cohort, and the pooled effect and P with one cohort left out (z-test and Hartung-Knapp).
 // Usage (from validation/): sh evidence/fusobacterium_example.sh, which writes evidence/fusobacterium_example.tsv
 import { strict as assert } from 'node:assert';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { defaultSettings } from '../../app/src/lib/core/defaults';
 import { processDataset } from '../../app/src/lib/core/process';
 import type { Dataset, Settings } from '../../app/src/lib/core/types';
 import { covariatesFor, covariatesKept, evidence, filterVariants, filtersKept, heterogeneity, likelyStudyField, splitStudies, studiesLeftOut, studyFields, suspects, usualCovariates } from '../../app/src/lib/methods/evidence';
 import { metaAnalyse, rma, studyEffects, type PoolTest } from '../../app/src/lib/methods/meta';
 import { chi2Upper } from '../../app/src/lib/stats/stats';
+import { example } from '../../app/src/test/examples';
 
 const TAXON = 'Fusobacterium', out = process.argv[2];
 const table: (string | number)[][] = [['part', 'item', 'field', 'value']];
@@ -17,7 +18,7 @@ const put = (part: string, item: string, values: Record<string, string | number>
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} is not ${b}`);
 
 // what the page chooses when the example is opened (the same lines as run.ts)
-const ds = JSON.parse(readFileSync('../app/public/examples/crc_multistudy.json', 'utf8')) as Dataset, st: Settings = defaultSettings(ds);
+const ds = example('crc_multistudy') as Dataset, st: Settings = defaultSettings(ds);
 const proc = processDataset(ds, { ...st, normalisation: 'relative' }), covariates = usualCovariates(covariatesFor(ds, proc, st)), field = likelyStudyField(studyFields(ds, st)), variants = filterVariants(st, ds.isRelative);
 const matrix = (test: PoolTest) => evidence({ ds, st, variants, covariates, studies: field, test });
 const e = matrix('z'), r = e.rows.find((x) => x.taxon === TAXON)!, pooled = r.pooled!;

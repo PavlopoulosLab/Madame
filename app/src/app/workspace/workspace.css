@@ -1,0 +1,79 @@
+/* Saving and switching: the menu, its dialogs, and the line after a switch. */
+
+/* ---------- Session button and menu (the panel itself is .session-panel of shell.css) ---------- */
+.ws-menu { position: relative; flex: none; }
+.ws-menu > .bar-btn { min-width: 156px; min-height: 48px; padding-block: 4px; line-height: 1.25; text-align: left; }
+.ws-menu > .bar-btn > span { min-width: 0; }
+.ws-menu-name { display: flex; align-items: center; gap: 6px; }
+.save-status { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 400; white-space: nowrap; }
+.save-status svg { flex: none; }
+.save-status .full { fill: currentColor; stroke: none; }
+.save-status .short { display: none; }
+.save-status[data-state=saving] svg { animation: ws-turn 1.2s linear infinite; }
+@keyframes ws-turn { to { rotate: 360deg; } }
+.session-panel.ws-panel { width: min(320px, calc(100vw - 20px)); max-height: calc(100dvh - 80px); overflow-y: auto; }
+.ws-panel button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 7px 12px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.ws-panel button:hover { background: var(--ground); }
+.ws-panel button > svg { flex: none; }
+.ws-panel button > span { min-width: 0; line-height: 1.3; }
+.ws-panel small { margin-top: 1px; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-panel [aria-disabled] { cursor: default; }
+.ws-panel [aria-disabled]:hover { background: none; }
+.ws-panel [aria-disabled] :is(b, svg) { color: var(--muted); }
+.ws-panel [aria-disabled] b { font-weight: 400; }
+.ws-panel [aria-disabled] small { white-space: normal; }
+.ws-panel hr { margin: 6px 12px; border: 0; border-top: 1px solid var(--line); }
+
+.ws-panel .in-full { display: none; }
+
+/* ---------- dialogs ---------- */
+.ws-dialog { --box: 18px; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 24px 26px; border: 0; border-radius: 12px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.ws-dialog::backdrop { background: rgb(0 40 38 / .45); }
+.ws-dialog > h2 { margin: 0 0 14px; font-size: 21px; line-height: 1.25; outline: none; }
+.ws-dialog p { margin: 0 0 12px; }
+.ws-dialog .ws-small { font-size: 14px; color: var(--muted); }
+.ws-dialog .note { margin: 0 0 12px; }
+.switch-open { display: grid; gap: 2px; margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; background: var(--panel-2); }
+.switch-open b { font-size: 16.5px; line-height: 1.3; }
+.switch-open span { font-size: 14.5px; color: var(--muted); }
+.switch-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 18px 0 14px; }
+.switch-actions .btn { min-height: 44px; }
+.switch-actions.three > :first-child { grid-column: 1 / -1; }
+.ws-dialog .btn.quiet { border-color: transparent; background: none; color: var(--teal); }
+.ws-dialog .btn.quiet:hover { background: var(--panel-2); }
+.ws-dialog .btn[aria-disabled] { opacity: .6; cursor: default; }
+.switch > :last-child { margin: 0; }
+
+.ws-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.ws-foot .ws-close { margin-left: auto; }
+
+/* ---------- after a switch ---------- */
+.restore-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 8px 20px; background: color-mix(in srgb, var(--teal) 9%, var(--panel)); font-size: 14.5px; }
+.restore-note[data-kind=error] { background: color-mix(in srgb, var(--warn-mark) 11%, var(--panel)); }
+.restore-note:not([data-kind]) { padding: 0; } /* nothing to say: no height */
+.restore-note p { flex: 1 1 260px; margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .ws-menu > .bar-btn { min-width: 0; }
+  .save-status .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); } /* still read aloud */
+  .save-status .short { display: inline; }
+  .ws-panel .in-full { display: inline; } /* the button has room for one word, the menu for all */
+  .ws-menu > .bar-btn > span { min-width: 84px; }
+}
+@media (max-width: 760px) {
+  .ws-menu { position: static; }
+  .session-panel.ws-panel { width: auto; }
+  .ws-menu > .bar-btn { padding: 0; }
+  .ws-menu > .bar-btn:is(:hover, [aria-expanded=true]) { box-shadow: 0 0 0 3px rgb(255 255 255 / .14); } /* room around the words without taking any from the header */
+  .ws-menu-name { gap: 4px; }
+  .ws-menu > .bar-btn > span { min-width: 74px; }
+  .save-status { gap: 4px; font-size: 12.5px; }
+  .save-status svg { width: 11px; height: 11px; }
+  .ws-dialog { padding: 20px 18px; }
+  .restore-note { padding: 10px 16px; }
+}
+@media (max-width: 480px) {
+  .switch-actions { grid-template-columns: minmax(0, 1fr); }
+  .ws-foot .btn { flex: 1 1 100%; }
+}
+@media (pointer: coarse) { .ws-dialog { --box: 20px; } }

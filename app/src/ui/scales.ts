@@ -1,4 +1,5 @@
 // Minimal linear scale and tick helpers for hand-drawn SVG charts.
+import { em, fitName } from './format';
 /** Simple linear scale. */
 export function lin(d0: number, d1: number, r0: number, r1: number) {
   const f = (x: number) => (d1 === d0 ? (r0 + r1) / 2 : r0 + ((x - d0) / (d1 - d0)) * (r1 - r0));
@@ -22,4 +23,11 @@ export function roomFor(xs: number[], labels: readonly (string | number)[]): num
   xs.forEach((v, k) => { const before = out[out.length - 1]; if (before === undefined || v - half[k] >= xs[before] + half[before]) out.push(k); });
   while (out[out.length - 1] !== last) { const before = out[out.length - 1]; if (before !== undefined && xs[before] + half[before] > xs[last] - half[last]) out.pop(); else out.push(last); }
   return out;
+}
+
+/** The labels of a time axis in a drawing `width` wide: long words are shortened, and those at the two ends moved in as far as the edge needs. */
+export function axisLabels(xs: number[], labels: readonly (string | number)[], width: number): { k: number; x: number; text: string }[] {
+  const text = labels.map((l) => fitName(String(l), width / Math.min(3, labels.length) / 11 - 1));
+  const at = xs.map((x, k) => { const half = em(text[k]) * 5.5 + 1; return Math.max(half, Math.min(width - half, x)); });
+  return roomFor(at, text).map((k) => ({ k, x: at[k], text: text[k] }));
 }

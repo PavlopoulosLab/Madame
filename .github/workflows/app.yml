@@ -16,6 +16,13 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      # the published studies and the tables of validation/ come from their official sources, at fixed versions
+      - uses: actions/cache@v4
+        with:
+          path: app/.cache/examples/files
+          key: examples-${{ hashFiles('app/src/lib/io/publicExamples.ts', 'app/scripts/validation_inputs.mjs') }}
+          restore-keys: examples-
+      - run: node scripts/validation_inputs.mjs
       - run: npm test
       - run: npm run validate
       - run: npm run test:reference

@@ -1,11 +1,12 @@
 // Sloan neutral community model (Sloan et al. 2006; fitted as Burns et al. 2016 ISME J): how well occurrence
 // frequency follows mean abundance under neutral drift and dispersal, the migration rate m, and which taxa are found
 // in more (selected for, or dispersing better) or fewer samples (selected against, or dispersal-limited) than predicted.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import type { NeutralClass } from '../../lib/methods/neutral';
+import type { NeutralClass, NeutralTaxon } from '../../lib/methods/neutral';
 import { isMissing } from '../../lib/core/missing';
-import { rankLabel } from '../../lib/core/process';
+import { levelWord } from '../../lib/core/process';
 import { download, toTsv } from '../../lib/io/export';
 import { idOf, useTask } from '../../workers/useTask';
 import { Hint, About, Empty, OTHER_COLOR, Figure, RowButton, Seg, TaskProgress, diverging, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, RunButton, useRowCap, PHONE_W, useNarrow } from '../../ui';
@@ -21,12 +22,20 @@ export default function NeutralModel({ ctx }: { ctx: Ctx }) {
   return <CountAnalysis ctx={ctx}/>;
 }
 
+/** Occurrence, prediction and band as percentages, with as many digits as it takes to see why a taxon lies outside the band. */
+export function neutralText(t: NeutralTaxon) {
+  const values = [t.freq, t.pred, Math.max(0, t.lwr), Math.min(1, t.upr)], passed = t.cls === 'above' ? 3 : 2;
+  let text = values.map(fmtPct);
+  for (let d = 2; d < 8 && t.cls !== 'within' && text[0] === text[passed]; d++) text = values.map((v) => `${(v * 100).toFixed(d)}%`);
+  return { freq: text[0], pred: text[1], band: `${text[2]}–${text[3]}` };
+}
+
 function CountAnalysis({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, levels, groups, st } = ctx;
   const ALL = '\u0000all'; // cannot be a metadata value
-  const [scope, setScope] = useState(ALL);
-  const [rar, setRar] = useState<'raw' | 'rare'>('raw');
+  const [scope, setScope] = useKept('neutral scope', ALL);
+  const [rar, setRar] = useKept<'raw' | 'rare'>('neutral counts', 'raw', (v) => ['raw', 'rare'].includes(v));
   const lv = levels.includes(scope) ? scope : '';  // '' = all samples
   const idx = useMemo(() => (lv ? groups.get(lv) ?? [] : proc.samples.map((_, j) => j)), [lv, groups, proc]);
   const useRare = rar === 'rare' && !proc.isRelative;
@@ -53,7 +62,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card" data-closed>
       <Figure title="Advanced: neutral community model" name="neutral_model"
-        subtitle={<>If taxa came and went at random, they would follow the curve. <Hint>A taxon's mean abundance would then predict in how many samples it is found (curve, with its 95% band; Sloan et al. 2006, Burns et al. 2016). Points above the band are in more samples than that, points below in fewer (fitted on {where}, {rankLabel(ctx.ds, proc).toLowerCase()} level).</Hint></>}
+        subtitle={<>If taxa came and went at random, they would follow the curve. <Hint>A taxon's mean abundance would then predict in how many samples it is found (curve, with its 95% band; Sloan et al. 2006, Burns et al. 2016). Points above the band are in more samples than that, points below in fewer (fitted on {where}, {levelWord(ctx.ds, proc)} level).</Hint></>}
         tools={<>
           {levels.length > 1 && <select value={levels.includes(scope) ? scope : ALL} onChange={(e) => setScope(e.target.value)} aria-label="Samples"><option value={ALL}>All samples</option>{levels.filter((l) => !isMissing(l)).map((l) => <option key={l} value={l}>Samples of {trunc(l, 20)}</option>)}</select>}
           {!proc.isRelative && <Seg value={rar} options={[{ value: 'raw', label: 'Counts' }, { value: 'rare', label: 'Rarefied' }]} onChange={setRar} />}
@@ -81,7 +90,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
               const sel = ctx.selected.has(t.taxon);
               return <circle key={t.taxon} cx={x(lp[k])} cy={y(t.freq)} r={sel ? 5.5 : 4} fill={clsColor(t.cls)} fillOpacity={t.cls === 'within' ? 0.55 : 0.85} stroke={sel ? 'var(--ink)' : 'none'} style={{ cursor: 'pointer' }}
                 onClick={() => ctx.toggle(t.taxon)} onMouseLeave={hideTip}
-                onMouseMove={(e) => showTip(e, `<b>${esc(t.taxon)}</b><br>pooled relative abundance ${fmtPct(t.p)}<br>in ${fmtPct(t.freq)} of samples; predicted ${fmtPct(t.pred)} (95% ${fmtPct(Math.max(0, t.lwr))}–${fmtPct(Math.min(1, t.upr))})<br>${CLS_LABEL[t.cls]}`)} />;
+                onMouseMove={(e) => showTip(e, `<b>${esc(t.taxon)}</b><br>pooled relative abundance ${fmtPct(t.p)}<br>in ${neutralText(t).freq} of samples; predicted ${neutralText(t).pred} (95% ${neutralText(t).band})<br>${CLS_LABEL[t.cls]}`)} />;
             })}
             <text x={(ml + W - mr) / 2} y={H - 6} textAnchor="middle" fontSize={12}>pooled relative abundance{narrow ? '' : ', mean count ÷ mean depth'} (log scale)</text>
             <text transform={`translate(13 ${(mt + H - mb) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12}>occurrence frequency</text>
@@ -97,7 +106,7 @@ function CountAnalysis({ ctx }: { ctx: Ctx }) {
             <div className="scroll" style={{ maxHeight: 320, marginTop: 14 }}><table className="data" {...table.nosort}>
               <thead><tr><th>Taxon off the curve</th><th>Position</th><th>Pooled abundance</th><th>Occurrence</th><th>Predicted</th><th>95% band</th></tr></thead>
               <tbody>{table.shown.map((t) => (
-                <tr key={t.taxon} className={ctx.selected.has(t.taxon) ? 'sel' : ''}><td><RowButton pressed={ctx.selected.has(t.taxon)} title={t.taxon} onClick={() => ctx.toggle(t.taxon)}>{trunc(t.taxon, 40)}</RowButton></td><td style={{ color: groupText(clsColor(t.cls)), fontWeight: 600 }}>{t.cls}</td><td>{fmtPct(t.p)}</td><td>{fmtPct(t.freq)}</td><td>{fmtPct(t.pred)}</td><td>{fmtPct(Math.max(0, t.lwr))}–{fmtPct(Math.min(1, t.upr))}</td></tr>))}</tbody>
+                <tr key={t.taxon} className={ctx.selected.has(t.taxon) ? 'sel' : ''}><td><RowButton pressed={ctx.selected.has(t.taxon)} title={t.taxon} onClick={() => ctx.toggle(t.taxon)}>{trunc(t.taxon, 40)}</RowButton></td><td style={{ color: groupText(clsColor(t.cls)), fontWeight: 600 }}>{t.cls}</td><td>{fmtPct(t.p)}</td><td>{neutralText(t).freq}</td><td>{neutralText(t).pred}</td><td>{neutralText(t).band}</td></tr>))}</tbody>
             </table></div>
           )}
           {table.note}

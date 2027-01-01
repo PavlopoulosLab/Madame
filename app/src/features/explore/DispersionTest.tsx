@@ -11,7 +11,7 @@ import { leftText, pText, subMatrix, testable, testedGroups } from './names';
 import { widest } from './chart';
 import { unadjusted } from './diversityControls';
 import { useRan } from './diversityRuns';
-import { Hint, About, Empty, Figure, Pending, esc, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Hint, About, Empty, Figure, Pending, esc, fixed, fmtP, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distance: Distance; D: number[][] }) {
@@ -48,14 +48,28 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
   const x = lin(0, xmax * 1.05, ml, W - mr);
   const byG = r.groups.map((_, k) => r.distances.filter((_, i) => r.g[i] === k));
 
-  return (
+  const many = r.pairwise.length > 6; // the tables of many groups go below both columns
+  const tables = <>
+    <table className="data">
+      <thead><tr><th>Group</th><th>n</th><th>Mean distance</th><th>Median</th></tr></thead>
+      <tbody>{r.groups.map((l, k) => <tr key={l}><td><span style={{ color: ctx.groupColor(l) }}>●</span> {l}</td><td>{r.n[k]}</td><td>{r.groupMean[k].toFixed(4)}</td><td>{r.groupMedian[k].toFixed(4)}</td></tr>)}</tbody>
+    </table>
+    {r.pairwise.length > 1 && <div className={many ? 'scroll' : undefined} style={many ? { maxHeight: 340 } : undefined}>
+      <table className="data">
+        <thead><tr><th>Pair</th><th>t</th><th>p (t-test)</th><th>p (permutation)</th></tr></thead>
+        <tbody>{r.pairwise.map((p) => <tr key={p.a + '|' + p.b}><td>{trunc(p.a, 16)} vs {trunc(p.b, 16)}</td><td>{fixed(p.t, 2)}</td><td>{fmtP(p.pParam)}</td><td>{p.pPerm.toFixed(4)}</td></tr>)}</tbody>
+      </table>
+    </div>}
+  </>;
+
+  return (<>
     <Figure title={title} name={`permdisp_${distance}`}
       subtitle={<>{sig ? <>The groups differ in spread: <b>{r.groups[hi]}</b> is the most variable (mean {r.groupMean[hi].toFixed(3)} vs {r.groupMean[lo].toFixed(3)} for {r.groups[lo]}). A significant PERMANOVA may then reflect this difference in spread rather than (only) a shift in composition. <Hint>It is most misleading when the smaller group is the more dispersed one.</Hint></>
         : <>No evidence that the groups differ in spread, so a significant PERMANOVA can be read as a difference in location. <Hint>Not significant is not proof of equal spread, especially with few samples.</Hint></>}{' '}
         {grp.length > 2 && `Across all ${grp.length} groups: `}F = {r.F.toPrecision(4)} ({r.df1}, {r.df2}), <b>p = {r.pPerm.toFixed(4)}</b> ({r.perms} permutations).{unadjusted(ctx)}{leftText(tested, st.groupField)}</>}
       onCsv={() => download(`permdisp_${distance}.tsv`, toTsv(['sample', 'group', 'distance_to_centroid'], keep.map((j, i) => [proc.samples[j], labels[i], r.distances[i]])))}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Distance to group centroid per ${st.groupField || 'group'}`} className={narrow ? 'fit-plot' : undefined} width={W} style={{ minWidth: 0 }}>
-        {niceTicks(0, xmax * 1.05, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={mt} y2={H - mb} /><text x={x(t)} y={H - mb + 16} textAnchor="middle">{+t.toFixed(3)}</text></g>)}
+        {niceTicks(0, xmax * 1.05, 4).map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={mt} y2={H - mb} /><text x={x(t)} y={H - mb + 16} textAnchor="middle">{t}</text></g>)}
         <text x={(ml + W - mr) / 2} y={H - 6} textAnchor="middle" fontSize={12}>distance to group centroid</text>
         {r.groups.map((l, k) => {
           const v = byG[k], cy = mt + k * rowH + rowH / 2, col = ctx.groupColor(l);
@@ -71,16 +85,7 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
           );
         })}
       </svg>
-      <table className="data">
-        <thead><tr><th>Group</th><th>n</th><th>Mean distance</th><th>Median</th></tr></thead>
-        <tbody>{r.groups.map((l, k) => <tr key={l}><td><span style={{ color: ctx.groupColor(l) }}>●</span> {l}</td><td>{r.n[k]}</td><td>{r.groupMean[k].toFixed(4)}</td><td>{r.groupMedian[k].toFixed(4)}</td></tr>)}</tbody>
-      </table>
-      {r.pairwise.length > 1 && (
-        <table className="data">
-          <thead><tr><th>Pair</th><th>t</th><th>p (t-test)</th><th>p (permutation)</th></tr></thead>
-          <tbody>{r.pairwise.map((p) => <tr key={p.a + '|' + p.b}><td>{trunc(p.a, 16)} vs {trunc(p.b, 16)}</td><td>{p.t.toFixed(2)}</td><td>{fmtP(p.pParam)}</td><td>{p.pPerm.toFixed(4)}</td></tr>)}</tbody>
-        </table>
-      )}
+      {!many && tables}
       <p className="small muted">Bar = group mean, box = quartiles.{r.pairwise.length > 1 ? ' Pairwise p-values are not adjusted for multiple comparisons.' : ''}</p>
       <About>
         <p>PERMANOVA is sensitive to differences in spread as well as location; compare dispersions before reading a significant result as a shift in composition.</p>
@@ -89,5 +94,6 @@ export default function DispersionTest({ ctx, distance, D }: { ctx: Ctx; distanc
         {distance === 'Aitchison' && <p>Aitchison is the Euclidean distance on CLR values (compositionally valid).</p>}
       </About>
     </Figure>
-  );
+    {many && <div className="grid2" style={{ gridColumn: '1 / -1', alignItems: 'start' }}>{tables}</div>}
+  </>);
 }

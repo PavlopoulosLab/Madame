@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
-import { openData, pagesOf, steps } from './helpers';
+import { asDownload, expectNoSidewaysScroll, openData, pagesOf, publishedStudies, question, sessionEntry, steps } from './helpers';
+
+test.beforeEach(async ({ context }) => { await publishedStudies(context); await asDownload(context); });
 
 test('independent groups, prevalence preview and analysis archive', async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
@@ -142,16 +144,35 @@ test('home opens each data source and recovers from an unavailable study', async
   await page.goBack();
   await page.getByRole('button',{name:'Published studies'}).click();
   await expect(page.getByRole('tab',{name:/Published studies/})).toHaveAttribute('aria-selected','true');
-  await page.route('**/examples/globalpatterns.json', route => route.fulfill({status:503}), {times:1});
+  await page.route('**/GlobalPatterns.RData', route => route.fulfill({status:404,headers:{'access-control-allow-origin':'*'}}), {times:1});
   await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');
   await expect(page.getByRole('tab',{name:/Public repositories/})).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Beta diversity'});
   await load.click();
-  await expect(page.getByRole('alert')).toContainText('503');
+  await expect(page.getByRole('alert')).toContainText('GitHub does not have this file');
   await load.click();
   await expect(openData(page)).toContainText('published study');
   await expect(page.getByRole('img',{name:'PCoA ordination'})).toBeVisible();
+});
+
+test('a published study names its source before it is read, and a file that changed is refused', async ({page}) => {
+  await page.setViewportSize({width:320,height:800});
+  const asked:string[] = [];
+  page.on('request', r => { if (r.url().includes('githubusercontent')) asked.push(r.url()); });
+  await page.goto('/#data/real');
+  const card = page.locator('.result').filter({hasText:'Smokers'});
+  await expect(card.getByRole('link',{name:/MicrobiomeStat/})).toHaveAttribute('href',/^https:\/\/github\.com\/cran\/MicrobiomeStat\/tree\/[0-9a-f]{40}$/);
+  await expect(page.getByRole('tabpanel')).toContainText('GitHub');
+  expect(asked).toEqual([]);
+  await expectNoSidewaysScroll(page,'Published studies');
+  await page.route('**/smokers.rda', route => route.fulfill({body:'not the file',headers:{'access-control-allow-origin':'*'}}), {times:1});
+  const load = card.getByRole('button',{name:/^Load this study/});
+  await load.click();
+  await expect(page.getByRole('alert')).toContainText(/changed|not the file/);
+  await load.click();
+  await expect(openData(page)).toContainText('published study');
+  expect(asked).toHaveLength(2);
 });
 
 test('view tabs, sections, method search and focus recovery', async ({page}) => {
@@ -214,6 +235,7 @@ test('no stale UniFrac results when switching studies without leaving diversity'
   await distance.selectOption({value:'Weighted UniFrac'});
   await expect(page.getByText(/^Weighted UniFrac distance\./)).toBeVisible();
   await restore(page,fixture('beta'));
+  await question(page).getByRole('button',{name:'Continue without saving'}).click(); // the chosen distance is a change
   // a session opens the page afresh, so the choice made for the other study is gone with its result
   await expect(page.getByText(/Weighted UniFrac/)).toHaveCount(0);
   await expect(distance).toHaveValue('Bray–Curtis');
@@ -245,7 +267,7 @@ test('large cohort waits for explicit computation and paginates editable metadat
 
 test('settings links reopen the selected tutorial instead of the default example', async ({page}) => {
   await page.goto('/#data/tutorial');
-  await page.locator('.result').filter({hasText:'Mother–infant strain sharing'}).getByRole('button').click();
+  await page.locator('.result').filter({hasText:'Mother–infant strain sharing'}).getByRole('button',{name:/^Load and open /}).click();
   await expect(page).toHaveURL(/#strains$/);
   const title = await openData(page).locator('b').innerText();
   await page.getByRole('button',{name:'Share this analysis'}).click();
@@ -261,7 +283,7 @@ test('save and reopen a named branch, rejecting an invalid import',async({page})
  await page.getByLabel('Name for these settings').fill('Study baseline');
  await page.getByRole('button',{name:'Save settings'}).click();
  const saved=page.waitForEvent('download');
- await page.getByRole('button',{name:'Save session'}).click();
+ await sessionEntry(page,/^Save session/);
  const session=JSON.parse(readFileSync(await (await saved).path(),'utf8'));
  expect(session.snapshots[0].settings.alpha).toBe(0.05);
  await page.reload();
@@ -479,7 +501,9 @@ test('damaged lists and colours from a snapshot or an old visit do not stop the 
   const dataset = { name: 'Crafted', source: 'table', samples, features, counts: features.map((_, i) => samples.map((_, j) => 50 + 10 * i + j)), taxonomy: {}, metadata: {}, metaFields: [], notes: [], isRelative: false, ref: { kind: 'mgnify', mgys: {} } };
   const state = { v: 1, dataset: { kind: 'upload', name: 'Crafted', samples: 4, features: 3 }, settings: {}, tab: 'lists', palette: 'constructor', created: '2026-01-01T00:00:00Z',
     selected: [5, { a: 1 }, 'a'], lists: [null, { id: 'bad' }, { id: 'odd', name: { a: 1 }, taxa: 'x' }, { id: 'good', name: 'Kept list', taxa: ['a', 7], source: 's' }] };
-  const { id } = await (await page.request.post('/api/v1/share', { data: { dataset, state } })).json();
+  // the server takes no snapshot of retrieved data any more, but old ones can be there
+  const id = 'A'.repeat(22);
+  await page.route('**/api/v1/share/' + id, route => route.fulfill({ json: { id, createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', dataset, state } }));
   await page.goto('/#share=' + id);
   await page.reload();
   await expect(page.getByText(/Opened from a shared snapshot \(created/)).toBeVisible();

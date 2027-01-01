@@ -1,0 +1,19 @@
+/* The API page; its older rules are in styles.css */
+.api-ep-head { min-height: var(--ctl); }
+.api-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); align-items: start; }
+.api-cols { margin-top: 12px; }
+.api-first { margin-top: 0; }
+textarea.api-body { margin-top: 8px; }
+.api-agree { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; }
+.api-agree input { flex: none; margin-top: 4px; }
+.api-toggle, .api-agree { min-height: var(--ctl-small); }
+.api-wait { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.api-wrap { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+.api-more { margin: 0 0 8px; }
+.api-more > div { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 2px 14px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.api-more dt { font-weight: 700; overflow-wrap: anywhere; }
+.api-more dd { margin: 0; overflow-wrap: anywhere; }
+.api-ep-body .about { max-width: none; }
+.api-fields td { vertical-align: top; }
+.api-fields td:last-child { min-width: 260px; white-space: normal; }
+@media (max-width: 640px) { .api-more > div { grid-template-columns: minmax(0, 1fr); } }

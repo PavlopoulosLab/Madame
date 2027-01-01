@@ -1,22 +1,17 @@
 // Taxon-set enrichment (TaxSEA-style KS on a ranking, Fisher over-representation), BugSigDB signature
-// matching and a cross-study replication view. Libraries are loaded lazily from /enrichment/*.json.
+// matching and a cross-study replication view. The libraries are read on demand (lib/io/referenceLibraries.ts).
 import { bh, lgamma, median } from '../stats/stats';
 
 // ---------------- libraries ----------------
 export interface BugSigLib {
-  source: string; release: string; license: string; url: string; citation: string;
+  /** date and time of the export */
+  release: string;
   conditions: string[]; sites: string[]; hosts: string[];
   names: { genus: string[]; family: string[]; species: string[]; phylum: string[] };
   /** [id, condition, site, host, direction, pmid, group0, group1, year, genus[], family[], species[], phylum[]] */
   signatures: [string, number, number, number, 1 | -1, string, string, string, number, number[], number[], number[], number[]][];
 }
-export interface TraitLib { source: string; license: string; citation: string; rule: string; sets: { trait: string; value: string; genera: string[] }[] }
-
-let bugsig: Promise<BugSigLib> | null = null;
-let traits: Promise<TraitLib> | null = null;
-const base = () => (typeof document !== 'undefined' ? new URL('./enrichment/', document.baseURI).href : './enrichment/');
-export const loadBugSigDB = () => (bugsig ??= fetch(base() + 'bugsigdb.json').then((r) => { if (!r.ok) throw new Error(`BugSigDB library: ${r.status}`); return r.json(); }));
-export const loadTraits = () => (traits ??= fetch(base() + 'traits.json').then((r) => { if (!r.ok) throw new Error(`Trait library: ${r.status}`); return r.json(); }));
+export interface TraitLib { sets: { trait: string; value: string; genera: string[] }[] }
 
 // ---------------- name harmonisation ----------------
 // Phylum renames (2021 ICNP / NCBI) and reclassified genera, so SILVA 138 / Greengenes names meet BugSigDB's current names.
@@ -128,12 +123,18 @@ export interface SetResult {
   ora?: { up: { k: number; p: number; q: number }; down: { k: number; p: number; q: number } };
 }
 
-/** Indices of user taxa that belong to the set. */
-export function matchSet(set: TaxonSet, userKeys: string[][]): number[] {
-  const out: number[] = [];
-  userKeys.forEach((ks, i) => { if (ks.some((k) => set.keys.has(k))) out.push(i); });
+/** The taxa of the table that each name stands for. A taxon named so itself comes before one that has the name only as a synonym:
+ * where the table has Limosilactobacillus, that name does not stand for Lactobacillus, too. Does not depend on the order of the rows. */
+function taxaByName(userKeys: string[][]): Map<string, number[]> {
+  const out = new Map<string, number[]>(), add = (k: string, i: number) => { const own = out.get(k); if (own) own.push(i); else out.set(k, [i]); };
+  userKeys.forEach((ks, i) => { if (ks.length) add(ks[0], i); });
+  const named = new Set(out.keys());
+  userKeys.forEach((ks, i) => ks.slice(1).forEach((k) => { if (!named.has(k)) add(k, i); }));
   return out;
 }
+const membersOf = (set: TaxonSet, byName: Map<string, number[]>) => [...new Set([...set.keys].flatMap((k) => byName.get(k) ?? []))].sort((a, b) => a - b);
+/** Indices of user taxa that belong to the set. */
+export const matchSet = (set: TaxonSet, userKeys: string[][]): number[] => membersOf(set, taxaByName(userKeys));
 
 export interface SigFilter { host: string; site: string; minSignatures: number; minYear?: number }
 const rankField = (rank: string) => (rank === 'Phylum' ? 12 : rank === 'Family' ? 10 : rank === 'Species' ? 11 : 9) as 9 | 10 | 11 | 12;
@@ -173,11 +174,11 @@ export function traitSets(lib: TraitLib): TaxonSet[] {
  */
 export function enrich(sets: TaxonSet[], userKeys: string[][], effects: number[], calls: ('up' | 'down' | 'ns')[] | null, minSize = 5, maxSize = 1000): SetResult[] {
   const family = (s: TaxonSet) => s.group.split(':')[0];
-  const res: SetResult[] = [];
+  const res: SetResult[] = [], byName = taxaByName(userKeys);
   // As TaxSEA (taxsea_prepare): per library, the background is the set of ranked taxa annotated in at least one
   // set that passes the size filter; sets are then tested against that background.
   for (const fam of new Set(sets.map(family))) {
-    const cand = sets.filter((s) => family(s) === fam).map((set) => ({ set, members: matchSet(set, userKeys) })).filter((c) => c.members.length >= minSize && c.members.length <= maxSize);
+    const cand = sets.filter((s) => family(s) === fam).map((set) => ({ set, members: membersOf(set, byName).filter((i) => Number.isFinite(effects[i])) })).filter((c) => c.members.length >= minSize && c.members.length <= maxSize);
     const bg = [...new Set(cand.flatMap((c) => c.members))].sort((x, y) => x - y);
     if (bg.length < 3) continue;
     const bgEff = bg.map((i) => effects[i]);
@@ -210,9 +211,9 @@ export function enrich(sets: TaxonSet[], userKeys: string[][], effects: number[]
 
 /** GSEA-style running score path for the barcode plot (KS walk over the ranking, descending effect). */
 export function runningScore(effects: number[], members: number[]) {
-  const order = effects.map((e, i) => [e, i] as [number, number]).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
+  const order = effects.map((e, i) => [e, i] as [number, number]).filter(([e]) => Number.isFinite(e)).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
   const inSet = new Set(members);
-  const m = members.length, n = effects.length - m;
+  const m = order.filter((i) => inSet.has(i)).length, n = order.length - m;
   let s = 0, best = 0, bestAt = 0;
   const path = order.map((i, k) => { s += inSet.has(i) ? 1 / m : -1 / n; if (Math.abs(s) > Math.abs(best)) { best = s; bestAt = k; } return s; });
   return { order, path, hits: order.map((i, k) => (inSet.has(i) ? k : -1)).filter((k) => k >= 0), best, bestAt };
@@ -224,14 +225,13 @@ export interface SigMatch { sig: BugSigLib['signatures'][number]; concordant: st
 /** Direction-aware overlap of the user's up/down calls with each published signature (Fisher on concordant overlap). */
 export function signatureMatches(lib: BugSigLib, rank: string, f: SigFilter, taxa: string[], userKeys: string[][], calls: ('up' | 'down' | 'ns')[]): SigMatch[] {
   const field = rankField(rank), names = rankNames(lib, rank);
-  const keyToUser = new Map<string, number>();
-  userKeys.forEach((ks, i) => ks.forEach((k) => keyToUser.set(k, i)));
+  const byName = taxaByName(userKeys);
   const N = taxa.length;
   const nCalled = calls.filter((c) => c !== 'ns').length;
   const out: SigMatch[] = [];
   for (const s of filteredSignatures(lib, f)) {
     const hit = new Set<number>();
-    for (const t of s[field] as number[]) { const u = keyToUser.get(normName(names[t])); if (u !== undefined) hit.add(u); }
+    for (const t of s[field] as number[]) byName.get(normName(names[t]))?.forEach((u) => hit.add(u));
     if (hit.size < 2) continue;
     const dir = s[4] > 0 ? 'up' : 'down';
     const conc: string[] = [], disc: string[] = [];
@@ -250,15 +250,13 @@ export interface Replication { taxon: string; index: number; up: number; down: n
 /** How often each of the user's taxa is reported increased / decreased in a condition across BugSigDB signatures. */
 export function replication(lib: BugSigLib, rank: string, f: SigFilter, conditionIdx: number[], taxa: string[], userKeys: string[][], calls: ('up' | 'down' | 'ns')[]): Replication[] {
   const field = rankField(rank), names = rankNames(lib, rank);
-  const keyToUser = new Map<string, number>();
-  userKeys.forEach((ks, i) => ks.forEach((k) => keyToUser.set(k, i)));
+  const byName = taxaByName(userKeys);
   const cs = new Set(conditionIdx);
   const up = new Array(taxa.length).fill(0), down = new Array(taxa.length).fill(0);
   const studies = taxa.map(() => new Set<string>());
   for (const s of filteredSignatures(lib, f)) {
     if (!cs.has(s[1])) continue;
-    const seen = new Set<number>();
-    for (const t of s[field] as number[]) { const u = keyToUser.get(normName(names[t])); if (u !== undefined && !seen.has(u)) { seen.add(u); (s[4] > 0 ? up : down)[u]++; studies[u].add(s[0].split('/')[0]); } }
+    for (const u of new Set((s[field] as number[]).flatMap((t) => byName.get(normName(names[t])) ?? []))) { (s[4] > 0 ? up : down)[u]++; studies[u].add(s[0].split('/')[0]); }
   }
   return taxa.map((t, i) => {
     const tot = up[i] + down[i];

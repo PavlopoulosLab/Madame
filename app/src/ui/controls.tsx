@@ -16,7 +16,7 @@ export function Seg<T extends string>(props: { value: T; options: readonly T[] |
 export function Field(props: { label: string; children: ReactNode; hint?: string; size?: 'wide' | 'narrow' }) {
   const id = useId();
   const el = props.children;
-  const control = isValidElement<{id?: string}>(el) && typeof el.type === 'string' && ['input','select','textarea'].includes(el.type);
+  const control = isValidElement<{id?: string}>(el) && (el.type === NumberField || (typeof el.type === 'string' && ['input','select','textarea'].includes(el.type)));
   return (
     <div className={'field' + (props.size ? ' ' + props.size : '')} {...(control ? {} : { role: 'group', 'aria-labelledby': id })}>
       <label id={control ? undefined : id} htmlFor={control ? el.props.id ?? id : undefined} title={props.hint}>{props.label}</label>

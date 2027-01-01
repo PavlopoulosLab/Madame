@@ -4,9 +4,12 @@
 import type { Dataset, Processed } from '../core/types';
 import { fieldType } from '../stats/lm';
 import { isMissing } from '../core/missing';
+import { inNumberOrder } from '../core/order';
 import { mean } from '../stats/stats';
 
 export interface LongSpec { subject: string; time: string; group: string; baseline: string }
+/** group of a subject whose samples lie in more than one, as in a crossover study: as in groupByTime it belongs to none of them */
+export const SEVERAL_GROUPS = 'several groups';
 export interface Subject { id: string; group: string; samples: number[]; times: number[] }
 export interface LongStructure { subjects: Subject[]; times: number[]; timeLabels: string[]; numericTime: boolean; groups: string[] }
 
@@ -20,7 +23,9 @@ export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
     /^(?:(?:study|sample)[_ .-]?)?(?:subj(?:ect)?|patient|participant|host|individual|donor|mouse|animal|person|pair)(?:[_ .-]?(?:id|code|number|no))?$|^id$/i.test(c.f) &&
     c.u < c.v.filter(Boolean).length
   ).sort((a, b) => b.u - a.u)[0];
-  const time = cand.filter((c) => c !== subject && /day|time|week|month|visit|age_days|timepoint|hour|year/i.test(c.f) && c.u >= 2).sort((a, b) => (a.type === 'numeric' ? -1 : 1) - (b.type === 'numeric' ? -1 : 1))[0];
+  // a time changes within a subject: a diagnosis at the time of sampling, or a year of birth, does not
+  const changes = (v: string[]) => { const first = new Map<string, string>(); return !subject || v.some((x, i) => { const id = subject.v[i]; if (!id || !x) return false; if (!first.has(id)) first.set(id, x); return first.get(id) !== x; }); };
+  const time = cand.filter((c) => c !== subject && /day|time|week|month|visit|age_days|timepoint|hour|year/i.test(c.f) && c.u >= 2 && changes(c.v)).sort((a, b) => (a.type === 'numeric' ? -1 : 1) - (b.type === 'numeric' ? -1 : 1))[0];
   const group = cand.find(c => {
     if (!subject || c === subject || c === time || c.type !== 'categorical' || c.u < 2 || c.u > 6) return false;
     const assignments = new Map<string, string>();
@@ -35,7 +40,11 @@ export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
   return { subject: subject?.f, time: time?.f, group: group?.f ?? '' };
 }
 
-/** Order each subject's samples by time. Non-numeric times are ordered by their natural order of appearance / sort. */
+/** Times in words: what lies before the start comes first and what follows it last, whatever the alphabet says; the rest stands between them, in the order of its numbers. */
+const stage = (t: string) => { const m = t.match(/(?:^|[\W_\d])(?:(pre(?!s)|before|baseline|start|initial)|post|after|follow|end|final|last)/i); return !m ? 1 : m[1] ? 0 : 2; };
+export const inTimeOrder = (times: string[]) => inNumberOrder(times).sort((a, b) => stage(a) - stage(b));
+
+/** Order each subject's samples by time. Times that are not numbers are in the order of inTimeOrder, which the page tells. */
 export function structure(ds: Dataset, samples: string[], spec: LongSpec): LongStructure {
   const raw = samples.map((s) => ds.metadata[s]?.[spec.time] ?? '');
   const present = raw.filter((x) => !isMissing(x));
@@ -43,15 +52,16 @@ export function structure(ds: Dataset, samples: string[], spec: LongSpec): LongS
   const hasTime = (x: string) => !isMissing(x) && !(numericTime && isNaN(Number(x)));
   // one label per time: "1" and "1.0" are the same day
   const times = [...new Map(present.filter(hasTime).map((x) => [numericTime ? Number(x) : x, x])).values()];
-  const labels = numericTime ? times.sort((a, b) => Number(a) - Number(b)) : times.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const labels = numericTime ? times.sort((a, b) => Number(a) - Number(b)) : inTimeOrder(times);
   const tval = (x: string) => (numericTime ? Number(x) : labels.indexOf(x));
   const bySubject = new Map<string, Subject>();
   samples.forEach((s, j) => {
     const sid = ds.metadata[s]?.[spec.subject];
     if (isMissing(sid) || !hasTime(raw[j])) return;
     const group = ds.metadata[s]?.[spec.group];
-    if (!bySubject.has(sid)) bySubject.set(sid, { id: sid, group: !spec.group ? 'all' : isMissing(group) ? 'NA' : group, samples: [], times: [] });
+    if (!bySubject.has(sid)) bySubject.set(sid, { id: sid, group: spec.group ? 'NA' : 'all', samples: [], times: [] });
     const sub = bySubject.get(sid)!;
+    if (spec.group && !isMissing(group)) sub.group = sub.group === 'NA' || sub.group === group ? group : SEVERAL_GROUPS;
     sub.samples.push(j); sub.times.push(tval(raw[j]));
   });
   const subjects = [...bySubject.values()].map((s) => {

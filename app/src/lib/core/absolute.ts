@@ -5,7 +5,8 @@ import { rarefy } from './rarefy';
 //   · spike-in: a known amount of a foreign organism (e.g. Salinibacter ruber, Imtechella halotolerans, Allobacillus
 //     halotolerans) added to each sample before extraction:  load = (reads − spike reads) / spike reads × spike amount
 //     / sample mass; the spike is then removed from the table
-// absolute_ij = relative_ij × load_j. Optionally the counts are first rarefied to an even sampling depth (reads per
+// absolute_ij = relative_ij × load_j, where relative_ij is the share of all reads of the sample: a filter that hides taxa does not
+// give their part of the load to the others. Optionally the counts are first rarefied to an even sampling depth (reads per
 // unit of load), the quantitative microbiome profiling (QMP) of Vandeputte et al. 2017.
 import type { Dataset } from './types';
 import { mulberry32 } from '../stats/stats';
@@ -61,12 +62,17 @@ export function applyAbsolute(ds: Dataset, a: AbsoluteSettings | undefined): Dat
   if (a.method !== 'spike' || !a.spike?.length) return { ...ds, sampleLoad };
   const drop = new Set(a.spike);
   const keep = ds.features.map((f, i) => [f, i] as const).filter(([f]) => !drop.has(f));
-  return { ...ds, sampleLoad, features: keep.map(([f]) => f), counts: keep.map(([, i]) => ds.counts[i]) };
+  // reads per spike-in read hold for the rows that are here, whatever a reduced table has lost
+  return { ...ds, sampleLoad, loadShare: undefined, features: keep.map(([f]) => f), counts: keep.map(([, i]) => ds.counts[i]) };
 }
 
-/** Absolute abundances (taxa × samples) from relative abundances and loads; QMP rarefies counts first. */
-export function absoluteMatrix(rel: number[][], counts: number[][], load: number[], qmp: boolean, isRelative: boolean, seed = 42): number[][] {
-  if (!qmp || isRelative) return rel.map((r) => r.map((v, j) => (validLoad(load[j]) ? v * load[j] : NaN)));
+/** Absolute abundances (taxa × samples) from relative abundances and loads; QMP rarefies counts first. `kept`: the share of each
+ *  sample that these taxa hold, when others were filtered out (Processed.kept). */
+export function absoluteMatrix(rel: number[][], counts: number[][], load: number[], qmp: boolean, isRelative: boolean, seed = 42, kept: number[] = load.map(() => 1)): number[][] {
+  if (!qmp || isRelative) return rel.map((r) => r.map((v, j) => (validLoad(load[j]) ? v * kept[j] * load[j] : NaN)));
+  // the reads of the hidden taxa are drawn too, as one more row
+  const hidden = load.map((_, j) => { const n = counts.reduce((s, r) => s + r[j], 0); return Math.round(n / kept[j] - n); });
+  if (hidden.some((n) => n > 0)) return absoluteMatrix([...rel, hidden], [...counts, hidden], load, qmp, isRelative, seed).slice(0, -1);
   const depth = load.map((_, j) => counts.reduce((s, r) => s + r[j], 0));
   const ok = load.map((l, j) => Number.isFinite(l) && l > 0 && depth[j] > 0);
   const target = Math.min(...load.map((l, j) => (ok[j] ? depth[j] / l : Infinity))); // reads per unit of load

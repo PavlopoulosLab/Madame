@@ -1,7 +1,22 @@
 # nginx in front of MADAME (if you do not use the Caddy setup). Certificates: certbot --nginx -d madame.example.org
+# Put the file in /etc/nginx/conf.d/ or sites-enabled/, and test it with: nginx -t
+
+# The log says how much the server is used and what fails, not who looked for what: no client address, no referrer, and no
+# query, which holds search words and group names. The id of a snapshot or of an R job opens it, so it is left out as well.
+map $uri $madame_path {
+    default                 $uri;
+    ~^/s/.                  /s/-;
+    ~^/api/(v1/)?share/.    /api/v1/share/-;
+    ~^/api/(v1/)?r/jobs/.   /api/v1/r/jobs/-;
+    ~^/relay/               /relay/-;
+}
+log_format madame '$time_iso8601 $request_method $madame_path $status $body_bytes_sent $request_time';
+
 server {
     listen 80;
     server_name madame.example.org;
+    access_log off;
+    error_log /var/log/nginx/madame.error.log crit;
     return 301 https://$host$request_uri;
 }
 server {
@@ -12,11 +27,22 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     client_max_body_size 30m;           # a little above the server's own limits; raise it together with MADAME_SHARE_MAX_MB
     gzip on; gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
-    location / {
+
+    access_log /var/log/nginx/madame.log madame;
+    # lines of a lower level hold the whole address and that of the client; use "error" only while you look for a fault
+    error_log /var/log/nginx/madame.error.log crit;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host; # with the port: /send/itol compares it with the address of the page
+    proxy_set_header X-Forwarded-For $remote_addr;   # with MADAME_TRUST_PROXY=1; behind another proxy see README.md
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_read_timeout 900s;                         # long R jobs poll, but keep a margin
+
+    location / { proxy_pass http://127.0.0.1:8787; }
+    # uploaded tables and data of repositories pass through; with buffering, nginx would write large ones to its disk
+    location ~ ^/(api|relay)/ {
+        proxy_request_buffering off;
+        proxy_buffering off;
         proxy_pass http://127.0.0.1:8787;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;   # with MADAME_TRUST_PROXY=1; behind another proxy see README.md
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 900s;                          # long R jobs poll, but keep a margin
     }
 }

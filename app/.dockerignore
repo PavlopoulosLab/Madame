@@ -3,4 +3,6 @@ dist
 server-dist
 server-data
 *.log
+.cache
+**/.DS_Store
 tsconfig.tsbuildinfo

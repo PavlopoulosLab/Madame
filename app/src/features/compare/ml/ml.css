@@ -1,0 +1,55 @@
+/* comparison of models and their taxa */
+.ml-models { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 8px 24px; margin: 14px 0; padding: 0; border: 0; min-width: 0; }
+.ml-models legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 14px; }
+.ml-models > p { grid-column: 1 / -1; margin: 0; }
+.ml-models label { display: flex; gap: 9px; align-items: flex-start; min-height: 24px; font-size: 14.5px; cursor: pointer; overflow-wrap: anywhere; }
+.ml-models label input { flex: none; margin-top: 3px; }
+.ml-models small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+/* a panel stands under the row of its model; the models after it fill that row */
+.ml-models { grid-auto-flow: row dense; }
+.ml-param-btn { display: block; max-width: 100%; min-height: 26px; margin: 2px 0 0 28px; padding: 3px 0; border: 0; background: none; color: var(--teal); font: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.ml-param-btn::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 3px 2px 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.ml-param-btn[aria-expanded='true']::after { margin-bottom: -1px; transform: rotate(225deg); }
+.ml-param-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ml-param-btn .tape { padding: 1px 6px; }
+.ml-one .ml-param-btn { margin-left: 0; }
+.ml-panel { grid-column: 1 / -1; min-width: 0; margin: 2px 0 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.ml-panel h4 { margin: 0 0 10px; font-size: 14.5px; }
+.ml-panel > p { max-width: 90ch; margin: 12px 0; }
+.ml-panel > .btn { margin-top: 4px; }
+.ml-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 16px 24px; margin-bottom: 12px; }
+.ml-param { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; font-size: 14px; }
+.ml-param-name { min-height: 20px; }
+.ml-param .input { width: 100%; max-width: 300px; }
+.ml-param .seg { background: var(--panel); }
+.ml-param small { max-width: 44ch; margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.ml-param :is(.ml-wrong-value) { color: var(--warn-ink); font-weight: 600; }
+.ml-param [aria-invalid='true'] { border-color: var(--warn-mark); }
+.ml-shared section + section { margin-top: 14px; }
+.ml-shared h4 { margin: 0 0 6px; font-size: 14px; }
+.ml-shared .fields { margin: 0; }
+.ml-chosen-values small { color: var(--muted); }
+.ml-chosen-values td:last-child { white-space: normal; min-width: 170px; }
+.ml-value { display: inline-block; margin-right: 12px; white-space: nowrap; }
+.ml-doubt { padding-left: 10px; border-left: 3px solid var(--amber); }
+.ml-start { margin: 14px 0; }
+.ml-reasons { margin: 8px 0 14px; padding-left: 20px; }
+.ml-reasons li { margin: 3px 0; max-width: 90ch; overflow-wrap: anywhere; }
+.ml-answer { max-width: 80ch; margin: 20px 0 0; }
+.ml-chosen { margin-top: 18px; }
+.ml-chosen p { max-width: 90ch; margin: 4px 0 0; }
+:is(.ml-table, .ml-pairs, .ml-ranking) td small { display: block; color: var(--muted); white-space: nowrap; }
+.ml-table :is(th, td).main { background: var(--panel-2); }
+.ml-pairs td:first-child { white-space: normal; min-width: 130px; }
+.ml-cut { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.ml-cut input { width: 76px; }
+.ml-taxon .row h2 { margin: 0 auto 0 0; overflow-wrap: anywhere; }
+.confusion td { position: relative; }
+.confusion td:is(.right, .wrong) { background: color-mix(in srgb, var(--shade) var(--share), transparent); }
+.confusion .right { --shade: var(--teal-soft); }
+.confusion .wrong { --shade: var(--coral-soft); }
+.confusion .dot { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; }
+.ml-wrong { margin: 6px 0 0; padding: 0; list-style: none; }
+.ml-wrong li { margin: 3px 0; overflow-wrap: anywhere; }
+.ml-wrong small { color: var(--muted); }
+@media (max-width: 760px) { .ml-taxon > .row { padding-right: 40px; } } /* room for the arrow that folds a card */

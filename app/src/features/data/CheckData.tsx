@@ -6,13 +6,15 @@ import type { Ctx } from '../../app/context';
 import { viewOf, type TabId } from '../../app/navigation';
 import { moduleHasData } from '../../app/needs';
 import { leftOut, readTotals, openPoints, worst, type DataCheck } from '../../lib/core/checks';
-import { rankLabel } from '../../lib/core/process';
+import { levelChoices, levelWord } from '../../lib/core/process';
 import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { datasetRef } from '../../lib/io/share';
-import { Figure, fmtPct, lin, niceTicks, trunc, PHONE_W, useNarrow } from '../../ui';
+import { Figure, fmtPct, lin, niceTicks, trunc, PHONE_W, samplesOf, useNarrow } from '../../ui';
 import { levelName } from '../explore/names';
 import DepthTable from '../compare/DepthByGroup';
+import Completeness from './Completeness';
+import { OpenData } from './OpenData';
 import SampleTable from './SampleTable';
 import { useWaitingFiles } from './uploads';
 import './data.css';
@@ -44,7 +46,7 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
       {waiting.length > 0 && <div className="note" role="status"><b>{waiting.join(', ')}</b> {waiting.length === 1 ? 'is' : 'are'} chosen but not loaded yet. This page still shows {dsAll.name}. <button className="btn small" onClick={() => ctx.goto('data')}>Back to Load data</button></div>}
       <section className={`card verdict ${level}`}>
         <h2>{level === 'ok' ? 'Input quality: no problems found' : level === 'stop' ? 'Input quality: the data cannot be analysed yet' : `Input quality: ${open} ${open === 1 ? 'point' : 'points'} worth a look`}</h2>
-        <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {proc.samples.length} of {dsAll.samples.length} samples and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : 'taxa'} (${rankLabel(ds, proc).toLowerCase()} level)`} are analysed. {level === 'warn' && 'You can go on. '}These checks look at the files, not at the study design.</p>
+        <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {dsAll.samples.length === 1 ? samplesOf(proc.samples.length) : `${proc.samples.length} of ${dsAll.samples.length} samples`} and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : proc.taxa.length === 1 ? 'taxon' : 'taxa'} (${levelWord(ds, proc)} level)`} are analysed. {level === 'warn' && 'You can go on. '}These checks look at the files, not at the study design.</p>
         <Checks ctx={ctx} checks={checks} />
       </section>
       <section className={`card verdict ${impossible ? 'warn' : design.level === 'none' ? 'unassessed' : design.level}`}>
@@ -53,6 +55,7 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
         {design.checks.length > 0 && <Checks ctx={ctx} checks={design.checks} />}
         {design.depth && <DepthTable depth={design.depth} />}
       </section>
+      {proc.samples.length > 0 && <Completeness ctx={ctx} />}
       {out.length > 0 && (
         <section className="card">
           <h2>Samples left out</h2>
@@ -66,6 +69,7 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
         {reads && <Reads ctx={ctx} />}
         {st.groupField && <Sizes ctx={ctx} />}
       </section>}
+      {dsAll.samples.length > 0 && <Fold title="What is in the files" what="See, edit and download the abundance table, the metadata and the taxonomy, before any filter."><OpenData ctx={ctx} /></Fold>}
       {dsAll.samples.length > 0 && <SampleTable ctx={ctx} />}
       {!ds.isRelative && proc.samples.length > 0 && <Fold title="Rarefaction curves" what="Was the sequencing deep enough to find most taxa?"><Rarefaction ctx={ctx} /></Fold>}
       {proc.taxa.length > 0 && !proc.unranked && <Fold title="Taxonomy browser" what="Which taxa were found, and how abundant they are in each group."><TaxonomyBrowser ctx={ctx} /><Resolved ctx={ctx} /></Fold>}
@@ -111,7 +115,7 @@ function Resolved({ ctx: { ds } }: { ctx: Ctx }) {
   const share = useMemo(() => RANKS.map((_, i) => ds.features.filter((f) => ds.taxonomy[f]?.[i]).length / Math.max(1, ds.features.length)), [ds.features, ds.taxonomy]);
   return (
     <div className="resolved"><h3>Features with a name at each level</h3>
-      <div className="taglist">{RANKS.map((r, i) => <span key={r} className="pill">{ds.rankNames?.[i] ?? r} <b>{fmtPct(share[i])}</b></span>)}</div></div>
+      <div className="taglist">{(ds.rankNames ? levelChoices(ds, 'Species').map((c) => c.rank) : RANKS).map((r) => <span key={r} className="pill">{ds.rankNames?.[RANKS.indexOf(r)] ?? r} <b>{fmtPct(share[RANKS.indexOf(r)])}</b></span>)}</div></div>
   );
 }
 
@@ -121,7 +125,8 @@ function Reads({ ctx }: { ctx: Ctx }) {
   const { ds, proc, st } = ctx;
   const kept = new Set(proc.samples), total = readTotals(ds);
   const rows = ds.samples.map((s, j) => ({ s, reads: total[j], kept: kept.has(s) })).sort((a, b) => a.reads - b.reads);
-  const W = narrow ? PHONE_W : 660, H = 240, L = 56, R = 8, T = 14, B = 28, max = rows[rows.length - 1].reads || 1;
+  const W = narrow ? PHONE_W : 660, H = 240, R = 8, T = 14, B = 28, max = rows[rows.length - 1].reads || 1;
+  const ticks = niceTicks(0, max, 4), L = Math.max(56, 14 + 7 * Math.max(...ticks.map((t) => t.toLocaleString('en').length))); // room for the longest number
   const y = lin(0, max, H - B, T), bw = (W - L - R) / rows.length, w = Math.min(48, Math.max(0.4, bw * 0.86));
   const bars = (keep: boolean) => rows.map((r, i) => (r.kept === keep ? `M${(L + i * bw + (bw - w) / 2).toFixed(2)},${H - B}V${y(r.reads).toFixed(2)}h${w.toFixed(2)}V${H - B}Z` : '')).join('');
   const lost = rows.filter((r) => !r.kept).length;
@@ -130,12 +135,12 @@ function Reads({ ctx }: { ctx: Ctx }) {
       <Figure title="Reads per sample" name="reads_per_sample" subtitle={`Each bar is a sample, lowest first.${lost ? ` ${lost} in amber ${lost === 1 ? 'was' : 'were'} left out.` : ''}${st.minDepth > 0 ? ` The dashed line is the minimum of ${st.minDepth.toLocaleString('en')} reads.` : ''}`}
         tools={<button className="link-btn" onClick={() => ctx.openSettings('features')}>Change the minimum number of reads</button>}
         onCsv={() => download('reads_per_sample.tsv', toTsv(['sample', 'reads', 'analysed'], rows.map((r) => [r.s, r.reads, r.kept ? 'yes' : 'no'])))}>
-        <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} role="img" aria-label={`Reads per sample for ${rows.length} samples, from ${Math.round(rows[0].reads).toLocaleString('en')} to ${Math.round(max).toLocaleString('en')}; ${lost} left out`}>
-          {niceTicks(0, max, 4).map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="12">{t.toLocaleString('en')}</text></g>)}
+        <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'fit-plot' : undefined} role="img" aria-label={`Reads per sample for ${samplesOf(rows.length)}, from ${Math.round(rows[0].reads).toLocaleString('en')} to ${Math.round(max).toLocaleString('en')}; ${lost} left out`}>
+          {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="12">{t.toLocaleString('en')}</text></g>)}
           <path d={bars(true)} fill="var(--teal)" /><path d={bars(false)} fill="var(--amber)" />
           {st.minDepth > 0 && <line x1={L} x2={W - R} y1={y(Math.min(max, st.minDepth))} y2={y(Math.min(max, st.minDepth))} stroke="var(--ink)" strokeDasharray="5 4" />}
           <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="var(--line-strong)" />
-          <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12">{rows.length} samples</text>
+          <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12">{samplesOf(rows.length)}</text>
         </svg>
       </Figure>
     </div>

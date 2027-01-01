@@ -6,7 +6,8 @@ SEEDS=${1:-400}
 for f in export madame exact causes large one_kingdom; do
   ../app/node_modules/.bin/esbuild "lefse/$f.ts" --bundle --platform=node --format=esm --log-level=warning --outfile="build/lefse_$f.mjs"
 done
-node build/lefse_export.mjs ../app/public/examples build/lefse
+node ../app/scripts/fetch_examples.mjs
+node build/lefse_export.mjs ../app/.cache/examples build/lefse
 Rscript lefse/reference.R build/lefse "$SEEDS"
 node build/lefse_madame.mjs build/lefse "$SEEDS" after
 Rscript lefse/compare.R build/lefse after lefse/after.tsv

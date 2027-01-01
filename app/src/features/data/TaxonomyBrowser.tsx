@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { mean } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { rankLabel } from '../../lib/core/process';
+import { levelWord } from '../../lib/core/process';
 import { RANKS, type Processed } from '../../lib/core/types';
 import { levelName } from '../explore/names';
 import { Field, RowButton, fmtPct, trunc } from '../../ui';
@@ -37,7 +37,7 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
   const { proc, levels, groups, selected } = ctx;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [q, setQ] = useState('');
-  const rank = rankLabel(ctx.ds, proc).toLowerCase();
+  const rank = levelWord(ctx.ds, proc);
   const rankName = (d: number) => ctx.ds.rankNames?.[d] ?? RANKS[d];
 
   const root = useMemo(() => taxonomyTree(proc, levels, groups), [proc, levels, groups]);
@@ -45,19 +45,22 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
   const query = q.trim().toLowerCase();
   const labelOf = (n: Node) => n.taxon ?? n.name; // two genera called alike have a longer label
   const matches = (n: Node): boolean => !query || n.name.toLowerCase().includes(query) || n.children.some(matches);
-  const isOpen = (n: Node) => (query ? matches(n) : open.has(n.id));
-  const toggle = (id: string) => { const s = new Set(open); s.has(id) ? s.delete(id) : s.add(id); setOpen(s); };
+  const hit = (n: Node) => !!query && n.name.toLowerCase().includes(query);
+  // a search opens the branches above what it finds; `turned`: the branches that the user opened or closed since
+  const [turned, setTurned] = useState<Set<string>>(new Set());
+  const isOpen = (n: Node) => (query ? n.children.some(matches) !== turned.has(n.id) : open.has(n.id));
+  const toggle = (id: string) => { const was = query ? turned : open, s = new Set(was); s.has(id) ? s.delete(id) : s.add(id); (query ? setTurned : setOpen)(s); };
   const expandTo = (d: number) => {
     const s = new Set<string>();
     const walk = (n: Node) => { if (n.depth < d) { s.add(n.id); n.children.forEach(walk); } };
     root.children.forEach(walk);
-    setOpen(s);
+    setOpen(s); setQ(''); // the whole tree, not only what was searched for
   };
   const maxV = Math.max(...root.children.map((c) => c.value), 1e-9);
 
   const rows: Node[] = [];
-  const walk = (n: Node) => { if (!matches(n)) return; rows.push(n); if (n.children.length && isOpen(n)) n.children.forEach(walk); };
-  root.children.forEach(walk);
+  const walk = (n: Node, found: boolean) => { if (!found && !matches(n)) return; rows.push(n); if (n.children.length && isOpen(n)) n.children.forEach((c) => walk(c, found || hit(n))); };
+  root.children.forEach((c) => walk(c, false));
 
   const exportAll = () => {
     const out: (string | number)[][] = [];
@@ -70,8 +73,8 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
     <>
       <p className="lede">Open a branch to see what is in it. Click a {rank} to select it on every page.</p>
       <div className="fields">
-        <Field label="Search taxa"><input type="text" placeholder="Name or part of it" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-        <Field label="Open the tree down to"><select onChange={(e) => expandTo(+e.target.value)} defaultValue="-1">
+        <Field label="Search taxa"><input type="text" placeholder="Name or part of it" value={q} onChange={(e) => { setQ(e.target.value); setTurned(new Set()); }} /></Field>
+        <Field label="Open the tree down to"><select value="-1" onChange={(e) => expandTo(+e.target.value)}>{/* a command: the same level can be chosen again */}
           <option value="-1" disabled>Choose a level</option>
           {RANKS.slice(0, RANKS.indexOf(proc.rank)).map((r, k) => <option key={r} value={k + 1}>{rankName(k + 1)}</option>)}
           <option value={0}>Close all branches</option>
@@ -90,7 +93,7 @@ export default function TaxonomyBrowser({ ctx }: { ctx: Ctx }) {
                   <td style={{ paddingLeft: 8 + n.depth * 16 }}>
                     <span className="twisty" aria-hidden>{leaf ? '' : isOpen(n) ? '▼' : '▶\uFE0E'}</span>
                     <RowButton pressed={leaf ? sel : undefined} expanded={leaf ? undefined : isOpen(n)} onClick={() => (leaf ? ctx.toggle(labelOf(n)) : toggle(n.id))}>
-                      {query && n.name.toLowerCase().includes(query) ? <mark>{n.name}</mark> : leaf ? n.name : <b>{n.name}</b>}
+                      {hit(n) ? <mark>{n.name}</mark> : leaf ? n.name : <b>{n.name}</b>}
                     </RowButton>
                   </td>
                   <td className="muted">{rankName(n.depth)}</td>

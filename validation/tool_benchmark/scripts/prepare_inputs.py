@@ -1,13 +1,14 @@
 """Write the two public tables of the benchmark in one plain form and in the forms that single tools need.
 
-Usage: python3 scripts/prepare_inputs.py   (run from any folder; reads app/public/examples, writes inputs/)
+Usage: python3 scripts/prepare_inputs.py   (run from any folder; reads the published studies through ../examples.py, writes inputs/)
 No filter, no rarefaction, no change of a count. Samples are only selected by group (twins: Lean and Obese).
 """
-import json, hashlib
+import json, hashlib, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-EXAMPLES = HERE.parents[1] / 'app' / 'public' / 'examples'
+sys.path.insert(0, str(HERE.parent))
+from examples import example_path  # noqa: E402
 OUT = HERE / 'inputs'
 SETS = {'smokers': ('smoker', ['nonsmoker', 'smoker']), 'twins': ('phenotype', ['Lean', 'Obese'])}
 RANKS = 'kpcofgs'
@@ -22,7 +23,7 @@ def write(name, rows):
 OUT.mkdir(exist_ok=True)
 summary = [['dataset', 'samples', 'group_1', 'group_2', 'features', 'zero_cells_percent', 'reads_min', 'reads_max', 'sha256_counts_table']]
 for name, (field, levels) in SETS.items():
-    d = json.loads((EXAMPLES / f'{name}.json').read_text())
+    d = json.loads(example_path(name).read_text())
     keep = [j for j, s in enumerate(d['samples']) if d['metadata'][s].get(field) in levels]
     samples = [d['samples'][j] for j in keep]
     group = [d['metadata'][s][field] for s in samples]

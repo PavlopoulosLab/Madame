@@ -1,9 +1,10 @@
 // Resistome: antimicrobial resistance genes per sample (or carried by MAGs), by drug class and mechanism; group
 // comparisons; mobility (genes on plasmids); hosts; and hand-off to every other view as a dataset or second table.
+import { openTutorial } from '../data/tutorials';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
-import { exampleDataset } from '../../data/example';
-import { addResistomeFile, emptyResistome, isMobile, resistomeDataset, resistomeExample, resistomeLayer, resistomeMatrix } from '../../lib/core/resistome';
+import { useKept } from '../../app/kept';
+import { addResistomeFile, emptyResistome, isMobile, resistomeDataset, resistomeLayer, resistomeMatrix } from '../../lib/core/resistome';
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, median } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
@@ -12,6 +13,7 @@ import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
 import NoGroups from '../compare/NoGroups';
 import { levelName } from '../explore/names';
 import { isMissing } from '../../lib/core/missing';
+import { percentText } from '../../lib/core/subset';
 
 export default function Resistome({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
@@ -57,9 +59,9 @@ export default function Resistome({ ctx }: { ctx: Ctx }) {
       <div className="card">
         <h2>{ready ? 'Add more resistance files' : 'Add your resistance files'}</h2>
         {!ready && <p className="lede">See which drugs your microbes may resist, how the groups differ, and which genes sit on plasmids and could spread. You need one result file per sample or per genome, from RGI (CARD) or AMRFinderPlus.</p>}
-        <AddFiles kind="resistome" title="Choose or drop resistance files" onFiles={upload}
+        <AddFiles place="resistome" kind="resistome" title="Choose or drop resistance files" onFiles={upload}
           formats={<>RGI main output or <code>gene_mapping_data.txt</code>, AMRFinderPlus output, a genes × samples table, geNomad <code>plasmid_summary.tsv</code>. Several at once.</>}>
-          <button className="btn" onClick={() => { ctx.loadDataset(resistomeExample(exampleDataset())); ctx.goto('resistome'); }}>Load the simulated example</button>
+          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('resistome', 'resistome'))}>Load the simulated example</button>
         </AddFiles>
         <About title="Formats and methods">
           <p>The page shows which resistance genes are present, against which drug classes and by which mechanism, how they differ between groups, which are on plasmids (mobile, transferable) and which genomes carry them.</p>
@@ -115,7 +117,7 @@ function Summary({ ctx }: { ctx: Ctx }) {
         <div className="stat"><b>{withContig.length ? fmtPct(mobile / withContig.length) : '–'}</b><span>of hits on plasmids</span></div>
       </div>
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn" onClick={() => { ctx.loadDataset(resistomeDataset(ctx.dsAll.resistome!, ctx.dsAll)); ctx.goto('composition'); }} title="Genes become the features (drug class → mechanism → gene family → gene): composition, diversity, differential abundance, networks and prediction all work on the resistome">Analyse the resistome in every view</button>
+        <button className="btn" onClick={() => void ctx.requestWorkspace({ name: 'The resistance genes', derived: true, tab: 'composition', get: () => ({ dataset: resistomeDataset(ctx.dsAll.resistome!, ctx.dsAll) }) })} title="Genes become the features (drug class → mechanism → gene family → gene): composition, diversity, differential abundance, networks and prediction all work on the resistome">Analyse the resistome in every view</button>
         <button className="btn" onClick={() => { ctx.patchDataset({ ...ctx.dsAll, omics: [...(ctx.dsAll.omics ?? []).filter((l) => !l.name.startsWith('Resistome')), resistomeLayer(ctx.dsAll.resistome!, ctx.dsAll)] }); ctx.goto('integration'); }} title="Correlate resistance genes with taxa (which taxa carry or co-vary with which genes)">Link to taxa (Multi-omics)</button>
       </div>
     </>
@@ -125,7 +127,7 @@ function Summary({ ctx }: { ctx: Ctx }) {
 function ByClass({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const m = useMatrix(ctx);
-  const [share, setShare] = useState(false);
+  const [share, setShare] = useKept('resistome share', false);
   const order = ctx.ds.samples.map((s, j) => ({ s, j, g: groupKey(ctx, s) })).sort((a, b) => ctx.levels.indexOf(a.g) - ctx.levels.indexOf(b.g) || m.load[b.j] - m.load[a.j]);
   const top = m.classes.slice(0, 10);
   const W = 1000, H = 330, mm = { l: 48, r: 10, t: 10, b: 36 };
@@ -139,7 +141,7 @@ function ByClass({ ctx }: { ctx: Ctx }) {
         tools={<Seg value={share ? 'share' : 'load'} options={[{ value: 'load', label: 'Load' }, { value: 'share', label: 'Share' }]} onChange={(v) => setShare(v === 'share')} />}
         onCsv={() => download('resistome_by_class.tsv', toTsv(['sample', ...m.classes], ctx.ds.samples.map((s, j) => [s, ...m.byClass.map((r) => r[j])])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Resistance genes by drug class" style={{ minWidth: narrow ? W : 900 }}>
-          {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={mm.l} x2={W - mm.r} y1={y(t)} y2={y(t)} /><text x={mm.l - 6} y={y(t) + 4} textAnchor="end">{share ? `${Math.round(t * 100)}%` : t >= 1000 ? `${t / 1000}k` : t}</text></g>)}
+          {niceTicks(0, ymax).map((t) => <g key={t} className="axis"><line className="gridline" x1={mm.l} x2={W - mm.r} y1={y(t)} y2={y(t)} /><text x={mm.l - 6} y={y(t) + 4} textAnchor="end">{share ? `${percentText(t)}%` : t >= 1000 ? `${t / 1000}k` : t}</text></g>)}
           {order.map((o, k) => {
             let acc = 0;
             const tot = m.load[o.j] || 1;

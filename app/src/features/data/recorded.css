@@ -1,0 +1,13 @@
+.recorded { margin-top: 6px; }
+.recorded > summary span { font-weight: 400; }
+.recorded-table { max-height: 32vh; margin-top: 6px; overflow: auto; }
+.recorded-table table.data { width: auto; min-width: min(100%, 620px); }
+.recorded-table table.data :is(th, td) { padding: 4px 10px 4px 0; vertical-align: top; }
+.recorded-table table.data tbody th { position: static; color: var(--ink); white-space: normal; border-bottom-color: var(--line); }
+.recorded-table small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.recorded-table .bar-mini { display: block; width: 100%; max-width: 70px; height: 5px; margin: 3px 0 0; }
+.recorded-all :is(th, td) { border-top: 1px solid var(--line-strong); }
+@media (max-width: 480px) {
+  .recorded-table table.data { width: 100%; font-size: 13px; }
+  .recorded-table table.data :is(th, td) { padding-right: 6px; }
+}

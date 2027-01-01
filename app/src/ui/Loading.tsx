@@ -1,7 +1,8 @@
 // What is shown while the user waits: the logo, a magnifier, looks around a field of microbes. It moves by CSS transforms
 // only, so it keeps moving while a large table keeps the page itself busy. index.html holds the same markup for the time
 // before the app starts.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import './loading.css';
 
 const Look = () => (
   <div className="loading-field" aria-hidden>
@@ -30,24 +31,61 @@ export const ProgressBar = ({ label, done }: { label: string; done?: number }) =
   </div>
 );
 
-let now: { text: string; done?: number }[] = [];
+interface Shown { text: string; done?: number; cancel?: () => void }
+let now: Shown[] = [];
 const listeners = new Set<() => void>();
 const set = (next: typeof now) => { now = next; listeners.forEach((f) => f()); };
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 
-/** Shows the loading page over the current one while `work` runs, which starts after the page is painted. `tell` changes the text and shows a progress bar. */
-export async function whileLoading<T>(text: string, work: (tell: (text: string, done?: number) => void) => T | Promise<T>): Promise<T> {
-  let item: { text: string; done?: number } = { text };
+/** Changes the text and shows a progress bar. */
+export type Tell = (text: string, done?: number) => void;
+
+/**
+ * Shows the loading page over the current one while `work` runs, which starts after the page is painted. Work that takes
+ * the signal can be cancelled: it gets a Cancel button, passes the signal on to its requests, and calls
+ * signal.throwIfAborted() before it changes anything. Cancelled work ends without a message; the answer is then undefined.
+ * A `catch` inside `work` has to let it pass: if (signal.aborted) return.
+ */
+export async function whileLoading<T>(text: string, work: (tell: Tell, signal: AbortSignal) => T | Promise<T>): Promise<T | undefined> {
+  const stop = new AbortController();
+  // a button that does nothing would be worse than none, so only work that asks for the signal gets one
+  const cancel = work.length > 1 ? () => { stop.abort(new DOMException('Cancelled.', 'AbortError')); close(); } : undefined;
+  let item: Shown = { text, cancel };
+  const close = () => set(now.filter((x) => x !== item));
   set([...now, item]);
-  const tell = (text: string, done?: number) => { const next = { text, done }; set(now.map((x) => (x === item ? next : x))); item = next; };
+  const tell: Tell = (text, done) => { const next = { text, done, cancel }; set(now.map((x) => (x === item ? next : x))); item = next; };
   try {
     // a tab in the background paints no frame, hence the timer
     await new Promise<void>((go) => { const t = setTimeout(go, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); go(); })); });
-    return await work(tell);
-  } finally { set(now.filter((x) => x !== item)); }
+    if (stop.signal.aborted) return undefined;
+    return await work(tell, stop.signal);
+  } catch (e) {
+    if (stop.signal.aborted) return undefined;
+    throw e;
+  } finally { close(); }
+}
+
+/** The keyboard goes to the loading page, where Escape or the button stops the work, and back to where it was. */
+function Cancellable({ shown }: { shown: Shown }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement;
+    box.current!.focus({ preventScroll: true });
+    // after a moment, because the button that started the work is switched off until the page knows that it has ended
+    return () => { setTimeout(() => { if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true }); }, 50); };
+  }, []);
+  return (
+    <div className="loading-over" ref={box} tabIndex={-1} role="group" aria-label="Loading" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); shown.cancel!(); } }}>
+      <div className="loading-stack">
+        <LoadingPage text={shown.text} done={shown.done} />
+        <button type="button" className="btn" onClick={shown.cancel}>Cancel</button>
+      </div>
+    </div>
+  );
 }
 
 export function LoadingOverlay() {
   const last = useSyncExternalStore(subscribe, () => now[now.length - 1]);
-  return last ? <div className="loading-over"><LoadingPage text={last.text} done={last.done} /></div> : null;
+  if (!last) return null;
+  return last.cancel ? <Cancellable shown={last} /> : <div className="loading-over"><LoadingPage text={last.text} done={last.done} /></div>;
 }

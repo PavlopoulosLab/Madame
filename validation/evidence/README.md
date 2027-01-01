@@ -1,6 +1,6 @@
 # Independent check of the evidence matrix
 
-Every number of the card "How robust is each finding?" (page *robustness*, `evidence()` in `app/src/lib/methods/evidence.ts`), recomputed in R from the example files. One command, about 15 seconds, run from `validation/`:
+Every number of the card "How robust is each finding?" (page *robustness*, `evidence()` in `app/src/lib/methods/evidence.ts`), recomputed in R from the same published studies (read from their sources by `app/scripts/fetch_examples.mjs`). One command, about 15 seconds, run from `validation/`:
 
 ```
 Rscript evidence/check.R
@@ -30,7 +30,7 @@ Also compared: which taxa are found, which fields are offered, which cannot be s
 
 ## Result
 
-10,107 values: 9,971 equal, 136 with the `normal tail` difference, none wrong. All calls, counts, words and named fields are identical.
+10,107 values, repeated on 1 January 2027: all equal, none with the `normal tail` difference, none wrong. All calls, counts, words and named fields are identical.
 
 | Value | Largest difference |
 |---|---|
@@ -38,10 +38,9 @@ Also compared: which taxa are found, which fields are offered, which cannot be s
 | Effect per study, pooled effect, pooled FDR | 1.3e-8 |
 | 95% interval | 8e-8 |
 | I² | 7e-7 percentage points |
-| Wilcoxon P | 1.4e-7 |
-| Wilcoxon FDR | 3.4e-6 |
+| Wilcoxon P, FDR | 5e-15 |
 
-- **Normal tail.** When this check was made, `normCdf` became 0 below about 1e-16, so that the Wilcoxon FDR of Parvimonas in the five cohorts was 2.8e-15 in R and 0 in the app. Since commit 93b41e4 the app gives small values: for *Fusobacterium* the Wilcoxon p-value is 7.34e-22 in the app and in R (`fusobacterium_example.md`). No call changes.
+- **Normal tail.** When this check was first made, the normal tail of the app was an approximation (136 Wilcoxon values differed, by up to 1.4e-7 in P and 3.4e-6 in FDR) and became 0 below about 1e-16. The app now gives small values, too: for *Fusobacterium* the Wilcoxon p-value is 7.34e-22 in the app and in R (`fusobacterium_example.md`). No call changes.
 - **Interval.** The app uses 1.959964 for the normal quantile. The differences of the pooled values come from where the iterations stop.
 
 The check was itself tested: five values of the app's result were changed by hand (an FDR by 1e-4, a change by 1e-5, a filter result, a left-out study, a missing pooled row), and all five were reported.

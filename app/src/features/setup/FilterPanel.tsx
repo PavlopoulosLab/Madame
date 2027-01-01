@@ -1,20 +1,32 @@
 // Data drawer: subset samples by metadata rules (and see the samples unticked on the Data check page).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Dataset, SampleFilter, Settings } from '../../lib/core/types';
-import { isMissing, notRecorded } from '../../lib/core/missing';
+import { groupsAmong, levelsOf, sortLevels } from '../../lib/core/defaults';
+import { notRecorded } from '../../lib/core/missing';
 import { describeFilters, keptSamples, sampleMatches } from '../../lib/core/subset';
 import { fieldType } from '../../lib/stats/lm';
 import { AllNone, Field } from '../../ui';
 
-/** Number box that may be empty (no limit); it applies on Enter or when it loses focus, not at every key. */
-function LimitField({ value, label, placeholder, onCommit }: { value: number | null | undefined; label: string; placeholder: string; onCommit: (v: number | null) => void }) {
+/** Number box that may be empty (no limit); it applies on Enter or when it loses focus, not at every key. `wrong` says what is the matter with a number. */
+function LimitField({ value, label, placeholder, wrong, onCommit }: { wrong: (v: number) => string | false; value: number | null | undefined; label: string; placeholder: string; onCommit: (v: number | null) => void }) {
   const shown = value == null ? '' : String(value);
   const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
-  const commit = () => { if (draft !== shown) onCommit(draft === '' ? null : Number(draft)); };
-  return <input className="input" type="number" step="any" style={{ width: 110 }} aria-label={label} placeholder={placeholder} value={draft}
-    onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />;
+  const [problem, setProblem] = useState(''), id = useId(), box = useRef<HTMLInputElement>(null);
+  useEffect(() => { setDraft(shown); setProblem(''); }, [shown]);
+  const commit = () => {
+    // the browser gives an empty value for a text that it cannot read, such as 25,5 in Firefox
+    const no = box.current?.validity.badInput ? 'Not used: this is not a number. Write it with a point, such as 2.5.' : draft !== '' && wrong(Number(draft));
+    setProblem(no || '');
+    if (!no && draft !== shown) onCommit(draft === '' ? null : Number(draft));
+  };
+  return <><input ref={box} className="input" aria-invalid={!!problem || undefined} aria-describedby={problem ? id : undefined} type="number" step="any" style={{ width: 110 }} aria-label={label} placeholder={placeholder} value={draft}
+    onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />{problem && <span id={id} className="small" role="alert">{problem}</span>}</>;
 }
+
+type Groups = Pick<Settings, 'groupField' | 'groupA' | 'groupB'>;
+const sameGroups = (a: Groups, b: Groups) => a.groupField === b.groupField && a.groupA === b.groupA && a.groupB === b.groupB;
+/** the comparison that the user chose, and the one that a filter put in its place; it outlives the drawer */
+const chosen = new WeakMap<Dataset, { own: Groups; now: Groups }>();
 
 export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: Settings; setSt: (p: Partial<Settings>) => void; kept?: number }) {
   const filters = st.filters ?? [];
@@ -22,28 +34,28 @@ export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: 
   const types = useMemo(() => Object.fromEntries(dsAll.metaFields.map((f) => [f, fieldType(dsAll.samples.map((s) => dsAll.metadata[s]?.[f] ?? ''))])), [dsAll]);
   const usable = dsAll.metaFields.filter((f) => !filters.some((r) => r.field === f));
 
-  /** Apply new rules; if the comparison groups vanish from the subset, fall back to the levels that remain. */
+  /** Apply new rules; if the comparison groups vanish from the subset, fall back to the levels that remain, until they are back. */
   const apply = (next: SampleFilter[], excluded = st.excluded ?? []) => {
     const keep = keptSamples(dsAll, { filters: next, excluded });
     const patch: Partial<Settings> = { filters: next, excluded };
     if (st.groupField) {
-      const lv = [...new Set(keep.map((s) => dsAll.metadata[s]?.[st.groupField] ?? ''))].filter((v) => !isMissing(v)).sort();
-      if (!lv.includes(st.groupA) || !lv.includes(st.groupB)) {
-        const a = lv.includes(st.groupA) ? st.groupA : lv[0] ?? '';
-        patch.groupA = a; patch.groupB = lv.includes(st.groupB) && st.groupB !== a ? st.groupB : lv.find((l) => l !== a) ?? '';
-      }
+      const lv = levelsOf(dsAll, st.groupField, keep), old = chosen.get(dsAll), own = old && sameGroups(old.now, st) ? old.own : { groupField: st.groupField, groupA: st.groupA, groupB: st.groupB };
+      const now = { ...own, ...(lv.includes(own.groupA) && lv.includes(own.groupB) ? {} : groupsAmong(lv, own)) };
+      chosen.set(dsAll, { own, now });
+      Object.assign(patch, now);
     }
     setSt(patch);
   };
   const levels = (f: string) => {
     const c = new Map<string, number>();
     dsAll.samples.forEach((s) => { const v = dsAll.metadata[s]?.[f] ?? ''; c.set(v, (c.get(v) || 0) + 1); });
-    return [...c.entries()].sort((a, b) => (types[f] === 'numeric' ? Number(notRecorded(a[0])) - Number(notRecorded(b[0])) || Number(a[0]) - Number(b[0]) || 0 : a[0].localeCompare(b[0], undefined, { numeric: true })));
+    if (types[f] !== 'numeric') return sortLevels([...c.keys()]).map((v): [string, number] => [v, c.get(v)!]);
+    return [...c.entries()].sort((a, b) => Number(notRecorded(a[0])) - Number(notRecorded(b[0])) || Number(a[0]) - Number(b[0]) || 0);
   };
   const addRule = (f: string) => {
     if (!f) return;
     const r: SampleFilter = types[f] === 'numeric' && levels(f).length > 12
-      ? (() => { const v = dsAll.samples.map((s) => dsAll.metadata[s]?.[f]).filter((x) => !notRecorded(x)).map(Number); return { kind: 'range', field: f, min: Math.min(...v), max: Math.max(...v) }; })()
+      ? (() => { const v = dsAll.samples.map((s) => dsAll.metadata[s]?.[f]).filter((x) => !notRecorded(x)).map(Number); return { kind: 'range', field: f, min: Math.min(...v), max: Math.max(...v), keepMissing: v.length < dsAll.samples.length || undefined }; })() // a new rule leaves nobody out
       : { kind: 'in', field: f, values: levels(f).map(([v]) => v) };
     apply([...filters, r]);
     setOpen(true);
@@ -58,6 +70,7 @@ export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: 
       {open && <>
         {filters.map((f, k) => {
           const n = dsAll.samples.filter((s) => sampleMatches(dsAll, s, f)).length, values = levels(f.field);
+          const none = f.kind === 'range' ? dsAll.samples.filter((s) => notRecorded(dsAll.metadata[s]?.[f.field])).length : 0;
           return (
             <div key={f.field} className="filter-rule">
               <div className="row">
@@ -74,11 +87,12 @@ export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: 
                   })}
                 </div>
               ) : (
-                <div className="row">
-                  <LimitField label={f.field + ' minimum'} placeholder="lowest" value={f.min} onCommit={(min) => update(k, { ...f, min })} />
+                <><div className="row">
+                  <LimitField label={f.field + ' minimum'} placeholder="lowest" value={f.min} wrong={(v) => f.max != null && v > f.max && `Not used: the minimum is above the maximum (${f.max}).`} onCommit={(min) => update(k, { ...f, min })} />
                   <span className="small">to</span>
-                  <LimitField label={f.field + ' maximum'} placeholder="highest" value={f.max} onCommit={(max) => update(k, { ...f, max })} />
+                  <LimitField label={f.field + ' maximum'} placeholder="highest" value={f.max} wrong={(v) => f.min != null && v < f.min && `Not used: the maximum is below the minimum (${f.min}).`} onCommit={(max) => update(k, { ...f, max })} />
                 </div>
+                {none > 0 && <label className="check-row"><input type="checkbox" checked={!!f.keepMissing} onChange={(e) => update(k, { ...f, keepMissing: e.target.checked || undefined })} /><span>Keep the {none === 1 ? 'sample' : `${none} samples`} without a value</span></label>}</>
               )}
             </div>
           );

@@ -49,6 +49,7 @@ const CodeTab = lazy(() => import('../features/reproduce/CodeTab'));
 const Storms = lazy(() => import('../features/reproduce/Storms'));
 const ApiTab = lazy(() => import('../features/reproduce/ApiTab'));
 const About = lazy(() => import('../features/about/About'));
+const DataSources = lazy(() => import('../features/sources/Sources'));
 const Help = lazy(() => import('../features/help/Help'));
 
 /** Fetches the pages of the guided path, one after the other while the browser has nothing else to do, so that they open at
@@ -112,4 +113,5 @@ export const VIEW: Record<Exclude<TabId, 'home'>, (ctx: Ctx) => ReactNode> = {
   integration: (ctx) => <Integration ctx={ctx} />,
   help: (ctx) => <Help ctx={ctx} />,
   about: () => <About />,
+  licences: () => <DataSources />,
 };

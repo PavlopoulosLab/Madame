@@ -20,7 +20,8 @@ function numericShare(rows: string[][], c: number): number {
   return cells.length ? cells.filter(isNum).length / cells.length : 0;
 }
 
-/** Abundance table (slot 1). `ds` is the parsed result; the parser itself rejects files of another kind and cells that are not numbers. */
+export const NO_TAXONOMY = 'No taxonomy was found in the table.';
+/** Abundance table. `ds` is the parsed result; the parser itself rejects files of another kind and cells that are not numbers. */
 export function checkTable(text: string, file: string, ds: ParsedTable): Issue[] {
   const out: Issue[] = [];
   const add = (severity: Severity, t: string, help?: string) => out.push({ severity, file, text: t, help });
@@ -34,21 +35,21 @@ export function checkTable(text: string, file: string, ds: ParsedTable): Issue[]
   const tot = ds.samples.map((_, j) => ds.counts.reduce((a, r) => a + (r[j] || 0), 0));
   const empty = ds.samples.filter((_, j) => tot[j] === 0);
   if (empty.length === ds.samples.length) add('error', 'Every sample column sums to zero.', 'format-table');
-  else if (empty.length) add('warning', `${empty.length} sample(s) have no reads: ${list(empty)}. They will be removed by the depth filter.`);
+  else if (empty.length) add('warning', `${empty.length} ${empty.length === 1 ? 'sample has' : 'samples have'} no reads: ${list(empty)}. ${empty.length === 1 ? 'It' : 'They'} will be removed by the depth filter.`);
   if (ds.kind !== 'functions' && ds.kind !== 'virome') {
     const noTax = ds.features.filter((f) => !(ds.taxonomy[f] ?? []).some(Boolean)).length;
-    if (noTax === ds.features.length) add('warning', 'No taxonomy was found in the table. Add a taxonomy file (slot 3), or analyses will use the feature IDs only.', 'format-taxonomy');
+    if (noTax === ds.features.length) add('warning', `${NO_TAXONOMY} Add a taxonomy file under “More files”, or the analyses will use the feature IDs only.`, 'format-taxonomy');
     else if (noTax / ds.features.length > 0.3) add('info', `${noTax} of ${ds.features.length} features have no taxonomy; they are reported as “Unassigned”.`);
   }
   const cells = cellsOf(ds);
   if (cells > LARGE_CELLS || ds.features.length > MAX_FEATURES * 2) add('warning', `This is a very large table (${ds.features.length.toLocaleString('en')} features × ${ds.samples.length.toLocaleString('en')} samples, ${(cells / 1e6).toFixed(0)} million cells). Everything runs in your browser, so MADAME will remove rare features (seen in one sample, or beyond the ${MAX_FEATURES.toLocaleString('en')} most abundant) on loading, and the dataset note records the share of reads they held; untick “Reduce” below to keep them all.`, 'format-table');
   else if (cells > HEAVY_CELLS) add('info', `Large table (${(cells / 1e6).toFixed(1)} million cells): the first analyses may take some seconds, and permutation tests run in the background.`);
   if (ds.isRelative) add('info', `The values are ${MEASURES[measureOf(ds)].plural}, not read counts, so tests and scales that need read counts are switched off.`);
-  if (!out.some((i) => i.severity !== 'info')) add('info', `Read ${ds.features.length.toLocaleString('en')} features × ${ds.samples.length} samples.`);
+  if (!out.some((i) => i.severity !== 'info')) add('info', `Read ${ds.features.length.toLocaleString('en')} features × ${ds.samples.length} ${ds.samples.length === 1 ? 'sample' : 'samples'}.`);
   return out;
 }
 
-/** Metadata (slot 2) against the samples of the table it will be joined to (if one is loaded). `features` of that table show whether it was read the wrong way round. */
+/** Metadata against the samples of the table it will be joined to (if one is loaded). `features` of that table show whether it was read the wrong way round. */
 export function checkMetadata(text: string, file: string, meta: { metadata: Record<string, Record<string, string>>; fields: string[]; notes?: string[] }, samples?: string[], features?: string[]): Issue[] {
   const out: Issue[] = [];
   const add = (severity: Severity, t: string, help?: string) => out.push({ severity, file, text: t, help });
@@ -59,7 +60,7 @@ export function checkMetadata(text: string, file: string, meta: { metadata: Reco
   try {
     const g = parseGrid(text);
     const allNumeric = g.header.slice(1).filter((_, c) => numericShare(g.rows, c + 1) > 0.95).length;
-    if (g.header.length > 20 && allNumeric > (g.header.length - 1) * 0.9 && g.rows.length > 50) add('warning', 'This looks like an abundance table (many numeric columns) rather than sample metadata. Load abundance tables in slot 1.', 'format-table');
+    if (g.header.length > 20 && allNumeric > (g.header.length - 1) * 0.9 && g.rows.length > 50) add('warning', 'This looks like an abundance table (many numeric columns) rather than sample metadata. Choose it as the abundance table.', 'format-table');
     const raw = g.rows.map((r) => r[Math.max(0, g.header.findIndex((h) => META_ID.test(h)))]);
     const seen = new Set<string>();
     const dups = raw.filter((x) => { const again = seen.has(x); seen.add(x); return again; });
@@ -72,10 +73,10 @@ export function checkMetadata(text: string, file: string, meta: { metadata: Reco
     else if (!hit.length) add('error', `None of the ${ids.length} metadata IDs matches a sample of the table (table: ${list(samples)}; metadata: ${list(ids)}). The first column (or a column named sample-id) must hold the table's sample names.`, 'format-metadata');
     else if (hit.length < samples.length) {
       const known = new Set(samples), unused = ids.filter((id) => !known.has(id));
-      add('warning', `${samples.length - hit.length} of ${samples.length} table samples have no metadata row (e.g. ${list(samples.filter((s) => !meta.metadata[s]))}).${unused.length ? ` Metadata rows without a sample in the table: ${list(unused)}.` : ''} Samples without metadata are left out of comparisons.`, 'format-metadata');
+      add('warning', `${samples.length - hit.length} of ${samples.length} table samples ${samples.length - hit.length === 1 ? 'has' : 'have'} no metadata row (e.g. ${list(samples.filter((s) => !meta.metadata[s]))}).${unused.length ? ` Metadata rows without a sample in the table: ${list(unused)}.` : ''} Samples without metadata are left out of comparisons.`, 'format-metadata');
     }
-    else add('info', `All ${samples.length} samples matched; ${meta.fields.length} ${meta.fields.length === 1 ? 'variable' : 'variables'}.`);
-  } else add('info', `${ids.length} samples, ${meta.fields.length} ${meta.fields.length === 1 ? 'variable' : 'variables'}; they are matched when the table is loaded.`);
+    else add('info', `${samples.length === 1 ? 'The sample' : `All ${samples.length} samples`} matched; ${meta.fields.length} ${meta.fields.length === 1 ? 'variable' : 'variables'}.`);
+  } else add('info', `${ids.length} ${ids.length === 1 ? 'sample' : 'samples'}, ${meta.fields.length} ${meta.fields.length === 1 ? 'variable' : 'variables'}; they are matched when the table is loaded.`);
   return out;
 }
 

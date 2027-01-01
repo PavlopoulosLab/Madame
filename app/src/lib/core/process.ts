@@ -1,4 +1,4 @@
-import { RANKS, asMeasured, measureOf, type Dataset, type Processed, type Settings } from './types';
+import { RANKS, asMeasured, measureOf, type Dataset, type Processed, type Rank, type Settings } from './types';
 import { labelAt } from './taxonomy';
 import { isMissing } from './missing';
 import { rarefy } from './rarefy';
@@ -118,6 +118,7 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
     for (const e of entries) e.row = e.row.filter((_, k) => remaining[k] > 0);
   }
   const rel = entries.map((e) => e.row.map((v, k) => v / totals[k]));
+  const all = depth.filter((_, k) => remaining[k] > 0), kept = totals.map((v, k) => (v / all[k]) * (ds.loadShare?.[samples[k]] ?? 1));
   // Relative input has no measured library size. Keep rare proportions intact.
   const counts = ds.isRelative ? rel : entries.map(e => e.row);
   // CLR with pseudocount 0.5 on counts, or half the minimum non-zero proportion for relative data
@@ -139,13 +140,13 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
   if (st.normalisation === 'clr') norm = clr;
   else if (st.normalisation === 'none' && (!ds.isRelative || asMeasured(ds))) norm = entries.map((e) => e.row);
   else if (st.normalisation === 'rarefy' && !ds.isRelative) norm = rarefy(counts, totals.reduce((a, b) => Math.min(a, b), Infinity));
-  else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative);
+  else if (st.normalisation === 'absolute' && ds.sampleLoad) norm = absoluteMatrix(rel, counts, samples.map((s) => ds.sampleLoad![s] ?? NaN), !!st.absolute?.qmp, ds.isRelative, undefined, kept);
   else norm = rel;
 
   return {
     rank: st.rank, samples, taxa, lineage: entries.map((e) => e.path), counts, rel, clr, norm,
     unranked: !anyTax || undefined,
-    depth: totals, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative, measure: measureOf(ds),
+    depth: totals, kept, dropped: { samples: droppedSamples, taxa: before - entries.length }, filtered, isRelative: ds.isRelative, measure: measureOf(ds),
   };
 }
 
@@ -154,6 +155,18 @@ export function processDataset(ds: Dataset, st: Settings): Processed {
 export function rankLabel(ds: Dataset, proc: Pick<Processed, 'rank' | 'unranked'>): string {
   if (ds.rankNames) return ds.rankNames[RANKS.indexOf(proc.rank)] ?? proc.rank;
   return proc.unranked ? 'feature' : proc.rank;
+}
+/** The same inside a sentence: "genus", but "vOTU" stays as it is. */
+export function levelWord(ds: Dataset, proc: Pick<Processed, 'rank' | 'unranked'>): string {
+  const label = rankLabel(ds, proc);
+  return /^[A-Z][a-z]/.test(label) ? label.toLowerCase() : label;
+}
+/** The levels to choose from, with their names, and always the one in use. A functional or viral hierarchy is stored in seven ranks
+ * but can have fewer levels: each is offered once, and one that puts all features together is left out. */
+export function levelChoices(ds: Dataset, now: Rank): { rank: Rank; name: string }[] {
+  const names = ds.rankNames;
+  return RANKS.map((rank, i) => ({ rank, i, name: names?.[i] ?? rank })).filter(({ rank, i }) => rank === now || i === RANKS.length - 1
+    || (i > 0 && (!names || (names[i] !== names[i - 1] && ds.features.some((f) => ds.taxonomy[f]?.[i] !== ds.taxonomy[f]?.[0])))));
 }
 
 /** Sample indices per level of a field. Samples without a value share the key 'NA': show it, but leave it out of tests. */

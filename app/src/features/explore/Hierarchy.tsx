@@ -1,28 +1,30 @@
 // Alternative views of the taxonomic composition: treemap, icicle, Sankey (Pavian-style).
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import * as d3 from 'd3';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
-import { Empty, Hint, Figure, Seg, TAXON_COLORS, esc, fitName, fmtPct, hideTip, showTip, trunc } from '../../ui';
+import { Empty, Hint, Figure, Seg, TAXON_COLORS, em, esc, fitName, fmtPct, hideTip, shade, showTip, trunc } from '../../ui';
 import { ON_TINT, PAGE_W, tint } from './chart';
 import { depthNames, levelName } from './names';
 import { meanAbundance, taxTree, type TaxNode as N } from './taxonomyTree';
 
 type View = 'treemap' | 'icicle' | 'sankey';
+const CUTS = [0.001, 0.005, 0.01, 0.02];
 
 export default function Hierarchy({ ctx }: { ctx: Ctx }) {
   const { proc, levels } = ctx;
-  const [view, setView] = useState<View>('treemap');
-  const [chosen, setSrc] = useState('__all');
+  const [view, setView] = useKept<View>('hierarchy figure', 'treemap', (v) => ['treemap', 'icicle', 'sankey'].includes(v));
+  const [chosen, setSrc] = useKept('hierarchy group', '__all');
   const src = levels.includes(chosen) ? chosen : '__all'; // another grouping field has other groups
-  const [minPct, setMinPct] = useState(0.005);
+  const [minPct, setMinPct] = useKept('hierarchy minimum', 0.005, (v) => CUTS.includes(v));
   const values = useMemo(() => meanAbundance(proc, src === '__all' ? proc.samples.map((_, j) => j) : ctx.groups.get(src) ?? []), [proc, src, ctx.groups]);
   const multiKingdom = new Set(proc.lineage.map((l) => l[0])).size > 1;
-  const root = useMemo(() => d3.hierarchy(taxTree(multiKingdom ? proc.lineage : proc.lineage.map((p) => p.slice(1)), values)).sum((d) => d.value || 0).sort((a, b) => (b.value || 0) - (a.value || 0)), [proc, values, multiKingdom]);
+  const root = useMemo(() => d3.hierarchy(taxTree(multiKingdom ? proc.lineage : proc.lineage.map((p) => p.slice(1)), values, proc.taxa)).sum((d) => d.value || 0).sort((a, b) => (b.value || 0) - (a.value || 0)), [proc, values, multiKingdom]);
   // colour by phylum (depth 2 when kingdoms are shown, else depth 1)
   const phylumDepth = multiKingdom ? 2 : 1;
   const phyla = root.descendants().filter((d) => d.depth === phylumDepth).sort((a, b) => (b.value || 0) - (a.value || 0));
-  const color = useMemo(() => new Map(phyla.map((c, k) => [c.data.id, TAXON_COLORS[k % TAXON_COLORS.length]])), [root, ctx.palette]);
+  const color = useMemo(() => new Map(phyla.map((c, k) => [c.data.id, shade(TAXON_COLORS, k)])), [root, ctx.palette]);
   const colorOf = (d: d3.HierarchyNode<N>) => {
     if (d.depth < phylumDepth) return '#94A3B8';
     const anc = d.ancestors().reverse()[phylumDepth];
@@ -40,7 +42,7 @@ export default function Hierarchy({ ctx }: { ctx: Ctx }) {
           <option value="__all">All samples</option>{levels.map((l) => <option key={l} value={l}>{levelName(l)} (mean)</option>)}
         </select>
         {view === 'sankey' && <select className="input" value={minPct} onChange={(e) => setMinPct(+e.target.value)} aria-label="Minimum abundance">
-          {[0.001, 0.005, 0.01, 0.02].map((v) => <option key={v} value={v}>At least {v * 100}%</option>)}
+          {CUTS.map((v) => <option key={v} value={v}>At least {v * 100}%</option>)}
         </select>}
       </>}
       onCsv={() => download(`hierarchy_${src}.tsv`, toTsv(['node', 'depth', 'mean_rel_abundance'], root.descendants().slice(1).map((d) => [d.data.id.replace(/\|/g, ';'), d.depth, d.value || 0])))}>
@@ -48,13 +50,16 @@ export default function Hierarchy({ ctx }: { ctx: Ctx }) {
       {root.children && view === 'treemap' && <Treemap ctx={ctx} root={root} colorOf={colorOf} />}
       {root.children && view === 'icicle' && <Icicle ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} />}
       {root.children && view === 'sankey' && <Sankey ctx={ctx} root={root} colorOf={colorOf} ranks={rankNames} minPct={minPct} />}
-      <div className="legend">{phyla.slice(0, TAXON_COLORS.length).map((d) => <span key={d.data.id}><i style={{ background: tint(color.get(d.data.id) || '#94A3B8', 0) }} />{d.data.name}</span>)}</div>
+      <div className="legend">{phyla.map((d) => <span key={d.data.id}><i style={{ background: tint(color.get(d.data.id) || '#94A3B8', 0) }} />{d.data.name}</span>)}</div>
     </Figure>
   );
 }
 
 type Props = { ctx: Ctx; root: d3.HierarchyNode<N>; colorOf: (d: d3.HierarchyNode<N>) => string };
 const tip = (d: d3.HierarchyNode<N>) => `<b>${esc(d.data.name)}</b><br>${esc(d.data.id.split('|').slice(0, -1).join(' › ') || 'top level')}<br>${fmtPct(d.value || 0)}`;
+
+/** name and share for the head of a box, `room` in em wide: without the share where only the name fits */
+const headOf = (name: string, share: string, room: number) => { const left = room - em(share) - 0.3; return left > Math.min(4, em(name)) ? `${fitName(name, left)} ${share}` : fitName(name, room); };
 
 function Treemap({ ctx, root, colorOf }: Props) {
   const W = PAGE_W, H = 520;
@@ -68,7 +73,7 @@ function Treemap({ ctx, root, colorOf }: Props) {
         return (
           <g key={d.data.id} onMouseMove={(e) => showTip(e, tip(d))} onMouseLeave={hideTip} onClick={() => leaf && ctx.toggle(d.data.name)} style={{ cursor: leaf ? 'pointer' : 'default' }}>
             <rect x={d.x0} y={d.y0} width={w} height={h} fill={colorOf(d)} stroke={sel ? 'var(--ink)' : 'none'} strokeWidth={sel ? 2.5 : 0} fillOpacity={d.depth === 1 ? 0.35 : 1} />
-            {d.depth === 1 && !leaf && w > 50 && <text x={d.x0 + 5} y={d.y0 + 16} fontSize={13} fontWeight={700}>{trunc(d.data.name, Math.floor(w / 8))} {fmtPct(d.value || 0)}</text>}
+            {d.depth === 1 && !leaf && w > 50 && <text x={d.x0 + 5} y={d.y0 + 16} fontSize={13} fontWeight={700}>{headOf(d.data.name, fmtPct(d.value || 0), (w - 10) / 13)}</text>}
             {leaf && w > 54 && h > 19 && <text x={d.x0 + 6} y={d.y0 + 16} fontSize={12} style={{ fill: ON_TINT, pointerEvents: 'none' }}>{fitName(d.data.name, (w - 12) / 12)}</text>}
             {leaf && w > 54 && h > 34 && <text x={d.x0 + 6} y={d.y0 + 31} fontSize={11} style={{ fill: ON_TINT, pointerEvents: 'none' }}>{fmtPct(d.value || 0)}</text>}
           </g>
