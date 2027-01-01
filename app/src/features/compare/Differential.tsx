@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { requiredVotes, type DARow } from '../../lib/methods/da';
 import Answer from './Answer';
+import Cautions from './Cautions';
 import DesignChecks, { downloadUncertainty } from './Diagnostics';
+import { RobustSummary } from './Evidence';
 import DiffViews from './DiffViews';
 import { MethodsHeatmap, UpSet } from './MethodPlots';
 import RBackend from './RBackend';
@@ -23,12 +25,14 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
     if (da) asked.current = false;
   }, [da]);
   if (!da) return <>
+    <Cautions ctx={ctx} />
     <RunTests ctx={ctx} title="Test every taxon" onRun={() => { asked.current = true; }} />
     {ctx.st.groupField && <section className="card"><DesignChecks ctx={ctx} /></section>}
   </>;
   return (
     <>
       <Answer ctx={ctx} da={da} />
+      <RobustSummary ctx={ctx} da={da} />
       <div className="card"><Volcano ctx={ctx} da={da} /></div>
       <div className="card"><ResultsTable ctx={ctx} da={da} /></div>
       <HowSure ctx={ctx} da={da} />

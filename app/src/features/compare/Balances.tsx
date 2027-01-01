@@ -2,6 +2,7 @@
 // log-ratios, collapsed into one balance of "numerator" taxa against "denominator" taxa. Complements the elastic net
 // and random forest beside it: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
 import { useMemo, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { idOf, useTask } from '../../workers/useTask';
 import type { TaskResult } from '../../workers/tasks';
@@ -19,11 +20,11 @@ export default function Balances({ ctx }: { ctx: Ctx }) {
   const { proc, st, dsAll } = ctx;
   const numFields = useMemo(() => dsAll.metaFields.filter((f) => f !== st.groupField && fieldType(proc.samples.map((s) => dsAll.metadata[s]?.[f] ?? '')) === 'numeric'), [dsAll, proc, st.groupField]);
   const [outcome, setOutcome] = useState(''); // '' = the two groups; otherwise a numeric metadata field
-  const [kTop, setKTop] = useState(60);
-  const [alpha, setAlpha] = useState(0.9);
-  const [rule, setRule] = useState<'lambda.1se' | 'lambda.min'>('lambda.1se');
-  const [nfolds, setNfolds] = useState(10);
-  const [seed, setSeed] = useState(1);
+  const [kTop, setKTop] = useKept('balances taxa', 60);
+  const [alpha, setAlpha] = useKept('balances alpha', 0.9);
+  const [rule, setRule] = useKept<'lambda.1se' | 'lambda.min'>('balances rule', 'lambda.1se');
+  const [nfolds, setNfolds] = useKept('balances folds', 10);
+  const [seed, setSeed] = useKept('balances seed', 1);
   const numeric = outcome !== '' && numFields.includes(outcome);
   const twoGroups = !ctx.contrast.numeric && ctx.idxA.length >= 3 && ctx.idxB.length >= 3;
   const { samples, y } = useMemo(() => {

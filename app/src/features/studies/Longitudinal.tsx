@@ -20,7 +20,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { offered } from '../../app/postponed';
 import { Interactions, Stability, TrajectoryClusters, timeName } from './CommunityDynamics';
 import { Mark, shapeClip } from '../explore/chart';
-import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
+import { Hint, About, Empty, Field, Figure, GROUP_COLORS, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtPct, hideTip, lin, niceTicks, roomFor, showTip, trunc, useRowCap, PHONE_W, useNarrow, Covers, CoverPick, DimsPick, Space3D, TurnButtons, coverText, useTurn, type Cover, type Dims } from '../../ui';
 
 export default function Longitudinal({ ctx }: { ctx: Ctx }) {
   const { ds, proc } = ctx;
@@ -94,7 +94,7 @@ function SamplingDesign({ L, gcol }: { L: LongStructure; gcol: (g: string) => st
         <summary>Show every sample</summary>
         <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Sampling design" style={{ maxWidth: W * 1.1, minWidth: narrow ? 0 : 600 }}>
-          {L.timeLabels.map((t, k) => <text key={t} x={x(L.times[k])} y={12} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t}</text>)}
+          {roomFor(L.times.map(x), L.timeLabels).map((k) => <text key={k} x={x(L.times[k])} y={12} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
           {L.subjects.map((s, i) => (
             <g key={s.id}>
               <text x={m.l - 6} y={m.t + i * rh + 10} textAnchor="end" fontSize={11}>{trunc(s.id, narrow ? 12 : 16)}</text>
@@ -127,7 +127,7 @@ function TimeLines({ L, pts, gcol, yLabel, W: wide = 500, H: high = 300, refLine
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title ?? yLabel} className={narrow && !compact ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2, minWidth: compact ? 0 : undefined }}>
       {title && <text x={m.l} y={13} fontSize={12} fontWeight={700}>{trunc(title, 40)}</text>}
       {niceTicks(lo - pad, hi + pad, compact ? 3 : 5).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 4} y={y(t) + 3} textAnchor="end">{+t.toFixed(2)}</text></g>)}
-      {L.times.map((t, k) => <text key={t} x={x(t)} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
+      {roomFor(L.times.map(x), L.timeLabels).map((k) => <text key={L.times[k]} x={x(L.times[k])} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
       {!compact && <text transform={`translate(12,${(H - m.b + m.t) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11}>{yLabel}</text>}
       {refLine !== undefined && <line x1={m.l} x2={W - m.r} y1={y(refLine)} y2={y(refLine)} stroke="var(--ink)" strokeOpacity={0.4} />}
       {limits && <>
@@ -300,7 +300,7 @@ function StreamOverTime({ ctx, L }: { ctx: Ctx; L: LongStructure }) {
                   <path key={k} d={(d3.area<d3.SeriesPoint<number[]>>().x((_, idx) => drawn[idx].px).y0((d) => y(d[0])).y1((d) => y(d[1])).curve(d3.curveMonotoneX))(layer) ?? ''} fill={taxonColor(k)} fillOpacity={0.9}
                     onMouseMove={(e) => showTip(e, `<b>${esc(proc.taxa[top[k]])}</b><br>${esc(levelName(g))}<br>${L.timeLabels.map((t, idx) => `${esc(String(t))}: ${rows[idx] ? fmtPct(rows[idx]![k]) : 'no samples'}`).join('<br>')}`)} onMouseLeave={hideTip} onClick={() => ctx.toggle(proc.taxa[top[k]])} style={{ cursor: 'pointer' }} />
                 ))}
-                {L.timeLabels.map((t, k) => <text key={t} x={x(k)} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{t}</text>)}
+                {roomFor(L.timeLabels.map((_, k) => x(k)), L.timeLabels).map((k) => <text key={k} x={x(k)} y={H - m.b + 13} textAnchor="middle" fontSize={11} style={{ fill: 'var(--muted)' }}>{L.timeLabels[k]}</text>)}
               </svg>
             </div>
           );

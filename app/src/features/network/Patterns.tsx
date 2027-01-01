@@ -1,6 +1,7 @@
 // Pattern search: which taxa follow a chosen taxon, a numeric variable, or a trend across the groups (the
 // "pattern hunter" of MicrobiomeAnalyst). One correlation per taxon, Benjamini–Hochberg across taxa.
 import { useMemo, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
 import { corTest } from '../../lib/methods/integration';
@@ -21,9 +22,9 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
     return v.length >= 4 && v.every((x) => Number.isFinite(Number(x))) && new Set(v).size > 2;
   }), [dsAll, proc]);
   // the target taxon is kept by name, so it stays the same taxon when the rank or filters change the list
-  const [target, setTarget] = useState<Target>({ kind: 'taxon', name: '' });
-  const [method, setMethod] = useState<'spearman' | 'pearson'>('spearman');
-  const [scale, setScale] = useState<'clr' | 'rel'>('clr');
+  const [target, setTarget] = useState<Target>({ kind: 'taxon', name: ctx.focused.taxa });
+  const [method, setMethod] = useKept<'spearman' | 'pearson'>('patterns method', 'spearman');
+  const [scale, setScale] = useKept<'clr' | 'rel'>('patterns scale', 'clr');
   const [order, setOrder] = useState<string[]>(levels);
   // missing values are not a step of the trend
   const lv = useMemo(() => { const ok = levels.filter((l) => !isMissing(l)); return order.filter((l) => ok.includes(l)).concat(ok.filter((l) => !order.includes(l))); }, [order, levels]);
@@ -53,7 +54,7 @@ export default function Patterns({ ctx }: { ctx: Ctx }) {
         tools={<>
         <FigureFields>
           <Field label="Find taxa that follow">
-            <select value={value} onChange={(e) => { const v = e.target.value; setTarget(v === 'trend' ? { kind: 'trend' } : v.startsWith('f:') ? { kind: 'field', f: v.slice(2) } : { kind: 'taxon', name: proc.taxa[+v.slice(2)] ?? '' }); }}>
+            <select value={value} onChange={(e) => { const v = e.target.value; if (v.startsWith('t:')) ctx.focus('taxa', proc.taxa[+v.slice(2)] ?? '', true); setTarget(v === 'trend' ? { kind: 'trend' } : v.startsWith('f:') ? { kind: 'field', f: v.slice(2) } : { kind: 'taxon', name: proc.taxa[+v.slice(2)] ?? '' }); }}>
               {levels.length > 1 && <optgroup label="Groups"><option value="trend">Trend over {trunc(st.groupField, 18)}</option></optgroup>}
               {numeric.length > 0 && <optgroup label="Numeric variable">{numeric.map((f) => <option key={f} value={`f:${f}`}>{f}</option>)}</optgroup>}
               <optgroup label="Taxon">{proc.taxa.map((n, i) => <option key={n} value={`t:${i}`}>{trunc(n, 50)}</option>)}</optgroup>

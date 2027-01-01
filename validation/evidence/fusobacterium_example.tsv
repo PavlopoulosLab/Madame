@@ -1,0 +1,242 @@
+part	item	field	value
+setting	comparison	rank	Genus
+setting	comparison	field	study_condition
+setting	comparison	a	control
+setting	comparison	b	CRC
+setting	comparison	alpha	0.05
+setting	comparison	prevalence	0.1
+setting	comparison	detection	0
+setting	comparison	samples	551
+setting	comparison	taxa_tested	90
+setting	comparison	taxa_found	26
+setting	comparison	study_field	study
+setting	comparison	relative	true
+setting	genus	species_in_table	1
+setting	genus	species	s__Fusobacterium_nucleatum
+methods	vote	direction	up
+methods	vote	for	2
+methods	vote	against	0
+methods	vote	of	2
+methods	vote	same_direction	2
+methods	vote	with_direction	2
+methods	vote	averages_agree	true
+methods	vote	mean_share_control	0.000007957392386349824
+methods	vote	mean_share_CRC	0.00042071045646279776
+methods	vote	median_effect	4.4096006083501305
+methods	CLR-t	effect	3.1302595537880795
+methods	CLR-t	p	1.6775368370794624e-21
+methods	CLR-t	fdr	7.54891576685758e-20
+methods	Wilcoxon	effect	5.688941662912182
+methods	Wilcoxon	p	7.340605646220401e-22
+methods	Wilcoxon	fdr	6.606545081598361e-20
+filter	your settings	order	0
+filter	your settings	min_prevalence	0.1
+filter	your settings	min_share	0
+filter	your settings	detected	123
+filter	your settings	samples	551
+filter	your settings	prevalence	0.22323049001814882
+filter	your settings	prevalence_control	0.046153846153846156
+filter	your settings	prevalence_CRC	0.38144329896907214
+filter	your settings	taxa_tested	90
+filter	your settings	result	kept
+filter	in at least 20% of samples	order	1
+filter	in at least 20% of samples	min_prevalence	0.2
+filter	in at least 20% of samples	min_share	0
+filter	in at least 20% of samples	detected	123
+filter	in at least 20% of samples	samples	551
+filter	in at least 20% of samples	prevalence	0.22323049001814882
+filter	in at least 20% of samples	prevalence_control	0.046153846153846156
+filter	in at least 20% of samples	prevalence_CRC	0.38144329896907214
+filter	in at least 20% of samples	taxa_tested	76
+filter	in at least 20% of samples	result	kept
+filter	in at least 30% of samples	order	2
+filter	in at least 30% of samples	min_prevalence	0.3
+filter	in at least 30% of samples	min_share	0
+filter	in at least 30% of samples	detected	123
+filter	in at least 30% of samples	samples	551
+filter	in at least 30% of samples	prevalence	0.22323049001814882
+filter	in at least 30% of samples	prevalence_control	0.046153846153846156
+filter	in at least 30% of samples	prevalence_CRC	0.38144329896907214
+filter	in at least 30% of samples	taxa_tested	67
+filter	in at least 30% of samples	result	gone
+filter	counted from a share of 0.01%	order	3
+filter	counted from a share of 0.01%	min_prevalence	0.1
+filter	counted from a share of 0.01%	min_share	0.0001
+filter	counted from a share of 0.01%	detected	74
+filter	counted from a share of 0.01%	samples	551
+filter	counted from a share of 0.01%	prevalence	0.13430127041742287
+filter	counted from a share of 0.01%	prevalence_control	0.007692307692307693
+filter	counted from a share of 0.01%	prevalence_CRC	0.24742268041237114
+filter	counted from a share of 0.01%	taxa_tested	74
+filter	counted from a share of 0.01%	result	kept
+filter	counted from a share of 0.1%	order	4
+filter	counted from a share of 0.1%	min_prevalence	0.1
+filter	counted from a share of 0.1%	min_share	0.001
+filter	counted from a share of 0.1%	detected	24
+filter	counted from a share of 0.1%	samples	551
+filter	counted from a share of 0.1%	prevalence	0.043557168784029036
+filter	counted from a share of 0.1%	prevalence_control	0.0038461538461538464
+filter	counted from a share of 0.1%	prevalence_CRC	0.07903780068728522
+filter	counted from a share of 0.1%	taxa_tested	51
+filter	counted from a share of 0.1%	result	gone
+filter not counted	in at least 5% of samples	why	gives the same table as another setting
+filter	all settings	found	3
+filter	all settings	of	5
+filter	all settings	removed	2
+filter	all settings	tested_not_found	0
+covariate	study	samples	551
+covariate	study	cohorts	5
+covariate	study	without	3.1302595537880804
+covariate	study	with	3.09969422070776
+covariate	study	change	-0.009764472419972914
+covariate	study	found_without	true
+covariate	study	result	kept
+covariate	age	samples	368
+covariate	age	cohorts	3
+covariate	age	without	3.2455062273621347
+covariate	age	with	3.250815210820697
+covariate	age	change	0.0016357951846783791
+covariate	age	found_without	true
+covariate	age	result	kept
+covariate	gender	samples	368
+covariate	gender	cohorts	3
+covariate	gender	without	3.2455062273621347
+covariate	gender	with	3.2595201031307846
+covariate	gender	change	0.004317932176651551
+covariate	gender	found_without	true
+covariate	gender	result	kept
+covariate	BMI	samples	361
+covariate	BMI	cohorts	3
+covariate	BMI	without	3.125393604797236
+covariate	BMI	with	3.127779503990114
+covariate	BMI	change	0.0007633915898515031
+covariate	BMI	found_without	true
+covariate	BMI	result	kept
+covariate	country	samples	551
+covariate	country	cohorts	5
+covariate	country	without	3.1302595537880804
+covariate	country	with	3.1267591599377678
+covariate	country	change	-0.0011182439635322172
+covariate	country	found_without	true
+covariate	country	result	kept
+covariate	all covariates	kept	5
+covariate	all covariates	of	5
+covariate	all covariates	possible_confounders	0
+cohort	FengQ_2015	control	61
+cohort	FengQ_2015	CRC	46
+cohort	FengQ_2015	detected	22
+cohort	FengQ_2015	detected_control	1
+cohort	FengQ_2015	detected_CRC	21
+cohort	FengQ_2015	samples	107
+cohort	FengQ_2015	prevalence	0.205607476635514
+cohort	FengQ_2015	used	yes
+cohort	FengQ_2015	effect	3.8657979775330054
+cohort	FengQ_2015	se	0.6593741746493355
+left out	FengQ_2015	cohorts	3
+left out	FengQ_2015	est_z	3.5842972046312744
+left out	FengQ_2015	low_z	2.8711074784147694
+left out	FengQ_2015	high_z	4.297486930847779
+left out	FengQ_2015	I2	1.3241540832335996e-9
+left out	FengQ_2015	p_z	6.837713825048241e-23
+left out	FengQ_2015	kept_z	true
+left out	FengQ_2015	p_knha	0.010647171036619272
+left out	FengQ_2015	kept_knha	true
+cohort	HanniganGD_2017	control	28
+cohort	HanniganGD_2017	CRC	27
+cohort	HanniganGD_2017	detected	0
+cohort	HanniganGD_2017	detected_control	0
+cohort	HanniganGD_2017	detected_CRC	0
+cohort	HanniganGD_2017	samples	55
+cohort	HanniganGD_2017	prevalence	0
+cohort	HanniganGD_2017	used	no
+cohort	HanniganGD_2017	effect	
+cohort	HanniganGD_2017	se	
+cohort	VogtmannE_2016	control	52
+cohort	VogtmannE_2016	CRC	52
+cohort	VogtmannE_2016	detected	21
+cohort	VogtmannE_2016	detected_control	3
+cohort	VogtmannE_2016	detected_CRC	18
+cohort	VogtmannE_2016	samples	104
+cohort	VogtmannE_2016	prevalence	0.20192307692307693
+cohort	VogtmannE_2016	used	yes
+cohort	VogtmannE_2016	effect	2.8091858735513164
+cohort	VogtmannE_2016	se	0.6718348911857143
+left out	VogtmannE_2016	cohorts	3
+left out	VogtmannE_2016	est_z	3.8939413537571643
+left out	VogtmannE_2016	low_z	3.1847095055421892
+left out	VogtmannE_2016	high_z	4.603173201972139
+left out	VogtmannE_2016	I2	0
+left out	VogtmannE_2016	p_z	5.2643832030410135e-27
+left out	VogtmannE_2016	kept_z	true
+left out	VogtmannE_2016	p_knha	0.00094240105154386
+left out	VogtmannE_2016	kept_knha	true
+cohort	YuJ_2015	control	53
+cohort	YuJ_2015	CRC	75
+cohort	YuJ_2015	detected	42
+cohort	YuJ_2015	detected_control	5
+cohort	YuJ_2015	detected_CRC	37
+cohort	YuJ_2015	samples	128
+cohort	YuJ_2015	prevalence	0.328125
+cohort	YuJ_2015	used	yes
+cohort	YuJ_2015	effect	4.150505304792135
+cohort	YuJ_2015	se	0.6812069166137743
+left out	YuJ_2015	cohorts	3
+left out	YuJ_2015	est_z	3.5098964192727666
+left out	YuJ_2015	low_z	2.803459219103936
+left out	YuJ_2015	high_z	4.216333619441597
+left out	YuJ_2015	I2	0
+left out	YuJ_2015	p_z	2.0764271014810245e-22
+left out	YuJ_2015	kept_z	true
+left out	YuJ_2015	p_knha	0.008065550642169895
+left out	YuJ_2015	kept_knha	true
+cohort	ZellerG_2014	control	66
+cohort	ZellerG_2014	CRC	91
+cohort	ZellerG_2014	detected	38
+cohort	ZellerG_2014	detected_control	3
+cohort	ZellerG_2014	detected_CRC	35
+cohort	ZellerG_2014	samples	157
+cohort	ZellerG_2014	prevalence	0.24203821656050956
+cohort	ZellerG_2014	used	yes
+cohort	ZellerG_2014	effect	3.740525771823452
+cohort	ZellerG_2014	se	0.5606021574331401
+left out	ZellerG_2014	cohorts	3
+left out	ZellerG_2014	est_z	3.6069571916582337
+left out	ZellerG_2014	low_z	2.8136754507664765
+left out	ZellerG_2014	high_z	4.400238932549991
+left out	ZellerG_2014	I2	8.479574509851071
+left out	ZellerG_2014	p_z	5.024604699915239e-19
+left out	ZellerG_2014	kept_z	true
+left out	ZellerG_2014	p_knha	0.012453422756624116
+left out	ZellerG_2014	kept_knha	true
+heterogeneity	I2	low	0
+heterogeneity	I2	high	91.17846743276735
+heterogeneity	I2	Q	2.2393184408697953
+heterogeneity	I2	p	0.5242454420771732
+pooled	z	cohorts	4
+pooled	z	same_direction	4
+pooled	z	genera	80
+pooled	z	est	3.65001317854517
+pooled	z	low	3.0255947581852523
+pooled	z	high	4.274431598905088
+pooled	z	p	2.171686040480272e-30
+pooled	z	fdr	1.7373488323842176e-28
+pooled	z	tau2	0
+pooled	z	I2	0
+pooled	z	word	low
+pooled	z	left_out_kept	4
+pooled	z	left_out	4
+pooled	z	genera_below_0_05	12
+pooled	knha	cohorts	4
+pooled	knha	same_direction	4
+pooled	knha	genera	80
+pooled	knha	est	3.65001317854517
+pooled	knha	low	2.7740497038340104
+pooled	knha	high	4.52597665325633
+pooled	knha	p	0.000926705991517976
+pooled	knha	fdr	0.07413647932143808
+pooled	knha	tau2	0
+pooled	knha	I2	0
+pooled	knha	word	low
+pooled	knha	left_out_kept	4
+pooled	knha	left_out	4
+pooled	knha	genera_below_0_05	0

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { harmonise, leftOutNames, metaAnalyse, pooledMatrix, studyEffects, type EffectKind, type MetaRow, type PoolTest, type Study, type StudyEffects } from '../../lib/methods/meta';
 import { predictionInterval } from '../../lib/methods/explorers';
@@ -22,12 +23,12 @@ const distinct = (names: string[]) => {
 
 export default function Meta({ ctx }: { ctx: Ctx }) {
   const { studies, setStudies, st } = ctx;
-  const [kind, setKind] = useState<EffectKind>('linda');
-  const [method, setMethod] = useState<'REML' | 'DL'>('REML');
-  const [test, setTest] = useState<PoolTest>('z');
-  const [minStudies, setMinStudies] = useState(2);
-  const [minPrev, setMinPrev] = useState(0.1);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [kind, setKind] = useKept<EffectKind>('meta effect', 'linda');
+  const [method, setMethod] = useKept<'REML' | 'DL'>('meta method', 'REML');
+  const [test, setTest] = useKept<PoolTest>('meta test', 'z');
+  const [minStudies, setMinStudies] = useKept('meta studies', 2);
+  const [minPrev, setMinPrev] = useKept('meta prevalence', 0.1);
+  const [picked, setPicked] = useState<string | null>(ctx.focused.taxa || null);
 
   const add = (list: Study[]) => { const names = distinct([...studies, ...list].map((s) => s.name)); setStudies([...studies, ...list.map((s, k) => ({ ...s, name: names[studies.length + k] }))]); };
   const addCurrent = () => {
@@ -47,6 +48,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
   // studies without a taxonomy have features, not taxa at a rank
   const ranked = eff.findIndex((e) => !e.proc.unranked);
   const level = (ranked < 0 ? 'feature' : rankLabel(ready[ranked].ds, eff[ranked].proc)).toLowerCase();
+  const pick = (t: string) => { setPicked(t); ctx.focus('taxa', t, true); };
   const pickedRow = rows.find((r) => r.taxon === picked) ?? sig[0] ?? rows[0];
 
   const names = eff.map((e) => e.study), pooled = eff.length >= 2;
@@ -67,7 +69,7 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
           {test === 'z' && eff.length < 10 && <p className="small">Fewer than 10 studies: the Hartung–Knapp test is recommended. <Hint label="About the Hartung–Knapp test">With few studies that differ, the z-test gives too many false positives. Hartung–Knapp scales the standard error by the observed spread and uses a t distribution with k − 1 degrees of freedom. With two or three studies it finds little. If the effects are very similar, its P can be smaller than that of the z-test.</Hint></p>}
           {pickedRow ? (
             <div className="grid2" style={{ marginTop: 22 }}>
-              <div><SummaryForest ctx={ctx} rows={rows} picked={pickedRow.taxon} onPick={setPicked} /></div>
+              <div><SummaryForest ctx={ctx} rows={rows} picked={pickedRow.taxon} onPick={pick} /></div>
               <div><TaxonForest ctx={ctx} row={pickedRow} studies={names} names={usedNames(pickedRow, eff)} /></div>
             </div>
           ) : <Empty text="No taxon is found in enough studies. Allow fewer studies or a lower share of samples." />}
@@ -122,10 +124,10 @@ export default function Meta({ ctx }: { ctx: Ctx }) {
       </div>
       {rows.length > 0 && (
         <>
-          <div className="card"><StudyHeatmap ctx={ctx} rows={rows} studies={names} onPick={setPicked} /></div>
+          <div className="card"><StudyHeatmap ctx={ctx} rows={rows} studies={names} onPick={pick} /></div>
           <div className="card"><BatchCheck eff={eff} rows={rows} /></div>
-          <Replication rows={rows} names={names} pick={setPicked} />
-          <div className="card"><MetaTable ctx={ctx} rows={rows} level={level} eff={eff} method={method} test={test} kind={kind} minStudies={Math.min(minStudies, eff.length)} minPrev={minPrev} onPick={setPicked} /></div>
+          <Replication rows={rows} names={names} pick={pick} />
+          <div className="card"><MetaTable ctx={ctx} rows={rows} level={level} eff={eff} method={method} test={test} kind={kind} minStudies={Math.min(minStudies, eff.length)} minPrev={minPrev} onPick={pick} /></div>
           <MatchedNames eff={eff} rank={st.rank} rows={rows} />
         </>
       )}

@@ -1,10 +1,13 @@
 # MADAME web server: static app + API (Node 24). R methods are off in this image; use Dockerfile.r for them.
-#   docker build -f deploy/Dockerfile -t madame app
+#   docker build -f deploy/Dockerfile -t madame --build-arg MADAME_REVISION=$(git rev-parse HEAD) app
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# the image has no .git folder: the commit and its date are given by the build (docker-compose.yml, README.md)
+ARG MADAME_REVISION=""
+ARG MADAME_RELEASED=""
 RUN npm run build && npm run build:server
 
 FROM node:24-bookworm-slim

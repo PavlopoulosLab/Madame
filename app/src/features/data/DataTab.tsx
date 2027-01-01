@@ -12,10 +12,10 @@ export { tutorialDataset } from './tutorials';
 
 type Source = 'files' | 'real' | 'tutorial' | 'public';
 const SOURCES: { id: Source; label: string; sub: string }[] = [
-  { id: 'files', label: 'Your files', sub: 'Tables from your own pipeline' },
-  { id: 'real', label: 'Published studies', sub: 'Seven real datasets, ready to open' },
+  { id: 'files', label: 'Your files', sub: 'Abundance tables and metadata' },
+  { id: 'real', label: 'Published studies', sub: 'Nine curated datasets, ready to open' },
+  { id: 'public', label: 'Public repositories', sub: 'Find and open studies in MGnify' },
   { id: 'tutorial', label: 'Tutorials', sub: 'Simulated data to learn with' },
-  { id: 'public', label: 'Search MGnify', sub: 'Studies analysed by EMBL-EBI' },
 ];
 const onHash = (l: () => void) => { window.addEventListener('hashchange', l); return () => window.removeEventListener('hashchange', l); };
 

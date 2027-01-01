@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LabExports from '../network/LabExports';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { hitDirection, type MethodId } from '../../lib/methods/da';
 import {
@@ -34,15 +35,15 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
   const [lib, setLib] = useState<BugSigLib | null>(null);
   const [tlib, setTlib] = useState<TraitLib | null>(null);
   const [err, setErr] = useState('');
-  const [chosen, setRankBy] = useState<RankBy>('consensus');
+  const [chosen, setRankBy] = useKept<RankBy>('enrichment rank', 'consensus');
   const single = ctx.methods.length === 1; // one model: its own ranking and hits, no consensus
   const rankBy = ctx.methods.some(m=>m.id===chosen) ? chosen : single ? ctx.methods[0].id : 'consensus';
-  const [host, setHost] = useState('Homo sapiens');
-  const [site, setSite] = useState('any');
-  const [minSig, setMinSig] = useState(2);
-  const [minSize, setMinSize] = useState(5);
-  const [useBsdb, setUseBsdb] = useState(true);
-  const [useTraits, setUseTraits] = useState(true);
+  const [host, setHost] = useKept('enrichment host', 'Homo sapiens');
+  const [site, setSite] = useKept('enrichment site', 'any');
+  const [minSig, setMinSig] = useKept('enrichment signatures', 2);
+  const [minSize, setMinSize] = useKept('enrichment size', 5);
+  const [useBsdb, setUseBsdb] = useKept('enrichment bugsigdb', true);
+  const [useTraits, setUseTraits] = useKept('enrichment traits', true);
   const [picked, setPicked] = useState<string | null>(null);
   const [ownConds, setConds] = useState<number[] | null>(null); // chosen by the user; until then they follow the compared group
   const conds = useMemo(() => ownConds ?? (lib ? guessConditions(lib, ctx.contrast.b) : []), [ownConds, lib, ctx.contrast.b]);

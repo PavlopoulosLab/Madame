@@ -1,5 +1,5 @@
 // LEfSe LDA effect sizes: the bar chart LEfSe users expect, next to the cladogram.
-import { useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { LDA_BLOCKS, LDA_MAX, drawSize } from '../../lib/methods/lefse';
 import { idOf, useTask } from '../../workers/useTask';
@@ -14,8 +14,8 @@ import { groupText } from '../../ui/groupText';
 export default function Lefse({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, st } = ctx;
-  const [thr, setThr] = useState(2);
-  const [alpha, setAlpha] = useState(0.05);
+  const [thr, setThr] = useKept('lefse threshold', 2);
+  const [alpha, setAlpha] = useKept('lefse alpha', 0.05);
   const ok = ctx.idxA.length > 1 && ctx.idxB.length > 1;
   const task = useTask('lefse', () => (ok ? { paths: proc.lineage, rel: proc.rel, idxA: ctx.idxA, idxB: ctx.idxB, alpha } : null),
     JSON.stringify([idOf(proc), ctx.idxA, ctx.idxB, alpha]));

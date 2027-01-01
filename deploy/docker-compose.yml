@@ -1,10 +1,14 @@
 # MADAME behind Caddy (automatic HTTPS from Let's Encrypt).
 #   1. Point a DNS name (e.g. madame.example.org) at this host; open ports 80 and 443.
 #   2. Set MADAME_DOMAIN in deploy/.env (see .env.example).
-#   3. docker compose -f deploy/docker-compose.yml up -d --build
+#   3. export MADAME_REVISION=$(git rev-parse HEAD) MADAME_RELEASED=$(git log -1 --format=%cI)
+#   4. docker compose -f deploy/docker-compose.yml up -d --build
 services:
   madame:
-    build: { context: ../app, dockerfile: ../deploy/Dockerfile }   # or ../deploy/Dockerfile.r for the R methods
+    build:
+      context: ../app
+      dockerfile: ../deploy/Dockerfile   # or ../deploy/Dockerfile.r for the R methods
+      args: { MADAME_REVISION: "${MADAME_REVISION:-}", MADAME_RELEASED: "${MADAME_RELEASED:-}" }   # see README.md, "Which release is running"
     restart: unless-stopped
     environment:
       MADAME_TRUST_PROXY: "1"          # one proxy (Caddy) in front: limits use the client address it reports; see README.md

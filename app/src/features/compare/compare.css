@@ -2,6 +2,14 @@
 
 .card.da-answer > h2 { font-size: 22px; }
 .da-answer h2:focus { outline: none; }
+.cautions { margin: 0 0 16px; }
+.cautions h3 { margin: 0 0 4px; font-size: 15.5px; }
+.cautions ul { margin: 0; padding-left: 20px; }
+.cautions li { margin: 2px 0; max-width: 90ch; }
+.cautions details { margin-top: 6px; }
+.cautions details p { max-width: 90ch; margin: 6px 0 0; }
+.ev-short { max-height: none; margin-top: 10px; }
+.ev-brief td:nth-child(n + 2) { white-space: normal; }
 .da-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px 32px; margin: 14px 0; }
 .da-side { min-width: 0; }
 .da-side.up h3 span { color: var(--coral); }

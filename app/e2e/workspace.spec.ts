@@ -144,7 +144,7 @@ test('home opens each data source and recovers from an unavailable study', async
   await expect(page.getByRole('tab',{name:/Published studies/})).toHaveAttribute('aria-selected','true');
   await page.route('**/examples/globalpatterns.json', route => route.fulfill({status:503}), {times:1});
   await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');
-  await expect(page.getByRole('tab',{name:/Tutorials/})).toBeFocused();
+  await expect(page.getByRole('tab',{name:/Public repositories/})).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Beta diversity'});
   await load.click();
@@ -175,7 +175,7 @@ test('view tabs, sections, method search and focus recovery', async ({page}) => 
   await expect(page.getByRole('main')).toBeFocused();
 });
 
-test('mobile plot controls wrap and full screen returns keyboard focus', async ({page}) => {
+test('mobile plot controls wrap and full screen returns keyboard focus', async ({page,browserName}) => {
   await page.setViewportSize({width:375,height:812});
   await page.goto('/#diversity');
   const options = page.getByRole('group',{name:'Alpha diversity options'});
@@ -186,7 +186,7 @@ test('mobile plot controls wrap and full screen returns keyboard focus', async (
   await expand.click();
   const dialog = page.getByRole('dialog',{name:'Alpha diversity'});
   await expect(dialog.getByRole('button',{name:/Close/})).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab'); // Safari: Tab stops at buttons only with Option
   await expect(dialog.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(expand).toBeFocused();

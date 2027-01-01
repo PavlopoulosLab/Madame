@@ -1,0 +1,70 @@
+arm	dataset	test	tool_1	tool_2	shared_taxa	same_direction	significant_in_both	only_tool_1	only_tool_2	largest_P_difference	its_taxon	equal_P
+common	smokers	mannwhitney	MADAME	R	85	84/84	2	0	0	4e-14	unclassified_SR1	85/85
+common	smokers	mannwhitney	MADAME	R, exact	85	84/84	2	0	1	0.15	Comamonas	1/85
+common	smokers	mannwhitney	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	mannwhitney	MicrobiomeAnalyst	R, exact	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	ttest_clr	MADAME	R	85	85/85	4	0	0	7.3e-13	Arcicella	85/85
+common	smokers	ttest_clr	MADAME	R, equal variances	85	85/85	4	0	2	0.0014	Lactobacillus	5/85
+common	smokers	ttest_clr	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	ttest_clr	MicrobiomeAnalyst	R, equal variances	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	linda	MADAME	R	85	85/85	5	0	0	4.4e-09	unclassified_Microbacteriaceae	85/85
+common	smokers	linda	MADAME	R, without winsorising	85	85/85	5	0	0	0.21	Arcobacter	0/85
+common	smokers	linda	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	linda	MicrobiomeAnalyst	R, without winsorising	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	smokers	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	mannwhitney	MADAME	R	56	56/56	16	0	0	3.9e-14	Streptococcus	56/56
+common	twins	mannwhitney	MADAME	R, exact	56	56/56	16	0	1	0.03	Marvinbryantia	1/56
+common	twins	mannwhitney	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	mannwhitney	MicrobiomeAnalyst	R, exact	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	ttest_clr	MADAME	R	56	56/56	20	0	0	7.1e-13	Lachnobacterium	56/56
+common	twins	ttest_clr	MADAME	R, equal variances	56	56/56	18	2	1	0.066	Lachnobacterium	1/56
+common	twins	ttest_clr	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	ttest_clr	MicrobiomeAnalyst	R, equal variances	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	linda	MADAME	R	56	56/56	23	0	0	1.7e-08	Marvinbryantia	56/56
+common	twins	linda	MADAME	R, without winsorising	56	56/56	23	0	1	0.12	Anaerostipes	4/56
+common	twins	linda	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	linda	MicrobiomeAnalyst	R, without winsorising	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+common	twins	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	mannwhitney	MADAME	R	85	84/84	2	0	0	4e-14	unclassified_SR1	85/85
+closest	smokers	mannwhitney	MADAME	R, exact	85	84/84	2	0	1	0.15	Comamonas	1/85
+closest	smokers	mannwhitney	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	mannwhitney	MicrobiomeAnalyst	R, exact	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	ttest_clr	MADAME	R	85	85/85	4	0	0	7.3e-13	Arcicella	85/85
+closest	smokers	ttest_clr	MADAME	R, equal variances	85	85/85	4	0	2	0.0014	Lactobacillus	5/85
+closest	smokers	ttest_clr	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	ttest_clr	MicrobiomeAnalyst	R, equal variances	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	linda	MADAME	R	85	85/85	5	0	0	4.4e-09	unclassified_Microbacteriaceae	85/85
+closest	smokers	linda	MADAME	R, without winsorising	85	85/85	5	0	0	0.21	Arcobacter	0/85
+closest	smokers	linda	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	linda	MicrobiomeAnalyst	R, without winsorising	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	smokers	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	mannwhitney	MADAME	R	56	56/56	16	0	0	3.9e-14	Streptococcus	56/56
+closest	twins	mannwhitney	MADAME	R, exact	56	56/56	16	0	1	0.03	Marvinbryantia	1/56
+closest	twins	mannwhitney	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	mannwhitney	MicrobiomeAnalyst	R, exact	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	ttest_clr	MADAME	R	56	56/56	20	0	0	7.1e-13	Lachnobacterium	56/56
+closest	twins	ttest_clr	MADAME	R, equal variances	56	56/56	18	2	1	0.066	Lachnobacterium	1/56
+closest	twins	ttest_clr	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	ttest_clr	MicrobiomeAnalyst	R, equal variances	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	linda	MADAME	R	56	56/56	23	0	0	1.7e-08	Marvinbryantia	56/56
+closest	twins	linda	MADAME	R, without winsorising	56	56/56	23	0	1	0.12	Anaerostipes	4/56
+closest	twins	linda	MicrobiomeAnalyst	R	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	linda	MicrobiomeAnalyst	R, without winsorising	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+closest	twins	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	smokers	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	smokers	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	smokers	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	twins	mannwhitney	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	twins	ttest_clr	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+default	twins	linda	MicrobiomeAnalyst	MADAME	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+run 2	smokers	mannwhitney	MicrobiomeAnalyst	MicrobiomeAnalyst, run 2	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+run 2	smokers	ttest_clr	MicrobiomeAnalyst	MicrobiomeAnalyst, run 2	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet
+run 2	smokers	linda	MicrobiomeAnalyst	MicrobiomeAnalyst, run 2	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet	not run yet

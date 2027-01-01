@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import * as d3 from 'd3';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import Cladogram from './Cladogram';
 import Lefse from './Lefse';
@@ -27,8 +28,8 @@ export default function HeatTree({ ctx }: { ctx: Ctx }) {
 function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   const { st, selected } = ctx;
   const ranks = depthNames(ctx);
-  const [labels, setLabels] = useState<'sig' | 'all' | 'none'>('sig');
-  const [layout, setLayout] = useState<'radial' | 'tidy'>('radial');
+  const [labels, setLabels] = useKept<'sig' | 'all' | 'none'>('heattree labels', 'sig');
+  const [layout, setLayout] = useKept<'radial' | 'tidy'>('heattree layout', 'radial');
 
   const root = useMemo(() => {
     const byId = new Map(stats.map((s) => [s.id, s]));

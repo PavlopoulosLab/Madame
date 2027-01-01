@@ -1,0 +1,88 @@
+arm	dataset	from	check	title	detail
+common	twins	input	reads	977 to 10,583 reads per sample (median 1,647)	The deepest sample has more than ten times the reads of the shallowest. Compare richness only on rarefied data, and prefer methods made for proportions.
+common	twins	design	repeats	Some subjects gave more than one sample	223 samples come from 133 subjects (subject). Tests that treat samples as independent give p-values that are too small. Keep one sample per subject, for example from one time point.
+common	twins	design	design uneven	Group sizes differ by more than threefold	Review outliers and uncertainty.
+common	twins	design	design depth	Mean read depth differs 1.47-fold between the groups	In sparse tables this alone can produce false calls, most of all of rare taxa. Repeat the test on a table that was rarefied to even depth before loading.
+closest	smokers	input	samples	5 of 73 samples left out	ESC_1_16_OPL_279516 (282 reads), ESC_1_38_OPL_279660 (78 reads), ESC_1_41_OPL_279503 (475 reads), ESC_1_66_OPL_279627 (478 reads) and 1 more: below 1,000 reads. The full list is below.
+closest	smokers	sample left out	samples	ESC_1_16_OPL_279516	282 reads: below 1,000 reads
+closest	smokers	sample left out	samples	ESC_1_38_OPL_279660	78 reads: below 1,000 reads
+closest	smokers	sample left out	samples	ESC_1_41_OPL_279503	475 reads: below 1,000 reads
+closest	smokers	sample left out	samples	ESC_1_66_OPL_279627	478 reads: below 1,000 reads
+closest	smokers	sample left out	samples	ESC_1_9_OPL_279655	922 reads: below 1,000 reads
+closest	twins	input	samples	31 of 254 samples left out	TS1_2 (813 reads), TS10_2 (660 reads), TS101_2 (957 reads), TS103 (625 reads) and 27 more: below 1,000 reads. The full list is below.
+closest	twins	input	reads	977 to 10,583 reads per sample (median 1,647)	The deepest sample has more than ten times the reads of the shallowest. Compare richness only on rarefied data, and prefer methods made for proportions.
+closest	twins	design	repeats	Some subjects gave more than one sample	223 samples come from 133 subjects (subject). Tests that treat samples as independent give p-values that are too small. Keep one sample per subject, for example from one time point.
+closest	twins	design	design uneven	Group sizes differ by more than threefold	Review outliers and uncertainty.
+closest	twins	design	design depth	Mean read depth differs 1.47-fold between the groups	In sparse tables this alone can produce false calls, most of all of rare taxa. Repeat the test on a table that was rarefied to even depth before loading.
+closest	twins	sample left out	samples	TS1_2	813 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS10_2	660 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS101_2	957 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS103	625 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS105	776 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS115_2	732 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS120	53 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS13_2	861 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS134	654 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS138_2	641 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS140_2	940 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS154_2	906 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS160_2	653 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS160	763 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS17	553 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS193	871 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS34	788 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS44	750 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS61	336 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS67	474 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS72	935 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS74_2	968 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS75	922 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS78	615 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS8_2	301 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS82_2	920 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS82	708 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS84_2	887 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS84	807 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS87_2	986 reads: below 1,000 reads
+closest	twins	sample left out	samples	TS91	368 reads: below 1,000 reads
+default	smokers	input	samples	5 of 73 samples left out	ESC_1_16_OPL_279516 (282 reads), ESC_1_38_OPL_279660 (78 reads), ESC_1_41_OPL_279503 (475 reads), ESC_1_66_OPL_279627 (478 reads) and 1 more: below 1,000 reads. The full list is below.
+default	smokers	sample left out	samples	ESC_1_16_OPL_279516	282 reads: below 1,000 reads
+default	smokers	sample left out	samples	ESC_1_38_OPL_279660	78 reads: below 1,000 reads
+default	smokers	sample left out	samples	ESC_1_41_OPL_279503	475 reads: below 1,000 reads
+default	smokers	sample left out	samples	ESC_1_66_OPL_279627	478 reads: below 1,000 reads
+default	smokers	sample left out	samples	ESC_1_9_OPL_279655	922 reads: below 1,000 reads
+default	twins	input	samples	23 of 254 samples left out	TS1_2 (813 reads), TS10_2 (660 reads), TS103 (625 reads), TS105 (776 reads) and 19 more: below 900 reads. The full list is below.
+default	twins	input	reads	901 to 10,583 reads per sample (median 1,627)	The deepest sample has more than ten times the reads of the shallowest. Compare richness only on rarefied data, and prefer methods made for proportions.
+default	twins	design	repeats	Some subjects gave more than one sample	231 samples come from 137 subjects (subject). Tests that treat samples as independent give p-values that are too small. Keep one sample per subject, for example from one time point.
+default	twins	design	design uneven	Group sizes differ by more than threefold	Review outliers and uncertainty.
+default	twins	sample left out	samples	TS1_2	813 reads: below 900 reads
+default	twins	sample left out	samples	TS10_2	660 reads: below 900 reads
+default	twins	sample left out	samples	TS103	625 reads: below 900 reads
+default	twins	sample left out	samples	TS105	776 reads: below 900 reads
+default	twins	sample left out	samples	TS115_2	732 reads: below 900 reads
+default	twins	sample left out	samples	TS120	53 reads: below 900 reads
+default	twins	sample left out	samples	TS13_2	861 reads: below 900 reads
+default	twins	sample left out	samples	TS134	654 reads: below 900 reads
+default	twins	sample left out	samples	TS138_2	641 reads: below 900 reads
+default	twins	sample left out	samples	TS160_2	653 reads: below 900 reads
+default	twins	sample left out	samples	TS160	763 reads: below 900 reads
+default	twins	sample left out	samples	TS17	553 reads: below 900 reads
+default	twins	sample left out	samples	TS193	871 reads: below 900 reads
+default	twins	sample left out	samples	TS34	788 reads: below 900 reads
+default	twins	sample left out	samples	TS44	750 reads: below 900 reads
+default	twins	sample left out	samples	TS61	336 reads: below 900 reads
+default	twins	sample left out	samples	TS67	474 reads: below 900 reads
+default	twins	sample left out	samples	TS78	615 reads: below 900 reads
+default	twins	sample left out	samples	TS8_2	301 reads: below 900 reads
+default	twins	sample left out	samples	TS82	708 reads: below 900 reads
+default	twins	sample left out	samples	TS84_2	887 reads: below 900 reads
+default	twins	sample left out	samples	TS84	807 reads: below 900 reads
+default	twins	sample left out	samples	TS91	368 reads: below 900 reads
+default	probe	input	samples	3 of 42 samples left out	ESC_1_16_OPL_279516 (282 reads), ESC_1_66_OPL_279627 (478 reads), ESC_1_9_OPL_279655 (922 reads): below 1,000 reads. The full list is below.
+default	probe	design	groups	smoker (34) vs nonsmoker (5), by smoker	The smaller group has only 5 samples, so only very large differences can be found.
+default	probe	design	confounding	The groups share no value of run	It may simply describe the groups, for example the type of a diagnosis, and does not by itself show a batch effect. If it is a batch, a centre or another technical variable, its effect cannot be separated from that of the groups.
+default	probe	design	design uneven	Group sizes differ by more than threefold	Review outliers and uncertainty.
+default	probe	design	design spread	The groups differ in centre	“centre_2” in 88% of smoker and 0% of nonsmoker. It may explain part of a difference between the groups. If it is a possible cause, such as a batch, a centre or age, compare again with it in a design formula. Do not adjust for a consequence of the condition, such as a symptom or a test result.
+default	probe	sample left out	samples	ESC_1_16_OPL_279516	282 reads: below 1,000 reads
+default	probe	sample left out	samples	ESC_1_66_OPL_279627	478 reads: below 1,000 reads
+default	probe	sample left out	samples	ESC_1_9_OPL_279655	922 reads: below 1,000 reads

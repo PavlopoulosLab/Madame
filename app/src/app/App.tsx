@@ -24,6 +24,8 @@ import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
 import { daProgress, useProgress } from '../workers/progressStore';
 import { stopBackground, useTask } from '../workers/useTask';
+import { forgetKept } from './kept';
+import { CautionLine } from '../features/compare/Cautions';
 import { useWaitingFiles } from '../features/data/uploads';
 import Home from '../features/home/Home';
 import { ShareBanner, type ShareNotice } from '../features/share/ShareBanner';
@@ -91,6 +93,7 @@ export default function App() {
     // A share token is a pending import. Keep the active view until validation succeeds.
     const on = () => { if (!parseShareHash(location.hash)) setTab(tabFromHash(location.hash)); };
     window.addEventListener('hashchange', on);
+    on(); // the address may have changed before this began to listen
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const goto = (t: TabId, topic?: string) => { location.hash = topic ? `${t}/${topic}` : t; setTab(t); window.scrollTo({ top: 0 }); };
@@ -125,7 +128,7 @@ export default function App() {
   const headerRef = useHeader();
 
   const setSt = (patch: Partial<Settings>) => setStRaw((s) => ({ ...s, ...patch }));
-  const loadDataset = (d: Dataset) => { stopBackground(); setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
+  const loadDataset = (d: Dataset) => { stopBackground(); forgetKept(); setDs(d); setStRaw(defaultSettings(d)); setSelected(new Set()); };
   const patchDataset = (d: Dataset) => setDs({ ...d, edited: true });
   // other data can replace the button that loaded them; the keyboard then goes on at the top of the page
   const first = useRef(true);
@@ -139,7 +142,7 @@ export default function App() {
 
   /** Puts a checked, restored analysis in place. Callers validate first, so a bad file never disturbs the current work. */
   const restore = (r: { dataset?: Dataset | null; settings: Settings; selected?: string[]; lists?: SharedList[]; palette?: string; tab: TabId }) => {
-    stopBackground();
+    stopBackground(); forgetKept();
     setOpened((n) => n + 1);
     if (r.dataset) setDs(r.dataset);
     setStRaw(r.settings);
@@ -364,10 +367,13 @@ export default function App() {
 
   const ctx: Ctx = {
     methods, snapshots, saveSnapshot: (x) => setBranches({ dataset: dsAll, items: [x, ...snapshots].slice(0, 20) }), restore: setStRaw,
-    focused: focus, focus: (k, x) => setFocus((f) => ({ ...f, [k]: x, revision: f.revision + 1 })),
+    focused: focus, focus: (k, x, here) => setFocus((f) => (here && f[k] === x ? f : { ...f, [k]: x, revision: here ? f.revision : f.revision + 1 })),
     div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, error: daTask.error },
     ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
-    toggle: (t) => setSelected((old) => { const s = new Set(old); if (!s.delete(t)) s.add(t); return s; }),
+    toggle: (t) => {
+      setSelected((old) => { const s = new Set(old); if (!s.delete(t)) s.add(t); return s; });
+      if (!selected.has(t)) setFocus((f) => ({ ...f, taxa: t })); // the next page opens at it
+    },
     groupColor: (l) => colorMap.get(l) ?? OTHER_COLOR,
     sampleGroup: (j) => sampleGroupArr[j],
     loadDataset, setSt, goto, need, review, saveSession, lists,
@@ -436,6 +442,7 @@ export default function App() {
             {!proc.samples.length && <div className="note" role="alert">No samples remain. <button className="link-btn" onClick={() => openSettings('data')}>Change the filters</button> or <button className="link-btn" onClick={() => { setStRaw(defaultSettings(dsAll)); document.getElementById('main')?.focus(); }}>restore the settings these data started with</button>.</div>}
           </>}
           <ViewTabs tab={tab} goto={goto} />
+          <CautionLine ctx={ctx} tab={tab} />
           {!hasRail(tab) && <SectionSelect sections={sections} />}
           {tab !== 'help' && tab !== 'about' && sections.cards.length > 1 && <Folds cards={sections.cards} tab={tab} />}
           <div className="page" ref={pageRef}>

@@ -1,6 +1,7 @@
 // LEfSe-style cladogram: circular taxonomy, rank rings, significant clades shaded by the group they are enriched in.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import * as d3 from 'd3';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { thinRim } from './chart';
@@ -10,8 +11,8 @@ import { groupText } from '../../ui/groupText';
 
 export default function Cladogram({ ctx }: { ctx: Ctx }) {
   const { proc, st, idxA, idxB, selected } = ctx;
-  const [minEffect, setMinEffect] = useState(1);
-  const [shade, setShade] = useState<'clades' | 'none'>('clades');
+  const [minEffect, setMinEffect] = useKept('cladogram effect', 1);
+  const [shade, setShade] = useKept<'clades' | 'none'>('cladogram shade', 'clades');
   const stats = useMemo(() => treeStats(proc, idxA, idxB), [proc, idxA, idxB]);
   const S = 800, R = 232;
   const root = useMemo(() => {

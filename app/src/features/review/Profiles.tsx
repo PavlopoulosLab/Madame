@@ -8,6 +8,7 @@ import { mean, variance, tTwoSided, bh } from '../../lib/stats/stats';
 import { calibration, predictionInterval } from '../../lib/methods/explorers';
 import type { MetaRow } from '../../lib/methods/meta';
 import { isMissing } from '../../lib/core/missing';
+import { checkTaxon } from '../compare/Evidence';
 import NoGroups from '../compare/NoGroups';
 import { canTest } from '../compare/RunTests';
 import { sides } from '../compare/wording';
@@ -18,7 +19,8 @@ const LOOK_UP = { 'NCBI Taxonomy': 'https://www.ncbi.nlm.nih.gov/Taxonomy/Browse
 export function Taxon({ ctx }: { ctx: Ctx }) {
   const { proc: p, ds, selected, st } = ctx;
   const [query, search] = useState('');
-  const [choice, choose] = useState(ctx.focused.taxa);
+  const [choice, setChoice] = useState(ctx.focused.taxa);
+  const choose = (t: string) => { setChoice(t); if (t) ctx.focus('taxa', t, true); };
   const [time, setTime] = useState('');
   const hits = p.taxa.filter((t) => t.toLowerCase().includes(query.toLowerCase()));
   const name = hits.includes(choice) ? choice : hits.find((t) => selected.has(t)) ?? hits[0];
@@ -90,7 +92,7 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
           </About>
         </> : canTest(ctx) || st.design?.enabled ? <p className="lede">The groups have not been tested with the current settings yet.</p> : <NoGroups ctx={ctx} />}
         <div className="row" style={{ marginTop: 12 }}>
-          {!st.design?.enabled && <button className="btn small" onClick={() => { ctx.focus('taxa', name); ctx.goto('robustness'); }}>Does it hold with other filters?</button>}
+          {(call !== 'ns' || !st.design?.enabled) && <button className="btn small" onClick={() => checkTaxon(ctx, name)}>{call === 'ns' ? 'See it with other filters' : 'How robust is this finding?'}</button>}
           <button className="btn small" onClick={() => ctx.goto('meta')}>Compare across studies</button>
         </div>
       </section>

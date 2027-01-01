@@ -1,0 +1,6 @@
+table	samples	group_1	group_2	taxa	reads_min	reads_max	zero_cells_percent
+smokers_unfiltered	73	nonsmoker 36	smoker 37	460	78	5753	80.5
+smokers_common	68	nonsmoker 34	smoker 34	85	1050	5652	50.3
+probe	42	nonsmoker 5	smoker 37	430	282	4001	80.0
+twins_unfiltered	254	Lean 61	Obese 193	129	53	10585	78.2
+twins_common	223	Lean 55	Obese 168	56	977	10583	51.9

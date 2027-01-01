@@ -141,7 +141,9 @@ function Sunburst({ ctx, tree, focus, setFocus, color }: { ctx: Ctx; tree: Node;
               const pt = (a: number) => `${(rMid * Math.sin(a)).toFixed(2)},${(-rMid * Math.cos(a)).toFixed(2)}`;
               const lower = mid > Math.PI / 2 && mid < (3 * Math.PI) / 2;
               const large = a1 - a0 > Math.PI ? 1 : 0;
-              const dd = lower ? `M${pt(a1)} A${rMid},${rMid} 0 ${large} 0 ${pt(a0)}` : `M${pt(a0)} A${rMid},${rMid} 0 ${large} 1 ${pt(a1)}`;
+              // an arc that ends where it starts is not drawn: a full ring is left open by a hair
+              const gap = a1 - a0 > 2 * Math.PI - 0.02 ? 0.01 : 0, from = a0 + gap, to = a1 - gap;
+              const dd = lower ? `M${pt(to)} A${rMid},${rMid} 0 ${large} 0 ${pt(from)}` : `M${pt(from)} A${rMid},${rMid} 0 ${large} 1 ${pt(to)}`;
               return <>
                 <path id={pid} d={dd} fill="none" stroke="none" />
                 <text fontSize={lab.size} dy={lower ? '-0.3em' : '0.35em'} style={{ pointerEvents: 'none', fill: ON_TINT }}>

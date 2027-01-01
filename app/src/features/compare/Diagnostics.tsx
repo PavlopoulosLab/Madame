@@ -1,4 +1,4 @@
-// Study design checks: one line next to the result it qualifies, which opens to the list. Confounding is always written out.
+// Study design checks: one line next to the result it qualifies, which opens to the list. What can confound is said above (Cautions).
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import { diagnostics, clrEvidence } from '../../lib/core/diagnostics';
@@ -13,8 +13,7 @@ export default function DesignChecks({ctx}: {ctx: Ctx}) {
   const unavailable = da?.filter(r => Object.values(r.methods).some(m => !Number.isFinite(m.q))).length;
   const points = review.points.length, testable = canTest(ctx), noted = points > 0 || !!review.confounding;
   const size = `${review.samples.length} samples, ${proc.taxa.length.toLocaleString('en')} ${rowsNoun(ds, proc, proc.taxa.length)}${review.sparsity !== null ? `, ${(review.sparsity*100).toFixed(1)}% zeros` : ''}`;
-  return <div className={'da-checks' + (noted ? ' note' : '')}>
-    {review.confounding && <p role="alert"><b>{review.confounding}</b></p>}
+  return <div className={'da-checks'}>
     <details open={!testable}>
       <summary><h3>Study design checks</h3> <span role="status">{!testable ? 'The groups cannot be tested yet'
         : points ? `${points} ${points === 1 ? 'point' : 'points'} to read before you trust the result` : noted ? 'Read this before you trust the result' : 'Basic checks passed'}</span></summary>

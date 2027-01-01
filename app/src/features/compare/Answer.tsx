@@ -2,6 +2,7 @@
 import type { Ctx } from '../../app/context';
 import type { DARow } from '../../lib/methods/da';
 import { RowButton, Hint } from '../../ui';
+import Cautions from './Cautions';
 import DesignChecks from './Diagnostics';
 import { NAMED, answer, averagesDisagree, hitChange, rowsName, sides } from './wording';
 
@@ -13,6 +14,7 @@ export default function Answer({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const against = contrast.numeric ? [] : named.filter(averagesDisagree);
   return (
     <section className="card da-answer">
+      <Cautions ctx={ctx} />
       <h2 id="da-answer" tabIndex={-1}>{a.headline}</h2>
       <p className="lede">{design
         ? <>{design.d.samples.length} samples{design.d.dropped ? ` (${design.d.dropped} left out for missing values)` : ''}, model <code>{design.d.formula}</code>, {tested}{contrast.numeric && st.design?.standardise ? '; changes are per standard deviation' : ''}.</>

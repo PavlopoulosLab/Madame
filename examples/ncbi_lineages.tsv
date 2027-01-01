@@ -8,12 +8,16 @@ Aggregatibacter	416916	Aggregatibacter	genus	Bacteria	Pseudomonadota	Gammaproteo
 Ahrensia	152180	Ahrensia	genus	Bacteria	Pseudomonadota	Alphaproteobacteria	Hyphomicrobiales	Ahrensiaceae	Ahrensia
 Akkermansia	239934	Akkermansia	genus	Bacteria	Verrucomicrobiota	Verrucomicrobiia	Verrucomicrobiales	Akkermansiaceae	Akkermansia
 Alistipes	239759	Alistipes	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Rikenellaceae	Alistipes
+Alloprevotella	1283313	Alloprevotella	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Prevotellaceae	Alloprevotella
 Alloscardovia	419014	Alloscardovia	genus	Bacteria	Actinomycetota	Actinomycetes	Bifidobacteriales	Bifidobacteriaceae	Alloscardovia
+Alphaproteobacteria	28211	Alphaproteobacteria	class	Bacteria	Pseudomonadota	Alphaproteobacteria			
 Amycolatopsis	1813	Amycolatopsis	genus	Bacteria	Actinomycetota	Actinomycetes	Pseudonocardiales	Pseudonocardiaceae	Amycolatopsis
 Anaerococcus	165779	Anaerococcus	genus	Bacteria	Bacillota	Tissierellia	Tissierellales	Peptoniphilaceae	Anaerococcus
 Anaerofustis	264995	Anaerofustis	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Eubacteriaceae	Anaerofustis
+Anaeroplasma	2086	Anaeroplasma	genus	Bacteria	Mycoplasmatota	Mollicutes	Anaeroplasmatales	Anaeroplasmataceae	Anaeroplasma
 Anaerostipes	207244	Anaerostipes	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Anaerostipes
 Anaerotruncus	244127	Anaerotruncus	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Anaerotruncus
+Anaerovibrio	82373	Anaerovibrio	genus	Bacteria	Bacillota	Negativicutes	Selenomonadales	Selenomonadaceae	Anaerovibrio
 Atopobium	1380	Atopobium	genus	Bacteria	Actinomycetota	Coriobacteriia	Coriobacteriales	Atopobiaceae	Atopobium
 Azotobacter	352	Azotobacter	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Pseudomonadales	Pseudomonadaceae	Azotobacter
 Bacteroidales	171549	Bacteroidales	order	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales		
@@ -25,6 +29,7 @@ Bilophila	35832	Bilophila	genus	Bacteria	Thermodesulfobacteriota	Desulfovibrioni
 Blautia	572511	Blautia	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Blautia
 Bordetella	517	Bordetella	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Burkholderiales	Alcaligenaceae	Bordetella
 Brachybacterium	43668	Brachybacterium	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Dermabacteraceae	Brachybacterium
+Brachyspira	29521	Brachyspira	genus	Bacteria	Spirochaetota	Spirochaetia	Brachyspirales	Brachyspiraceae	Brachyspira
 Brevibacterium	1696	Brevibacterium	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Brevibacteriaceae	Brevibacterium
 Bulleidia	118747	Bulleidia	genus	Bacteria	Bacillota	Erysipelotrichia	Erysipelotrichales	Erysipelotrichaceae	Bulleidia
 Burkholderia	32008	Burkholderia	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Burkholderiales	Burkholderiaceae	Burkholderia
@@ -37,6 +42,7 @@ Candidatus Saccharibacteria	95818	Candidatus Saccharimonadota	phylum	Bacteria	Ca
 Capnocytophaga	1016	Capnocytophaga	genus	Bacteria	Bacteroidota	Flavobacteriia	Flavobacteriales	Flavobacteriaceae	Capnocytophaga
 Catenibacterium	135858	Catenibacterium	genus	Bacteria	Bacillota	Erysipelotrichia	Erysipelotrichales	Coprobacillaceae	Catenibacterium
 Catonella	43996	Catonella	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Catonella
+Christensenellaceae	990719	Christensenellaceae	family	Bacteria	Bacillota	Clostridia	Christensenellales	Christensenellaceae	
 Chromobacterium	535	Chromobacterium	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Neisseriales	Chromobacteriaceae	Chromobacterium
 Citrobacter	544	Citrobacter	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	Citrobacter
 Clostridiaceae	31979	Clostridiaceae	family	Bacteria	Bacillota	Clostridia	Eubacteriales	Clostridiaceae	
@@ -54,14 +60,20 @@ Corynebacterium	1716	Corynebacterium	genus	Bacteria	Actinomycetota	Actinomycetes
 Cronobacter	413496	Cronobacter	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	Cronobacter
 Cryptobacterium	84162	Cryptobacterium	genus	Bacteria	Actinomycetota	Coriobacteriia	Eggerthellales	Eggerthellaceae	Cryptobacterium
 Dasheen mosaic virus	29271	Dasheen mosaic virus	no rank	Viruses	Pisuviricota	Stelpaviricetes	Patatavirales	Potyviridae	Potyvirus
+Defluviitaleaceae	1185407	Defluviitaleaceae	family	Bacteria	Bacillota	Clostridia	Lachnospirales	Defluviitaleaceae	
 Deinococcus	1298	Deinococcus	genus	Bacteria	Deinococcota	Deinococci	Deinococcales	Deinococcaceae	Deinococcus
 Desulfovibrio	872	Desulfovibrio	genus	Bacteria	Thermodesulfobacteriota	Desulfovibrionia	Desulfovibrionales	Desulfovibrionaceae	Desulfovibrio
 Dialister	39948	Dialister	genus	Bacteria	Bacillota	Negativicutes	Veillonellales	Veillonellaceae	Dialister
 Dorea	189330	Dorea	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Dorea
+Dysgonomonas	156973	Dysgonomonas	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Dysgonomonadaceae	Dysgonomonas
+Dysosmobacter	2591381	Dysosmobacter	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Dysosmobacter
 Eggerthella	84111	Eggerthella	genus	Bacteria	Actinomycetota	Coriobacteriia	Eggerthellales	Eggerthellaceae	Eggerthella
 Eikenella	538	Eikenella	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Neisseriales	Neisseriaceae	Eikenella
+Eisenbergiella	1432051	Eisenbergiella	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Eisenbergiella
+Elusimicrobium	423604	Elusimicrobium	genus	Bacteria	Elusimicrobiota	Elusimicrobia	Elusimicrobiales	Elusimicrobiaceae	Elusimicrobium
 Enterobacter	547	Enterobacter	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	Enterobacter
 Enterobacteriaceae	543	Enterobacteriaceae	family	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	
+Enterocloster	2719313	Enterocloster	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Enterocloster
 Enterococcus	1350	Enterococcus	genus	Bacteria	Bacillota	Bacilli	Lactobacillales	Enterococcaceae	Enterococcus
 Erwinia	551	Erwinia	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Erwiniaceae	Erwinia
 Erysipelotrichaceae	128827	Erysipelotrichaceae	family	Bacteria	Bacillota	Erysipelotrichia	Erysipelotrichales	Erysipelotrichaceae	
@@ -70,17 +82,24 @@ Ethanoligenens	253238	Ethanoligenens	genus	Bacteria	Bacillota	Clostridia	Eubacte
 Eubacterium	1730	Eubacterium	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Eubacteriaceae	Eubacterium
 Faecalibacterium	216851	Faecalibacterium	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Faecalibacterium
 Finegoldia	150022	Finegoldia	genus	Bacteria	Bacillota	Tissierellia	Tissierellales	Peptoniphilaceae	Finegoldia
+Firmicutes	1239	Bacillota	phylum	Bacteria	Bacillota				
 Flavonifractor	946234	Flavonifractor	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Flavonifractor
+Fusicatenibacter	1407607	Fusicatenibacter	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Fusicatenibacter
 Fusobacterium	848	Fusobacterium	genus	Bacteria	Fusobacteriota	Fusobacteriia	Fusobacteriales	Fusobacteriaceae	Fusobacterium
 Gemella	1378	Gemella	genus	Bacteria	Bacillota	Bacilli	Caryophanales	Gemellaceae	Gemella
+Gemmiger	204475	Gemmiger	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Gemmiger
 Gordonibacter	644652	Gordonibacter	genus	Bacteria	Actinomycetota	Coriobacteriia	Eggerthellales	Eggerthellaceae	Gordonibacter
 Granulicatella	117563	Granulicatella	genus	Bacteria	Bacillota	Bacilli	Lactobacillales	Carnobacteriaceae	Granulicatella
 Haemophilus	724	Haemophilus	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Pasteurellales	Pasteurellaceae	Haemophilus
 Holdemania	61170	Holdemania	genus	Bacteria	Bacillota	Erysipelotrichia	Erysipelotrichales	Erysipelotrichaceae	Holdemania
+Hungatella	1649459	Hungatella	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Hungatella
+Intestinimonas	1392389	Intestinimonas	genus	Bacteria	Bacillota	Clostridia	Eubacteriales		Intestinimonas
 Isoptericola	254250	Isoptericola	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Promicromonosporaceae	Isoptericola
 Klebsiella	570	Klebsiella	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	Klebsiella
 Kocuria	57493	Kocuria	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Micrococcaceae	Kocuria
+Lachnospira	28050	Lachnospira	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Lachnospira
 Lachnospiraceae	186803	Lachnospiraceae	family	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	
+Lacrimispora	2719231	Lacrimispora	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Lacrimispora
 Lactobacillus	1578	Lactobacillus	genus	Bacteria	Bacillota	Bacilli	Lactobacillales	Lactobacillaceae	Lactobacillus
 Lactococcus	1357	Lactococcus	genus	Bacteria	Bacillota	Bacilli	Lactobacillales	Streptococcaceae	Lactococcus
 Lautropia	47670	Lautropia	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Burkholderiales	Burkholderiaceae	Lautropia
@@ -100,6 +119,7 @@ Odoribacter	283168	Odoribacter	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroid
 Olsenella	133925	Olsenella	genus	Bacteria	Actinomycetota	Coriobacteriia	Coriobacteriales	Atopobiaceae	Olsenella
 Oribacterium	265975	Oribacterium	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Oribacterium
 Oscillibacter	459786	Oscillibacter	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Oscillibacter
+Oscillospiraceae	216572	Oscillospiraceae	family	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	
 Oxalobacter	846	Oxalobacter	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Burkholderiales	Oxalobacteraceae	Oxalobacter
 Pantoea	53335	Pantoea	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Erwiniaceae	Pantoea
 Parabacteroides	375288	Parabacteroides	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Tannerellaceae	Parabacteroides
@@ -112,9 +132,12 @@ Peptoniphilus	162289	Peptoniphilus	genus	Bacteria	Bacillota	Tissierellia	Tissier
 Peptostreptococcaceae	186804	Peptostreptococcaceae	family	Bacteria	Bacillota	Clostridia	Peptostreptococcales	Peptostreptococcaceae	
 Peptostreptococcus	1257	Peptostreptococcus	genus	Bacteria	Bacillota	Clostridia	Peptostreptococcales	Peptostreptococcaceae	Peptostreptococcus
 Phascolarctobacterium	33024	Phascolarctobacterium	genus	Bacteria	Bacillota	Negativicutes	Acidaminococcales	Acidaminococcaceae	Phascolarctobacterium
+Phocaeicola	909656	Phocaeicola	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Bacteroidaceae	Phocaeicola
+Porphyromonadaceae	171551	Porphyromonadaceae	family	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Porphyromonadaceae	
 Porphyromonas	836	Porphyromonas	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Porphyromonadaceae	Porphyromonas
 Prevotella	838	Prevotella	genus	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Prevotellaceae	Prevotella
 Propionibacterium	1743	Propionibacterium	genus	Bacteria	Actinomycetota	Actinomycetes	Propionibacteriales	Propionibacteriaceae	Propionibacterium
+Proteus	583	Proteus	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Morganellaceae	Proteus
 Pseudoflavonifractor	1017280	Pseudoflavonifractor	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Pseudoflavonifractor
 Pseudomonas	286	Pseudomonas	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Pseudomonadales	Pseudomonadaceae	Pseudomonas
 Pseudoramibacter	113286	Pseudoramibacter	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Eubacteriaceae	Pseudoramibacter
@@ -124,6 +147,7 @@ Rhodobacteraceae	31989	Paracoccaceae	family	Bacteria	Pseudomonadota	Alphaproteob
 Rhodobacterales	204455	Rhodobacterales	order	Bacteria	Pseudomonadota	Alphaproteobacteria	Rhodobacterales		
 Rhodococcus	1827	Rhodococcus	genus	Bacteria	Actinomycetota	Actinomycetes	Mycobacteriales	Nocardiaceae	Rhodococcus
 Rhodothermus	29548	Rhodothermus	genus	Bacteria	Rhodothermota	Rhodothermia	Rhodothermales	Rhodothermaceae	Rhodothermus
+Rikenellaceae	171550	Rikenellaceae	family	Bacteria	Bacteroidota	Bacteroidia	Bacteroidales	Rikenellaceae	
 Roseburia	841	Roseburia	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Roseburia
 Roseobacter	2433	Roseobacter	genus	Bacteria	Pseudomonadota	Alphaproteobacteria	Rhodobacterales	Roseobacteraceae	Roseobacter
 Rothia	32207	Rothia	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Micrococcaceae	Rothia
@@ -132,6 +156,7 @@ Ruminococcus	1263	Ruminococcus	genus	Bacteria	Bacillota	Clostridia	Eubacteriales
 Ruminococcus gnavus	33038	Mediterraneibacter gnavus	species	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Mediterraneibacter
 Ruminococcus obeum	40520	Blautia obeum	species	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Blautia
 Ruminococcus torques	33039	Mediterraneibacter torques	species	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Mediterraneibacter
+Ruthenibacterium	1905344	Ruthenibacterium	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Ruthenibacterium
 Saccharomyces	4930	Saccharomyces	genus	Eukaryota	Ascomycota	Saccharomycetes	Saccharomycetales	Saccharomycetaceae	Saccharomyces
 Salmonella	590	Salmonella	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Enterobacterales	Enterobacteriaceae	Salmonella
 Scardovia	196081	Scardovia	genus	Bacteria	Actinomycetota	Actinomycetes	Bifidobacteriales	Bifidobacteriaceae	Scardovia
@@ -146,14 +171,19 @@ Streptococcus	1301	Streptococcus	genus	Bacteria	Bacillota	Bacilli	Lactobacillale
 Streptomyces	1883	Streptomyces	genus	Bacteria	Actinomycetota	Actinomycetes	Kitasatosporales	Streptomycetaceae	Streptomyces
 Subdoligranulum	292632	Subdoligranulum	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Subdoligranulum
 Succinatimonas	674963	Succinatimonas	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Aeromonadales	Succinivibrionaceae	Succinatimonas
+Succinivibrio	83770	Succinivibrio	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Aeromonadales	Succinivibrionaceae	Succinivibrio
 Sutterella	40544	Sutterella	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Burkholderiales	Sutterellaceae	Sutterella
 Synechococcus	1129	Synechococcus	genus	Bacteria	Cyanobacteriota	Cyanophyceae	Synechococcales	Synechococcaceae	Synechococcus
+Thalassospira	168934	Thalassospira	genus	Bacteria	Pseudomonadota	Alphaproteobacteria	Rhodospirillales	Thalassospiraceae	Thalassospira
 Thauera	33057	Thauera	genus	Bacteria	Pseudomonadota	Betaproteobacteria	Rhodocyclales	Zoogloeaceae	Thauera
 Thermaerobacter	73918	Thermaerobacter	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Clostridiales Family XVII. Incertae Sedis	Thermaerobacter
 Turicibacter	191303	Turicibacter	genus	Bacteria	Bacillota	Erysipelotrichia	Erysipelotrichales	Turicibacteraceae	Turicibacter
+Tyzzerella	1506577	Tyzzerella	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Tyzzerella
 Veillonella	29465	Veillonella	genus	Bacteria	Bacillota	Negativicutes	Veillonellales	Veillonellaceae	Veillonella
+Vescimonas	2892396	Vescimonas	genus	Bacteria	Bacillota	Clostridia	Eubacteriales	Oscillospiraceae	Vescimonas
 Vibrio	662	Vibrio	genus	Bacteria	Pseudomonadota	Gammaproteobacteria	Vibrionales	Vibrionaceae	Vibrio
 Victivallis	172900	Victivallis	genus	Bacteria	Lentisphaerota	Lentisphaeria	Victivallales	Victivallaceae	Victivallis
+Waltera	2815781	Waltera	genus	Bacteria	Bacillota	Clostridia	Lachnospirales	Lachnospiraceae	Waltera
 Weissella	46255	Weissella	genus	Bacteria	Bacillota	Bacilli	Lactobacillales	Lactobacillaceae	Weissella
 Xylanimonas	186188	Xylanimonas	genus	Bacteria	Actinomycetota	Actinomycetes	Micrococcales	Promicromonosporaceae	Xylanimonas
 butyrate-producing bacterium SS3/4	245014	butyrate-producing bacterium SS3/4	species	Bacteria	Bacillota	Clostridia	Eubacteriales		

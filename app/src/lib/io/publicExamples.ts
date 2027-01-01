@@ -10,7 +10,9 @@ export const PUBLIC_EXAMPLES: PublicExample[] = [
   { id: 'americangut', title: 'American Gut', study: 'McDonald et al. 2018, mSystems (SpiecEasi subset)', type: '16S OTUs', size: '296 stool samples, 138 OTUs', goodFor: 'SparCC networks, community types', open: 'network' },
   { id: 'crc_zeller', title: 'Colorectal cancer (France)', study: 'Zeller et al. 2014, Mol Syst Biol', type: 'Shotgun, mOTU species', size: '141 metagenomes, 368 species', goodFor: 'Machine learning (SIAMCAT-style), differential abundance, BugSigDB enrichment', open: 'ml' },
   { id: 'crc_multistudy', title: 'Colorectal cancer, 5 cohorts', study: 'curatedMetagenomicData (Pasolli et al. 2017), via MMUPHin', type: 'Shotgun, MetaPhlAn2 species', size: '551 metagenomes, 5 studies, 232 species', goodFor: 'Batch correction (batch = study), meta-analysis, cross-study ML', open: 'batch' },
+  { id: 'hmp2_ibd', title: 'Inflammatory bowel disease', study: 'Lloyd-Price et al. 2019, Nature (HMP2)', type: 'Shotgun, MetaPhlAn species', size: '1,527 metagenomes of 120 people, 151 species', goodFor: 'Repeated samples over a year, design formulas with subject as block, antibiotics and dysbiosis', open: 'longitudinal' },
   { id: 'twins', title: 'Lean and obese twins', study: 'Turnbaugh et al. 2009, Nature', type: '16S genera', size: '278 samples, 130 genera', goodFor: 'Community types (Dirichlet-multinomial mixtures)', open: 'types' },
+  { id: 'hiv_msm', title: 'HIV and sexual practice', study: 'Noguera-Julian et al. 2016, EBioMedicine', type: '16S read counts of genera', size: '155 people, 60 genera', goodFor: 'Confounding: sexual practice goes along with HIV status, so compare with and without it', open: 'differential' },
 ];
 
 export async function loadPublicExample(id: string): Promise<Dataset> {

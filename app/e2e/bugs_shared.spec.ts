@@ -55,6 +55,9 @@ test('a PDF of Krona has the curved names', async ({ page }) => {
   await expect(page.locator('.figure svg[aria-label=Sunburst] textPath').first()).toBeAttached();
   await page.getByRole('button', { name: 'Single panel' }).click();
   const letters = (await page.locator('.figure svg[aria-label=Sunburst] textPath').allTextContents()).join('').replace(/\s/g, '').length;
+  // the only kingdom fills its ring, and its name is on it
+  await expect(page.locator('.figure svg[aria-label=Sunburst] textPath').first()).toHaveText('Bacteria');
+  expect((await page.locator('.figure svg[aria-label=Sunburst] text', { has: page.locator('textPath') }).first().boundingBox())!.width).toBeGreaterThan(20);
   const pdf = (await exported(page, 'PDF')).toString('latin1');
   let drawn = 0;
   for (const m of pdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {

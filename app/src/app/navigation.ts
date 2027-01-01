@@ -32,7 +32,7 @@ interface Group {
 const GROUPS = [
   { id: 'load', step: 1, label: 'Load data', short: 'Load', blurb: 'Your files, a published study or a tutorial', views: [
     { id: 'data', label: 'Load data', blurb: 'Your files, published studies or tutorials', words: 'import upload files examples tutorial open', empty: true },
-    { id: 'public', parent: 'data', label: 'Search MGnify', blurb: 'Find a study that MGnify has analysed and open its tables', words: 'biome keyword public studies', empty: true, plain: true },
+    { id: 'public', parent: 'data', label: 'Public repositories', blurb: 'Find a study that MGnify has analysed and open its tables', words: 'search mgnify biome keyword public studies', empty: true, plain: true },
   ] },
   { id: 'check', step: 2, label: 'Check data', short: 'Check', blurb: 'Are the samples, reads and groups fine?', views: [
     { id: 'check', label: 'Data check', blurb: 'Which samples are left out, what needs a look, and how to deal with it', words: 'depth reads group sizes quality control QC problems verdict', empty: true },

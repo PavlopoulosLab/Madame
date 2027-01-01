@@ -1,3 +1,4 @@
+import pkg from '../package.json';
 // OpenAPI 3.1 description of the MADAME REST API.
 const settingsSchema = {
   type: 'object',
@@ -76,13 +77,13 @@ export const openapi = {
   openapi: '3.1.0',
   info: {
     title: 'MADAME API',
-    version: '0.1.0',
+    version: pkg.version,
     description: 'Microbiome Analysis, Data integration, Annotation, Meta-analysis and Exploration. Stateless: uploaded tables are analysed in memory and never stored. The analysis code is the same as in the web app, so results match it exactly.',
   },
   servers: [{ url: '/api/v1' }],
   paths: {
     '/': { get: { summary: 'Index of endpoints', responses: { 200: { description: 'OK' } } } },
-    '/health': { get: { summary: 'Liveness check', description: 'Also says how this server handles snapshots: snapshots {enabled, days (how long they are kept), maxMB}.', responses: { 200: { description: '{status, version, uptime, snapshots}' } } } },
+    '/health': { get: { summary: 'Liveness check', description: 'Also names the release that is deployed (version, and revision: its commit) and says how this server handles snapshots: snapshots {enabled, days (how long they are kept), maxMB}.', responses: { 200: { description: '{status, version, uptime, snapshots}' } } } },
     '/r/status': { get: { tags: ['R backend'], summary: 'R backend status', description: 'Whether the optional R backend is available, the R version and the installed reference packages (ANCOM-BC2, MaAsLin 3, LinDA, ALDEx2).', responses: { 200: { description: 'Status' } } } },
     '/r/jobs': { post: { tags: ['R backend'], summary: 'Submit an R job', description: 'Runs reference R packages on a processed table. Body (JSON): taxa[], samples[], counts (taxa × samples, whole read counts), metadata {sample: {field: value}}, main, mainType (categorical|numeric), reference, contrast, covariates[], block, alpha, methods[] (ancombc2, maaslin3, maaslin3_prev, linda, aldex2). Inputs are converted to safe tokens before R sees them. Jobs run one at a time; poll GET /r/jobs/{id}.', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } }, responses: { 202: { description: 'Queued: {id, status, position}' }, 400: { description: 'Invalid input' }, 413: { description: 'Table too large' }, 422: { description: 'Too few samples, or a sample without a value' }, 429: { description: 'Queue full, or too many jobs from this address' }, 503: { description: 'R or a package unavailable' } } } },
     '/r/jobs/{id}': { get: { tags: ['R backend'], summary: 'Poll an R job', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'status (queued|running|done|error), log tail, and when done results[method] = [{effect (log2), se, p, q, extra}] aligned with the submitted taxa' }, 404: { description: 'Unknown or expired job' } } } },

@@ -8,6 +8,7 @@ browser, so the server needs little CPU or memory: 1 vCPU and 1 GB RAM are enoug
 
 ```bash
 cp deploy/.env.example deploy/.env        # set MADAME_DOMAIN to your DNS name
+export MADAME_REVISION=$(git rev-parse HEAD) MADAME_RELEASED=$(git log -1 --format=%cI)
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
@@ -50,7 +51,7 @@ memory to 3 GB (`MemoryMax`); raise it to 8 GB with the R back end.
 | `MADAME_RSCRIPT`, `MADAME_R_LIBS` | `Rscript`, – | R binary and extra library path |
 | `MADAME_R_MEMORY_MB` | 4096 | memory for the data of one R job |
 | `MADAME_R_TIMEOUT_S`, `MADAME_R_MAX_QUEUE`, `MADAME_R_PER_IP` | | limits for R jobs |
-| `MADAME_API_PER_MIN`, `MADAME_RELAY_PER_MIN` | 120, 120 | analyses and public-data requests per address and minute |
+| `MADAME_API_PER_MIN`, `MADAME_RELAY_PER_MIN` | 120, 300 | analyses and public-data requests per address and minute |
 | `MADAME_SHARE_PER_HOUR`, `MADAME_SHARE_READS_PER_HOUR` | 20, 300 | snapshots created and opened per address and hour |
 | `MADAME_R_PER_HOUR`, `MADAME_SEND_PER_HOUR` | 30, 60 | R jobs and "Open in" requests per address and hour |
 
@@ -65,9 +66,15 @@ Every limit counts by client address (for IPv6, by /64 network). Behind a proxy 
   With a number that is too low, all visitors count as one address; with one that is too high, visitors can avoid the limits.
 * Nobody should reach the server or the inner proxy without passing the outer one.
 
+## Which release is running
+
+The About page, `https://<domain>/release.json`, `/api/v1/health` and every exported archive name the version and the commit of
+the build. A build inside the repository finds the commit by itself. Docker images are built without the `.git` folder, so
+set `MADAME_REVISION` and `MADAME_RELEASED` as in the quick start; without them the commit is `unknown`, and the build warns.
+
 ## Health and uptime
 
-* `GET /api/v1/health` returns `{"status":"ok","version":…,"uptime":…,"snapshots":{"enabled":…,"days":…,"maxMB":…}}`; Docker uses it as the container health check.
+* `GET /api/v1/health` returns `{"status":"ok","version":…,"revision":…,"uptime":…,"snapshots":{"enabled":…,"days":…,"maxMB":…}}`; Docker uses it as the container health check.
 * Point an external monitor (UptimeRobot, Better Stack, a university Nagios/Zabbix) at
   `https://<domain>/api/v1/health` every 5 minutes, and publish the status page link in the Help section.
 * Back up the `madame-data` volume only if you want snapshot links to survive a rebuild; everything else is rebuilt
@@ -77,6 +84,7 @@ Every limit counts by client address (for IPv6, by /64 network). Behind a proxy 
 
   ```bash
   git pull
+  export MADAME_REVISION=$(git rev-parse HEAD) MADAME_RELEASED=$(git log -1 --format=%cI)
   docker compose -f deploy/docker-compose.yml pull caddy
   docker compose -f deploy/docker-compose.yml build --pull
   docker compose -f deploy/docker-compose.yml up -d

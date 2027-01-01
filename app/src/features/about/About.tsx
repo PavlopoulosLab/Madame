@@ -10,8 +10,10 @@ const PAPER = {
   title: 'MADAME: a browser-native platform for integrated and reproducible microbiome analysis',
   status: 'Submitted for publication',
 };
-const CITATION = `${PAPER.authors}. ${PAPER.title}. ${PAPER.status}. ${ADDRESS}`;
+const CITATION = `${PAPER.authors}. ${PAPER.title}. ${PAPER.status}. Version ${__APP_VERSION__}. ${ADDRESS}`;
 
+/** the commit of this build; '' when the build did not know it */
+const commit = __REVISION__ === 'unknown' ? '' : __REVISION__.replace('-modified', '');
 const at = new Date(__UPDATED__);
 const day = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
@@ -26,6 +28,8 @@ export default function About() {
       <dl>
         <dt>Last update</dt>
         <dd><time dateTime={__UPDATED__}>{day}, {time} UTC</time></dd>
+        <dt>Version</dt>
+        <dd>{__APP_VERSION__}{commit && <>, commit {/-modified$/.test(__REVISION__) ? <>{commit} with local changes</> : <a href={`${REPOSITORY}/commit/${commit}`} target="_blank" rel="noreferrer">{commit.slice(0, 7)}</a>}</>}</dd>
         <dt>How to cite</dt>
         <dd>
           <p>{PAPER.authors}. <cite>{PAPER.title}</cite>. <b>{PAPER.status}</b>. <a href={ADDRESS}>{ADDRESS}</a></p>

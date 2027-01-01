@@ -1,11 +1,14 @@
 # MADAME with the optional R back end (ALDEx2, ANCOM-BC2, LinDA/MicrobiomeStat, MaAsLin 3).
-#   docker build -f deploy/Dockerfile.r -t madame-r app
+#   docker build -f deploy/Dockerfile.r -t madame-r --build-arg MADAME_REVISION=$(git rev-parse HEAD) app
 # The image is large (about 2 GB) and the first build takes 20–40 minutes (Bioconductor packages compile).
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# the image has no .git folder: the commit and its date are given by the build (docker-compose.yml, README.md)
+ARG MADAME_REVISION=""
+ARG MADAME_RELEASED=""
 RUN npm run build && npm run build:server
 
 FROM rocker/r-ver:4.4.2

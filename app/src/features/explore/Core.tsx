@@ -1,7 +1,8 @@
 // Core microbiome: taxa found in most samples above a detection threshold (Shade & Handelsman 2012; the
 // prevalence × detection heatmap of the microbiome R package, Lahti & Shetty). Also the core of each group and what
 // the groups share.
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
 import { download, toTsv } from '../../lib/io/export';
@@ -22,9 +23,9 @@ export default function Core({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, groups } = ctx;
   const levels = useMemo(() => ctx.levels.filter((l) => !isMissing(l)), [ctx.levels]);
-  const [prev, setPrev] = useState(0.8);
-  const [det, setDet] = useState(0.001);
-  const [scope, setScope] = useState<'all' | 'groups'>('all');
+  const [prev, setPrev] = useKept('core prevalence', 0.8);
+  const [det, setDet] = useKept('core detection', 0.001);
+  const [scope, setScope] = useKept<'all' | 'groups'>('core scope', 'all');
   const all = useMemo(() => proc.samples.map((_, j) => j), [proc]);
   const grid = useMemo(() => DETECTIONS.map((d) => prevalence(proc.rel, all, d)), [proc, all]);
   const pAt = useMemo(() => prevalence(proc.rel, all, det), [proc, all, det]);

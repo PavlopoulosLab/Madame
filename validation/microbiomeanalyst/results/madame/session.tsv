@@ -1,0 +1,7 @@
+arm	dataset	same_results_after_reopening
+common	smokers	yes
+common	twins	yes
+closest	smokers	yes
+closest	twins	yes
+default	smokers	yes
+default	twins	yes

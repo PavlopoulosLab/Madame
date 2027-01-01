@@ -1,5 +1,6 @@
 import { direction } from '../../lib/methods/da';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import type { NetworkOptions, Variant } from '../../lib/methods/explorers';
 import { ASSOC_LABEL } from '../../lib/methods/network';
@@ -23,9 +24,9 @@ export const Robustness = ({ ctx }: { ctx: Ctx }) => <><Evidence ctx={ctx} /><Ot
 
 function OtherFilters({ ctx }: { ctx: Ctx }) {
   const { st, ds, proc } = ctx;
-  const [query, search] = useState(ctx.focused.taxa);
-  const [axis, setAxis] = useState('prevalence');
-  const [choice, setMetric] = useState('consensus');
+  const [query, search] = useState('');
+  const [axis, setAxis] = useKept('robustness filter', 'prevalence');
+  const [choice, setMetric] = useKept('robustness method', 'consensus');
   const metric = ds.isRelative && COUNT_METHODS.includes(choice) ? 'consensus' : choice;
   const base = { prevalence: st.minPrevalence, detection: st.minRelAbundance, depth: st.minDepth };
   const values = axis === 'depth' ? [0, 500, 1000, 5000] : axis === 'detection' ? [0, .0001, .001, .005] : [.05, .1, .2, .3, .5];
@@ -63,7 +64,8 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
         : <NoGroups ctx={ctx} />}
     </section>
   );
-  const shown = rows.filter((r) => r.name.toLowerCase().includes(query.toLowerCase()));
+  const now = ctx.focused.taxa; // the taxon looked at last comes first
+  const shown = rows.filter((r) => r.name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => Number(b.name === now) - Number(a.name === now));
   const own = variants.findIndex((v) => v.label.endsWith(' *')), run = result?.filter((s) => s.valid) ?? [], valid = run.length, same = valid > 1 && different === 1;
   const found = rows.filter((r) => ['up', 'down'].includes(r.cells[own]?.call ?? ''));
   const hold = found.filter((r) => r.support === valid && r.up * r.down === 0).length;
@@ -96,7 +98,7 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="scroll"><table className="data" data-nosort>
           <thead><tr><th>{rankLabel(ds, proc)}</th>{result.map((s, i) => <th key={s.label}>{s.label.replace(' *', '')}{i === own && ' (yours)'}<br />{s.valid ? `${s.taxa} ${rowsNoun(ds, proc, s.taxa)}` : 'skipped'}</th>)}<th>Found in</th></tr></thead>
-          <tbody>{shown.slice(0, SHOWN).map((r) => <tr key={r.key} className={ctx.selected.has(r.name) ? 'sel' : ''}>
+          <tbody>{shown.slice(0, SHOWN).map((r) => <tr key={r.key} className={ctx.selected.has(r.name) || r.name === now ? 'sel' : ''}>
             <td><RowButton pressed={ctx.selected.has(r.name)} onClick={() => ctx.toggle(r.name)} title="Select this taxon on every page">{r.name}</RowButton></td>
             {r.cells.map((c, i) => <td key={i} style={{ background: c?.call === 'up' ? 'var(--coral-soft)' : c?.call === 'down' ? 'var(--teal-soft)' : undefined }}>
               {c ? <>{c.call === 'up' ? '↑ ' : c.call === 'down' ? '↓ ' : ''}<span className={c.call === 'ns' ? 'muted' : ''}>{c.effect.toFixed(2)}</span></> : <span className="muted">not tested</span>}</td>)}

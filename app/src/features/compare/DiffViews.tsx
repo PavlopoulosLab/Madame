@@ -1,6 +1,7 @@
 // Alternative views of the same differential-abundance results (switch the plot, keep the data).
 import { maxOf } from '../../lib/stats/stats';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { hitDirection, hitName, voteText, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
@@ -13,10 +14,10 @@ type Order = 'effect' | 'significance' | 'name';
 
 export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const { st } = ctx;
-  const [view, setView] = useState<View>('bars');
-  const [top, setTop] = useState(25);
-  const [order, setOrder] = useState<Order>('effect');
-  const [only, setOnly] = useState<'hits' | 'all' | 'selected'>('hits');
+  const [view, setView] = useKept<View>('differential view', 'bars');
+  const [top, setTop] = useKept('differential top', 25);
+  const [order, setOrder] = useKept<Order>('differential order', 'effect');
+  const [only, setOnly] = useKept<'hits' | 'all' | 'selected'>('differential only', 'hits');
 
   const matching = useMemo(() => (only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' ? da.filter((x) => hitDirection(x, ctx.methods, st.alpha) !== 'ns') : da), [da, only, ctx.selected, ctx.methods, st.alpha]);
   const rows = useMemo(() => {

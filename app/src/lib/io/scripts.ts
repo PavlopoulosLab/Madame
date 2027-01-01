@@ -147,7 +147,7 @@ ancom_res <- ancombc2(ps2, fix_formula = "${fxs}",${ancomRand} p_adj_method = "B
 maaslin   <- Maaslin2(t(as.data.frame(x)), data.frame(sample_data(ps2)), "maaslin_out", fixed_effects = ${maasFixed},
                       reference = "${g},${st.groupA}", normalization = "TSS", transform = "LOG")
 linda_res <- linda(as.data.frame(x), data.frame(sample_data(ps2)), formula = "${lindaF}", alpha = ${st.alpha})$output
-wilcox_p  <- apply(as.data.frame(rel@otu_table)[, colnames(x)], 1, function(v) wilcox.test(v ~ grp)$p.value)
+wilcox_p  <- apply(as.data.frame(rel@otu_table)[, colnames(x)], 1, function(v) wilcox.test(v ~ grp, exact = FALSE)$p.value) # normal approximation, as MADAME
 # Consensus: Robust Rank Aggregation over the per-method rankings
 # install.packages("RobustRankAggreg"); RobustRankAggreg::aggregateRanks(list(...))
 `;

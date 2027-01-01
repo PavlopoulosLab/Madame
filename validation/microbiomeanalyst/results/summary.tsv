@@ -1,0 +1,61 @@
+arm	dataset	test	tool	taxa_tested	significant	significant_taxa
+common	smokers	mannwhitney	MADAME	85	2	Neisseria, Veillonella
+common	smokers	mannwhitney	R	85	2	Neisseria, Veillonella
+common	smokers	mannwhitney	R, exact	85	3	Clostridium, Neisseria, Veillonella
+common	smokers	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+common	smokers	ttest_clr	MADAME	85	4	Abiotrophia, Blautia, Clostridium, Neisseria
+common	smokers	ttest_clr	R	85	4	Abiotrophia, Blautia, Clostridium, Neisseria
+common	smokers	ttest_clr	R, equal variances	85	6	Abiotrophia, Atopobium, Blautia, Clostridium, Fusobacterium, Neisseria
+common	smokers	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+common	smokers	linda	MADAME	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+common	smokers	linda	R	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+common	smokers	linda	R, without winsorising	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+common	smokers	linda	MicrobiomeAnalyst	not run yet	not run yet	
+common	twins	mannwhitney	MADAME	56	16	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+common	twins	mannwhitney	R	56	16	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+common	twins	mannwhitney	R, exact	56	17	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+common	twins	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+common	twins	ttest_clr	MADAME	56	20	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Slackia, Sporobacter, Turicibacter, Uknown, Veillonella
+common	twins	ttest_clr	R	56	20	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Slackia, Sporobacter, Turicibacter, Uknown, Veillonella
+common	twins	ttest_clr	R, equal variances	56	19	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Eggerthella, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Uknown, Veillonella
+common	twins	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+common	twins	linda	MADAME	56	23	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+common	twins	linda	R	56	23	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+common	twins	linda	R, without winsorising	56	24	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Clostridium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+common	twins	linda	MicrobiomeAnalyst	not run yet	not run yet	
+closest	smokers	mannwhitney	MADAME	85	2	Neisseria, Veillonella
+closest	smokers	mannwhitney	R	85	2	Neisseria, Veillonella
+closest	smokers	mannwhitney	R, exact	85	3	Clostridium, Neisseria, Veillonella
+closest	smokers	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+closest	smokers	ttest_clr	MADAME	85	4	Abiotrophia, Blautia, Clostridium, Neisseria
+closest	smokers	ttest_clr	R	85	4	Abiotrophia, Blautia, Clostridium, Neisseria
+closest	smokers	ttest_clr	R, equal variances	85	6	Abiotrophia, Atopobium, Blautia, Clostridium, Fusobacterium, Neisseria
+closest	smokers	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+closest	smokers	linda	MADAME	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+closest	smokers	linda	R	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+closest	smokers	linda	R, without winsorising	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+closest	smokers	linda	MicrobiomeAnalyst	not run yet	not run yet	
+closest	twins	mannwhitney	MADAME	56	16	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+closest	twins	mannwhitney	R	56	16	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+closest	twins	mannwhitney	R, exact	56	17	Acetanaerobacterium, Acidaminococcus, Alistipes, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+closest	twins	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+closest	twins	ttest_clr	MADAME	56	20	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Slackia, Sporobacter, Turicibacter, Uknown, Veillonella
+closest	twins	ttest_clr	R	56	20	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Slackia, Sporobacter, Turicibacter, Uknown, Veillonella
+closest	twins	ttest_clr	R, equal variances	56	19	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Eggerthella, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Uknown, Veillonella
+closest	twins	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+closest	twins	linda	MADAME	56	23	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+closest	twins	linda	R	56	23	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+closest	twins	linda	R, without winsorising	56	24	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Clostridium, Coprobacillus, Desulfovibrio, Dialister, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+closest	twins	linda	MicrobiomeAnalyst	not run yet	not run yet	
+default	smokers	mannwhitney	MADAME	85	2	Neisseria, Veillonella
+default	smokers	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+default	smokers	ttest_clr	MADAME	85	4	Abiotrophia, Blautia, Clostridium, Neisseria
+default	smokers	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+default	smokers	linda	MADAME	85	5	Abiotrophia, Blautia, Clostridium, Fusobacterium, Neisseria
+default	smokers	linda	MicrobiomeAnalyst	not run yet	not run yet	
+default	twins	mannwhitney	MADAME	56	18	Acetanaerobacterium, Acidaminococcus, Actinomyces, Alistipes, Barnesiella, Catenibacterium, Desulfovibrio, Dialister, Dorea, Holdemania, Lactobacillus, Lactonifactor, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Turicibacter, Veillonella
+default	twins	mannwhitney	MicrobiomeAnalyst	not run yet	not run yet	
+default	twins	ttest_clr	MADAME	56	19	Acetanaerobacterium, Acidaminococcus, Alistipes, Allisonella, Barnesiella, Bifidobacterium, Catenibacterium, Desulfovibrio, Dialister, Holdemania, Lactobacillus, Megasphaera, Oscillibacter, Parabacteroides, Phascolarctobacterium, Slackia, Turicibacter, Uknown, Veillonella
+default	twins	ttest_clr	MicrobiomeAnalyst	not run yet	not run yet	
+default	twins	linda	MADAME	56	22	Acetanaerobacterium, Acidaminococcus, Alistipes, Asaccharobacter, Bacteroides, Barnesiella, Catenibacterium, Coprobacillus, Desulfovibrio, Eggerthella, Gordonibacter, Holdemania, Lachnobacterium, Lactobacillus, Megasphaera, Odoribacter, Oscillibacter, Parabacteroides, Phascolarctobacterium, Subdoligranulum, Turicibacter, Uknown
+default	twins	linda	MicrobiomeAnalyst	not run yet	not run yet	

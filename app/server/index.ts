@@ -1,9 +1,12 @@
 // MADAME REST API + static host. No dependencies beyond Node itself.
 //   npm run api    → API only (dev; the Vite dev server proxies /api here)
 //   npm start      → API + the built web app (dist/) on one port: a complete deployment
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { isMainThread } from 'node:worker_threads';
+import pkg from '../package.json';
 import { ApiError, exampleFiles } from './analysis';
 import { analysisNames, isAnalysis, toJson } from './compute';
 import { oneByOne, parseJson, slots, uploadBudget } from './limits';
@@ -19,7 +22,9 @@ const PORT = Number(process.env.PORT) || 8787;
 // listen on this machine only unless a deployment asks for more (MADAME_HOST=0.0.0.0 in a container that only the proxy can reach)
 const HOST = process.env.MADAME_HOST || '127.0.0.1';
 const MAX_BODY = 25 * 1024 * 1024;
-const VERSION = '0.1.0';
+const VERSION = pkg.version;
+/** the commit of the web app that is served, from the file its build leaves beside it */
+const REVISION: string = (() => { try { return String(JSON.parse(readFileSync(join(STATIC_DIR, 'release.json'), 'utf8')).revision); } catch { return 'unknown'; } })();
 const UA = `MADAME/${VERSION} (microbiome analysis tool)`;
 
 // ---------- helpers ----------
@@ -94,7 +99,8 @@ function readBody(req: IncomingMessage, limit: number, held: ReturnType<typeof u
 }
 
 // ---------- public-data relay ----------
-interface Entry { t: number; status: number; type: string; body: Buffer }
+/** `size` is the length that the service announced, so that the page can show how much of a large table has arrived. */
+interface Entry { t: number; status: number; type: string; body: Buffer; size?: string }
 /** `rest` is the part of a large answer that is still to come; `close` ends the upstream request. */
 interface Answer extends Entry { rest?: AsyncIterable<Uint8Array>; close?: () => void }
 const cache = new Map<string, Entry>();
@@ -104,7 +110,7 @@ const RELAY_MAX_BYTES = 100 * 1024 * 1024; // MGnify taxonomy tables can be tens
 const CACHE_MAX_BYTES = 5 * 1024 * 1024;   // only small responses are cached; larger ones are passed on as they arrive
 const CACHE_TOTAL_BYTES = 100 * 1024 * 1024;
 const CACHE_MAX_ENTRIES = 500;
-const RELAY_HOSTS = new Set(['www.srascout.com', 'www.ebi.ac.uk']);
+const RELAY_HOSTS = new Set(['www.srascout.com', 'www.ebi.ac.uk', 'ftp.ebi.ac.uk']);
 // a place is kept until the client has the whole answer; one address cannot take all places
 const mgnifyPlace = slots(12, 3, 120, 'The MGnify relay is busy; try again in a minute.');
 const srascoutPlace = slots(20, 5, 0, 'The SRAscout relay is busy (one request per 5 s); try again shortly.');
@@ -147,7 +153,8 @@ async function ask(url: string, gone: AbortSignal): Promise<Answer> {
     if (!RELAY_HOSTS.has(new URL(r.url).hostname)) throw new ApiError(502, 'Upstream redirected outside the allowed hosts.');
     // never relay upstream HTML/script types on this origin: JSON stays JSON, everything else is plain text
     const type = /json/i.test(r.headers.get('content-type') || '') ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8';
-    const answer = (chunks: Uint8Array[]) => ({ t: Date.now(), status: r.status, type, body: Buffer.concat(chunks) });
+    const announced = r.headers.get('content-encoding') ? undefined : r.headers.get('content-length')?.match(/^\d{1,12}$/)?.[0];
+    const answer = (chunks: Uint8Array[]) => ({ t: Date.now(), status: r.status, type, body: Buffer.concat(chunks), size: announced });
     const rest = limited(r, RELAY_MAX_BYTES), first: Uint8Array[] = [];
     let size = 0;
     for (;;) {
@@ -190,40 +197,45 @@ async function upstream<T>(url: string, srascout: boolean, ip: string, gone: Abo
     // somebody may have asked for the same while this one waited
     const now = cache.get(url);
     if (now && Date.now() - now.t < TTL) return await use(now);
-    a = await (srascout ? askSrascout : ask)(url, gone);
+    // a connection that could not be made is tried once more; EBI drops one now and then
+    const again = async (e: unknown) => { if (!(e instanceof TypeError) || gone.aborted) throw e; await new Promise((r) => setTimeout(r, 500)); return ask(url, gone); };
+    a = await (srascout ? askSrascout(url, gone) : ask(url, gone).catch(again));
     return await use(a);
   } finally { a?.close?.(); leave(); }
 }
 
-const relay = (res: ServerResponse, url: string, srascout: boolean, ip: string) => upstream(url, srascout, ip, clientGone(res), ({ status, type, body, rest }) => {
+const relay = (res: ServerResponse, url: string, srascout: boolean, ip: string) => upstream(url, srascout, ip, clientGone(res), ({ status, type, body, rest, size }) => {
+  if (size) res.setHeader('X-Size', size);
   if (!rest) return sendStream(res, status, type, [body], body.length);
   return sendStream(res, status, type, (async function* () { yield body; yield* rest; })());
 });
 
-const MGNIFY = 'https://www.ebi.ac.uk/metagenomics/api/v1';
+const MGNIFY_V1 = 'https://www.ebi.ac.uk/metagenomics/api/v1'; // only for links that were made with it
+const MGNIFY = 'https://www.ebi.ac.uk/metagenomics/api/v2';
+const MGNIFY_FILES = 'https://ftp.ebi.ac.uk/pub/databases/metagenomics/mgnify_results/';
 
 // during maintenance the service can answer with a page instead of data
 const notMgnify = () => new ApiError(502, 'MGnify did not answer as expected; try again later.');
-function mgnifyData(a: Answer): any { try { return JSON.parse(a.body.toString())?.data; } catch { throw notMgnify(); } }
+function mgnifyData(a: Answer): any { try { return JSON.parse(a.body.toString()); } catch { throw notMgnify(); } }
 
 async function mgnifyStudy(acc: string, ip: string, gone: AbortSignal) {
   if (!/^[A-Za-z0-9_.-]{4,40}$/.test(acc)) throw new ApiError(400, 'Invalid accession');
   const whole = (a: Answer) => { if (a.rest) throw new ApiError(502, 'The answer of MGnify is too large.'); return a; };
-  const s = await upstream(`${MGNIFY}/studies/${encodeURIComponent(acc)}`, false, ip, gone, whole);
-  if (s.status === 404) throw new ApiError(404, `${acc} was not found. Check the accession. Very recent MGnify studies can also be missing from the interface that MADAME uses.`);
+  const s = await upstream(`${MGNIFY}/studies/${/^MGYS/i.test(acc) ? '' : 'insdc/'}${encodeURIComponent(acc)}`, false, ip, gone, whole);
+  if (s.status === 404) throw new ApiError(404, `${acc} was not found among the studies that MGnify has analysed. Check the accession.`);
   if (s.status >= 400) throw new ApiError(502, `MGnify answered ${s.status}`);
   const study = mgnifyData(s);
-  if (!study?.id || !study.attributes) throw notMgnify();
-  const d = await upstream(`${MGNIFY}/studies/${study.id}/downloads?page_size=100`, false, ip, gone, whole);
-  const files = mgnifyData(d);
-  if (!Array.isArray(files)) throw notMgnify();
-  const downloads = files
-    .filter((x) => x?.links?.self && x.attributes?.['group-type']?.startsWith('Taxonomic analysis') && /tsv/i.test(x.attributes['file-format']?.name || ''))
-    .map((x) => ({ label: x.attributes.description?.label, pipeline: x.relationships?.pipeline?.data?.id, file: String(x.links.self).split('/').pop(), url: x.links.self }));
+  if (!study?.accession || !Array.isArray(study.downloads)) throw notMgnify();
+  const samples = mgnifyData(await upstream(`${MGNIFY}/studies/${encodeURIComponent(study.accession)}/samples/?page_size=1`, false, ip, gone, whole));
+  if (typeof samples?.count !== 'number') throw notMgnify();
+  const downloads = (study.downloads as any[])
+    .filter((x) => typeof x?.url === 'string' && String(x.download_type).startsWith('Taxonomic') && x.file_type === 'tsv')
+    .map((x) => ({ label: x.short_description, pipeline: String(x.alias).match(/_v([\d.]+)\.tsv$/)?.[1], file: x.alias, url: x.url }));
+  const ena: string[] = study.ena_accessions ?? [];
   return {
-    accession: study.id, query: acc, name: study.attributes['study-name'], bioproject: study.attributes.bioproject, secondaryAccession: study.attributes['secondary-accession'],
-    samples: study.attributes['samples-count'], biome: study.relationships?.biomes?.data?.[0]?.id ?? null,
-    url: `https://www.ebi.ac.uk/metagenomics/studies/${study.id}`, taxonomicTables: downloads,
+    accession: study.accession, query: acc, name: study.title, bioproject: ena.find((a) => a.startsWith('PRJ')), secondaryAccession: ena.find((a) => !a.startsWith('PRJ')),
+    samples: samples.count, biome: study.biome?.lineage ?? null,
+    url: `https://www.ebi.ac.uk/metagenomics/studies/${study.accession}`, taxonomicTables: downloads,
   };
 }
 
@@ -251,7 +263,7 @@ const index = () => ({
 const limitShares = rateLimiter(Number(process.env.MADAME_SHARE_PER_HOUR) || 20, 3600_000, 'snapshot links');
 const limitRJobs = rateLimiter(Number(process.env.MADAME_R_PER_HOUR) || 30, 3600_000, 'R jobs');
 const limitSend = rateLimiter(Number(process.env.MADAME_SEND_PER_HOUR) || 60, 3600_000, 'requests to external tools');
-const limitRelay = rateLimiter(Number(process.env.MADAME_RELAY_PER_MIN) || 120, 60_000, 'public data requests');
+const limitRelay = rateLimiter(Number(process.env.MADAME_RELAY_PER_MIN) || 300, 60_000, 'public data requests');
 const limitShareReads = rateLimiter(Number(process.env.MADAME_SHARE_READS_PER_HOUR) || 300, 3600_000, 'snapshot downloads');
 const limitAnalyses = rateLimiter(Number(process.env.MADAME_API_PER_MIN) || 120, 60_000, 'API requests');
 // analyses of one address at a time, from the upload to the delivered answer, so that nobody fills the queue alone
@@ -279,7 +291,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   // the same relay the Vite dev server provides, so the built app works unchanged
-  if (p.startsWith('/proxy/mgnify/') && method === 'GET') return relay(res, `${MGNIFY}/` + p.slice('/proxy/mgnify/'.length) + url.search, false, ip);
+  if (method === 'GET') {
+    if (p.startsWith('/proxy/mgnify/')) return relay(res, `${MGNIFY_V1}/` + p.slice('/proxy/mgnify/'.length) + url.search, false, ip);
+    // the lists of the present interface end in a slash, which `p` has lost
+    if (p.startsWith('/proxy/mgnify2/')) return relay(res, `${MGNIFY}/` + url.pathname.slice('/proxy/mgnify2/'.length) + url.search, false, ip);
+    const file = p.match(/^\/proxy\/mgnify-files\/((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)+[A-Za-z0-9_-][A-Za-z0-9_.-]*\.tsv)$/);
+    if (file) return relay(res, MGNIFY_FILES + file[1], false, ip);
+  }
 
   // short snapshot links: /s/<id> → the app, which loads the snapshot
   const short = p.match(/^\/s\/([A-Za-z0-9_-]{24})$/);
@@ -318,7 +336,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     // answered from memory, so HEAD costs nothing (uptime monitors use it)
     if (method === 'GET' || method === 'HEAD') {
       if (route === '/') return send(res, 200, index());
-      if (route === '/health') return send(res, 200, { status: 'ok', version: VERSION, uptime: Math.round(process.uptime()), snapshots: SNAPSHOTS });
+      if (route === '/health') return send(res, 200, { status: 'ok', version: VERSION, revision: REVISION, uptime: Math.round(process.uptime()), snapshots: SNAPSHOTS });
       if (route === '/openapi.json') return send(res, 200, openapi);
       const ex = route.match(/^\/example\/(table|taxonomy|metadata)$/);
       if (ex) return send(res, 200, exampleFiles()[ex[1] as 'table' | 'taxonomy' | 'metadata'], 'text/tab-separated-values; charset=utf-8');

@@ -1,12 +1,12 @@
 // Everything on the main path works without a mouse, and the focus is never lost.
 import { expect, next, openSession, session, study, test } from './helpers';
 
-test('skip link, next step and menu keep the focus in the page', async ({ page }) => {
+test('skip link, next step and menu keep the focus in the page', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#check');
   const main = page.getByRole('main');
   await expect(main).toBeVisible();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // Safari: Tab stops at links and buttons only with Option
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(main).toBeFocused();

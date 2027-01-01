@@ -23,8 +23,10 @@ export interface Ctx {
   snapshots:SavedBranch[];
   saveSnapshot:(x:SavedBranch)=>void;
   restore:(s:Settings)=>void;
+  /** the sample and the taxon looked at last: pages about one of them open there */
   focused: { samples: string; taxa: string; revision: number };
-  focus:(k:'samples'|'taxa',x:string)=>void;
+  /** `here`: chosen on the page that shows it, which must not start afresh */
+  focus:(k:'samples'|'taxa',x:string,here?:boolean)=>void;
   /** the analysed samples (after subsetting) */
   ds: Dataset;
   /** the full imported dataset */

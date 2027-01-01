@@ -1,9 +1,11 @@
 // Every taxon with every method: sorted on all rows, drawn 300 at a time.
 import { useMemo, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { disputed, hitDirection, hitName, voteText, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { Hint, RowButton, fmtP, fmtPct, trunc } from '../../ui';
+import { checkTaxon } from './Evidence';
 import { rowsNoun } from './wording';
 
 type SortKey = 'taxon' | 'consensusEffect' | 'rra' | 'nSig' | 'meanA' | 'meanB' | MethodId;
@@ -37,8 +39,8 @@ export const downloadDifferential = (ctx: Ctx, da: DARow[]) => download(`differe
 
 export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const { st, selected, methods } = ctx;
-  const [chosen, setSort] = useState<Sort>({ k: 'rra', dir: 1 });
-  const [onlyHits, setOnlyHits] = useState(false);
+  const [chosen, setSort] = useKept<Sort>('differential sort', { k: 'rra', dir: 1 });
+  const [onlyHits, setOnlyHits] = useKept('differential hits only', false);
   const [all, setAll] = useState(false);
   const single = methods.length === 1;
   // the design can change the methods while the table is open: fall back to the evidence column that exists
@@ -73,7 +75,7 @@ export default function ResultsTable({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
               return (
                 <tr key={r.taxon} className={on ? 'sel' : ''} onClick={() => ctx.toggle(r.taxon)} style={{ cursor: 'pointer' }}>
                   <td title={r.lineage.join(' › ')}><RowButton pressed={on} onClick={() => ctx.toggle(r.taxon)}><b>{trunc(r.taxon, 36)}</b></RowButton></td>
-                  <td>{call !== 'ns' && <span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}</td>
+                  <td>{call !== 'ns' && <><span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span> <button type="button" className="link-btn" aria-label={`How robust is ${r.taxon}?`} title="Does it hold with other filters, fields and studies?" onClick={(e) => { e.stopPropagation(); checkTaxon(ctx, r.taxon); }}>How robust?</button></>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}</td>
                   {!single && <td>{voteText(r, methods.length)}</td>}
                   <td>{fmtPct(r.meanA)}</td><td>{fmtPct(r.meanB)}</td>
                   <td style={{ color: r.consensusEffect > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{r.consensusEffect.toFixed(2)}</td>

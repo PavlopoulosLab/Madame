@@ -2,7 +2,7 @@
 # Each file is a MADAME Dataset (samples, features, counts features × samples, 7-rank taxonomy, metadata, notes).
 # Run from this folder: Rscript build_examples.R   (uses ../validation/Rlib when present)
 lib <- normalizePath("../validation/Rlib", mustWork = FALSE); if (dir.exists(lib)) .libPaths(c(lib, .libPaths()))
-suppressPackageStartupMessages({ library(phyloseq); library(ape); library(jsonlite); library(microbiome); library(SpiecEasi); library(SIAMCAT); library(MMUPHin); library(DirichletMultinomial) })
+suppressPackageStartupMessages({ library(phyloseq); library(ape); library(jsonlite); library(microbiome); library(SpiecEasi); library(SIAMCAT); library(MMUPHin); library(DirichletMultinomial); library(coda4microbiome) })
 out <- "../app/public/examples"
 clean <- function(x) { x <- sub("^[a-zA-Z]__", "", as.character(x)); x[is.na(x) | x %in% c("", "NA", "uncultured", "unidentified")] <- ""; gsub("_", " ", x) }
 otu <- function(ps) { m <- as(otu_table(ps), "matrix"); if (!taxa_are_rows(ps)) m <- t(m); m }
@@ -96,3 +96,35 @@ taxs <- as.matrix(smokers$tax)[rownames(o), ]; taxs[] <- sub(" \\(class\\)$", ""
 emit("smokers", "Smokers and nonsmokers, throat (Charlson et al. 2010)", o, taxs, ms,
   c("16S rRNA OTU read counts of the left throat of 73 people, one sample each; OTUs found in at least two samples.", "Good for comparing two independent groups with all four differential-abundance methods."),
   citation = "Charlson ES et al. Disordered microbial communities in the upper respiratory tract of cigarette smokers. PLoS One 5:e15216 (2010); data from the MicrobiomeStat R package.")
+
+# 8. Inflammatory bowel disease, repeated sampling (HMP2 / IBDMDB, Lloyd-Price et al. 2019; maaslin3): MetaPhlAn species
+h <- t(as.matrix(read.delim(system.file("extdata", "HMP2_taxonomy.tsv", package = "maaslin3"), row.names = 1, check.names = FALSE)))
+mh <- read.delim(system.file("extdata", "HMP2_metadata.tsv", package = "maaslin3"), row.names = 1)[colnames(h), ]
+sph <- gsub("_", " ", rownames(h)); bin <- grepl("^GGB", sph); cib <- grepl("^Candidatus Cibionibacter", sph)
+taxh <- matrix("", nrow(h), 7, dimnames = list(rownames(h), c("Kingdom", "Phylum", "Class", "Order", "Family", "Genus", "Species")))
+taxh[!bin & !cib, ] <- lineage(sph[!bin & !cib])
+# genome bins without a name, and a genus that NCBI does not list: the profile gives a genus, NCBI no lineage
+taxh[bin | cib, "Kingdom"] <- "Bacteria"; taxh[bin, "Genus"] <- sub(" .*$", "", sph[bin]); taxh[cib, "Genus"] <- "Candidatus Cibionibacter"; taxh[bin | cib, "Species"] <- sph[bin | cib]
+emit("hmp2_ibd", "Inflammatory bowel disease, sampled for up to a year (Lloyd-Price et al. 2019)", h, taxh,
+  data.frame(subject = mh$participant_id, diagnosis = c(CD = "Crohn's disease", UC = "Ulcerative colitis", nonIBD = "non-IBD control")[mh$diagnosis],
+    dysbiosis = c(none = "no", dysbiosis_CD = "yes", dysbiosis_UC = "yes")[mh$dysbiosis_state], antibiotics = tolower(mh$antibiotics), week = mh$week_num, age = mh$age, sex = tolower(mh$sex), site = mh$site_name, reads = mh$reads, row.names = rownames(mh)),
+  c(sprintf("MetaPhlAn species relative abundances of %s stool metagenomes from %d people, up to %d samples each.", format(ncol(h), big.mark = ","), length(unique(mh$participant_id)), max(table(mh$participant_id))),
+    "Samples of one person are not independent: use a design formula with subject as block.", "Lineages come from NCBI Taxonomy; names such as GGB3746 are genome bins without a described genus."),
+  isRelative = TRUE, citation = "Lloyd-Price J et al. Multi-omics of the gut microbial ecosystem in inflammatory bowel diseases. Nature 569:655 (2019); data from the maaslin3 R package.")
+
+# 9. HIV and sexual practice (Noguera-Julian et al. 2016; coda4microbiome): genus counts, a comparison with a known confounder
+data(HIV, package = "coda4microbiome")
+v <- colnames(x_HIV); high <- grepl("_g_", v)
+name <- gsub("_", " ", ifelse(high, sub("^[kcof]_(.+?)_g_.*$", "\\1", v, perl = TRUE), sub("^g_", "", v)))
+key <- sub("-Shigella$", "", sub(" sensu stricto.*$", "", name)); own <- !key %in% c(rownames(ncbi), "Bacteria")
+taxv <- matrix("", length(v), 7, dimnames = list(v, colnames(taxh))); taxv[, "Kingdom"] <- "Bacteria"
+ok <- key %in% rownames(ncbi); taxv[ok, 1:6] <- as.matrix(ncbi[key[ok], c("kingdom", "phylum", "class", "order", "family", "genus")])
+taxv[name == "Escherichia-Shigella", "Genus"] <- "Escherichia-Shigella"
+# groups of SILVA that NCBI does not list keep the name that the table gives
+taxv[own & !high, "Genus"] <- name[own & !high]; taxv[name == "RC9 gut group", c("Phylum", "Class", "Order", "Family")] <- as.matrix(ncbi["Alistipes", c("phylum", "class", "order", "family")])
+taxv[own & high & grepl("^f_", v), "Family"] <- name[own & high & grepl("^f_", v)]; taxv[own & high & grepl("^o_", v), "Order"] <- name[own & high & grepl("^o_", v)]
+xh <- t(as.matrix(x_HIV))
+emit("hiv_msm", "HIV infection and sexual practice, gut (Noguera-Julian et al. 2016)", xh, taxv,
+  data.frame(HIV_status = ifelse(y_HIV == "Pos", "HIV-positive", "HIV-negative"), sexual_practice = ifelse(MSM_HIV == "MSM", "MSM", "non-MSM"), row.names = colnames(xh)),
+  c("16S rRNA counts of 60 genera in stool of 155 people.", "MSM: men who have sex with men. Of the 27 people without HIV in this study, 23 are MSM, so sexual practice can explain differences that look like effects of HIV: compare with and without it in the model."),
+  citation = "Noguera-Julian M et al. Gut microbiota linked to sexual preference and HIV infection. EBioMedicine 5:135 (2016); data from the coda4microbiome R package.")

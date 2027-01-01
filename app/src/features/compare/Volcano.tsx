@@ -1,5 +1,6 @@
 // Volcano plot of the differential abundance results, for the agreement of the methods or for one of them.
 import { useRef, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { hitDirection, requiredVotes, voteThreshold, type DARow, type MethodId } from '../../lib/methods/da';
 import { maxOf } from '../../lib/stats/stats';
@@ -12,7 +13,7 @@ type VolMode = 'consensus' | MethodId;
 export default function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   const narrow = useNarrow();
   const { st, selected } = ctx;
-  const [mode, setMode] = useState<VolMode>('consensus');
+  const [mode, setMode] = useKept<VolMode>('differential volcano', 'consensus');
   const [brush, setBrush] = useState<null | { x0: number; y0: number; x1: number; y1: number }>(null);
   const svgRef = useRef<SVGSVGElement>(null), listRef = useRef<HTMLHeadingElement>(null);
   const active = ctx.methods.length===1 ? ctx.methods[0].id : ctx.methods.some(m => m.id === mode) ? mode : 'consensus';

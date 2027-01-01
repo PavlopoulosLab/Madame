@@ -15,3 +15,11 @@ export function niceTicks(min: number, max: number, n = 5): number[] {
   for (let k = Math.ceil(min / step - 1e-9), last = Math.floor(max / step + 1e-9); k <= last; k++) out.push(+(k * step).toPrecision(14));
   return out;
 }
+
+/** The ticks whose labels fit beside each other (11 px text); the last one is always among them. */
+export function roomFor(xs: number[], labels: readonly (string | number)[]): number[] {
+  const half = labels.map((l) => String(l).length * 3.2 + 3), last = xs.length - 1, out: number[] = [];
+  xs.forEach((v, k) => { const before = out[out.length - 1]; if (before === undefined || v - half[k] >= xs[before] + half[before]) out.push(k); });
+  while (out[out.length - 1] !== last) { const before = out[out.length - 1]; if (before !== undefined && xs[before] + half[before] > xs[last] - half[last]) out.pop(); else out.push(last); }
+  return out;
+}

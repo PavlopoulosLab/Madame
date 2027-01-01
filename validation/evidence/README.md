@@ -41,7 +41,7 @@ Also compared: which taxa are found, which fields are offered, which cannot be s
 | Wilcoxon P | 1.4e-7 |
 | Wilcoxon FDR | 3.4e-6 |
 
-- **Normal tail.** `normCdf` in `app/src/lib/stats/stats.ts` uses the Abramowitz and Stegun formula 7.1.26, with an error up to 1.5e-7. The BH correction multiplies it by up to the number of taxa. No call changes: the FDR nearest to 0.05 in the first two cases is 4.6e-4 away from it. Very small values are only approximate, and below about 1e-16 they become 0: in the five cohorts the Wilcoxon FDR of Parvimonas is 2.8e-15 in R, but 0 in the app, shown as "< 1e-16".
+- **Normal tail.** When this check was made, `normCdf` became 0 below about 1e-16, so that the Wilcoxon FDR of Parvimonas in the five cohorts was 2.8e-15 in R and 0 in the app. Since commit 93b41e4 the app gives small values: for *Fusobacterium* the Wilcoxon p-value is 7.34e-22 in the app and in R (`fusobacterium_example.md`). No call changes.
 - **Interval.** The app uses 1.959964 for the normal quantile. The differences of the pooled values come from where the iterations stop.
 
 The check was itself tested: five values of the app's result were changed by hand (an FDR by 1e-4, a change by 1e-5, a filter result, a left-out study, a missing pooled row), and all five were reported.

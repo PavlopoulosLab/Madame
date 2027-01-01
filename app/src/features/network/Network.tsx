@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { idOf, useTask } from '../../workers/useTask';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { ASSOC_LABEL, NO_TEST, cytoscapeJson, edgeListTsv, graphml, networkTaxa, type Assoc, type Net, type NetEdge } from '../../lib/methods/network';
 import { hitDirection, hitName } from '../../lib/methods/da';
@@ -27,18 +28,18 @@ const EMPTY_NET: Net = { nodes: [], edges: [], nSamples: 0, tested: 0, pairs: []
 
 export default function Network({ ctx }: { ctx: Ctx }) {
   const { proc, st, da, selected } = ctx;
-  const [chosen, setMethod] = useState<Assoc>('clr-pearson');
+  const [chosen, setMethod] = useKept<Assoc>('network chosen', 'clr-pearson');
   const method=proc.isRelative && chosen==='sparcc' ? 'clr-pearson' : chosen;
-  const [minAbs, setMinAbs] = useState(0.5);
-  const [alpha, setAlpha] = useState(0.05);
-  const [minPrev, setMinPrev] = useState(0.3);
-  const [requestedScope, setScope] = useState<Scope>('all');
+  const [minAbs, setMinAbs] = useKept('network minAbs', 0.5);
+  const [alpha, setAlpha] = useKept('network alpha', 0.05);
+  const [minPrev, setMinPrev] = useKept('network minPrev', 0.3);
+  const [requestedScope, setScope] = useKept<Scope>('network requestedScope', 'all');
   const scope=requestedScope==='compare' && Math.min(ctx.idxA.length,ctx.idxB.length)<4 ? 'all' : requestedScope;
-  const [layout, setLayout] = useState<Layout>('force');
-  const [colorBy, setColorBy] = useState<ColorBy>('module');
-  const [sizeBy, setSizeBy] = useState<'abundance' | 'degree'>('abundance');
-  const [labels, setLabels] = useState<'hubs' | 'all' | 'none'>('hubs');
-  const [hideIsolated, setHideIsolated] = useState(true);
+  const [layout, setLayout] = useKept<Layout>('network layout', 'force');
+  const [colorBy, setColorBy] = useKept<ColorBy>('network colorBy', 'module');
+  const [sizeBy, setSizeBy] = useKept<'abundance' | 'degree'>('network sizeBy', 'abundance');
+  const [labels, setLabels] = useKept<'hubs' | 'all' | 'none'>('network labels', 'hubs');
+  const [hideIsolated, setHideIsolated] = useKept('network hideIsolated', true);
   const [drawAll, setDrawAll] = useState(false);
   const positions = useRef<Pos>(); // as last arranged on screen, for the Cytoscape file
 

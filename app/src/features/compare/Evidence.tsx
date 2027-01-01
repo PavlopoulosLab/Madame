@@ -2,20 +2,21 @@
 // most of them use the same samples, so agreement between them does not add up.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
+import { useKept } from '../../app/kept';
 import { repeatedSubjects, repeatsNote } from '../../lib/core/repeats';
 import type { Dataset } from '../../lib/core/types';
-import { direction } from '../../lib/methods/da';
+import { direction, hitDirection, voteText, type DARow } from '../../lib/methods/da';
 import { CHANGE, comparedData, comparesNumbers, covariatesFor, covariatesKept, filterVariants, filtersKept, heterogeneity, likelyStudyField, lostWith, percentChange, sameGroups, studiesLeftOut, studyFields, studyLevels, suspects, usableStudies, usualCovariates,
   type Count, type Evidence as Matrix, type EvidenceRow, type Kept, type Unpooled } from '../../lib/methods/evidence';
 import type { PoolTest } from '../../lib/methods/meta';
 import { download, toTsv } from '../../lib/io/export';
-import { About, AllNone, Empty, Field, Pending, fmtP, fmtPct, useRowCap } from '../../ui';
+import { About, AllNone, Empty, Field, Pending, RowButton, fmtP, fmtPct, useRowCap } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
-import { hitSide, rowsNoun, twoGroups } from './wording';
+import { answer, hitSide, rowsNoun, twoGroups } from './wording';
 
 const LOADED = '\0loaded'; // no metadata field has this name
 /** what was chosen for these data, so that a calculation that went on in the background is found again */
-const chosen = new WeakMap<Dataset, { fields?: string[]; source?: string; test?: PoolTest }>();
+const chosen = new WeakMap<Dataset, { fields?: string[]; source?: string }>();
 
 const WORD: Record<Kept, string> = { kept: 'found', lost: 'not found', turned: 'opposite direction', gone: 'removed by the filter' };
 const signed = (x: number) => (Number.isFinite(x) ? `${x > 0 ? '+' : ''}${x.toFixed(2)}` : '–');
@@ -82,21 +83,45 @@ const evidenceTsv = (e: Matrix) => toTsv(
     ...r.filters.map((f) => WORD[f]), ...r.covariates.flatMap((c) => (c ? [WORD[c.state], c.before ? 'yes' : 'no', c.without, c.effect, Number.isFinite(c.change) ? c.change : ''] : ['', '', '', '', ''])),
     ...e.studies.map((_, i) => r.pooled?.effects[i] ?? ''), ...e.studies.map((_, i) => { const l = r.pooled?.leftOut.find((x) => x.study === i); return l ? (l.kept ? 'yes' : 'no') : ''; })]));
 
-export default function Evidence({ ctx }: { ctx: Ctx }) {
+/** tables up to this many values (taxa × samples) are checked without asking; larger ones take more than a moment */
+const QUICK = 20000;
+
+/** What is varied, and the calculation. The robustness page and the summary beside the results share both. */
+function useEvidence(ctx: Ctx, auto: boolean) {
   const { ds, st, proc, contrast, studies: loaded } = ctx;
   const possible = proc.taxa.length > 1 && (st.design?.enabled ? !!ctx.design : twoGroups(ctx)), numeric = possible && comparesNumbers(ds, st);
   const data = useMemo(() => comparedData(ds, st), [ds, ctx.analysisKey]);
   const offered = useMemo(() => (possible ? covariatesFor(data, proc, st) : []), [possible, data, ctx.analysisKey]);
   const splits = useMemo(() => (possible ? studyFields(data, st) : []), [possible, data, ctx.analysisKey]);
   const ready = useMemo(() => (numeric ? [] : usableStudies(loaded, st.groupA, st.groupB)), [loaded, numeric, st.groupA, st.groupB]);
-  const [own, setOwn] = useState(chosen.get(ds) ?? {});
+  const [own, setOwn] = useState(chosen.get(ds) ?? {}), [test, setTest] = useKept<PoolTest>('meta test', 'z'); // the same as on the Meta-analysis page
   const choose = (patch: typeof own) => { const next = { ...own, ...patch }; chosen.set(ds, next); setOwn(next); };
   const usable = offered.filter((c) => !c.why && !c.tied), tied = offered.filter((c) => c.tied), unusable = offered.filter((c) => c.why);
   const fields = own.fields ? usable.map((c) => c.field).filter((f) => own.fields!.includes(f)) : usualCovariates(offered);
   const sources = [...splits, ...(ready.length >= 2 ? [LOADED] : [])], source = own.source === '' || (own.source && sources.includes(own.source)) ? own.source : likelyStudyField(splits) || (ready.length >= 2 && ready.every((s) => sameGroups(s, st.groupA, st.groupB)) ? LOADED : ''); // other group names may mean another question
-  const test = own.test ?? 'z', studies = source === LOADED ? ready : source;
+  const studies = source === LOADED ? ready : source;
   const task = useTask('evidence', () => (possible ? { ds, st, variants: filterVariants(st, ds.isRelative), covariates: fields, studies, test } : null),
-    JSON.stringify([idOf(ds), ctx.analysisKey, st.minPrevalence, st.minRelAbundance, st.minDepth, fields, source === LOADED ? ready.map((s) => [idOf(s.ds), s.name, s.field, s.a, s.b]) : source, test]), { auto: false, cache: true });
+    JSON.stringify([idOf(ds), ctx.analysisKey, st.minPrevalence, st.minRelAbundance, st.minDepth, fields, source === LOADED ? ready.map((s) => [idOf(s.ds), s.name, s.field, s.a, s.b]) : source, test]), { auto, cache: true });
+  return { possible, numeric, data, splits, ready, choose, usable, tied, unusable, fields, source, test, setTest, task };
+}
+/** The calculation in words, for the line beside its button. */
+const repeatText = ({ task, fields, source }: Pick<ReturnType<typeof useEvidence>, 'task' | 'fields' | 'source'>) => (task.busy ? 'Repeating the comparison'
+  : `Repeat the comparison with other filters${fields.length ? `, ${fields.length} other ${fields.length === 1 ? 'field' : 'fields'}` : ''}${source ? ' and by study' : ''}`);
+
+/** the taxon whose row a link on another page asked for */
+let asked = '';
+/** Opens the robustness page at one taxon: its check starts there by itself, and its numbers are opened. */
+export function checkTaxon(ctx: Ctx, taxon: string) {
+  asked = taxon;
+  ctx.focus('taxa', taxon, true);
+  ctx.goto('robustness');
+}
+
+export default function Evidence({ ctx }: { ctx: Ctx }) {
+  const { ds, st, proc, contrast, studies: loaded } = ctx;
+  const [wanted] = useState(asked);
+  useEffect(() => { asked = ''; }, []);
+  const plan = useEvidence(ctx, !!wanted), { possible, numeric, data, splits, ready, choose, usable, tied, unusable, fields, source, test, setTest, task } = plan;
   const e = task.data;
   // the start button makes way for the table: the keyboard focus moves to the first control there
   const save = useRef<HTMLButtonElement>(null), waiting = useRef(false);
@@ -136,7 +161,7 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
           {splits.map((f) => <option key={f} value={f}>Each value of {f}</option>)}
           {ready.length >= 2 && <option value={LOADED}>{ready.length} from Meta-analysis</option>}
         </select></Field>}
-        {source && <Field label="Test of the pooled effect"><select value={test} onChange={(ev) => choose({ test: ev.target.value as PoolTest })}><option value="z">z-test</option><option value="knha">Hartung–Knapp</option></select></Field>}
+        {source && <Field label="Test of the pooled effect"><select value={test} onChange={(ev) => setTest(ev.target.value as PoolTest)}><option value="z">z-test</option><option value="knha">Hartung–Knapp</option></select></Field>}
       </div>
       {usable.length > 0 && <p className="small muted">Leave out fields that are a result of the groups, such as the stage of the disease.</p>}
       {tied.length > 0 && <p className="small">Cannot be separated from the groups{st.design?.enabled && ' or from another field of your design'}: <b>{tied.map((c) => c.field).join(', ')}</b>. If {tied.length === 1 ? 'it matters' : 'they matter'}, no test on these samples can tell {tied.length === 1 ? 'its' : 'their'} effect from yours.</p>}
@@ -144,9 +169,9 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
       {others.length > 0 && <p className="small">Check that these mean {contrast.title}: {others.map((s) => `${s.b} vs ${s.a} in ${s.name}`).join('; ')}.</p>}
       {small.length > 0 && <p className="small">Studies left out: {few(small)}. Each needs at least {source === LOADED ? 'two' : 'three'} samples in both groups.</p>}
       {!source && <p className="small">Columns 6 to 8 are not assessed. {numeric ? 'They need two groups, and you compare along a number.' : <>{splits.length ? 'Choose the field that names the study, or add ' : 'Add '}<button type="button" className="link-btn" onClick={() => ctx.goto('meta')}>studies on the Meta-analysis page</button>.</>}</p>}
-      {!e ? <Pending task={task} label={task.busy ? 'Repeating the comparison' : `Repeat the comparison with other filters${fields.length ? `, ${fields.length} other ${fields.length === 1 ? 'field' : 'fields'}` : ''}${source ? ' and by study' : ''}`} />
+      {!e ? <Pending task={task} label={wanted && task.busy ? `Checking ${wanted}` : repeatText(plan)} />
         : !e.rows.length ? <Empty text={`No ${rowsNoun(ds, proc, 1)} is found in ${what} at FDR ${st.alpha}, so there is nothing to check here.`}><button className="btn" onClick={() => ctx.goto('differential')}>See the comparison</button></Empty>
-        : <Table ctx={ctx} e={e} save={save} />}
+        : <Table ctx={ctx} e={e} save={save} wanted={wanted} />}
       <About title="What the columns mean">
         <dl className="ev-terms">{COLUMNS.map((c) => <div key={c.id}><dt>{c.label}</dt><dd>{c.what}</dd></div>)}</dl>
         <p>A covariate enters a linear model beside your comparison, on the samples that have a value for it. With read counts the four methods of the design formula vote again; with proportions the CLR linear model decides alone. The model without the covariate is fitted on the same samples, so that a change is due to the covariate and not to missing values.</p>
@@ -157,15 +182,18 @@ export default function Evidence({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Table({ ctx, e, save }: { ctx: Ctx; e: Matrix; save: React.RefObject<HTMLButtonElement> }) {
+function Table({ ctx, e, save, wanted }: { ctx: Ctx; e: Matrix; save: React.RefObject<HTMLButtonElement>; /** opened, and brought into view */ wanted: string }) {
   const { ds, proc, st } = ctx;
   const [{ id, dir }, setSort] = useState<{ id: string; dir: 1 | -1 }>({ id: 'taxon', dir: 1 });
-  const [open, setOpen] = useState<string | null>(null);
+  // the taxon looked at on another page is open here too
+  const at = e.rows.find((r) => r.taxon === (wanted || ctx.focused.taxa));
+  const [open, setOpen] = useState<string | null>(at?.key ?? null);
   const rows = useMemo(() => sorted(e, id, dir), [e, id, dir]), { shown, note } = useRowCap(rows, { first: 100 });
   const row = e.rows.find((r) => r.key === open), detail = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null);
   // the numbers stand below the whole table: the keyboard focus goes there with them, and back to the row when they are closed
-  useEffect(() => { if (!open) return; detail.current?.querySelector('h3')?.focus({ preventScroll: true }); detail.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
-  const toggle = (key: string, tr: HTMLElement) => { opener.current = tr.querySelector('button'); setOpen(open === key ? null : key); };
+  const shownFirst = useRef(!wanted); // a row that was open already does not move the page
+  useEffect(() => { if (shownFirst.current) { shownFirst.current = false; return; } if (!open) return; detail.current?.querySelector('h3')?.focus({ preventScroll: true }); detail.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
+  const toggle = (key: string, tr: HTMLElement) => { opener.current = tr.querySelector('button'); setOpen(open === key ? null : key); if (open !== key) ctx.focus('taxa', e.rows.find((r) => r.key === key)!.taxon, true); };
   const close = () => { setOpen(null); (opener.current?.isConnected ? opener.current : save.current)?.focus(); };
   const th = (key: string, label: string, title?: string) => <th key={key} scope="col" title={title} aria-sort={id === key ? (dir === 1 ? 'ascending' : 'descending') : 'none'}>
     <button type="button" className="row-btn" onClick={() => setSort({ id: key, dir: id === key ? (-dir as 1 | -1) : key === 'taxon' ? 1 : -1 })}>{label}<span aria-hidden>{id === key ? (dir === 1 ? ' ▲' : ' ▼') : ''}</span></button></th>;
@@ -173,7 +201,7 @@ function Table({ ctx, e, save }: { ctx: Ctx; e: Matrix; save: React.RefObject<HT
   return (
     <>
       <div className="figure-head">
-        <p className="lede">{e.rows.length} {rowsNoun(ds, proc, e.rows.length)} found, listed by name. Choose one to see the numbers behind its row.</p>
+        <p className="lede">{wanted && !at && <><b>{wanted} is not among the findings</b> with these settings, so it has no row. The table of filters below shows its effect at each threshold. </>}{e.rows.length} {rowsNoun(ds, proc, e.rows.length)} found, listed by name. Choose one to see the numbers behind its row.</p>
         <div className="figure-tools"><button ref={save} className="btn small" onClick={() => download(`evidence_${ctx.contrast.b}_vs_${ctx.contrast.a}.tsv`, evidenceTsv(e))}>Download TSV</button></div>
       </div>
       <div className="scroll tall"><table className="data ev-table" data-nosort>
@@ -221,6 +249,41 @@ function Detail({ ctx, e, r, close }: { ctx: Ctx; e: Matrix; r: EvidenceRow; clo
           <p className="small muted">Pooled effect {signed(r.pooled.est)} (95% interval {signed(r.pooled.ci[0])} to {signed(r.pooled.ci[1])}), FDR {fmtP(r.pooled.q)}, I² {r.pooled.I2.toFixed(0)}%.{r.pooled.leftOut.length > 0 && ' The P of the last column is not corrected for the number of taxa; the FDR is.'}</p></>
           : <p className="small muted">{r.unpooled ? `Not assessed: ${UNPOOLED[r.unpooled][1]}` : <>Not assessed. Choose the field that names the study, or add <button type="button" className="link-btn" onClick={() => ctx.goto('meta')}>studies on the Meta-analysis page</button>.</>}</p>}</div>
       </div>
+    </section>
+  );
+}
+
+const FIRST = 8, BRIEF = ['filters', 'covariates', 'confounders', 'studies'];
+/** Beside the results: the same evidence in short, for the strongest findings. A name opens its row on the robustness page. */
+export function RobustSummary({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
+  const { ds, proc, st, methods } = ctx, plan = useEvidence(ctx, proc.taxa.length * proc.samples.length <= QUICK), { task } = plan, e = task.data;
+  const found = useMemo(() => { const a = answer({ ...ctx, da }); return [...a.up, ...a.down].sort((x, y) => y.nSig - x.nSig || Math.abs(y.consensusEffect) - Math.abs(x.consensusEffect)); }, [da, methods, st.alpha]);
+  const title = useRef<HTMLHeadingElement>(null), waiting = useRef(false);
+  useEffect(() => { // the start button goes away when the results come
+    if (task.busy) waiting.current = true;
+    else if (waiting.current) { waiting.current = false; if (document.activeElement === document.body) title.current?.focus({ preventScroll: true }); }
+  }, [task.busy]);
+  if (!plan.possible || !found.length) return null;
+  const rows = new Map(e?.rows.map((r) => [r.taxon, r]));
+  const columns = COLUMNS.filter((c) => BRIEF.includes(c.id) && (c.id !== 'studies' || e?.studies.length));
+  const row = (r: DARow) => {
+    const x = rows.get(r.taxon), dir = hitDirection(r, methods, st.alpha) as 'up' | 'down';
+    return <tr key={r.taxon}>
+      <td title={r.lineage.join(' › ')}><RowButton title={`See what supports ${r.taxon}, and what does not`} onClick={() => checkTaxon(ctx, r.taxon)}><b>{r.taxon}</b></RowButton><small>{dir === 'up' ? '↑' : '↓'} {hitSide(dir, ctx)}</small></td>
+      {methods.length > 1 && <td>{voteText(r, methods.length)}</td>}
+      {e && columns.map((c) => <td key={c.id}>{x ? c.cell(x, e) : <NotAssessed why="found with R only" />}</td>)}
+    </tr>;
+  };
+  return (
+    <section className="card">
+      <h2 ref={title} tabIndex={-1}>How robust is each finding?</h2>
+          <p className="lede">{e ? 'Each comparison was repeated with other filters, with one other field in the model' + (e.studies.length ? ', and by study' : '') + '.' : 'Does it hold with other filters, when another field is in the model, and in each study?'} Choose a name for the numbers.</p>
+      {!e && <Pending task={task} label={repeatText(plan)} />}
+      <div className="scroll ev-short"><table className="data ev-table ev-brief" data-nosort>
+        <thead><tr><th scope="col">{rowsNoun(ds, proc, 1).replace(/^./, (c) => c.toUpperCase())}</th>{methods.length > 1 && <th scope="col">Methods</th>}{e && columns.map((c) => <th key={c.id} scope="col" title={c.what}>{c.label.slice(2)}</th>)}</tr></thead>
+        <tbody>{found.slice(0, FIRST).map(row)}</tbody>
+      </table></div>
+      <p className="small muted">{found.length > FIRST && `The ${FIRST} best supported of ${found.length} findings. `}A lost finding may only mean less power. These checks use the same samples, so they are not independent confirmations. <button type="button" className="link-btn" onClick={() => ctx.goto('robustness')}>{found.length > FIRST ? `See all ${found.length}, and choose what is varied` : 'Choose what is varied'}</button></p>
     </section>
   );
 }

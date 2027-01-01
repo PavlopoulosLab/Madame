@@ -1,0 +1,43 @@
+arm	dataset	quantity	MADAME	R	MicrobiomeAnalyst
+common	smokers	samples_kept	68	68	not run yet
+common	smokers	taxa_tested	85	85	not run yet
+common	smokers	permanova_F	2.8029243826883294	2.80292438268821	not run yet
+common	smokers	permanova_R2	0.040738448370278624	0.040738448370277	not run yet
+common	smokers	permanova_p	0.009	0.013	not run yet
+common	smokers	permutations	999	999	not run yet
+common	smokers	shannon_p	0.26698497196894555	0.266984971968914	not run yet
+common	twins	samples_kept	223	223	not run yet
+common	twins	taxa_tested	56	56	not run yet
+common	twins	permanova_F	2.575339644299146	2.57533964430018	not run yet
+common	twins	permanova_R2	0.011518889553724598	0.0115188895537292	not run yet
+common	twins	permanova_p	0.021	0.023	not run yet
+common	twins	permutations	999	999	not run yet
+common	twins	shannon_p	0.2999305711204815	0.299930571120451	not run yet
+closest	smokers	samples_kept	68	68	not run yet
+closest	smokers	taxa_tested	85	85	not run yet
+closest	smokers	permanova_F	2.8029243826883294	2.80292438268821	not run yet
+closest	smokers	permanova_R2	0.040738448370278624	0.040738448370277	not run yet
+closest	smokers	permanova_p	0.009	0.013	not run yet
+closest	smokers	permutations	999	999	not run yet
+closest	smokers	shannon_p	0.26698497196894555	0.266984971968914	not run yet
+closest	twins	samples_kept	223	223	not run yet
+closest	twins	taxa_tested	56	56	not run yet
+closest	twins	permanova_F	2.575339644299146	2.57533964430018	not run yet
+closest	twins	permanova_R2	0.011518889553724598	0.0115188895537292	not run yet
+closest	twins	permanova_p	0.021	0.023	not run yet
+closest	twins	permutations	999	999	not run yet
+closest	twins	shannon_p	0.2999305711204815	0.299930571120451	not run yet
+default	smokers	samples_kept	68	no reference	not run yet
+default	smokers	taxa_tested	85	no reference	not run yet
+default	smokers	permanova_F	2.8029243826883294	no reference	not run yet
+default	smokers	permanova_R2	0.040738448370278624	no reference	not run yet
+default	smokers	permanova_p	0.009	no reference	not run yet
+default	smokers	permutations	999	no reference	not run yet
+default	smokers	shannon_p	0.26698497196894555	no reference	not run yet
+default	twins	samples_kept	231	no reference	not run yet
+default	twins	taxa_tested	56	no reference	not run yet
+default	twins	permanova_F	2.6003854519858987	no reference	not run yet
+default	twins	permanova_R2	0.011227897772756457	no reference	not run yet
+default	twins	permanova_p	0.029	no reference	not run yet
+default	twins	permutations	999	no reference	not run yet
+default	twins	shannon_p	0.40755331806559913	no reference	not run yet

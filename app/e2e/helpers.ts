@@ -6,6 +6,9 @@ export const test = base.extend<{ quiet: void }>({
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} (${page.url()})`); });
     page.on('pageerror', (e) => errors.push(`${e.message} (${page.url()})`));
+    // Safari loads the page again when the address that is already open is entered, and the open data are gone
+    const go = page.goto.bind(page);
+    page.goto = async (url, options) => (url.startsWith('/#') && page.url().endsWith(url) ? null : go(url, options));
     await use();
     expect(errors, 'errors in the browser console').toEqual([]);
   }, { auto: true }],

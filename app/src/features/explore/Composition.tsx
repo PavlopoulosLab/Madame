@@ -1,5 +1,6 @@
 import { MEASURES, asMeasured, measureOf } from '../../lib/core/types';
 import { useMemo, useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
@@ -46,7 +47,7 @@ function sampleOrder(ctx: Ctx, key: number[]) {
 function StackedBars({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, levels, selected } = ctx;
-  const [mode, setMode] = useState<'samples' | 'groups'>('samples');
+  const [mode, setMode] = useKept<'samples' | 'groups'>('composition mode', 'samples');
   const top = useTop(ctx);
   const color = (k: number) => TAXON_COLORS[(k + levels.length) % TAXON_COLORS.length]; // the first colours are those of the groups in this figure
   const order = useMemo(() => sampleOrder(ctx, top.slice(0, 1)), [ctx.groups, levels, top, proc]);
@@ -150,9 +151,9 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
   const label = { clr: 'Centred log-ratio (CLR)', log: 'log10(relative abundance + 0.00001)',
     relative: 'Relative abundance (proportion)', none: asMeasured(ctx.ds) ? `${MEASURES[measureOf(ctx.ds)].label} as measured` : 'Raw counts', rarefy: 'Rarefied counts',
     absolute: 'Absolute abundance (' + (ctx.st.absolute?.unit || 'absolute') + ')' }[scale];
-  const [rows, setRows] = useState<'top' | 'selected' | 'da'>('top');
-  const [rowOrder, setRowOrder] = useState<RowOrder>('taxonomy');
-  const [colOrder, setColOrder] = useState<ColOrder>('group');
+  const [rows, setRows] = useKept<'top' | 'selected' | 'da'>('composition rows', 'top');
+  const [rowOrder, setRowOrder] = useKept<RowOrder>('composition row order', 'taxonomy');
+  const [colOrder, setColOrder] = useKept<ColOrder>('composition column order', 'group');
   const top = useTop(ctx);
   const baseRows = useMemo(() => {
     if (rows === 'selected') return proc.taxa.map((t, i) => [t, i] as const).filter(([t]) => selected.has(t)).map(([, i]) => i);

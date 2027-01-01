@@ -150,3 +150,23 @@ test('the matrix fits every width in both themes', async ({ page }) => {
     await expectNoSidewaysScroll(page, `the evidence at ${width} px, ${theme}`);
   }
 });
+
+test('a finding leads to its robustness and back, and what can explain the difference is said first', async ({ page }) => {
+  await page.goto('/#home');
+  await openSession(page, cohort());
+  await page.goto('/#differential');
+  // the plate is another name for the groups: it is named above the findings, and on the pages that build on them
+  const caution = page.getByRole('region', { name: 'Before you read the results' });
+  await expect(caution).toContainText('plate');
+  const headline = page.getByRole('heading', { name: /meet the agreement rule/ });
+  await expect(headline).toBeVisible();
+  await expect.poll(async () => ((await caution.boundingBox())?.y ?? Infinity) < ((await headline.boundingBox())?.y ?? 0)).toBe(true);
+  const brief = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How robust is each finding?' }) });
+  await expect(brief.locator('tbody tr')).toHaveCount(2);
+  await expect(brief.getByRole('columnheader', { name: 'Filters' })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'the short table');
+  await brief.getByRole('button', { name: /Down1/ }).click();
+  await expect(page).toHaveURL(/#robustness/);
+  await expect(page.locator('main')).toContainText('Before you interpret the comparison');
+  await expect(card(page).locator('[aria-expanded=true]').filter({ hasText: 'Down1' })).toBeVisible();
+});

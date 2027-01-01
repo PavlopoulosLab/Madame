@@ -38,7 +38,7 @@ export function PublishedStudies({ ctx }: { ctx: Ctx }) {
           );
         })}
       </div>
-      <About title="Where these data come from">The data come from R packages that redistribute them: phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial and MicrobiomeStat.</About>
+      <About title="Where these data come from">The data come from R packages that redistribute them: phyloseq, microbiome, SpiecEasi, SIAMCAT, MMUPHin, DirichletMultinomial, MicrobiomeStat, maaslin3 and coda4microbiome.</About>
     </>
   );
 }

@@ -1,7 +1,7 @@
 // Random forest with out-of-bag error and feature importance (MicrobiomeAnalyst / randomForest-style), for two or
 // more groups. Complements the cross-validated elastic net above: the OOB error is an honest error estimate without
 // a separate test set, and the importance ranks taxa by how much the forest relies on them.
-import { useState } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
 import { idOf, useTask } from '../../workers/useTask';
@@ -12,9 +12,9 @@ import { leftOutText, rowsName, usableGroups } from './wording';
 export default function RandomForest({ ctx, block }: { ctx: Ctx; block: string }) {
   const narrow = useNarrow();
   const { proc, levels, groups, st } = ctx;
-  const [trees, setTrees] = useState(500);
-  const [scope, setScope] = useState<'all' | 'ab'>('all');
-  const [scale, setScale] = useState<'rel' | 'clr'>('rel');
+  const [trees, setTrees] = useKept('forest trees', 500);
+  const [scope, setScope] = useKept<'all' | 'ab'>('forest scope', 'all');
+  const [scale, setScale] = useKept<'rel' | 'clr'>('forest scale', 'rel');
   const lv = scope === 'ab' ? [st.groupA, st.groupB].filter((l) => !isMissing(l) && levels.includes(l)) : levels.filter((l) => !isMissing(l) && (groups.get(l)?.length ?? 0) >= 2);
   const { missing, small } = usableGroups(ctx.ds, proc.samples, st.groupField);
   const idx = lv.flatMap((l) => groups.get(l) ?? []);

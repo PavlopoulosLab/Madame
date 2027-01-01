@@ -8,7 +8,7 @@ import { isMissing } from '../../lib/core/missing';
 import { levelName } from '../explore/names';
 import { kruskalWallis, mannWhitney, median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Empty, Field, Figure, TAXON_COLORS, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { About, Empty, Field, Figure, TAXON_COLORS, diverging, esc, fmtP, fmtPct, hideTip, lin, niceTicks, roomFor, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import FigureFields from '../network/FigureFields';
 
 function bray(rel: number[][], a: number, b: number) { let num = 0, den = 0; for (const r of rel) { num += Math.abs(r[a] - r[b]); den += r[a] + r[b]; } return den > 0 ? num / den : 0; }
@@ -40,7 +40,7 @@ export function TrajectoryClusters({ ctx, L, baseTime }: { ctx: Ctx; L: LongStru
         onCsv={() => download('trajectory_clusters.tsv', toTsv(['subject', 'group', 'cluster', ...grid.map((t) => `d_${timeName(L, t)}`)], curves.map((c, i) => [c.s.id, c.s.group, res.labels[i] + 1, ...res.X[i]])))}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trajectory clusters" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
             {niceTicks(0, Math.max(0.1, ...res.X.flat())).map((t) => <g key={t} className="axis"><line className="gridline" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} /><text x={m.l - 6} y={y(t) + 4} textAnchor="end">{t}</text></g>)}
-            {grid.map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={11} className="axis">{L.numericTime ? t : L.timeLabels[t]}</text>)}
+            {roomFor(grid.map((t) => x(t)), grid.map((t) => (L.numericTime ? t : L.timeLabels[t]))).map((k) => grid[k]).map((t) => <text key={t} x={x(t)} y={H - m.b + 16} textAnchor="middle" fontSize={11} className="axis">{L.numericTime ? t : L.timeLabels[t]}</text>)}
             {res.X.map((v, i) => <path key={i} d={v.map((d, k) => `${k ? 'L' : 'M'}${x(grid[k]).toFixed(1)},${y(d).toFixed(1)}`).join('')} fill="none" stroke={col(res.labels[i])} strokeOpacity={0.28} strokeWidth={1}
               onMouseMove={(e) => showTip(e, `<b>${esc(curves[i].s.id)}</b> (${esc(levelName(curves[i].s.group))})<br>cluster ${res.labels[i] + 1}`)} onMouseLeave={hideTip} />)}
             {res.centers.map((c, k) => <path key={'c' + k} d={c.map((d, q) => `${q ? 'L' : 'M'}${x(grid[q]).toFixed(1)},${y(d).toFixed(1)}`).join('')} fill="none" stroke={col(k)} strokeWidth={3.5} />)}

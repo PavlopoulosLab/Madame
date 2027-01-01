@@ -79,6 +79,8 @@ h2, h3 { font-weight: 800; text-wrap: balance; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .field label, .lbl { font-size: 13.5px; font-weight: 700; color: var(--muted); }
 .input, select, textarea, .field input:is([type='number'], [type='text']), .api-grid .field input { min-width: 0; min-height: var(--ctl); padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background-color: var(--panel); }
+/* Safari draws its own select, 22 px high whatever the style says: the same control and arrow in every browser */
+select:not([multiple], [size]) { appearance: none; -webkit-appearance: none; padding-right: 30px; background-repeat: no-repeat; background-position: right 9px center; background-size: 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237a8a88' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); text-overflow: ellipsis; }
 .field select, .field input:is([type='number'], [type='text']), .input { width: 100%; }
 textarea { font-family: inherit; resize: vertical; }
 input:is([type='range'], [type='checkbox'], [type='radio']) { accent-color: var(--teal); }
@@ -177,6 +179,9 @@ details > summary { cursor: pointer; }
 .result h4 { margin: 0 0 2px; font-size: 16px; }
 .progress { height: 6px; border-radius: 3px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--teal); transition: width .2s; }
+.progress.waiting i { width: 30%; animation: waiting 1.4s ease-in-out infinite alternate; }
+@keyframes waiting { to { transform: translateX(233%); } }
+.loading .progress { width: min(420px, 80vw); }
 .task-progress { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 .task-progress.compact { padding: 2px 0; }
 

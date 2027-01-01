@@ -138,8 +138,8 @@ test('on small screens the session buttons are one named menu', async ({ page })
   await expect(page.locator('.more-panel')).toHaveCount(0);
 });
 
-test('About, beside Help on every page, gives the time of the last update and how to cite', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('About, beside Help on every page, gives the time of the last update and how to cite', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']); // the others have no such permission to give
   await page.goto('/#network');
   const about = page.getByRole('banner').getByRole('button', { name: 'About', exact: true });
   for (const width of [1440, 820, 390, 320]) {
@@ -154,9 +154,14 @@ test('About, beside Help on every page, gives the time of the last update and ho
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('About MADAME');
   await expect(page.locator('main time')).toHaveText(/^\d{1,2} [A-Z][a-z]+ 20\d\d, \d\d:\d\d UTC$/);
   await expect(page.locator('main')).toContainText('Submitted for publication');
+  // the page, the file beside it and the server name the same release
+  const release = await (await page.request.get('/release.json')).json(), health = await (await page.request.get('/api/v1/health')).json();
+  expect(release.revision).toMatch(/^[0-9a-f]{12}(-modified)?$/);
+  expect(health).toMatchObject({ version: release.version, revision: release.revision });
+  await expect(page.locator('main dd', { hasText: 'commit' })).toContainText(`${release.version}, commit ${release.revision.slice(0, 7)}`);
   await page.getByRole('button', { name: 'Copy the citation' }).click();
   await expect(page.getByText('Copied', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Pavlopoulos lab\. MADAME: .*Submitted for publication\. https/);
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Pavlopoulos lab\. MADAME: .*Submitted for publication\. Version \d+\.\d+\.\d+\. https/);
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   await expect(page).toHaveURL(/#help/);
 });

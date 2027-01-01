@@ -1,6 +1,7 @@
 // Paper-standard ordinations: robust Aitchison PCA biplot (gemelli RPCA) and distance-based RDA (vegan::dbrda)
 // with metadata arrows. Both run in a worker.
 import { useState, type MouseEvent } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
@@ -111,7 +112,7 @@ export function RpcaCard({ ctx }: { ctx: Ctx }) {
 
 export function DbrdaCard({ ctx }: { ctx: Ctx }) {
   const { proc, ds } = ctx;
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('constrained distance', ctx.st.distance ?? 'Bray–Curtis');
   const matrix = useMatrix(ctx.div, dist);
   const candidates = ds.metaFields.filter((f) => { const v = new Set(proc.samples.map((s) => ds.metadata[s]?.[f]).filter((x) => !isMissing(x))); return v.size > 1 && v.size < proc.samples.length * 0.8; });
   const [fields, setFields] = useState<string[]>(() => [ctx.st.groupField, ...candidates.filter((f) => f !== ctx.st.groupField)].filter(Boolean).slice(0, 2));

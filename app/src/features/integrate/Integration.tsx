@@ -1,5 +1,6 @@
 // Multi-omics integration: the microbiome (CLR of the processed table) with a second table on the same samples.
 import { useMemo, useState, type ReactNode } from 'react';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { multiOmicsExample } from '../../data/multiomics';
 import { leftOutNote } from '../../lib/core/numbers';
@@ -85,11 +86,11 @@ function distinctNames(names: string[]): string[] {
 
 function LayerAnalysis({ ctx, layer, pick }: { ctx: Ctx; layer: OmicsLayer; pick: ReactNode }) {
   const { proc } = ctx;
-  const [transform, setTransform] = useState<Transform>('log');
-  const [method, setMethod] = useState<'spearman' | 'pearson'>('spearman');
-  const [topTaxa, setTopTaxa] = useState(30);
-  const [fdr, setFdr] = useState(0.05);
-  const [minR, setMinR] = useState(0.3);
+  const [transform, setTransform] = useKept<Transform>('integration transform', 'log');
+  const [method, setMethod] = useKept<'spearman' | 'pearson'>('integration method', 'spearman');
+  const [topTaxa, setTopTaxa] = useKept('integration taxa', 30);
+  const [fdr, setFdr] = useKept('integration fdr', 0.05);
+  const [minR, setMinR] = useKept('integration r', 0.3);
   // shared samples, in processed order
   const shared = useMemo(() => {
     const pos = new Map(layer.samples.map((s, j) => [s, j]));

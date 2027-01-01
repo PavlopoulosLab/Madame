@@ -2,6 +2,7 @@
 import { viewOf } from '../../app/navigation';
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import * as d3 from 'd3';
+import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import { manyDistances, type AlphaMetric, type Distance } from '../../lib/stats/diversity';
 import { useMatrix } from '../../app/useMatrix';
@@ -110,7 +111,7 @@ const saveTable = (name: string, res: PermResult, o: Parameters<typeof permanova
 function Alpha({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, levels, groups } = ctx;
-  const [choice, setMetric] = useState<AlphaMetric>('Shannon');
+  const [choice, setMetric] = useKept<AlphaMetric>('diversity index', 'Shannon');
   const { values: alpha, metrics, depth } = useAlpha(ctx);
   const metric = metrics.includes(choice) ? choice : 'Shannon';
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, groups]);
@@ -200,10 +201,10 @@ function Beta({ ctx }: { ctx: Ctx }) {
   const [dist, setDist] = useTestDistance(ctx);
   const matrix = useMatrix(ctx.div, dist);
   const perms = permutationsFor(ctx.st, 'groups', proc.samples.length);
-  const [axes, setAxes] = useState<'12' | '13' | '23'>('12');
-  const [method, setMethod] = useState<'pcoa' | 'nmds'>('pcoa');
-  const [cover, setCover] = useState<Cover>('hulls');
-  const [dims, setDims] = useState<Dims>('2d');
+  const [axes, setAxes] = useKept<'12' | '13' | '23'>('diversity axes', '12');
+  const [method, setMethod] = useKept<'pcoa' | 'nmds'>('diversity method', 'pcoa');
+  const [cover, setCover] = useKept<Cover>('diversity cover', 'hulls');
+  const [dims, setDims] = useKept<Dims>('diversity dims', '2d');
   const turn = useTurn();
   const D = matrix.data;
   const tested = useMemo(() => testedGroups(ctx), [proc, levels, groups]);
@@ -289,10 +290,10 @@ function Beta({ ctx }: { ctx: Ctx }) {
 /** Hierarchical clustering of samples on a beta-diversity distance, drawn as a rectangular or circular dendrogram. */
 function SampleTree({ ctx }: { ctx: Ctx }) {
   const { proc } = ctx;
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('clustering distance', ctx.st.distance ?? 'Bray–Curtis');
   const matrix = useMatrix(ctx.div, dist);
-  const [link, setLink] = useState<Linkage>('average');
-  const [layout, setLayout] = useState<'rect' | 'radial'>('rect');
+  const [link, setLink] = useKept<Linkage>('diversity linkage', 'average');
+  const [layout, setLayout] = useKept<'rect' | 'radial'>('diversity layout', 'rect');
   const task = useTask('clusterSamples', () => matrix.data ? { D: matrix.data, samples: proc.samples, link } : null, JSON.stringify([idOf(matrix.data), link]), { cache: true });
   if (!matrix.data) return <MatrixStatus ctx={ctx} dist={dist} setDist={setDist} error={matrix.error} title="Sample clustering" />;
   if (!task.data) return <><h2>Sample clustering</h2><p role="status">{task.error || 'Clustering samples…'}</p></>;
@@ -477,7 +478,7 @@ function PermTable({ res, adjusted }: { res: PermResult; adjusted: boolean }) {
 function VarianceExplained({ ctx }: { ctx: Ctx }) {
   const narrow = useNarrow();
   const { proc, ds } = ctx;
-  const [dist, setDist] = useState<Distance>('Bray–Curtis');
+  const [dist, setDist] = useKept<Distance>('variance distance', ctx.st.distance ?? 'Bray–Curtis');
   const matrix = useMatrix(ctx.div, dist);
   // the smallest p-value a permutation test can give is 1 / (permutations + 1)
   const n = proc.samples.length, perms = permutationsFor(ctx.st, 'fields', n), floor = 1 / (perms + 1);
