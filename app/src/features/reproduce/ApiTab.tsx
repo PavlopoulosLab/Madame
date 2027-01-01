@@ -9,6 +9,7 @@ import { About, Field, FileButton, Seg } from '../../ui';
 import { FILES, LANGUAGES, codeOf, type ApiRequest, type FileField, type Language } from './apiCode';
 import './api.css';
 import { FormatPreview } from '../data/FormatPreview';
+import { bringIntoView } from '../../ui/bringIntoView';
 
 // ---------- what the document says ----------
 interface Param { name: string; in: 'query' | 'path'; description: string; schema: Schema; example?: string }
@@ -380,6 +381,7 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     const on = () => setTarget(operationFromHash());
     window.addEventListener('hashchange', on);
+    on(); // the address may have changed since this page was drawn
     return () => window.removeEventListener('hashchange', on);
   }, []);
   useEffect(() => {
@@ -388,7 +390,7 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
     // once the page around it is laid out
     const frame = requestAnimationFrame(() => {
       const card = document.getElementById(`api-${target}`);
-      card?.scrollIntoView(); card?.querySelector('button')?.focus({ preventScroll: true });
+      bringIntoView(card); card?.querySelector('button')?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [target, known]);

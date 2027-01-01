@@ -66,6 +66,7 @@ test('what sticks stays right below the header at every width', async ({ page })
   for (const [id, what, space, widths] of [['composition', '.rail', 0, [1440, 1024, 1200]], ['help', '.help-toc', 0, [390, 768, 320]], ['help', '.help-toc', 16, [1440, 1100]]] as const) {
     await page.goto(`/#${id}`);
     await expect(page.locator(what)).toBeVisible();
+    await expect(page.getByText('Opening the page…')).toHaveCount(0); // a page this short does not scroll far enough
     for (const width of widths) {
       await page.setViewportSize({ width, height: 700 });
       await drawn(page);

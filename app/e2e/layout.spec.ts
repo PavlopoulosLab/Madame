@@ -78,6 +78,21 @@ test('the tabs inside a page work with the arrow keys and keep a finished result
   await expect(forest).toBeVisible();
 });
 
+test('a section that was chosen stays in view while the page above it grows, until the user scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#beta');
+  const heading = page.getByRole('heading', { name: 'Sample clustering' }), grow = (px: number) => page.evaluate((h) => { const c = document.querySelector<HTMLElement>('.card')!; c.style.minHeight = `${c.offsetHeight + h}px`; }, px);
+  await page.addStyleTag({ content: 'html { overflow-anchor: none }' }); // as in browsers that do not hold the place themselves
+  await page.getByRole('button', { name: /^Pages and sections, now Diversity/ }).click();
+  await page.getByRole('list', { name: 'On this page' }).getByRole('button', { name: 'Sample clustering' }).click();
+  await expect(heading).toBeInViewport();
+  await grow(1500);
+  await expect(heading).toBeInViewport();
+  await page.mouse.wheel(0, 10);
+  await grow(1500);
+  await expect(heading).not.toBeInViewport();
+});
+
 test('on a phone one menu holds the pages of the step and the sections of the page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#beta');

@@ -18,6 +18,7 @@ import RunTests from './RunTests';
 import { DesignValidation, Validation } from './Validation';
 import Volcano from './Volcano';
 import './compare.css';
+import { bringIntoView } from '../../ui/bringIntoView';
 
 export default function Differential({ ctx }: { ctx: Ctx }) {
   const { da } = ctx;
@@ -49,7 +50,7 @@ export default function Differential({ ctx }: { ctx: Ctx }) {
 const bring = (el: HTMLElement | null) => requestAnimationFrame(() => {
   const head = el?.querySelector('h2');
   if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
-  el?.scrollIntoView({ block: 'start' });
+  bringIntoView(el);
 });
 
 /** Folded; the contents are first drawn when it is opened, and then stay, so a job in R keeps being followed. */

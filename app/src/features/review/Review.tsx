@@ -127,8 +127,10 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
   const [saved, setText] = useState(kept?.text ?? draft);
   // without edits, the draft takes up test results as they arrive; other changes wait for Refresh
   const follows = !kept && source.startsWith(setup);
-  const text = follows ? draft : saved, outdated = !follows && version !== source;
-  const edit = (next: string) => { const from = follows ? version : source; setText(next); stamp(from); ctx.setDraft({ text: next, source: from }); };
+  // while the cursor is in the draft the text stands still; results that arrive meanwhile would move the cursor to its end
+  const [held, hold] = useState<{ text: string; version: string } | null>(null);
+  const text = follows ? held?.text ?? draft : saved, outdated = !follows && version !== source;
+  const edit = (next: string) => { const from = follows ? held?.version ?? version : source; setText(next); stamp(from); ctx.setDraft({ text: next, source: from }); };
   const refresh = () => { ctx.setDraft(undefined); setText(draft); stamp(version); };
   const loadRecipe = async (f: File) => {
     try {
@@ -200,7 +202,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
         <h2>Manuscript draft</h2>
         <p className="lede">Written from the current settings and results. Check the methods, covariates and citations before you publish it.</p>
         {outdated && <p className="note" role="alert">This draft belongs to earlier analysis settings. Copy any edits you want to keep, then refresh before exporting.</p>}
-        <textarea className="input" aria-label="Manuscript draft" rows={14} value={text} onChange={(e) => edit(e.target.value)} />
+        <textarea className="input" aria-label="Manuscript draft" rows={14} value={text} onFocus={() => { if (follows) hold({ text, version }); }} onBlur={() => hold(null)} onChange={(e) => edit(e.target.value)} />
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn" disabled={outdated} onClick={() => download('draft.md', text)}>Download Markdown</button>
           <button className="btn" onClick={refresh}>Refresh from results</button>

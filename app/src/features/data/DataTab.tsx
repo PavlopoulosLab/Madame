@@ -7,6 +7,7 @@ import Repositories from './Repositories';
 import { PublishedStudies, Tutorials } from './ReadyStudies';
 import UploadCard from './UploadCard';
 import './data.css';
+import { bringIntoView } from '../../ui/bringIntoView';
 
 export { tutorialDataset } from './tutorials';
 
@@ -26,7 +27,7 @@ export default function DataTab({ ctx, publicView }: { ctx: Ctx; publicView?: bo
   const choose = (s: Source) => ctx.goto(s === 'public' ? 'public' : 'data', s === 'tutorial' || s === 'real' ? s : undefined);
   const showResult = () => requestAnimationFrame(() => {
     const result = document.getElementById('data-loaded'); // found again, because the page is built anew for other data
-    result?.closest('.card')?.scrollIntoView({ block: 'start' });
+    bringIntoView(result?.closest('.card'));
     result?.focus({ preventScroll: true });
   });
   return (

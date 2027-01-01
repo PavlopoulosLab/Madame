@@ -10,6 +10,7 @@ import { ExampleLines } from '../data/FormatPreview';
 import { formatsOf } from './fileFormats';
 import { HELP, HELP_GROUPS, type HelpTopic } from './helpContent';
 import './help.css';
+import { bringIntoView } from '../../ui/bringIntoView';
 
 // Topics about a page carry the name the menu gives it and follow its order; topics about a page that no longer exists are
 // left out.
@@ -40,7 +41,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
       if (!id) return;
       asked.current = id;
       setQ('');
-      timer = window.setTimeout(() => heading(id)?.scrollIntoView({ block: 'start' }), 250);
+      timer = window.setTimeout(() => bringIntoView(heading(id)), 250);
     };
     open();
     window.addEventListener('hashchange', open);
@@ -78,7 +79,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
     setCurrent(id); // there is nothing to scroll when the page is at its end already
     history.replaceState(null, '', `#help/${id}`);
     const topic = heading(id);
-    topic?.scrollIntoView({ block: 'start' });
+    bringIntoView(topic);
     topic?.querySelector('h3')?.focus({ preventScroll: true });
   };
   const search = (text: string) => {

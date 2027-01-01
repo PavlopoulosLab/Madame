@@ -3,6 +3,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { fold } from './Folds';
+import { bringIntoView } from '../ui/bringIntoView';
 
 export interface Sections { items: { el: HTMLElement; label: string }[]; current: number; jump: (i: number) => void; /** the whole cards, which can be folded */ cards: Sections['items'] }
 const MIN_SECTIONS = 3;
@@ -58,7 +59,7 @@ export function useSections(body: RefObject<HTMLElement | null>, tab: string): S
   const jump = (i: number) => {
     const el = items[i].el, card = el.closest<HTMLElement>('.card');
     if (card) flushSync(() => { fold(card, false); });
-    el.scrollIntoView({ block: 'start' });
+    bringIntoView(el);
     el.tabIndex = -1;
     el.focus({ preventScroll: true });
   };

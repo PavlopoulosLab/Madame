@@ -14,6 +14,8 @@ export const asDownload = (context: BrowserContext) => context.addInitScript(() 
 export const test = base.extend<{ quiet: void; studies: void }>({
   studies: [async ({ context }, use) => { await publishedStudies(context); await asDownload(context); await use(); }, { auto: true }],
   quiet: [async ({ page }, use) => {
+    // MADAME_SLOW=6 makes the computer six times slower (Chrome only), to find what depends on its speed
+    if (process.env.MADAME_SLOW) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.MADAME_SLOW) });
     const errors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} (${page.url()})`); });
     page.on('pageerror', (e) => errors.push(`${e.message} (${page.url()})`));

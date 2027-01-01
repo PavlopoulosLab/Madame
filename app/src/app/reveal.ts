@@ -2,6 +2,7 @@
 // The section may still be computed, so it is waited for; as soon as the user does something, the user leads.
 import { fold } from './Folds';
 import type { Place } from './findTopics';
+import { bringIntoView } from '../ui/bringIntoView';
 
 const WAIT = 12_000, SETTLE = 2500;
 let stop = () => {};
@@ -17,7 +18,7 @@ export function reveal(page: () => HTMLElement | null, { subtab, section }: Omit
     if (card) { fold(card, false); }
     for (let d = h.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     h.tabIndex = -1;
-    h.scrollIntoView({ block: 'start' });
+    bringIntoView(h);
     h.focus({ preventScroll: true });
   };
   const look = () => {

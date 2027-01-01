@@ -71,7 +71,8 @@ test('PERMANOVA with many permutations can be cancelled and started again', asyn
   await openSession(page, large());
   await expect(page.getByText(/PERMANOVA \(999 permutations\) on group/)).toBeVisible();
   await permutations(page).selectOption('9999');
-  await page.getByRole('button', { name: 'Cancel' }).first().click();
+  // pressed as soon as it is there: a fast computer is done before a click from outside arrives
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent === 'Cancel') as HTMLButtonElement | undefined; b?.click(); return !!b; });
   await expect(page.getByText(/PERMANOVA has no result yet/)).toBeVisible();
   await permutations(page).selectOption('199');
   await expect(page.getByText(/PERMANOVA \(199 permutations\) on group.*\/\(199 \+ 1\)/)).toBeVisible();

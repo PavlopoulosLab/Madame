@@ -18,6 +18,28 @@ test('6, 26, 27: a file of version 1 opens, and the edited draft, the notes and 
   expect(await analysis(page)).toEqual(saved);
 });
 
+test('results that arrive while the cursor is in the draft wait until it leaves', async ({ page }) => {
+  await page.goto('/#home');
+  await page.evaluate(() => { // the workers get their work only after go()
+    const w = window as unknown as { go: () => void }, waiting: (() => void)[] = [], post = Worker.prototype.postMessage as (...x: unknown[]) => void;
+    let open = false;
+    Worker.prototype.postMessage = function (this: Worker, ...a: unknown[]) { const run = () => post.apply(this, a); if (open) run(); else waiting.push(run); };
+    w.go = () => { open = true; waiting.splice(0).forEach((f) => f()); };
+  });
+  await openSession(page, session('differential', study())); // this page asks for the comparison
+  await page.evaluate(() => { location.hash = 'workflow'; });
+  const draft = page.getByRole('textbox', { name: 'Manuscript draft' });
+  await expect(draft).toHaveValue(/## Analysis scope/);
+  const before = await draft.inputValue();
+  expect(before).not.toContain('Benjamini');
+  await draft.evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(3, 3); });
+  await page.evaluate(() => (window as unknown as { go: () => void }).go());
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toContainText(/\d+ (hit|taxa|feature)/, { timeout: 15000 });
+  expect(await draft.inputValue()).toBe(before);
+  await draft.blur();
+  await expect(draft).toHaveValue(/Benjamini/);
+});
+
 test('12, 13: a damaged session and a bad table are refused, and the open analysis is as it was', async ({ page }) => {
   await page.goto('/#composition');
   await openSession(page, session('composition', study()));
