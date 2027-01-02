@@ -101,7 +101,7 @@ function Shares({ ctx, trees, names, zoom, setFocus }: { ctx: Ctx; trees: Node[]
   const table = useRowCap(rows, { first: 20, keep: (r) => !r.inner && ctx.selected.has(r.name) });
   const cells = (shares: number[]): ReactNode => shares.map((v, k) => <td key={k}>{fmtPct(v)}</td>);
   return (
-    <About title="The same as a table">
+    <About title="The same as a table" inline>
       <div className="scroll"><table className="data" {...table.nosort}>
         <thead><tr><th>{zoom ? `In ${zoom.split('|').pop()}` : 'Top level'}</th>{names.map((n, k) => <th key={k}>{trunc(n, 24)}</th>)}</tr></thead>
         <tbody>{table.shown.map((r) => <tr key={r.id} className={!r.inner && ctx.selected.has(r.name) ? 'sel' : ''}>

@@ -1,6 +1,7 @@
 // Shared and study-specific taxa: in which studies a taxon is found, is common, or differs. Every study keeps its own samples and
 // denominators; nothing is pooled. Where a study says nothing about a taxon, that is kept apart from a "no".
 import { isMissing } from '../core/missing';
+import { sayer, type Say } from '../core/studyIdentity';
 import { groupsOf, processDataset } from '../core/process';
 import { occurrence, type Occurrence } from '../core/occurrence';
 import type { EntitySet, Unknown } from '../core/sets';
@@ -85,7 +86,7 @@ const TECHNOLOGY = /platform|sequenc|instrument|primer|hypervariable|library|ext
 const MANY = 1 / 3;
 const list = (x: Iterable<string>) => [...new Set(x)].join(', ');
 /** Reasons why the same name, or its absence, may not mean the same in every study. */
-export function cautions(studies: Study[], eff: StudyEffects[], taxa: CrossTaxon[]): string[] {
+export function cautions(studies: Study[], eff: StudyEffects[], taxa: CrossTaxon[], /** the words of what the parts are, see core/studyIdentity */ say: Say = sayer()): string[] {
   const out: string[] = [], of = (test: (s: Study, k: number) => unknown) => studies.filter(test).map((s) => s.name);
   const sample = new Map<string, Set<string>>();
   studies.forEach((s, k) => s.ds.samples.forEach((id, j) => {
@@ -96,7 +97,7 @@ export function cautions(studies: Study[], eff: StudyEffects[], taxa: CrossTaxon
     if (own) own.add(String(k)); else sample.set(key, new Set([String(k)]));
   }));
   const twice = [...sample.values()].filter((x) => x.size > 1).length;
-  if (twice) out.push(`${twice} ${twice === 1 ? 'sample is' : 'samples are'} in more than one study. The studies are then not independent: remove one of them.`);
+  if (twice) out.push(say`${twice} ${twice === 1 ? 'sample is' : 'samples are'} in more than one study. The studies are then not independent: remove one of them.`);
 
   const a = new Set(studies.map((s) => s.a)), b = new Set(studies.map((s) => s.b));
   if (a.size > 1 || b.size > 1) out.push(`The groups have different names: ${[...new Set(studies.map((s) => `${s.b} vs ${s.a}`))].join('; ')}. Check that they mean the same comparison.`);
@@ -107,17 +108,17 @@ export function cautions(studies: Study[], eff: StudyEffects[], taxa: CrossTaxon
   if (bare.length && bare.length < studies.length) out.push(`${list(bare)} ${bare.length === 1 ? 'has' : 'have'} no taxonomy, so rows are matched by their own names.`);
 
   const tables = new Map(studies.map((s) => [`${s.ds.name}|${s.ds.source}`, s.ds.provenance ? [s.ds.provenance.repository, s.ds.provenance.pipeline].filter(Boolean).join(', ') : s.ds.name]));
-  if (tables.size > 1) out.push(`The studies come from ${tables.size} tables (${list(tables.values())}). Check that they used the same kind of sequencing and the same reference database: a taxon can be missing from one table only because the method cannot see it.`);
+  if (tables.size > 1) out.push(say`The studies come from ${tables.size} tables (${list(tables.values())}). Check that they used the same kind of sequencing and the same reference database: a taxon can be missing from one table only because the method cannot see it.`);
   for (const f of new Set(studies.flatMap((s) => s.ds.metaFields))) {
     if (!TECHNOLOGY.test(f)) continue;
     const values = studies.map((s) => list(s.ds.samples.map((id) => s.ds.metadata[id]?.[f] ?? '').filter((v) => !isMissing(v)).sort()));
     const known = values.filter(Boolean);
-    if (new Set(known).size > 1 && known.every((v) => v.length <= 80)) out.push(`The studies differ in ${f}: ${studies.flatMap((s, k) => (values[k] ? [`${s.name}: ${values[k]}`] : [])).join('; ')}.`);
+    if (new Set(known).size > 1 && known.every((v) => v.length <= 80)) out.push(say`The studies differ in ${f}: ${studies.flatMap((s, k) => (values[k] ? [`${s.name}: ${values[k]}`] : [])).join('; ')}.`);
   }
   const single = taxa.filter((t) => t.in.filter((w) => w !== 'absent').length === 1).length;
-  if (single > MANY * taxa.length) out.push(`${single} of ${taxa.length} names are in the table of one study only. Besides biology, this can come from another reference database or from other names for the same taxon.`);
+  if (single > MANY * taxa.length) out.push(say`${single} of ${taxa.length} names are in the table of one study only. Besides biology, this can come from another reference database or from other names for the same taxon.`);
   const shared = taxa.filter((t) => t.in.includes('shared')).length;
-  if (shared) out.push(`${shared} ${shared === 1 ? 'name fits' : 'names fit'} several rows of one study, and none of them holds nearly all of the reads. There it is not judged.`);
+  if (shared) out.push(say`${shared} ${shared === 1 ? 'name fits' : 'names fit'} several rows of one study, and none of them holds nearly all of the reads. There it is not judged.`);
   return out;
 }
 

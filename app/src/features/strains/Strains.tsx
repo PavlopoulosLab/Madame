@@ -9,10 +9,10 @@ import { addStrainFile, relation, sharingNetwork, strainSharing, type Relation, 
 import { download, toTsv } from '../../lib/io/export';
 import { mannWhitney, maxOf, minOf, quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { Hint, About, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow, shade } from '../../ui';
+import { Hint, Field, Figure, NumberField, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow, shade } from '../../ui';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import LabExports from '../network/LabExports';
-import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import { FilesCard, FileReport, useFocusResults } from '../integrate/AddFiles';
 import FigureFields from '../network/FigureFields';
 
 const RELS: Relation[] = ['same person', 'related', 'unrelated'];
@@ -40,18 +40,16 @@ export default function Strains({ ctx }: { ctx: Ctx }) {
     <>
       <FileReport read={log} problems={errs} />
       {ready && <Analysis key={dsAll.name} ctx={ctx} />}
-      <div className="card">
-        <h2>{ready ? 'Add more strain files' : 'Add your strain files'}</h2>
-        {!ready && <p className="lede">See which strains stay in a person over time, and which are shared by related people such as mother and infant. You need StrainPhlAn trees (one per species) or inStrain comparisons.</p>}
-        <AddFiles place="strains" kind="strains" title="Choose or drop strain files" onFiles={upload}
-          formats={<>StrainPhlAn <code>RAxML_bestTree.s__*.tre</code> (several at once), inStrain <code>genomeWide_compare.tsv</code>, or a table of sample pairs</>}>
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('strains', 'strains'))}>Load the simulated mother–infant example</button>
-        </AddFiles>
-        <About title="Formats and methods">
+      <FilesCard ready={ready} missing="Strain comparisons are missing" add="Add more strain files"
+        why="Your table names species, not their strains. Add the strain comparisons of the same samples."
+        place="strains" kind="strains" label="Load strain files" onFiles={upload} formats="StrainPhlAn trees (one per species), inStrain comparisons or a table of sample pairs."
+        onExample={() => void ctx.requestWorkspace(openTutorial('strains', 'strains'))}
+        methods={<>
+          <p>The page shows which strains stay in a person over time, and which are shared by related people such as mother and infant.</p>
           <p>Two samples share a strain of a species when their genomes are nearly identical. Within a person this shows persistence; between related people (mother and infant, household members, faecal-transplant donor and recipient) it fits transmission, but does not prove it or show its direction.</p>
-          <p>Load StrainPhlAn trees (one per species), inStrain comparisons, or a table with species, sample1, sample2 and a distance or ANI; sample names are matched to the loaded table. A threshold set per species is the 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023); where fewer than 10 unrelated pairs exist, all pairs of different people are used, and the figure says which. <a href="#help/format-strains">See the formats with examples</a>.</p>
-        </About>
-      </div>
+          <p>Load StrainPhlAn trees (<code>RAxML_bestTree.s__*.tre</code>, one per species), inStrain <code>genomeWide_compare.tsv</code>, or a table with species, sample1, sample2 and a distance or ANI; sample names are matched to the loaded table. A threshold set per species is the 3rd percentile of distances between unrelated people (Valles-Colomer et al. 2023); where fewer than 10 unrelated pairs exist, all pairs of different people are used, and the figure says which. <a href="#help/format-strains">See the formats with examples</a>.</p>
+          <p>The example is a simulated study of mothers and infants.</p>
+        </>} />
     </>
   );
 }
@@ -99,8 +97,7 @@ function Analysis({ ctx }: { ctx: Ctx }) {
           <div className="stat"><b>{Object.keys(data.species).length}</b><span>species with strain data</span></div>
           <div className="stat"><b>{nSamples}</b><span>samples</span></div>
         </div>
-        <p className="small muted">A sample without a subject ID counts as a person of its own, and one without a family as unrelated to the others.</p>
-      </RateFigure>
+              </RateFigure>
       <div className="grid2">
         <PerSpecies res={res} ani={data.measure === 'ani'} />
         <Distances data={data} res={res} subject={subject} family={family} ctx={ctx} />
@@ -119,7 +116,7 @@ function RateFigure({ res, pRel, family, controls, children }: { res: ReturnType
   const y = lin(0, 1, H - m.b, m.t), bw = (W - m.l - m.r) / RELS.length, byRelated = res.pairRates.some((p) => p.rel === 'related');
   return (
     <div className="card split">
-      <Figure title="Strain-sharing rate by relationship" name="strain_sharing_rate" subtitle={`For each pair of samples: shared strains ÷ species profiled in both. ${Number.isFinite(pRel) ? `Related vs unrelated: Wilcoxon p ${pValue(pRel)}.` : byRelated ? 'Too few pairs to compare related and unrelated people.' : family ? `No two people share a value of ${family}, so related and unrelated people cannot be compared.` : 'Set a family field to compare related and unrelated people.'}`}
+      <Figure title="Strain-sharing rate by relationship" name="strain_sharing_rate" subtitle={<>{`${Number.isFinite(pRel) ? `Related vs unrelated: Wilcoxon p ${pValue(pRel)}.` : byRelated ? 'Too few pairs to compare related and unrelated people.' : family ? `No two people share a value of ${family}, so related and unrelated people cannot be compared.` : 'Set a family field to compare related and unrelated people.'} `}<Hint>The rate of a pair of samples is the number of shared strains ÷ species profiled in both. A sample without a subject ID counts as a person of its own, and one without a family as unrelated to the others.</Hint></>}
         tools={controls}
         onCsv={() => download('strain_sharing_pairs.tsv', toTsv(['sample_a', 'sample_b', 'relationship', 'species_profiled_in_both', 'shared_strains', 'sharing_rate', 'shared_species'], res.pairRates.map((p) => [p.a, p.b, p.rel, p.profiled, p.shared, p.rate, p.species.join('; ')])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain-sharing rate by relationship" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
@@ -165,7 +162,7 @@ function PerSpecies({ res, ani }: { res: ReturnType<typeof strainSharing>; ani: 
   const x = lin(0, 1, m.l, W - m.r);
   return (
     <div className="card">
-      <Figure title="Which species are shared" name="strain_sharing_species" subtitle="Share of sample pairs with the same strain, per species and relationship: persistence within a person (violet), sharing between related people (red), background between unrelated people (grey)."
+      <Figure title="Which species are shared" name="strain_sharing_species" subtitle={<>Share of sample pairs with the same strain, per species. <Hint label="Colours">Persistence within a person (violet), sharing between related people (red), background between unrelated people (grey).</Hint></>}
         onCsv={() => download('strain_sharing_species.tsv', toTsv(['species', 'threshold', 'threshold_from', 'same_person_pairs', 'same_person_shared', 'related_pairs', 'related_shared', 'unrelated_pairs', 'unrelated_shared'], res.perSpecies.map((s) => [s.species, s.threshold, s.basis, s.byRel['same person'].n, s.byRel['same person'].shared, s.byRel.related.n, s.byRel.related.shared, s.byRel.unrelated.n, s.byRel.unrelated.shared])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strain sharing per species" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - 6} textAnchor="middle">{Math.round(t * 100)}%</text></g>)}

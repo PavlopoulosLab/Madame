@@ -57,6 +57,15 @@ export function study() {
 export const slot = (page: Page, title: 'Abundance table' | 'Sample metadata') => page.locator('.main-files .file-slot').filter({ has: page.locator('.drop b', { hasText: title }) });
 export const choose = (page: Page, title: 'Abundance table' | 'Sample metadata', file: File) => slot(page, title).locator('.drop input[type=file]').setInputFiles(file);
 
+/** One of the four values at the top of Check data, such as "Input quality Passed". */
+export const checkValue = (page: Page, name: 'Input quality' | 'Study design' | 'Samples retained' | 'Metadata coverage') => page.getByRole('group', { name: 'Overview of the checks' }).getByRole('button', { name: new RegExp(`^${name}`) });
+/** Opens a section of the page that starts folded. */
+export async function openSection(page: Page, name: string) {
+  const title = page.locator('main').getByRole('heading', { name }).first(), folded = title.getByRole('button', { expanded: false });
+  await expect(title).toBeVisible();
+  if (await folded.count()) await folded.click();
+}
+
 export const next = (page: Page, name: string) => page.getByRole('navigation', { name: 'Previous and next step' }).getByRole('button', { name: `Next: ${name}` });
 
 /** The path of numbered steps in the header, the step that is open, and the rail with its pages. */
@@ -78,6 +87,14 @@ export async function openSession(page: Page, data: unknown) {
 }
 
 /** The question before unsaved work is replaced. */
+/** opens a section that starts folded */
+export const unfold = (page: Page, name: string | RegExp) => page.locator('.fold h2').getByRole('button', { name, expanded: false }).click();
+/** Differential abundance: one figure at a time, and the methods folded at the end. */
+export const resultFigure = (page: Page, name: 'Volcano' | 'Bars' | 'Bubble' | 'Forest' | 'Bump' | 'Overlap' | 'Heatmap' | 'Prevalence') => page.getByRole('tablist', { name: 'Figures of the results' }).getByRole('tab', { name, exact: true }).click();
+export const detailedMethods = (page: Page) => page.getByRole('heading', { name: 'Detailed methods' });
+/** Robustness: the calculation, and what is varied. */
+export const runRobustness = (page: Page) => page.getByRole('button', { name: 'Run robustness analysis' }).click();
+export const robustnessSettings = async (page: Page) => { await expect(page.getByRole('heading', { level: 1 })).toHaveText('Robustness'); const box = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How robust are your findings?', exact: true }) }).locator('details').filter({ has: page.locator('summary', { hasText: 'Advanced settings' }) }); if (!(await box.evaluate((d) => (d as HTMLDetailsElement).open))) await box.locator('summary').click(); };
 export const question = (page: Page) => page.getByRole('dialog', { name: 'You have an analysis in progress' });
 /** An entry of the Session menu. */
 export const sessionMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Session/ });
@@ -129,3 +146,6 @@ export async function expectBeside(page: Page, load: Locator, tab: Locator) {
     await expectNoSidewaysScroll(page, `the buttons at ${width} px`);
   }
 }
+
+/** A field that is named like a study counts as one only after this click. The choice holds on every page. */
+export const confirmStudy = async (page: Page, field: string) => { await page.getByRole('button', { name: `Yes, use ${field}`, exact: true }).click(); await expect(page.getByLabel('What identifies the study?').filter({ visible: true })).toHaveValue(field); };

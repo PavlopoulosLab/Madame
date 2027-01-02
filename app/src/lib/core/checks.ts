@@ -137,7 +137,7 @@ export function dataChecks({ dsAll, ds, proc, st, idxA, idxB }: { dsAll: Dataset
       const a = idxA.length, b = idxB.length, small = Math.min(a, b), [alike, ...more] = lookAlikes(ds, st.groupField);
       const title = `${st.groupB} (${b}) vs ${st.groupA} (${a}), by ${st.groupField}`;
       if (alike) out.push({ id: 'groups', level: 'warn', title: `“${alike[0][0]}” (${alike[0][1]} ${alike[0][1] === 1 ? 'sample' : 'samples'}) looks like “${alike[alike.length - 1][0]}”`,
-        detail: `MADAME treats them as different groups of ${st.groupField}.${more.length ? ` The same is true of ${few(more.map((names) => names.map(([v]) => `“${v}”`).join(' and ')))}.` : ''} If they mean the same, give them one name.`, goto: 'metadata', action: 'Clean up metadata', about: 'names' });
+        detail: `MADAME treats them as different groups of the field ${st.groupField}.${more.length ? ` The same is true of ${few(more.map((names) => names.map(([v]) => `“${v}”`).join(' and ')))}.` : ''} If they mean the same, give them one name.`, goto: 'metadata', action: 'Clean up metadata', about: 'names' });
       else if (st.groupA === st.groupB || small < 2) out.push({ id: 'groups', level: 'warn', title: 'Choose two groups with at least two samples each', detail: `${st.groupField ? `Currently ${title}` : 'None are chosen yet'}.`, ...choose });
       else out.push({ id: 'groups', level: small < 6 ? 'warn' : 'ok', title, ...choose, detail: small < 6 ? `The smaller group has only ${small} samples, so only very large differences can be found.` : repeats ? 'Judge the size of the groups by the number of subjects, not samples.' : 'Enough samples in both groups for a first comparison.' });
     }

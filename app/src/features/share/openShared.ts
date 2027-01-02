@@ -8,7 +8,7 @@ export async function fetchShared(d: DatasetRef & { /** of a link with settings:
   switch (d.kind) {
     case 'example': {
       const data = (await import('../data/tutorials')).tutorialDataset(d.example ?? 'ibd');
-      if (d.name && d.name !== data.name) throw Error('This link refers to a different tutorial version. Open the saved session instead.');
+      if (d.name && d.name !== data.name) throw Error('This link refers to a different version of the example. Open the saved session instead.');
       return data;
     }
     case 'public': return (await import('../../lib/io/publicExamples')).loadPublicExample(d.id, tell, signal);

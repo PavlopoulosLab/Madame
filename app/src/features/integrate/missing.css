@@ -1,0 +1,6 @@
+/* The form of a page whose input is missing, and the box that takes its files */
+.add-files { max-width: 760px; margin: 14px 0; padding: 18px 20px 14px; border: 2px dashed var(--line-strong); border-radius: 10px; transition: border-color .15s, background .15s; }
+.add-files.over { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 7%, var(--panel)); }
+.add-files p { margin: 12px 0 0; }
+.formats { display: flex; flex-direction: column; gap: 26px; }
+@media (max-width: 640px) { .add-files { padding: 14px 14px 12px; } .add-files .btn { flex: 1 1 100%; justify-content: center; } }

@@ -245,9 +245,9 @@ function Heatmap({ ctx }: { ctx: Ctx }) {
           })}
           {order.map((j, c) => <text key={j} transform={`translate(${m.l + c * cell + cell / 2},${m.t + rowIdx.length * ch + 6}) rotate(-60)`} textAnchor="end" fontSize={Math.min(11, cell - 1)} style={{ fill: 'var(--muted)' }}>{names[j]}</text>)}
           <defs><linearGradient id="hm-grad">{Array.from({ length: 11 }, (_, k) => <stop key={k} offset={`${k * 10}%`} stopColor={scale === 'clr' ? diverging(k / 5 - 1) : sequential(k / 10)} />)}</linearGradient></defs>
-          <text x={m.l} y={H - 6} fontSize={11}>{scale === 'clr' ? (-vmax).toFixed(1) : Number(vmin.toPrecision(3))}</text>
+          <text x={m.l} y={H - 6} fontSize={11}>{scale === 'clr' ? (-vmax).toFixed(1) : vmin >= 1e6 ? vmin.toExponential(2) : Number(vmin.toPrecision(3))}</text>
           <rect x={m.l + 60} y={H - 16} width={150} height={12} fill="url(#hm-grad)" />
-          <text x={m.l + 216} y={H - 6} fontSize={11}>{scale === 'clr' ? vmax.toFixed(1) : Number(vmx.toPrecision(3))}</text>
+          <text x={m.l + 216} y={H - 6} fontSize={11}>{scale === 'clr' ? vmax.toFixed(1) : vmx >= 1e6 ? vmx.toExponential(2) : Number(vmx.toPrecision(3))}</text>
         </svg>
       )}
       <GroupLegend ctx={ctx} />

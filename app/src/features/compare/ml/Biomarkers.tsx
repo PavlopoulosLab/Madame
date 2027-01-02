@@ -1,4 +1,4 @@
-// "Biomarkers": which taxa the compared models rely on, under one rule that is said in words; how far the models agree; and how much
+// "Candidate biomarkers": which taxa the compared models rely on, under one rule that is said in words; how far the models agree; and how much
 // the choice of a model depends on the samples that trained it. Uses the run of "Compare models": nothing here trains again.
 import { useMemo, useState } from 'react';
 import { oneOf, useKept } from '../../../app/kept';
@@ -9,32 +9,30 @@ import { download } from '../../../lib/io/export';
 import { figureTable, type Note } from '../../../lib/io/figureTable';
 import { foldRanks, runAgreement, stability } from '../../../lib/ml/stability';
 import type { Evaluation } from '../../../lib/ml/types';
-import { About, Empty, Field, Hint, NumberField, RowButton, RunButton, Seg, TaskProgress, Figure, fmtPct, useRowCap } from '../../../ui';
+import { About, Empty, Field, Hint, NumberField, RowButton, Seg, Figure, fmtPct, useRowCap } from '../../../ui';
 import { Overlap } from '../../overlap/Overlap';
 import { addList } from '../../overlap/addList';
 import { checkTaxon } from '../Evidence';
 import { hitSide, rowsNoun } from '../wording';
 import { criterionOf, knownRule, MEASURES, measureFor, modelSets, ruleText, START, type Measure, type ModelSet, type Rule } from './agreement';
-import { notesOf } from './CompareModels';
+import { notesOf, roundsText } from './CompareModels';
 import { inkOf } from './figures';
 import { LEARNS_FEW, modelInfo } from './models';
 import { RankMap, StabilityBars } from './rankFigures';
 import { listed, num, times } from './sentences';
 import { passingTaxa, workload, type Base, type Comparison } from './setup';
+import { Run } from './Task';
 
 export default function Biomarkers({ ctx, base, cmp }: { ctx: Ctx; base: Base; cmp: Comparison }) {
   const { run, task, models, check, setup, stale } = cmp, ready = run && run.runs.some((r) => !r.error), passing = useMemo(() => passingTaxa(base, setup), [base, setup.minMax, setup.minPrevalence, setup.top]), load = workload(check.plan, models.map((x) => x.id), passing, setup);
   if (ready) return <Found ctx={ctx} base={base} cmp={cmp} e={run} />;
   return (
     <div className="card">
-      <h2>Which taxa do the models rely on?</h2>
-      <p className="lede">Trains {listed(models.map((m) => m.name)) || 'the chosen models'} on the same samples, as on the tab Compare models, and shows which taxa several of them use. If you ran the comparison there, its result appears here at once.</p>
-      {cmp.problem && <p className="note" role="status">{cmp.problem} Correct it on the tab Compare models.</p>}
-      {check.error && <p className="note" role="status">{check.error}</p>}
-      <div className="row ml-start"><RunButton task={task} disabled={!cmp.ready} className={task.busy ? 'btn' : 'btn primary'}>Compare selected models</RunButton>{!task.busy && check.plan && !cmp.problem && <span className="small muted">{models.length ? <>{times(load.fits, 'fit')}, {load.text}. The models and their settings are chosen on the tab Compare models.</> : 'Choose at least one model on the tab Compare models.'}</span>}</div>
-      {task.busy && <TaskProgress label={`Training ${times(models.length, 'model')}`} progress={task.progress} />}
-      {task.error && <p className="note" role="alert">The comparison failed: {task.error}</p>}
-      {stale && <p className="small muted" role="status">The choices on the tab Compare models changed since the last run, so its taxa are not shown any more.</p>}
+      <h2>Which microbial features contribute consistently to prediction?</h2>
+      <p className="lede">Uses the result of Compare models: {listed(models.map((m) => m.name)) || 'no algorithm is chosen there yet'}.</p>
+      {(cmp.problem || check.error) && <p className="note" role="status">{cmp.problem ? `${cmp.problem} Correct it in Compare models.` : check.error}</p>}
+      <Run task={task} name="Compare selected models" disabled={!cmp.ready} busy={`Training ${times(models.length, 'model')}`} failed="The comparison failed" stale={stale}
+        cost={!models.length ? 'Choose at least one algorithm in Compare models.' : check.plan && !cmp.problem && <>{times(models.length, 'model')}, {roundsText(check.plan)}, about {times(load.fits, 'fit')}: {load.text}</>} />
     </div>
   );
 }
@@ -62,13 +60,13 @@ function Found({ ctx, base, cmp, e }: { ctx: Ctx; base: Base; cmp: Comparison; e
       </div>
       {without.length > 0 && <ul className="ml-reasons small">{without.map((w) => <li key={w.name}><b>{w.name}</b> is left out: it {w.why}.</li>)}</ul>}
       {stillFilters(ctx, shared.map(([t]) => t), noun)}
-      <div className="cautions"><h3>What agreement does and does not say</h3><ul>
-        <li>The models saw the same samples, so their agreement is not independent evidence. Another study is.</li>
-        <li>Taxa that rise and fall together share their importance: one may take the place of another, and a taxon that is missing here can still differ between the groups.</li>
-        <li>A taxon that returns in most fits is steady in these samples. That does not prove that it matters: in tests with nothing to find, the LASSO used about four of 150 taxa in at least 80% of its fits.</li>
-        <li>A short panel chosen on this page has seen every sample. Testing it on the same samples is too favourable: choose it again inside the training sets (“At most” under Settings of all models), or test it on new samples.</li></ul></div>
-      <About title="How importance is measured">
-        <p>Linear models: the size of the weight on the standardised abundance. Random forest, RBF SVM and boosting: how much the AUROC of the test samples falls when the values of one taxon are shuffled among them ({setup(cmp)}). “Shuffling” uses that fall for every model. Values of different models have no common scale, so only their ranks are compared.</p>
+      <p className="small muted">The models saw the same samples, so their agreement is not independent evidence.</p>
+      <About title="What agreement and importance mean">
+        <p><b>Agreement.</b> The models saw the same samples, so their agreement is not independent evidence. Another study is.</p>
+        <p>Taxa that rise and fall together share their importance: one may take the place of another, and a taxon that is missing here can still differ between the groups.</p>
+        <p>A taxon that returns in most fits is steady in these samples. That does not prove that it matters: in tests with nothing to find, the LASSO used about four of 150 taxa in at least 80% of its fits.</p>
+        <p>A short panel chosen on this page has seen every sample. Testing it on the same samples is too favourable: choose it again inside the training sets (“At most” under Advanced settings of Compare models), or test it on new samples.</p>
+        <p><b>Importance.</b> Linear models: the size of the weight on the standardised abundance. Random forest, RBF SVM and boosting: how much the AUROC of the test samples falls when the values of one taxon are shuffled among them ({setup(cmp)}). “Shuffling” uses that fall for every model. Values of different models have no common scale, so only their ranks are compared.</p>
         <p>Ridge, the SVMs, the forest and boosting do not choose taxa: they use all that pass the filter, and only the order says something. Taxa that a training set did not offer, or that got no weight, share the last ranks.</p>
         <p>Abundances are shares of a whole: when one taxon rises the others fall. Shuffling one taxon ignores this and makes samples that could not exist, so read small falls with care.</p>
       </About>
@@ -76,7 +74,7 @@ function Found({ ctx, base, cmp, e }: { ctx: Ctx; base: Base; cmp: Comparison; e
     {taxon && <TaxonPanel ctx={ctx} taxon={taxon} sets={sets} e={e} close={() => setTaxon('')} />}
     <div className="card">
       <Overlap ctx={ctx} name="ml_biomarkers" title="Taxa that the models share" subtitle="Which models find the same taxa important?" sets={sets} noun={noun} notes={notes} empty="No taxon fits the rule for any model. Choose a wider rule."
-        aside={<><h3>Save for later</h3><div className="row">{sets.length > 1 && <button type="button" className="btn small" disabled={!all.length} onClick={() => setSaved(addList(ctx, { name: `Important for all ${sets.length} models`, taxa: all, source: 'machine learning' }))}>In all models ({all.length})</button>}{sets.map((s) => <button key={s.id} type="button" className="btn small" disabled={!s.members.size} onClick={() => setSaved(addList(ctx, { name: `Important for ${s.name}`, taxa: [...s.members], source: 'machine learning' }))}>{s.name} ({s.members.size})</button>)}</div>
+        aside={<><h3>Save for later</h3><div className="row">{sets.length > 1 && <button type="button" className="btn small" disabled={!all.length} onClick={() => setSaved(addList(ctx, { name: `Important for all ${sets.length} models`, taxa: all, source: 'prediction' }))}>In all models ({all.length})</button>}{sets.map((s) => <button key={s.id} type="button" className="btn small" disabled={!s.members.size} onClick={() => setSaved(addList(ctx, { name: `Important for ${s.name}`, taxa: [...s.members], source: 'prediction' }))}>{s.name} ({s.members.size})</button>)}</div>
           {saved && <p className="small" role="status">{saved}. <button type="button" className="link-btn" onClick={() => ctx.goto('lists')}>Compare lists</button></p>}</>} />
     </div>
     {sets.length > 0 && <>
@@ -128,8 +126,8 @@ function Steadiness({ ctx, e, sets, rule, taxon, onPick, notes }: { ctx: Ctx; e:
         tools={<Seg value={view} options={[{ value: 'bars', label: 'Share' }, { value: 'fits', label: 'Every training set' }]} onChange={setView} />} /> : <Empty text={`No taxon was ${what} in that many training sets of ${s.name}.`} />}
       <p className="small">{Number.isFinite(steady) ? <>Agreement between the training sets: <b>{num(steady, 2)}</b>. 1 means the same taxa every time, 0 as much as sets drawn independently at random. <Hint>Stability index of Nogueira, Sechidis and Brown (2018) for the taxa that were {what}, out of the {e.taxa} taxa in the table. The training sets share many samples, so this is higher than it would be between new studies: values of 0.2 to 0.45 occur even when there is nothing to find.</Hint></> : 'The agreement between the training sets cannot be calculated here.'}</p>
     </div>
-    <div className="card">
-      <Figure title={`Ranking of the taxa by ${s.name}`} name="ml_ranking" onCsv={save} subtitle={<>Ranked by {by ? MEASURES[by] : 'nothing'}, over {fits} training sets. {run.id === 'ridge' && 'Ridge keeps every taxon, so its order matters and not that a taxon is used. '}{!signed && 'This model gives no direction: see the abundance of the taxon. '}Choose a name for its details.</>}>
+    <div className="card" data-closed>
+      <Figure title={`Full ranking of the taxa by ${s.name}`} name="ml_ranking" onCsv={save} subtitle={<>Ranked by {by ? MEASURES[by] : 'nothing'}, over {fits} training sets. {run.id === 'ridge' && 'Ridge keeps every taxon, so its order matters and not that a taxon is used. '}{!signed && 'This model gives no direction: see the abundance of the taxon. '}Choose a name for its details.</>}>
         <div className="scroll"><table className="data ml-ranking" {...nosort}><thead><tr><th>Taxon</th><th>Median rank</th><th>Middle half of the ranks</th><th>{few ? 'Kept in' : `In the top ${n}`}</th><th>Points to</th><th>{by === 'weight' ? 'Median weight' : by === 'permutation' ? 'Median fall of the AUROC' : 'Median importance'}</th></tr></thead>
           <tbody>{shown.map((r) => <tr key={r.feature} className={r.feature === taxon ? 'sel' : undefined}><td><RowButton pressed={r.feature === taxon} onClick={() => onPick(r.feature)}>{r.feature}</RowButton></td><td>{rank(r.medianRank)}</td><td>{rank(r.rankQ1)} to {rank(r.rankQ3)}</td><td>{fmtPct(share(r))}</td><td>{pointsTo(r.sign, r.direction, a, b)}</td><td>{num(r.median)}</td></tr>)}</tbody></table></div>
         {note}

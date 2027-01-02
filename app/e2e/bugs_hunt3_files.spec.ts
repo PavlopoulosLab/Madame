@@ -1,6 +1,6 @@
 // What the browser keeps for an analysis, with two tabs and without storage, and copy numbers after a new taxonomy.
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, openSession, session, slot, study, test, textFile } from './helpers';
+import { expect, openSection, openSession, session, slot, study, test, textFile } from './helpers';
 import { analysis } from './sessionSteps';
 
 const noStorage = (context: BrowserContext) => context.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
@@ -59,6 +59,7 @@ test('copy numbers are looked up again after a new taxonomy', async ({ page }) =
   await page.goto('/#marker');
   await page.getByLabel('Open the table and correct').setInputFiles({ name: TABLE, mimeType: 'text/plain', buffer: Buffer.from(COPIES) });
   await expect(page.getByText('Copy numbers of rrnDB 5.11.')).toBeVisible();
+  await openSection(page, 'How sure is the classification?');
   await page.getByLabel('Add taxonomy.tsv').setInputFiles(taxonomy());
   await expect(page.getByText('Replace taxonomy.tsv')).toBeVisible();
   const { dataset } = await analysis(page);

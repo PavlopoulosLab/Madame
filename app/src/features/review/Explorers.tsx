@@ -1,5 +1,6 @@
+import { MEASURES, measureOf } from '../../lib/core/types';
 import { direction } from '../../lib/methods/da';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
 import type { NetworkOptions, Variant } from '../../lib/methods/explorers';
@@ -8,7 +9,7 @@ import { useTask, idOf } from '../../workers/useTask';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
 import { levelWord, rankLabel } from '../../lib/core/process';
-import { About, Empty, Field, Pending, RowButton, RunButton, TaskProgress, fixed, fmtPct } from '../../ui';
+import { About, Empty, Field, Lede, Pending, RowButton, RunButton, TaskProgress, fixed, fmtPct } from '../../ui';
 import Evidence from '../compare/Evidence';
 import NoGroups from '../compare/NoGroups';
 import { rowsNoun, twoGroups } from '../compare/wording';
@@ -19,10 +20,13 @@ const COUNT_METHODS = ['aldex', 'linda'];
 const QUICK = 20000;
 const SHOWN = 200;
 
-/** The robustness page: the kinds of evidence side by side, then every threshold of one filter in full. */
-export const Robustness = ({ ctx }: { ctx: Ctx }) => <><Evidence ctx={ctx} /><OtherFilters ctx={ctx} /></>;
+/** The robustness page: what can be checked, and after it has run one section per kind of evidence. */
+export const Robustness = ({ ctx }: { ctx: Ctx }) => <Evidence ctx={ctx} filters={(inside) => <OtherFilters ctx={ctx}>{inside}</OtherFilters>} />;
 
-function OtherFilters({ ctx }: { ctx: Ctx }) {
+const Maybe = ({ fold, children }: { fold: boolean; children: ReactNode }) => (fold ? <details className="choices"><summary><b>See the effects</b></summary>{children}</details> : <>{children}</>);
+
+/** Every threshold of one filter in full. `children` stand at its end. */
+function OtherFilters({ ctx, children }: { ctx: Ctx; children?: ReactNode }) {
   const { st, ds, proc } = ctx;
   const [query, search] = useState('');
   const [axis, setAxis] = useKept('robustness filter', 'prevalence', oneOf('prevalence', 'detection', 'depth'));
@@ -58,10 +62,9 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
   const different = useMemo(() => new Set(result?.filter((s) => s.valid).map((s) => JSON.stringify([s.a, s.b, s.rows]))).size, [result]);
   if (!possible) return (
     <section className="card">
-      <h2>{st.design?.enabled ? 'Two independent groups are needed' : 'Choose two groups first'}</h2>
-      {st.design?.enabled
-        ? <Empty text="This part repeats the comparison of two independent groups at every threshold of one filter. It cannot repeat a design formula."><button className="btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></Empty>
-        : <NoGroups ctx={ctx} />}
+      <h2>{st.design?.enabled || children ? 'Filter sensitivity' : 'Choose two groups first'}</h2>
+      {!st.design?.enabled ? <NoGroups ctx={ctx} /> : <p className="lede">Every threshold can be listed for two independent groups, not for a design formula. <button type="button" className="link-btn" onClick={() => ctx.openSettings('compare')}>Change the comparison</button></p>}
+      {children}
     </section>
   );
   const now = ctx.focused.taxa; // the taxon looked at last comes first
@@ -78,15 +81,19 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
   </Field>;
   return (
     <section className="card">
-      <h2>{!result ? 'Repeat the comparison with other filters' : valid < 2 ? 'Too few thresholds could be tested' : same ? 'These thresholds do not change your data' : found.length ? `${hold} of ${found.length} findings hold at every threshold` : 'No finding to check at your current threshold'}</h2>
-      <p className="lede">{ctx.contrast.title} at {levelWord(ds, proc)} level, tested again with one filter changed at a time. {!result ? 'Your own settings stay as they are.'
+      <h2>Filter sensitivity</h2>
+      <Lede title="How the thresholds are tested" more={<>
+        <p>{ctx.contrast.title} at {levelWord(ds, proc)} level, tested again with one filter changed at a time. Your own settings stay as they are.</p>
+        <p>Every method that suits these data and runs in the browser is refitted at each threshold. "Found in" counts the more frequent direction across all valid runs, including runs where the taxon disappears.</p>
+        <p>Thresholds that leave fewer than two taxa or fewer than two samples per group are skipped.{result && ` Samples per group (${ctx.contrast.a} and ${ctx.contrast.b}): ${result.map((s) => `${s.a} and ${s.b} at ${s.label.replace(' *', '')}`).join(', ')}.`}</p>
+        <p>Exploratory only: these repeats share the same samples, so they are not independent validation.</p>
+      </>}>{!result ? 'The same comparison at other thresholds.'
         : valid < 2 ? 'The other thresholds leave too few taxa or samples, so this does not test robustness. Vary another filter.'
-        : same ? `The ${valid} thresholds tested all keep the same ${run[0].taxa} ${rowsNoun(ds, proc, run[0].taxa)} and ${run[0].a + run[0].b} samples, so this does not test robustness. Vary another filter.`
-        : different < valid ? `Some thresholds do not change the data: the ${valid} tested here give only ${different} different tables.`
-        : 'Your own settings stay as they are.'}</p>
+        : same ? `All ${valid} thresholds keep the same ${run[0].taxa} ${rowsNoun(ds, proc, run[0].taxa)} and ${run[0].a + run[0].b} samples, so this does not test robustness. Vary another filter.`
+        : `${found.length ? `${hold} of ${found.length} findings hold at every threshold.` : 'No finding to check at your current threshold.'}${different < valid ? ` The ${valid} thresholds give only ${different} different tables.` : ''}`}</Lede>
       {!result ? <>
         <div className="fields">{vary}</div>
-        <Pending task={task} label={task.busy ? 'Repeating the tests' : `Repeat all tests at ${variants.length} thresholds and list which findings stay`} />
+        <Pending task={task} label={task.busy ? 'Repeating the tests' : `Repeat all tests at ${variants.length} thresholds`} action="Test the thresholds" />
       </> : <>
         <div className="fields">
           {vary}
@@ -96,7 +103,7 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
           <Field label="Find a taxon"><input className="input" type="search" value={query} onChange={(e) => search(e.target.value)} /></Field>
           <button className="btn" onClick={() => download('sensitivity.json', JSON.stringify({ settings: st, axis, seed: 11, result }))}>Export all refits</button>
         </div>
-        <div className="scroll"><table className="data" data-nosort>
+        <Maybe fold={same}><div className="scroll"><table className="data" data-nosort>
           <thead><tr><th>{rankLabel(ds, proc)}</th>{result.map((s, i) => <th key={s.label}>{s.label.replace(' *', '')}{i === own && ' (yours)'}<br />{s.valid ? `${s.taxa} ${rowsNoun(ds, proc, s.taxa)}` : 'skipped'}</th>)}<th>Found in</th></tr></thead>
           <tbody>{shown.slice(0, SHOWN).map((r) => <tr key={r.key} className={ctx.selected.has(r.name) || r.name === now ? 'sel' : ''}>
             <td><RowButton pressed={ctx.selected.has(r.name)} onClick={() => ctx.toggle(r.name)} title="Select this taxon on every page">{r.name}</RowButton></td>
@@ -104,14 +111,10 @@ function OtherFilters({ ctx }: { ctx: Ctx }) {
               {c ? <>{c.call === 'up' ? '↑ ' : c.call === 'down' ? '↓ ' : ''}<span className={c.call === 'ns' ? 'muted' : ''}>{fixed(c.effect, 2)}</span></> : <span className="muted">not tested</span>}</td>)}
             <td>{r.support} of {valid}{r.up * r.down > 0 && ', direction changes'}</td></tr>)}</tbody>
         </table></div>
-        <p className="small muted">Numbers are log2 changes in {ctx.contrast.b}. A coloured cell with an arrow is a finding at FDR {st.alpha}. {shown.length > SHOWN ? `The first ${SHOWN} of ${shown.length} taxa are shown.` : `${shown.length} ${shown.length === 1 ? 'taxon' : 'taxa'}.`}</p>
-        <p className="small muted">Exploratory only: these repeats share the same samples, so they are not independent validation.</p>
+        <p className="small muted">Numbers are log2 changes in {ctx.contrast.b}. A coloured cell with an arrow is a finding at FDR {st.alpha}. {shown.length > SHOWN ? `The first ${SHOWN} of ${shown.length} taxa are shown.` : `${shown.length} ${shown.length === 1 ? 'taxon' : 'taxa'}.`}</p></Maybe>
       </>}
-      {ds.isRelative && <p className="note">These data hold proportions, so only CLR Welch and Wilcoxon can run, and both must agree.</p>}
-      <About>
-        <p>Every method that suits these data and runs in the browser is refitted at each threshold. "Found in" counts the more frequent direction across all valid runs, including runs where the taxon disappears.</p>
-        <p>Thresholds that leave fewer than two taxa or fewer than two samples per group are skipped.{result && ` Samples per group (${ctx.contrast.a} and ${ctx.contrast.b}): ${result.map((s) => `${s.a} and ${s.b} at ${s.label.replace(' *', '')}`).join(', ')}.`}</p>
-      </About>
+      {ds.isRelative && <p className="note">These data hold {MEASURES[measureOf(ds)].plural}, so only CLR Welch and Wilcoxon can run, and both must agree.</p>}
+      {children}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 // What happened after a switch, in one quiet line under the header. It stands in the page, so it covers nothing; the Session
 // menu offers the same when the line is gone.
 import { useEffect, useRef, useState } from 'react';
+import { restoreWords } from './names';
 import type { Host } from './types';
 import './workspace.css';
 
@@ -20,12 +21,13 @@ export function RestoreNote({ note, onRestore, onClose, seconds = 30 }: { note: 
     document.addEventListener('visibilitychange', start);
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start); };
   }, [stay, note, seconds]);
+  const restore = note?.restore && restoreWords(note.restore);
   return (
     <div className="restore-note" data-kind={note?.kind} onPointerEnter={() => setHeld((h) => ({ ...h, over: true }))} onPointerLeave={() => setHeld((h) => ({ ...h, over: false }))}
       onFocus={() => setHeld((h) => ({ ...h, focus: true }))} onBlur={() => setHeld((h) => ({ ...h, focus: false }))}>
       <p role="status">{note?.text}</p>
       {note && <div className="row">
-        {note.restore && <button type="button" className="btn small" onClick={onRestore}>Restore previous analysis</button>}
+        {restore && <button type="button" className="btn small" aria-label={restore.title} title={restore.title} onClick={onRestore}>{restore.label}</button>}
         <button type="button" className="btn small" onClick={() => { onClose(); document.getElementById('main')?.focus({ preventScroll: true }); }}>Close</button></div>}
     </div>
   );

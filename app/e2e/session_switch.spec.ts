@@ -41,10 +41,10 @@ test('1, 7, 9, 10: own data are replaced only after an answer, and come back who
   await answer(page, 'Continue without saving');
   await expect(openData(page)).toContainText('time course');
   await expect(page).toHaveURL(/#longitudinal$/);
-  await page.locator('.restore-note').getByRole('button', { name: 'Restore previous analysis' }).click();
+  await page.locator('.restore-note').getByRole('button', { name: 'Restore table' }).click();
   await expect(openData(page)).toContainText('table');
   await intact();
-  await sessionEntry(page, /^Restore previous analysis/); // and the other way round
+  await sessionEntry(page, /^Restore .*time course/); // and the other way round
   await expect(openData(page)).toContainText('time course');
 });
 
@@ -62,7 +62,7 @@ test('2, 28: figure styles, colours and taxon lists stay with their analysis', a
   await page.locator('main').getByRole('button', { name: /Style/ }).first().click();
   await page.getByRole('slider', { name: 'All labels' }).fill('1.2');
   expect((await analysis(page)).figureStyles).toEqual({ ...before.figureStyles, composition_bars: { text: 1.2 } });
-  await sessionEntry(page, /^Restore previous analysis/);
+  await sessionEntry(page, /^Restore Test cohort/);
   await expect(openData(page)).toContainText('Test cohort');
   const { snapshots, ...after } = await analysis(page);
   expect(snapshots).toHaveLength(1);
@@ -81,7 +81,7 @@ test('3: a changed comparison is asked about, and its results come back the same
   await expect(question(page)).toContainText(/Not saved yet: .*settings/);
   await answer(page, 'Continue without saving');
   await expect(openData(page)).toContainText('time course');
-  await sessionEntry(page, /^Restore previous analysis/);
+  await sessionEntry(page, /^Restore Example: IBD/);
   await page.goto('/#differential');
   await expect.poll(() => rows.innerText()).toBe(results);
 });

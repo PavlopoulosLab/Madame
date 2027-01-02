@@ -93,7 +93,7 @@ function ContaminationCheck({ ctx }: { ctx: Ctx }) {
   };
   const noun = rowsNoun(dsAll, proc, flagged.length), found = result.rows.length > 0;
   const fieldOptions = dsAll.metaFields.map((f) => <option key={f} value={f}>{f}</option>);
-  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('lowbiomass', 'qc'))}>Load the low-biomass example</button>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('lowbiomass', 'qc'))}>Try an example</button>;
   if (!dsAll.metaFields.length) return (
     <section className="card">
       <h2>Mark your blanks</h2>
@@ -148,7 +148,7 @@ function ContaminationCheck({ ctx }: { ctx: Ctx }) {
       </>}
       {nMock > 0 && <section className="card"><MockPanel ctx={ctx} proc={proc} mocks={proc.samples.map((_, j) => j).filter((j) => types[j] === 'mock')} /></section>}
       {found && (
-        <section className="card">
+        <section className="card" data-closed>
           <h2>Text for your methods section</h2>
           <p>{methodsText}</p>
           <CopyButton text={methodsText}>Copy the text</CopyButton>

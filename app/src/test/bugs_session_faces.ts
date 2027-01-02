@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { ContinueHere } from '../app/workspace/ContinueHere';
 import { LocalSettings, RETENTION, type LocalSettingsProps } from '../app/workspace/LocalSettings';
 import { RecentAnalyses, ago, bytesText, type RecentAnalysesProps } from '../app/workspace/RecentAnalyses';
+import { restoreWords } from '../app/workspace/names';
 import { RestoreNote } from '../app/workspace/RestoreNote';
 import { STATUS, SaveStatus, statusTip } from '../app/workspace/SaveStatus';
 import { SessionMenu } from '../app/workspace/SessionMenu';
@@ -20,23 +21,31 @@ const shown: string[] = [];
 const see = <P extends object>(c: FunctionComponent<P>, p: P) => { const s = html(c, p); shown.push(s); return s; };
 
 // the question before a switch
-const q: Question = { open: { name: 'Colorectal cancer, five cohorts', samples: 551, features: 1232 }, incoming: 'American Gut', changes: [{ part: 'settings', text: 'settings' }, { part: 'branches', text: '2 branches' }, { part: 'texts', text: 'edited report text' }], elsewhere: true, recoverable: true };
+const q: Question = { open: { id: 1, name: 'Colorectal cancer, five cohorts', samples: 551, features: 1232 }, incoming: 'American Gut', changes: [{ part: 'settings', text: 'settings' }, { part: 'branches', text: '2 branches' }, { part: 'texts', text: 'edited report text' }], elsewhere: true, recoverable: true };
 let s = see(SwitchDialog, { question: q, onAnswer: no });
-for (const t of ['You have an analysis in progress', 'Colorectal cancer, five cohorts', '551 samples, 1,232 features', 'American Gut will take its place', 'Not saved yet: settings, 2 branches and edited report text.', 'stays in the memory of this tab until', 'can include clinical information']) assert.ok(words(s).includes(t), t);
+for (const t of ['You have an analysis in progress', 'Colorectal cancer, five cohorts', '551 samples, 1,232 features', 'American Gut will take its place', 'Not saved yet: settings, 2 branches and edited report text.', 'stays in the list “Open analyses” of this tab until the tab is closed or reloaded', 'can include clinical information']) assert.ok(words(s).includes(t), t);
 assert.deepEqual(buttons(s), ['Save and continue', 'Open in another tab', 'Continue without saving', 'Cancel']);
 assert.match(s, /class="btn primary"[^>]*>Save and continue/);
 assert.equal(s.match(/btn primary/g)!.length, 1, 'one primary button');
 assert.ok(!words(s).includes('Finished calculations'));
 assert.ok(words(see(SwitchDialog, { question: { ...q, changes: [{ part: 'results', text: '1 finished calculation (network)' }] }, onAnswer: no })).includes('Finished calculations are not in it'), 'saving does not promise results that the file does not hold');
 assert.match(s, /<dialog[^>]*aria-labelledby="([^"]+)"[^>]*><h2 id="\1"/);
+{ const t = see(SwitchDialog, { question: { ...q, changes: [{ part: 'figures', text: '2 figures collected for the ZIP' }] }, onAnswer: no });
+  assert.ok(words(t).includes('A session file does not hold the collected figures. The analysis ZIP does.') && buttons(t).includes('Go to “Download analysis ZIP”'));
+  assert.ok(!words(s).includes('collected figures'), 'only when there are some'); }
 s = see(SwitchDialog, { question: { ...q, elsewhere: false, recoverable: false, problem: 'The disk is full.' }, onAnswer: no });
 assert.ok(!buttons(s).includes('Open in another tab'), 'only what another tab can open is offered there');
-assert.ok(words(s).includes('only a session file brings this analysis back') && !words(s).includes('stays in the memory'));
+assert.ok(words(s).includes('only a session file brings this analysis back') && !words(s).includes('stays in the list'));
 assert.match(s, /role="alert"[^>]*><b>The analysis was not saved\.<\/b> The disk is full\./);
+s = see(SwitchDialog, { question: { ...q, elsewhere: false, recoverable: false, about: 'close', incoming: '' }, onAnswer: no });
+assert.ok(words(s).includes('Close this analysis?') && words(s).includes('only a session file brings this analysis back'));
+assert.deepEqual(buttons(s), ['Save and close', 'Close without saving', 'Cancel']);
+assert.ok(words(see(SwitchDialog, { question: { ...q, recoverable: false, about: 'limit' }, onAnswer: no })).includes('American Gut is one too many: this tab holds 6 open analyses at most.'));
+assert.ok(words(see(SwitchDialog, { question: { ...q, recoverable: false, about: 'memory' }, onAnswer: no })).includes('There is not enough memory for it beside American Gut'));
 s = see(SwitchDialog, { question: q, onAnswer: no, busy: true });
 assert.equal(s.match(/<button[^>]*aria-disabled="true"/g)!.length, 4);
 assert.ok(buttons(s).includes('Saving…'));
-assert.ok(words(html(SwitchDialog, { question: { ...q, open: { name: 'x', samples: 1, features: 1 }, changes: [] }, onAnswer: no })).includes('1 sample, 1 feature'));
+assert.ok(words(html(SwitchDialog, { question: { ...q, open: { id: 1, name: 'x', samples: 1, features: 1 }, changes: [] }, onAnswer: no })).includes('1 sample, 1 feature'));
 const many = (n: number) => listChanges(Array.from({ length: n }, (_, i) => ({ text: `c${i + 1}` })));
 assert.deepEqual([0, 1, 2, 5, 7].map(many), ['', 'c1', 'c1 and c2', 'c1, c2, c3, c4 and c5', 'c1, c2, c3, c4 and 3 more']);
 
@@ -55,7 +64,7 @@ assert.ok(!/saved/i.test(STATUS.downloading.words + STATUS.downloading.short + S
 assert.match(STATUS.local.means, /not in a session file/);
 
 // the menu: drawn closed on the server; its entries are tested in the browser
-s = see(SessionMenu, { state: 'unsaved', previous: null, local: { on: false, days: '7', count: 0 }, onSave: no, onOpen: no, onRestore: no, onRecent: no, onSettings: no, onNew: no });
+s = see(SessionMenu, { state: 'unsaved', analyses: [], local: { on: false, days: '7', count: 0 }, onSave: no, onOpen: no, onSwitch: no, onClose: no, onRecent: no, onSettings: no, onNew: no });
 assert.match(s, /aria-haspopup="menu" aria-expanded="false"/);
 assert.match(words(s), /Session\s*, Unsaved changes/);
 
@@ -96,17 +105,19 @@ assert.ok(buttons(s).includes('Manage locally saved analyses') && buttons(s).inc
 
 // the line after a switch: the live region is there before its text
 assert.match(see(RestoreNote, { note: null, onRestore: no, onClose: no }), /<p role="status"><\/p>/);
-s = see(RestoreNote, { note: { kind: 'opened', text: 'American Gut loaded.', restore: true }, onRestore: no, onClose: no });
+s = see(RestoreNote, { note: { kind: 'opened', text: 'American Gut loaded.', restore: { id: 1, name: 'Colorectal cancer, 5 cohorts', mark: '' } }, onRestore: no, onClose: no });
 assert.match(s, /role="status">American Gut loaded\./);
-assert.deepEqual(buttons(s), ['Restore previous analysis', 'Close']);
+assert.deepEqual(buttons(s), ['Restore Colorectal cancer, 5 cohorts', 'Close']);
 assert.deepEqual(buttons(see(RestoreNote, { note: { kind: 'error', text: 'x' }, onRestore: no, onClose: no })), ['Close']);
 
+const long = restoreWords({ id: 1, name: 'The gut microbiome of people with colorectal cancer in five countries', mark: '551 samples' });
+assert.deepEqual(long, { label: 'Restore The gut microbiome of people with c… (551 samples)', title: 'Restore The gut microbiome of people with colorectal cancer in five countries (551 samples)' });
+
 // the first page
-assert.equal(html(ContinueHere, { entry: null, others: 0, onResume: no, onOthers: no }), '');
-s = see(ContinueHere, { entry, others: 2, now, onResume: no, onOthers: no });
-assert.ok(words(s).includes('Continue where you left off') && words(s).includes('222 samples, last saved 12 minutes ago'));
-assert.deepEqual(buttons(s), ['Resume analysis', 'Other saved analyses']);
-assert.deepEqual(buttons(html(ContinueHere, { entry, others: 0, now, onResume: no, onOthers: no })), ['Resume analysis']);
+assert.equal(html(ContinueHere, { entry: null, onResume: no, onRecent: no }), '');
+s = see(ContinueHere, { entry, now, onResume: no, onRecent: no });
+assert.ok(words(s).includes('Continue your analysis') && words(s).includes('222 samples, last saved 12 minutes ago'));
+assert.deepEqual(buttons(s), ['Resume analysis', 'Recent analyses']);
 
 for (const t of shown) {
   assert.ok(!/[—–]/.test(words(t)), 'no dashes as punctuation');

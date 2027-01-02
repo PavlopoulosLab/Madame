@@ -1,5 +1,6 @@
 // What the models of this visit say about one finding, each with its counts and one of a few fixed words. Nothing is added up: the models
 // saw the same samples as the tests.
+import { MANY, ONE } from '../../../lib/core/studyIdentity';
 import { crossSelection, SELECTION_RULE, type CrossOutput } from '../../../lib/ml/crossStudy';
 import { foldRanks, stability, TOP, type Criterion } from '../../../lib/ml/stability';
 import type { Evaluation, ModelId } from '../../../lib/ml/types';
@@ -43,9 +44,9 @@ export function inLeftOut(out: CrossOutput, taxon: string, dir: 'up' | 'down'): 
   return ids.map((id): Line => {
     const fitted = cells.filter((c) => c.runs.some((r) => r.id === id && !r.error)).length, line = { id, name: modelInfo(id)!.name, selected: '–', top: '', rank: '–', sign: 0 };
     if (!fitted) return { ...line, word: 'not available', why: 'the model could not be fitted' };
-    if (j < 0) return { ...line, word: 'not available', why: 'no row with this name in the tables of the studies' };
+    if (j < 0) return { ...line, word: 'not available', why: `no row with this name in the tables of the ${MANY[out.options.unit]}` };
     const t = crossSelection(out, id).find((x) => x.taxon === taxon);
-    if (!t) return cells.some((c) => c.panel.rare.includes(j)) ? { ...line, word: 'filtered' } : { ...line, word: 'not available', why: 'no row in the table of a training study' };
+    if (!t) return cells.some((c) => c.panel.rare.includes(j)) ? { ...line, word: 'filtered' } : { ...line, word: 'not available', why: `no row in the table of a training ${ONE[out.options.unit]}` };
     const chosen = t.studies.filter((s) => s.status === 'selected'), missed = t.studies.filter((s) => s.status === 'not selected').map((s) => s.leftOut), never = t.studies.filter((s) => s.status === 'not offered' || s.status === 'no row').map((s) => s.leftOut);
     const signed = out.cells.some((c) => c.runs.some((r) => r.id === id && r.folds.some((f) => f.weights))), way = signed ? Math.sign(chosen.reduce((n, s) => n + Math.sign(s.value), 0)) : 0, ranks = chosen.map((s) => s.rank).sort((a, b) => a - b);
     const known = { ...line, selected: `${t.selected} of ${t.of}`, sign: way, rank: ranks.length ? (ranks[0] === ranks[ranks.length - 1] ? `${ranks[0]}` : `${ranks[0]} to ${ranks[ranks.length - 1]}`) : '–',

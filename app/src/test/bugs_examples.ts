@@ -4,9 +4,12 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { allowed } from '../lib/io/download';
 import { fileUrl, loadPublicExample, PUBLIC_EXAMPLES } from '../lib/io/publicExamples';
+import { applyAbsolute } from '../lib/core/absolute';
+import { defaultSettings } from '../lib/core/defaults';
+import { processDataset } from '../lib/core/process';
 import { asText, crc32, element, matrix, NA_INT, readRda, rowNames, slot, unpackR, unxz, type RVector } from '../lib/io/rdata';
 import { sourceById } from '../lib/io/sources';
-import type { Dataset } from '../lib/core/types';
+import { measureOf, type Dataset } from '../lib/core/types';
 import { sourceFile } from './examples';
 
 const bytes = (base64: string) => new Uint8Array(Buffer.from(base64, 'base64'));
@@ -43,7 +46,8 @@ const CODE = bytes('H4sIAAAAAAAAAwtyiTDmiuBiYGBgZmBhY2JgZgUyGThCg3Udg509PRkYWJiA
   for (let n = 8; n < open.length; n += 7) assert.throws(() => readRda(open.subarray(0, n)), /damaged/);
 }
 
-// every study is the one that was part of MADAME before it was read from its source: names, order, values, lineages, metadata, notes, tree
+// every study stays the same: names, order, values, lineages, metadata, notes, tree, second table. The first seven are those that were part
+// of MADAME before they were read from their source
 const SAME: Record<string, string> = {
   globalpatterns: '498d0646d21f01dcb8091edefdaced0903d65801fa110c1c3178b49c2dc54048',
   smokers: '15648a0b4ade1e30800b1ba852863f839eac76dd329d70575737a3a02166bf0d',
@@ -52,13 +56,17 @@ const SAME: Record<string, string> = {
   crc_multistudy: 'ad5a1bcdad389610b871da7e4373aae659bb706a3bc617db56ca986fa8a83da0',
   hmp2_ibd: 'f40677a4800e93507e864c8ddeb7a974a8542ae9826a3d822f94ec740fb5d45f',
   twins: '1ca84c8b50723e008c780b5c7158cd99262406b6073b4f91f21887da578f6efa',
+  hintikka_xo: '07381fb35db6dc808744d08443561fda0420ed7d656ca26c1add2e13bc43d272',
+  tito2024_qmp: 'cbe657d527724ad0bc0eba8c727038bbc2ffa7f24021acd9d9b317657de66f46',
 };
 let change = (_url: string, b: Uint8Array): Response => new Response(b as BodyInit);
 const asked: string[] = [];
 globalThis.fetch = (async (url: string) => { asked.push(url); const b = sourceFile(url); return b ? change(url, b) : new Response('', { status: 404 }); }) as typeof fetch;
-const content = (d: Dataset) => createHash('sha256').update(JSON.stringify([d.name, d.samples, d.features, d.counts, d.features.map((f) => d.taxonomy[f]), d.samples.map((s) => Object.entries(d.metadata[s])), d.metaFields, d.isRelative, d.measure ?? '', d.notes, d.newick ?? ''])).digest('hex');
+const content = (d: Dataset) => createHash('sha256').update(JSON.stringify([d.name, d.samples, d.features, d.counts, d.features.map((f) => d.taxonomy[f]), d.samples.map((s) => Object.entries(d.metadata[s])), d.metaFields, d.isRelative, d.measure ?? '', d.notes, d.newick ?? '', ...(d.omics ?? [])])).digest('hex');
+const opened = new Map<string, Dataset>();
 for (const e of PUBLIC_EXAMPLES) {
   const told: (number | undefined)[] = [], d = await loadPublicExample(e.id, (_text, done) => told.push(done)), p = d.provenance!;
+  opened.set(e.id, d);
   assert.equal(content(d), SAME[e.id], e.id);
   assert.deepEqual([d.ref, d.source, p.source, p.publications?.length], [{ kind: 'public', id: e.id }, 'example-public', e.id, e.refs.length]);
   assert.ok(p.sha256 && sourceById(e.id)?.kind === 'example' && p.terms?.url && p.publications!.every((x) => x.doi && x.text));
@@ -69,12 +77,60 @@ for (const e of PUBLIC_EXAMPLES) {
 }
 assert.deepEqual(asked.filter((u) => u.startsWith('./examples/')), ['./examples/dietswap.json'], 'no other study is part of MADAME');
 
+// the two studies of the mia package: numbers worked out in R from the same files
+const total = (v: number[]) => v.reduce((a, b) => a + b, 0), column = (d: Dataset, s: string) => total(d.counts.map((r) => r[d.samples.indexOf(s)]));
+const sizes = (d: Dataset, f: string) => Object.fromEntries([...new Set(d.samples.map((s) => d.metadata[s][f]))].sort().map((v) => [v, d.samples.filter((s) => d.metadata[s][f] === v).length]));
+const ranked = (d: Dataset, r: number) => d.features.filter((f) => d.taxonomy[f][r]).length;
+{
+  const d = opened.get('hintikka_xo')!, genus = (g: string) => total(d.features.flatMap((f, i) => (d.taxonomy[f][5] === g ? d.counts[i] : []))), st = defaultSettings(d), nmr = d.omics![0];
+  assert.deepEqual([d.features.length, d.samples.length, total(d.counts.flat()), column(d, 'C1'), column(d, 'C40'), genus('Lactobacillus'), genus('Akkermansia')], [2594, 40, 2434597, 60559, 48454, 8291, 96341]);
+  assert.ok(d.counts.every((r) => r.every(Number.isInteger) && r.filter((v) => v > 0).length >= 4) && !d.isRelative && measureOf(d) === 'counts');
+  assert.deepEqual([sizes(d, 'fat'), sizes(d, 'xos'), sizes(d, 'diet')], [{ '10% fat (low)': 20, '60% fat (high)': 20 }, { 'no XOS': 20, XOS: 20 }, { 'High-fat': 10, 'High-fat + XOS': 10, 'Low-fat': 10, 'Low-fat + XOS': 10 }]);
+  for (const s of d.samples) { const m = d.metadata[s]; assert.equal(m.diet, `${m.fat.includes('high') ? 'High' : 'Low'}-fat${m.xos === 'XOS' ? ' + XOS' : ''}`); }
+  assert.deepEqual([d.metaFields, st.groupField, st.groupA, st.groupB, st.normalisation], [['fat', 'xos', 'diet'], 'fat', '10% fat (low)', '60% fat (high)', 'relative']);
+  assert.deepEqual([d.omics!.length, nmr.features.length, nmr.samples, nmr.values[nmr.features.indexOf('Butyrate')][0], nmr.values[nmr.features.indexOf('Acetate')][39]], [1, 38, d.samples, 0.9441, 17.4534]);
+  assert.equal(nmr.values.flat().filter(Number.isNaN).length, 27, 'missing values stay missing');
+  assert.deepEqual([0, 1, 4, 5, 6].map((r) => ranked(d, r)), [2591, 2591, 2525, 1960, 52], 'every phylum of the file is one of bacteria');
+  assert.ok(d.features.every((f) => d.taxonomy[f].every((v) => !/D_\d|uncultured|unidentified|metagenome|ambiguous|\bbacterium\b|sp\./i.test(v))));
+  assert.ok(d.features.every((f) => !d.taxonomy[f][6] || d.taxonomy[f][5].split('-').includes(d.taxonomy[f][6].split(' ')[0])), 'a species belongs to its genus');
+}
+{
+  const d = opened.get('tito2024_qmp')!, st = defaultSettings(d), first = d.counts[d.features.indexOf('Faecalibacterium_prausnitzii')][0], load = (s: string) => Number(d.metadata[s].cells_per_g);
+  assert.deepEqual([d.features.length, d.samples.length, measureOf(d), d.isRelative, sizes(d, 'diagnosis')], [595, 589, 'absolute', true, { CRC: 47, Control: 205, Polyps: 337 }]);
+  assert.deepEqual([first, load('LCPM10457'), load('LCPM10463')], [13031980319.8032, 8333333333, 271e9]);
+  assert.ok(d.samples.every((s) => Math.abs(column(d, s) - load(s)) < 0.01), 'the load is the sum of the table');
+  assert.deepEqual(d.metaFields, ['diagnosis', 'cells_per_g'], 'the reason for the colonoscopy is left out');
+  assert.deepEqual([st.groupField, st.groupA, st.groupB, st.normalisation, st.absolute], ['diagnosis', 'Control', 'CRC', 'absolute', { method: 'load', loadField: 'cells_per_g', unit: 'cells/g' }]);
+  // the amounts of the page are those of the file again: share of the sample × load
+  const made = processDataset(applyAbsolute(d, st.absolute), { ...st, rank: 'Species', minPrevalence: 0 }), at = made.taxa.indexOf('Faecalibacterium prausnitzii');
+  assert.ok(Math.abs(made.norm[at][0] / first - 1) < 1e-9);
+  const without = d.features.filter((f) => !d.taxonomy[f][1]);
+  assert.deepEqual([d.features.length - without.length, without.length, Math.round((100 * total(without.flatMap((f) => d.counts[d.features.indexOf(f)]))) / total(d.counts.flat()))], [398, 197, 24]);
+  assert.ok(d.notes.some((n) => n.includes('398 names. The other 197 (24% of the cells)')));
+  for (const [name, ranks] of Object.entries({
+    'Blautia_obeum': ['Bacteria', 'Bacillota', 'Clostridia', 'Lachnospirales', 'Lachnospiraceae', 'Blautia', 'Blautia obeum'], 'Prevotella_9_copri': ['Bacteria', 'Bacteroidota', 'Bacteroidia', 'Bacteroidales', 'Prevotellaceae', 'Prevotella 9', 'Prevotella copri'],
+    '[Ruminococcus] torques group_lactaris': ['Bacteria', 'Bacillota', 'Clostridia', 'Lachnospirales', 'Lachnospiraceae', '[Ruminococcus] torques group', '[Ruminococcus] lactaris'],
+    // brackets say that the genus is not meant, so nothing is taken from Eubacterium; a family in the name is used
+    '[Eubacterium] hallii group_hallii': ['', '', '', '', '', '[Eubacterium] hallii group', '[Eubacterium] hallii'], 'Prevotellaceae UCG-001_unclassified': ['Bacteria', 'Bacteroidota', 'Bacteroidia', 'Bacteroidales', 'Prevotellaceae', 'Prevotellaceae UCG-001', ''],
+    'uc_o_Clostridia UCG-014_unclassified': ['Bacteria', 'Bacillota', 'Clostridia', 'Clostridia UCG-014', '', '', ''], 'uc_f_Ruminococcaceae_unclassified': ['Bacteria', 'Bacillota', 'Clostridia', 'Eubacteriales', 'Oscillospiraceae', '', ''],
+    'Escherichia-Shigella_coli': ['Bacteria', 'Pseudomonadota', 'Gammaproteobacteria', 'Enterobacterales', 'Enterobacteriaceae', 'Escherichia-Shigella', 'Escherichia coli'], 'Escherichia-Shigella_sonnei': ['Bacteria', 'Pseudomonadota', 'Gammaproteobacteria', 'Enterobacterales', 'Enterobacteriaceae', 'Escherichia-Shigella', 'Shigella sonnei'],
+    'uc_f_Lachnospiraceae_unclassified': ['Bacteria', 'Bacillota', 'Clostridia', 'Lachnospirales', 'Lachnospiraceae', '', ''], 'uc_o_Rhodospirillales_unclassified': ['Bacteria', 'Pseudomonadota', 'Alphaproteobacteria', 'Rhodospirillales', '', '', ''], 'uc_o_Gastranaerophilales_unclassified': ['', '', '', 'Gastranaerophilales', '', '', ''],
+    'Agathobacter_unclassified': ['', '', '', '', '', 'Agathobacter', ''], 'Lachnospiraceae NK4A136 group_bacterium': ['Bacteria', 'Bacillota', 'Clostridia', 'Lachnospirales', 'Lachnospiraceae', 'Lachnospiraceae NK4A136 group', ''],
+  })) assert.deepEqual(d.taxonomy[name], ranks, name);
+  // one family never stands in two places of a tree
+  const above = new Map<string, string>();
+  for (const f of d.features) d.taxonomy[f].slice(0, 6).forEach((v, r, all) => { if (v) assert.equal(above.get(`${r}|${v}`) ?? all.slice(0, r).join('|'), all.slice(0, r).join('|'), v); if (v) above.set(`${r}|${v}`, all.slice(0, r).join('|')); });
+}
+
 // what the user reads when something is wrong
 await assert.rejects(loadPublicExample('americangut'), /birth dates and postal codes[\s\S]*10317[\s\S]*MGYS00000596/);
 await assert.rejects(loadPublicExample('hiv_msm'), /HIV status and the sexual practice/);
-for (const id of ['nothing', 'constructor', '../x']) await assert.rejects(loadPublicExample(id), /no published study named/);
+for (const id of ['nothing', 'constructor', '../x']) await assert.rejects(loadPublicExample(id), /no featured study named/);
 change = (_url, b) => { b[b.length >> 1] ^= 1; return new Response(b as BodyInit); };
 await assert.rejects(loadPublicExample('twins'), /(Twins\.csv|TwinStudy\.t) from GitHub \(mtmorgan\/DirichletMultinomial\) is not the one that MADAME expects/);
+for (const [id, file] of [['hintikka_xo', 'HintikkaXOData'], ['tito2024_qmp', 'Tito2024QMP']]) await assert.rejects(loadPublicExample(id), new RegExp(`${file}\\.rda from GitHub \\(microbiome/mia\\) is not the one that MADAME expects`));
+change = () => { throw new TypeError('Failed to fetch'); };
+await Promise.all(['hintikka_xo', 'tito2024_qmp'].map((id) => assert.rejects(loadPublicExample(id), /GitHub could not be reached/)));
 change = () => new Response('', { status: 404 });
 await assert.rejects(loadPublicExample('smokers'), /GitHub does not have this file/);
 await assert.rejects(loadPublicExample('smokers', undefined, AbortSignal.abort(new Error('stopped'))), /stopped/);

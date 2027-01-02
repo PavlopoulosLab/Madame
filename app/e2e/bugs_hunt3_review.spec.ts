@@ -1,6 +1,6 @@
 // What the review of the changes of January 2027 found on the pages: jobs in R, the style of one figure, and orders by number.
 import type { Page } from '@playwright/test';
-import { expect, openSession, session, study, test } from './helpers';
+import { expect, openSession, session, study, test, detailedMethods } from './helpers';
 
 const DAYS = ['day 0', 'day -7', 'day 7', 'day -14'], NUMBERS = ['10', '-1', '1.5', '-10', '1.25', '0'];
 /** The test cohort with four samples of each subject, a batch named by numbers that is uneven in no way, and days. */
@@ -21,7 +21,7 @@ async function server(page: Page) {
   await page.route('**/api/v1/r/jobs/job1', (r) => { seen.polls++; return r.fulfill({ json: seen.finish ? { id: 'job1', status: 'done', results: { linda: seen.sent!.taxa.map(() => ({ effect: 1, p: 0.5, q: 0.5, extra: '' })) } } : { id: 'job1', status: 'running' } }); });
   return seen;
 }
-const checks = (page: Page) => page.getByRole('heading', { name: 'How sure is this? Methods and checks' });
+const checks = detailedMethods;
 const runButton = (page: Page) => page.getByRole('button', { name: /^(Run \d+ packages? in R|Running in R)/ });
 
 test('only packages that the server has are ticked and sent, and a job is followed again after another page', async ({ page }) => {

@@ -1,7 +1,7 @@
 // The second hunt, on Home, Load data, Check data, the settings, the Session menu and shared links: each test is the way a wrong
 // result, lost work or an untrue sentence was reached.
 import type { Page } from '@playwright/test';
-import { choose, expect, openData, question, sessionEntry, study, test, textFile, type File } from './helpers';
+import { checkValue, choose, expect, openData, question, sessionEntry, study, test, textFile, type File } from './helpers';
 
 let studies = 0;
 /** 15 taxa with about 7,500 reads in every sample; `meta` gives the metadata of sample j, [] no file. */
@@ -128,7 +128,7 @@ test('a pasted block fills samples that are not on screen, and says what does no
   test.skip(browserName === 'firefox', 'Firefox gives no data to a paste that a script makes; a real one works');
   await load(page, made(repeat(['A', 6], ['B', 6])));
   await goto(page, 'check');
-  await page.getByText('What is in the files').click();
+  await page.locator('main summary', { hasText: 'What is in the files' }).click();
   await page.getByRole('button', { name: 'Edit the values' }).click();
   await paste(page, '0 8', '1\t2\t3\n4\t5\t6');
   await expect(page.locator('.edit-bar')).toContainText('Not applied yet: 6 abundance values');
@@ -157,7 +157,7 @@ test('a rule on a number keeps the samples without a value until the user lets t
 
 test('data that were put back to the original values count as unchanged', async ({ page }) => {
   await page.goto('/#check');
-  await page.getByText('What is in the files').click();
+  await page.locator('main summary', { hasText: 'What is in the files' }).click();
   await page.getByRole('button', { name: 'Edit the values' }).click();
   await page.locator('[data-cell="0 0"]').fill('12345'); await page.locator('[data-cell="0 0"]').press('Enter');
   await page.getByRole('button', { name: 'Apply the changes' }).click();
@@ -180,11 +180,11 @@ test('Home does not offer to resume the analysis that is open', async ({ page })
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await goto(page, 'home');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByText('Continue where you left off')).toHaveCount(0);
+  await expect(page.getByText('Continue your analysis')).toHaveCount(0);
   // after a reload it is offered, and once it is open again it is not
   await page.reload();
   await page.getByRole('button', { name: 'Resume analysis' }).click();
-  await expect(page.getByText('Continue where you left off')).toHaveCount(0);
+  await expect(page.getByText('Continue your analysis')).toHaveCount(0);
   // another analysis takes its place: then it is offered again
   await sessionEntry(page, 'New analysis');
   if (await question(page).isVisible()) await question(page).getByRole('button', { name: 'Continue without saving' }).click();
@@ -210,13 +210,10 @@ test('the number of samples card and the study design have one rule, and samples
 
 test('Check data and Differential abundance count the same points of the design', async ({ page }) => {
   await page.goto('/#check');
-  const heading = page.getByRole('heading', { name: /^Study design: \d+ points? to read/ });
-  const n = Number((await heading.textContent())!.match(/\d+/)![0]);
+  const n = Number((await checkValue(page, 'Study design').textContent())!.match(/(\d+) concerns?$/)![1]);
   await goto(page, 'differential');
-  const checks = page.locator('.da-checks');
-  await expect(checks.getByRole('status')).toContainText(`${n} point`);
-  await checks.locator('summary').click();
-  await expect(checks.locator('li.point')).toHaveCount(n);
+  await page.getByRole('button', { name: 'Review concerns' }).click();
+  await expect(page.getByRole('dialog', { name: 'Study design checks' }).locator('li.point')).toHaveCount(n);
 });
 
 test('the settings drawer does not cover the buttons of a notice', async ({ page }) => {
@@ -234,7 +231,7 @@ test('the settings drawer does not cover the buttons of a notice', async ({ page
 test('a taxon that was searched for can be opened', async ({ page }) => {
   await load(page, made(repeat(['A', 6], ['B', 6])));
   await goto(page, 'check');
-  await page.getByText('Taxonomy browser').click();
+  await page.locator('main summary', { hasText: 'Taxonomy browser' }).click();
   await page.getByLabel('Search taxa').fill('Phylum1');
   const rows = page.locator('.tax-tree tbody tr'), phylum = page.locator('.tax-tree').getByRole('button', { name: 'Phylum1' });
   await expect(rows).toHaveCount(2); // the kingdom, and the phylum

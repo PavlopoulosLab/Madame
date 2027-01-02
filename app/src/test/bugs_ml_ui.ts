@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { calibrationGroups, callsAt, confusion, meanPr, meanRoc } from '../features/compare/ml/curves';
 import { measureFor, modelSets, percentile, ruleText } from '../features/compare/ml/agreement';
 import { addedText, between, schemeText, verdict } from '../features/compare/ml/sentences';
-import { optionsOf, START, workload } from '../features/compare/ml/setup';
+import { measuredText, optionsOf, START, workload } from '../features/compare/ml/setup';
 import { changedText, choiceKey, effort, fitsOf, noteTried, numbersOf, paramsOf, parametersText, readParams, SHARED, startText, triedOn, triedText, usable, withChoice, type Typed } from '../features/compare/ml/choices';
 import { secondsFor } from '../features/compare/ml/CrossText';
 import { CROSS_DEFAULTS } from '../lib/ml/crossStudy';
@@ -49,6 +49,7 @@ await check('no model is called better while the interval of a difference includ
   const m = metricsOf({ x: 0.8, z: 0.82, w: 0.6 }), same = diff('x', 'z', -0.02, [-0.05, 0.01]), far = diff('z', 'w', 0.22, [0.1, 0.3]);
   const v = verdict(named(['x', 'z', 'w']), m, [same, far], 'auroc');
   assert.equal(v.top!.id, 'z'); assert.deepEqual(v.same.map((s) => s.id), ['x']); assert.deepEqual(v.worse.map((s) => s.id), ['w']);
+  assert.match(v.text, /W has a lower AUROC: the interval/); // not "worse": for ridge a note beside it says that a lower AUROC need not mean a worse model
   assert.match(verdict(named(['x', 'z']), m, [same], 'auroc').text, /do not show that it differs from X: the interval of the difference includes 0/);
   assert.match(verdict(named(['x', 'z']), m, [], 'auroc').text, /do not show/); // without an interval nothing is clear
   assert.deepEqual(between([same], 'z', 'x', 'auroc')!.ci, [-0.01, 0.05]);
@@ -56,6 +57,8 @@ await check('no model is called better while the interval of a difference includ
 await check('for the Brier score lower is better, in the comparison and in the question about the microbiome', () => {
   const v = verdict(named(['x', 'z']), metricsOf({ x: 0.1, z: 0.2 }, 'brier'), [diff('x', 'z', -0.1, [-0.15, -0.05], 'brier')], 'brier');
   assert.equal(v.top!.id, 'x'); assert.match(v.text, /lowest Brier score/);
+  const three = verdict(named(['x', 'z', 'w']), metricsOf({ x: 0.1, z: 0.11, w: 0.2 }, 'brier'), [diff('x', 'z', -0.01, [-0.05, 0.03], 'brier'), diff('x', 'w', -0.1, [-0.15, -0.05], 'brier')], 'brier');
+  assert.match(three.text, /W has a higher Brier score/);
   assert.match(addedText(diff('both', 'metadata', -0.05, [-0.08, -0.02], 'brier'), 'brier'), /^The microbiome adds to the metadata: Brier score falls by 0\.050/);
   assert.match(addedText(diff('both', 'metadata', 0.05, [-0.01, 0.11]), 'auroc'), /do not show that the microbiome adds.*includes 0/);
   assert.match(addedText(diff('both', 'metadata', -0.05, [-0.08, -0.02]), 'auroc'), /gets worse/);
@@ -67,6 +70,11 @@ await check('words and number of fits before a start', () => {
   assert.equal(schemeText({ scheme: 'study', folds: 4, repeats: plan.repeats }, 'cohort'), 'leaving out one of the 4 studies at a time (cohort)');
   assert.equal(workload(plan, ['lasso', 'forest'], 20, SHARED).fits, 15 * (30 * 5 + 1 + 1));
   assert.equal(workload(null, ['lasso'], 20, SHARED).fits, 0);
+  // the metadata question: timed with one inner fold (31 × 1 fits become 31 × 5), and a range, because training sets differ
+  assert.equal(measuredText(0.02, 15, 'lasso', SHARED), 'less than a minute on this computer');
+  assert.equal(measuredText(7.2, 15, 'lasso', SHARED), '6 to 20 minutes on this computer');
+  assert.equal(measuredText(0.6, 15, 'lasso', SHARED), 'up to 2 minutes on this computer');
+  assert.equal(measuredText(600, 15, 'forest', SHARED), 'more than an hour on this computer');
 });
 
 const typed = (...v: [Parameters<typeof withChoice>[1], string, 'search' | 'fixed', string][]) => v.reduce<Typed>((t, [id, p, mode, text]) => withChoice(t, id, p, mode, text), {});

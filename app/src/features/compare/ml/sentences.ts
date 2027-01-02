@@ -1,4 +1,5 @@
 // What a comparison of models shows, in words. No React in here, so the sentences can be tested in Node.
+import { MANY } from '../../../lib/core/studyIdentity';
 import { isClear } from '../../../lib/ml/metrics';
 import type { Difference, Estimate, Evaluation, MetricId, ModelRun, Plan } from '../../../lib/ml/types';
 import { metricInfo } from './models';
@@ -9,9 +10,9 @@ export const range = (ci: [number, number], digits = 3) => (ci.every(Number.isFi
 export const listed = (v: string[]) => (v.length < 2 ? v[0] ?? '' : `${v.slice(0, -1).join(', ')} and ${v[v.length - 1]}`);
 export const times = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-/** How the models were tested. `unit`: the field that names the studies or subjects left out. */
-export function schemeText(plan: Pick<Plan, 'scheme' | 'folds' | 'repeats'>, unit = ''): string {
-  if (plan.scheme === 'study') return `leaving out one of the ${plan.folds} studies at a time${unit && ` (${unit})`}`;
+/** How the models were tested. `unit`: the field that names the studies (domains, subgroups) or subjects left out. */
+export function schemeText(plan: Pick<Plan, 'scheme' | 'folds' | 'repeats' | 'unit'>, unit = ''): string {
+  if (plan.scheme === 'study') return `leaving out one of the ${plan.folds} ${MANY[plan.unit ?? 'study']} at a time${unit && ` (${unit})`}`;
   if (plan.scheme === 'subject') return `leaving out one of the ${plan.folds} ${unit ? `subjects at a time (${unit})` : 'samples at a time'}`;
   return `${plan.folds}-fold cross-validation${plan.repeats.length > 1 ? `, repeated ${plan.repeats.length} times` : ''}`;
 }
@@ -45,7 +46,7 @@ export function verdict(models: Named[], metrics: Evaluation['metrics'], differe
   if (!rest.length) return { top, same, worse, text: `${first.replace(`has the ${end}`, 'has an')}. Choose more models to compare it.` };
   const text = !worse.length ? `${first}, but these data do not show that it differs from ${same.length === 1 ? same[0].name : 'any of the others'}: the interval of ${same.length === 1 ? 'the difference includes' : 'every difference includes'} 0.`
     : !same.length ? `${first}, and the interval of its difference to ${rest.length === 1 ? rest[0].name : 'every other model here'} leaves out 0.`
-      : `${first}. The data do not tell it apart from ${listed(same.map((m) => m.name))}. ${listed(worse.map((m) => m.name))} ${worse.length === 1 ? 'does' : 'do'} worse: the interval of the difference leaves out 0.`;
+      : `${first}. The data do not tell it apart from ${listed(same.map((m) => m.name))}. ${listed(worse.map((m) => m.name))} ${worse.length === 1 ? 'has' : 'have'} a ${metricInfo(metric).less ? 'higher' : 'lower'} ${label}: the interval of the difference leaves out 0.`;
   return { top, same, worse, text };
 }
 

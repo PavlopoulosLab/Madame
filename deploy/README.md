@@ -71,7 +71,7 @@ Every limit counts by client address (for IPv6, by /64 network). Behind a proxy 
 ## Outside services and logs
 
 The browser of the visitor reads public data from its source where the source allows it. For three sources the request has to
-pass through the server, under `/relay/` (`server/relay.ts`): search and study records of MGnify, the profiles of
+pass through the server, under `/relay/` (`app/server/relay.ts`): search and study records of MGnify, the profiles of
 curatedMetagenomicData, and the study search of Qiita. The relay knows these three only, takes no free address, and writes
 nothing to disk. "Open in iTOL" sends a tree through the server as well, with the key of the user, which is not kept.
 The server therefore needs outgoing connections to `www.ebi.ac.uk` (443),
@@ -114,9 +114,9 @@ set `MADAME_REVISION` and `MADAME_RELEASED` as in the quick start; without them 
   docker compose -f deploy/docker-compose.yml up -d
   ```
 
-## Before announcing the server (NAR Web Server issue)
+## Before announcing the server
 
 * Public HTTPS address with no login, cookie wall or registration for the main functions.
 * The address stays the same for at least five years; keep the repository's release tag that the paper cites.
-* Example data load with one click (they do: Load data › Published studies or Tutorials).
+* Example data load with one click (they do: Load data, Featured studies or Guided examples).
 * Check that the server answers from outside the institutional network and from a mobile phone.

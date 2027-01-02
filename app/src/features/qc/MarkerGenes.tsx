@@ -8,12 +8,12 @@ import {
 } from '../../lib/core/marker';
 import { parseTaxonomyConfidence, parseTaxonomyFile } from '../../lib/core/parse';
 import { parseAnyAbundance } from '../../lib/core/parseAny';
-import { RANKS, type Dataset } from '../../lib/core/types';
+import { measureOf, RANKS, type Dataset } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { openCopyNumbers, openedCopyNumbers, RRNDB } from '../../lib/io/referenceCopyNumbers';
 import { quantile } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Empty, Figure, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton, shade } from '../../ui';
+import { About, Empty, Figure, Lede, TAXON_COLORS, esc, fmtPct, hideTip, lin, showTip, trunc, PHONE_W, phoneName, useNarrow, FileButton, shade } from '../../ui';
 import { FormatPreview } from '../data/FormatPreview';
 
 const MARKER_TEXT: Record<string, string> = {
@@ -22,6 +22,8 @@ const MARKER_TEXT: Record<string, string> = {
   ITS: 'ITS region of fungi',
   unknown: 'Marker gene not recognised',
 };
+/** What the shares on this page are shares of. */
+const unitOf = (ds: Dataset) => (measureOf(ds) === 'counts' ? 'reads' : 'abundance');
 const reads = (row: number[]) => row.reduce((a, b) => a + b, 0);
 const features = (n: number) => `${n.toLocaleString('en-US')} feature${n === 1 ? '' : 's'}`;
 /** Sequences of the features in the table; an attached FASTA file can hold more. */
@@ -43,9 +45,9 @@ export default function MarkerGenes({ ctx }: { ctx: Ctx }) {
     <>
       <section className="card">
         <h2>{MARKER_TEXT[marker]}</h2>
-        <p className="lede">Share of the reads per kingdom, for {idKind(dsAll) === 'md5' ? `${dsAll.features.length.toLocaleString('en-US')} ASV${dsAll.features.length === 1 ? '' : 's'} (named by QIIME 2 MD5)` : features(dsAll.features.length)} {dsAll.taxConfidence ? 'with' : 'without'} classification confidence and {nSeq === dsAll.features.length ? 'with sequences' : nSeq ? `with a sequence for ${nSeq.toLocaleString('en-US')} of them` : 'without sequences'}. The choices on this page act on every page and are written into the methods text.</p>
-        <div className="kbar" role="img" aria-label={'Reads per kingdom: ' + shares.map((s) => `${s.kingdom} ${fmtPct(s.reads / total)}`).join(', ')}>{shares.map((s, i) => <i key={s.kingdom} style={{ width: `${(s.reads / total) * 100}%`, background: colour(s, i) }}
-          onMouseMove={(e) => showTip(e, `<b>${esc(s.kingdom)}</b><br>${fmtPct(s.reads / total)} of reads<br>${features(s.features)}`)} onMouseLeave={hideTip} />)}</div>
+        <Lede more={<><p>The table holds {idKind(dsAll) === 'md5' ? `${dsAll.features.length.toLocaleString('en-US')} ASV${dsAll.features.length === 1 ? '' : 's'} (named by QIIME 2 MD5)` : features(dsAll.features.length)} {dsAll.taxConfidence ? 'with' : 'without'} classification confidence and {nSeq === dsAll.features.length ? 'with sequences' : nSeq ? `with a sequence for ${nSeq.toLocaleString('en-US')} of them` : 'without sequences'}.</p><p>What you choose on this page is also written into the methods text.</p></>}>Share of the {unitOf(dsAll)} per kingdom. The choices below act on every page.</Lede>
+        <div className="kbar" role="img" aria-label={(unitOf(dsAll) === 'reads' ? 'Reads' : 'Abundance') + ' per kingdom: ' + shares.map((s) => `${s.kingdom} ${fmtPct(s.reads / total)}`).join(', ')}>{shares.map((s, i) => <i key={s.kingdom} style={{ width: `${(s.reads / total) * 100}%`, background: colour(s, i) }}
+          onMouseMove={(e) => showTip(e, `<b>${esc(s.kingdom)}</b><br>${fmtPct(s.reads / total)} of the ${unitOf(dsAll)}<br>${features(s.features)}`)} onMouseLeave={hideTip} />)}</div>
         <div className="legend">{shares.slice(0, 8).map((s, i) => <span key={s.kingdom}><i style={{ background: colour(s, i) }} />{s.kingdom} {fmtPct(s.reads / total)}</span>)}</div>
       </section>
       {(marker === 'ITS' || marker === '18S') && <EukGuide ctx={ctx} marker={marker} />}
@@ -71,7 +73,7 @@ function EukGuide({ ctx, marker }: { ctx: Ctx; marker: 'ITS' | '18S' }) {
   return (
     <section className="card">
       <h2>{fmtPct(info.genus)} of the reads have no genus</h2>
-      <p className="lede">{marker === 'ITS' ? 'Read shares are not cell or biomass shares, and "unidentified" is not one taxon. Analyse fungi at genus or family level.' : 'Read shares are not cell counts. Remove host and plant reads before you compare protists.'}</p>
+      <p className="lede">{marker === 'ITS' ? 'Analyse fungi at genus or family level: "unidentified" is not one taxon.' : 'Remove host and plant reads before you compare protists.'}</p>
       <div className="grid3">
         <div className="stat"><b>{fmtPct(info.phylum)}</b><span>of reads without a phylum</span></div>
         <div className="stat"><b>{fmtPct(info.genus)}</b><span>without a genus</span></div>
@@ -99,7 +101,7 @@ function EukGuide({ ctx, marker }: { ctx: Ctx; marker: 'ITS' | '18S' }) {
 type PanelProps = { ctx: Ctx; ms: MarkerSettings; set: (p: Partial<MarkerSettings>) => void };
 
 function NonTarget({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType<typeof detectMarker> }) {
-  const { dsAll } = ctx;
+  const { dsAll } = ctx, unit = unitOf(dsAll);
   const sums = useMemo(() => {
     const kinds = { organelle: { f: 0, r: 0 }, unassigned: { f: 0, r: 0 }, 'off-target': { f: 0, r: 0 } };
     const all = nonTargetFeatures(dsAll, { organelles: true, unassigned: true, offTarget: true }, marker);
@@ -111,11 +113,11 @@ function NonTarget({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType<t
       dsAll.features.forEach((f, i) => { const v = dsAll.counts[i][j]; t += v; if (isOrganelle(dsAll.taxonomy[f])) o += v; });
       return { s, frac: t ? o / t : 0 };
     }).sort((a, b) => b.frac - a.frac);
-    return { kinds, tot: tot || 1, perSample };
+    return { kinds, tot: tot || 1, perSample, named: dsAll.features.filter((f) => all.get(f) === 'unassigned' && dsAll.taxonomy[f]?.slice(1).some(Boolean)).length };
   }, [dsAll, marker]);
   const rows = [
     { key: 'organelles', kind: 'organelle', name: 'chloroplasts and mitochondria', hint: 'Chloroplast or Mitochondria at any rank, in SILVA, Greengenes and GTDB naming.' },
-    { key: 'unassigned', kind: 'unassigned', name: 'unassigned features', hint: 'No kingdom or domain.' },
+    { key: 'unassigned', kind: 'unassigned', name: 'unassigned features', hint: `No kingdom or domain.${sums.named ? ` ${features(sums.named)} of these ${sums.named === 1 ? 'has' : 'have'} a name at a lower rank, so they may well belong to the sample.` : ''}` },
     ...(marker === 'ITS' ? [{ key: 'offTarget', kind: 'off-target', name: 'non-fungal features', hint: 'ITS of plants, protists or the host.' } as const]
       : marker === '16S' ? [{ key: 'offTarget', kind: 'off-target', name: 'features that are not bacteria or archaea', hint: '18S or 12S of the host or plants, amplified by mistake.' } as const] : []),
   ] as const;
@@ -124,16 +126,16 @@ function NonTarget({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType<t
   const top = sums.perSample.filter((p) => p.frac > 0).slice(0, 8);
   return (
     <section className="card">
-      <h2>{listed.length ? `${fmtPct(removable)} of the reads are off target` : 'No off-target reads found'}</h2>
-      <p className="lede">Primers also amplify chloroplasts and mitochondria, and some features stay unassigned. It is standard to remove them before diversity and differential abundance.</p>
+      <h2>{listed.length ? `${fmtPct(removable)} of the ${unit} ${unit === 'reads' ? 'are' : 'is'} off target${sums.kinds.unassigned.f ? ` or ${unit === 'reads' ? 'have' : 'has'} no kingdom` : ''}` : unit === 'reads' ? 'No off-target reads found' : 'Nothing off target found'}</h2>
+      <Lede more={<p>Primers also amplify chloroplasts and mitochondria, and some features stay unassigned. It is standard to remove them before diversity and differential abundance.</p>}>{listed.length ? 'Remove them before you compare samples.' : `Looked for: ${absent.join(', ')}.`}</Lede>
       {listed.map((r) => <label className="check-row" key={r.key}>
         <input type="checkbox" checked={!!ms[r.key]} onChange={(e) => set({ [r.key]: e.target.checked })} />
-        <span>Remove {r.name} ({features(sums.kinds[r.kind].f)}, {fmtPct(sums.kinds[r.kind].r / sums.tot)} of reads)<br /><span className="small muted">{r.hint}</span></span>
+        <span>Remove {r.name} ({features(sums.kinds[r.kind].f)}, {fmtPct(sums.kinds[r.kind].r / sums.tot)} of the {unit})<br /><span className="small muted">{r.hint}</span></span>
       </label>)}
-      {absent.length > 0 && <p className="small muted">{listed.length ? 'Not found' : 'Looked for'}: {absent.join(', ')}.</p>}
+      {listed.length > 0 && absent.length > 0 && <p className="small muted">Not found: {absent.join(', ')}.</p>}
       {top.length > 0 && <>
-        <h3>Samples with the most chloroplast and mitochondrial reads</h3>
-        <div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Share of reads</th></tr></thead>
+        <h3>Samples with the most {unit === 'reads' ? 'chloroplast and mitochondrial reads' : 'chloroplasts and mitochondria'}</h3>
+        <div className="scroll"><table className="data"><thead><tr><th>Sample</th><th>Share of the {unit}</th></tr></thead>
           <tbody>{top.map((p) => <tr key={p.s}><td>{p.s}</td><td><span className="minibar" aria-hidden><i style={{ width: `${p.frac * 100}%` }} /></span> {fmtPct(p.frac)}</td></tr>)}</tbody></table></div>
       </>}
     </section>
@@ -168,10 +170,10 @@ function Confidence({ ctx, ms, set }: PanelProps) {
   const W = narrow ? PHONE_W : 560, H = 210, m = { l: 10, r: 10, t: 18, b: 40 };
   const file = <FileButton kind="taxonomy" hint={<FormatPreview place="confidence" />} className={'btn' + (conf ? '' : ' primary')} onFiles={([f]) => upload(f)}>{conf ? 'Replace taxonomy.tsv' : 'Add taxonomy.tsv'}</FileButton>;
   return (
-    <section className="card">
+    <section className="card" data-closed={!conf || undefined}>
       {!conf || !hist ? <>
         <h2>How sure is the classification?</h2>
-        <Empty text="These data have no confidence values. The QIIME 2 file taxonomy.tsv has them (columns Feature ID, Taxon and Confidence).">{file}</Empty>
+        <Empty text="These data have no confidence values. The QIIME 2 file taxonomy.tsv has them.">{file}</Empty>
       </> : <Figure title={thr ? `${features(below)} ${below === 1 ? 'is' : 'are'} reported one rank higher` : 'How sure is the classification?'} name="classification_confidence" subtitle="Confidence of the deepest rank of each feature. Below the minimum, that rank is dropped."
         tools={<select aria-label="Minimum confidence" value={thr} onChange={(e) => set({ minConfidence: +e.target.value })}>{[0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95].map((v) => <option key={v} value={v}>{v === 0 ? 'Any confidence' : `Confidence of at least ${v}`}</option>)}</select>}
         onCsv={() => download('classification_confidence.tsv', toTsv(['feature', 'confidence'], dsAll.features.filter((f) => conf[f] !== undefined).map((f) => [f, conf[f]])))}>
@@ -190,7 +192,7 @@ function Confidence({ ctx, ms, set }: PanelProps) {
       </Figure>}
       {conf && file}
       {err && <p className="note" role="alert">{err}</p>}
-      <About><p>The confidence says how sure the classifier was about the deepest rank of a feature. A feature below the minimum is reported one level up, for example as <i>unclassified Lachnospiraceae</i> instead of a doubtful genus. QIIME 2 itself uses 0.7. Files from <code>classify-sklearn</code> and <code>classify-consensus-*</code> work.</p></About>
+      <About><p>The confidence says how sure the classifier was about the deepest rank of a feature. A feature below the minimum is reported one level up, for example as <i>unclassified Lachnospiraceae</i> instead of a doubtful genus. QIIME 2 itself uses 0.7. Files from <code>classify-sklearn</code> and <code>classify-consensus-*</code> work; the columns are Feature ID, Taxon and Confidence.</p></About>
     </section>
   );
 }
@@ -239,25 +241,25 @@ function CopyNumbers({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType
     return { rows, matched, genus };
   }, [cn, dsAll, rankIdx, ms]);
   if (marker === 'ITS' || marker === '18S') {
-    return <section className="card"><h2>Copy numbers cannot be corrected</h2><p className="lede">Copy numbers of the {marker} region vary by orders of magnitude and are not catalogued for most taxa. Read the shares as amounts of the marker, not of cells.</p></section>;
+    return <section className="card"><h2>Copy numbers cannot be corrected</h2><Lede more={<p>Copy numbers of the {marker} region vary by orders of magnitude and are not catalogued for most taxa.</p>}>Read the shares as amounts of the marker, not of cells.</Lede></section>;
   }
   const top = effect?.rows.slice(0, 14) ?? [];
   const W = narrow ? PHONE_W : 760, rowH = 26, H = top.length * rowH + 10, x0 = narrow ? 122 : 210;
   const mx = Math.max(0.0001, ...top.flatMap((r) => [r.before, r.after]));
   const x = lin(0, mx, x0, W - (narrow ? 34 : 60));
   const known = marker !== 'unknown' || dsAll.features.some((f) => /bacteria|archaea/i.test(dsAll.taxonomy[f]?.[0] ?? ''));
-  const caveat = <p className="small muted">The correction is approximate, above all for poorly characterised clades (Louca et al. 2018). Report results with and without it.</p>;
+  const caveat = <p className="small muted">The correction is approximate: report results with and without it.</p>;
   const file = (label: string, className: string) => <FileButton kind="copynumbers" hint={<FormatPreview place="copynumbers" />} className={className} disabled={busy} onFiles={([f]) => open(f)}>{busy ? 'Reading the table' : label}</FileButton>;
   return (
     <section className="card">
       {!cn || !effect ? <>
         <h2>Correct for 16S copy number</h2>
-        <p className="lede">Genomes carry 1 to 15 copies of the 16S gene, so taxa with many copies (for example Enterobacteriaceae and Clostridia) look more abundant than they are.</p>
+        <p className="lede">Taxa with many copies of the 16S gene look more abundant than they are.</p>
         {!known ? <p className="small muted">The taxonomy names no bacteria or archaea, so there is nothing to look up.</p> : <>
-          <p>The copy numbers are in a table of rrnDB (University of Michigan). No licence says that MADAME may pass it on, so you download it there and open it here.</p>
+          <p>The table of rrnDB has no licence that lets MADAME pass it on, so you download it yourself.</p>
           <ol>
-            <li>Open <a href={RRNDB.page} target="_blank" rel="noreferrer">the downloads of rrnDB</a> and save <b style={{ overflowWrap: 'anywhere' }}>{RRNDB.file}</b> ({RRNDB.size}), or the same table of a later release.</li>
-            <li>Choose the file here, as .zip or unpacked as .tsv. It is read in your browser and not sent anywhere.</li>
+            <li>From <a href={RRNDB.page} target="_blank" rel="noreferrer">the downloads of rrnDB</a>, save <b style={{ overflowWrap: 'anywhere' }}>{RRNDB.file}</b> ({RRNDB.size}).</li>
+            <li>Open it here. It is read in your browser and not sent anywhere.</li>
           </ol>
           <div className="row">
             {opened && <button className="btn primary" onClick={() => correct(opened)}>Correct with rrnDB {opened.release}</button>}
@@ -287,8 +289,10 @@ function CopyNumbers({ ctx, marker, ms, set }: PanelProps & { marker: ReturnType
       )}
       {err && <p className="note" role="alert">{err}</p>}
       <About>
+        <p>Genomes carry 1 to 15 copies of the 16S gene. Enterobacteriaceae and Clostridia, for example, have many.</p>
         <p>Reads are divided by the copy number of the lowest matching rank, which estimates the proportion of cells.{effect && ` Here ${effect.genus} of ${dsAll.features.length} features match at genus level and ${effect.matched} at genus to phylum level. The rest use the bacterial or archaeal mean.`}</p>
-        <p>Copy numbers: pan-taxa means of rrnDB{cn && ` ${copyNumberRelease(dsAll)}`} (Stoddard et al. 2015, NAR), NCBI taxonomy. Old phylum names (Firmicutes, Bacteroidetes and others) are mapped to the new ones.</p>
+        <p>Copy numbers: pan-taxa means of rrnDB{cn && ` ${copyNumberRelease(dsAll)}`} (Stoddard et al. 2015, NAR), NCBI taxonomy. Old phylum names (Firmicutes, Bacteroidetes and others) are mapped to the new ones. The correction is least certain for poorly characterised clades (Louca et al. 2018).</p>
+        <p>rrnDB is kept by the University of Michigan. The same table of a later release works too, as .zip or unpacked as .tsv.</p>
       </About>
     </section>
   );
@@ -315,9 +319,9 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
   };
   const nSeq = sequencesOf(dsAll).length;
   return (
-    <section className="card">
+    <section className="card" data-closed={!match || undefined}>
       <h2>{match ? `${match.shared.toLocaleString('en-US')} ASVs shared with ${trunc(match.name, 30)}` : 'Compare ASVs with another study'}</h2>
-      <p className="lede">An ASV is an exact sequence, so it can be matched between studies that used the same primers. Compare studies with other primers at genus level.</p>
+      <p className="lede">This works for studies that used the same primers.</p>
       {match && (match.shared === 0 ? <p className="note">The studies probably used different primers, or one table uses OTU or custom names. Compare them at genus level instead.</p> : <>
         <div className="grid3">
           <div className="stat"><b>{match.jaccard.toFixed(3)}</b><span>Jaccard similarity ({match.nA.toLocaleString('en-US')} ASVs here, {match.nB.toLocaleString('en-US')} there)</span></div>
@@ -337,8 +341,7 @@ function AsvIds({ ctx }: { ctx: Ctx }) {
         {nSeq > 0 && <button className="btn" onClick={() => download('dna-sequences.fasta', toFasta(dsAll.sequences ?? {}, ctx.ds.features))}>Download sequences of kept features</button>}
       </div>
       {err && <p className="note" role="alert">{err}</p>}
-      <p className="small muted">Your features are named {kind === 'md5' ? 'by MD5, as in QIIME 2' : kind === 'sequence' ? 'by their sequence' : 'in another way, for example as OTUs or taxa'}. {nSeq ? `${nSeq.toLocaleString('en-US')} of ${dsAll.features.length.toLocaleString('en-US')} have a sequence.` : 'None has a sequence.'}</p>
-      <About><p>DADA2 names ASVs by their sequence and QIIME 2 by its MD5. MADAME converts sequences to MD5 on import, so both match. Different primer pairs (for example V4 and V3–V4) give different sequences and cannot be matched ASV by ASV.</p></About>
+      <About><p>An ASV is an exact sequence, so it can be matched between studies. Compare studies with other primers at genus level.</p><p>Your features are named {kind === 'md5' ? 'by MD5, as in QIIME 2' : kind === 'sequence' ? 'by their sequence' : 'in another way, for example as OTUs or taxa'}. {nSeq ? `${nSeq.toLocaleString('en-US')} of ${dsAll.features.length.toLocaleString('en-US')} have a sequence.` : 'None has a sequence.'}</p><p>DADA2 names ASVs by their sequence and QIIME 2 by its MD5. MADAME converts sequences to MD5 on import, so both match. Different primer pairs (for example V4 and V3–V4) give different sequences and cannot be matched ASV by ASV.</p></About>
     </section>
   );
 }

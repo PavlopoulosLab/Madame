@@ -16,7 +16,7 @@ import { detectLongitudinal } from '../../lib/methods/longitudinal';
 import { PERMANOVA_SEED, permutationsFor } from '../../lib/stats/permanova';
 import { download, toTsv } from '../../lib/io/export';
 import { describeProvenance } from '../../lib/io/provenance';
-import { About } from '../../ui';
+import { Lede } from '../../ui';
 import { rowsName, rowsNoun } from '../compare/wording';
 import { testsRun } from '../explore/diversityRuns';
 
@@ -87,7 +87,7 @@ function buildItems(ctx: Ctx): Item[] {
     { section: 'Results', id: '7.2', item: 'Effect sizes with confidence intervals, not only p-values', hint: 'Fold changes, p and q values are in the differential-abundance table (TSV)' },
     { section: 'Discussion', id: '8.1', item: 'Limitations (compositionality, confounding, causality)', hint: 'Relative data; observational design; database coverage' },
     { section: 'Reproducibility', id: '9.1', item: 'Raw data deposition (accessions)', auto: from?.accessions.length ? `Public data, analysed again: ${from.repository} ${from.accessions.join(', ')}${from.urls[0] ? ` (${from.urls[0]})` : ''}` : undefined, hint: 'e.g. ENA PRJEB…, SRA PRJNA…' },
-    { section: 'Reproducibility', id: '9.2', item: 'Processed data and analysis code', auto: 'MADAME session file, R / Python scripts and methods text (Report & export › Methods & exports)' },
+    { section: 'Reproducibility', id: '9.2', item: 'Processed data and analysis code', auto: 'MADAME session file, R / Python scripts and methods text (Report & export › Report)' },
   ];
 }
 
@@ -105,17 +105,17 @@ export default function Storms({ ctx }: { ctx: Ctx }) {
   return (
     <section className="card">
       <h2>{done} of {items.length} items are filled in</h2>
-      <p className="lede">MADAME fills in what it knows from your data and settings. Add the study design and the laboratory work, then download the checklist for your supplement.</p>
-      <div className="fields">
+      <Lede title="About this checklist" more={<><p>STORMS (Strengthening The Organization and Reporting of Microbiome Studies, Mirzayi et al. 2021) lists what a microbiome paper should report.</p><p>MADAME fills in what it knows from your data and settings. Add the study design and the laboratory work, then download the checklist for your supplement. Your notes go into the session file of this dataset and, where the browser allows it, stay in this browser.</p></>}>Add the study design and the laboratory work; the rest comes from your data.</Lede>
+      <div className="row">
         <button className="btn primary" onClick={() => download('STORMS_checklist.md', md(), 'text/markdown')}>Download checklist (Markdown)</button>
         <button className="btn" onClick={() => download('STORMS_checklist.tsv', toTsv(['section', 'item', 'from MADAME', 'your notes'], items.map((it) => [it.section, `${it.id} ${it.item}`, it.auto ?? '', notes[it.id] ?? ''])))}>Download as TSV</button>
       </div>
       {notStored() && <p className="note" role="status">This browser does not store your notes, because its storage is full or switched off. They stay until you close the page. Save the session to keep them.</p>}
-      <div style={{ overflowX: 'auto' }}><table className="data storms" data-nosort style={{ minWidth: 760 }}>
+      <div style={{ overflowX: 'auto' }}><table className="data storms storms-items" data-nosort>
         <colgroup><col width="33%" /><col width="35%" /><col /></colgroup>
         <thead><tr><th>Item</th><th>From MADAME</th><th>Your notes</th></tr></thead>
         <tbody>{sections.map((section) => <Fragment key={section}>
-          <tr><th colSpan={3} scope="rowgroup">{section}</th></tr>
+          <tr className="storms-part"><th colSpan={3} scope="rowgroup">{section}</th></tr>
           {items.filter((it) => it.section === section).map((it) => (
             <tr key={it.id}>
               <td>{it.id} {it.item}</td>
@@ -125,7 +125,6 @@ export default function Storms({ ctx }: { ctx: Ctx }) {
           ))}
         </Fragment>)}</tbody>
       </table></div>
-      <About title="About this checklist"><p>STORMS (Strengthening The Organization and Reporting of Microbiome Studies, Mirzayi et al. 2021) lists what a microbiome paper should report. Your notes go into the session file of this dataset and, where the browser allows it, stay in this browser.</p></About>
     </section>
   );
 }

@@ -183,6 +183,22 @@ export interface MetadataAnswer {
   calibrationDifferences: { a: Source; b: Source; metric: CalibrationId; value: number; ci: [number, number] }[];
   warnings: string[];
 }
+const columnsFor = (source: Source, taxa: number) => (r: Float64Array) => (source === 'both' ? r : source === 'metadata' ? r.slice(taxa) : r.slice(0, taxa));
+/** Seconds that one training set takes for the three models of compareSources together, with one inner fold instead of all. They are fitted and timed, on a few
+ * training sets and for about five seconds: fields that overlap, such as country and study, can make the same number of fits take fifty times longer. */
+export async function timeSources(design: Design, y: number[], plan: Plan, learner: Learner, options: Partial<EvaluateOptions> = {}): Promise<number> {
+  const o = { ...DEFAULT_OPTIONS, ...options }, splits = plan.repeats.flat(), started = performance.now();
+  let n = 0;
+  while (n < Math.min(splits.length, 5) && (!n || performance.now() - started < 5000)) {
+    const split = splits[n++], yTrain = at(y, split.train), inner = split.inner.find((f) => [f.train, f.test].every((part) => new Set(at(yTrain, part)).size === 2));
+    for (const source of Object.keys(SOURCES) as Source[]) learner.fit(at(design.rows, split.train).map(columnsFor(source, design.taxa)), yTrain, source === 'metadata' ? 0 : design.taxa, {
+      blocks: o.blocks && at(o.blocks, split.train), inner: inner ? [inner] : split.inner, prep: o.prep, seed: FIT_SEED + plan.seed, classWeight: o.classWeight, params: o.params?.[learner.id], tuneBy: o.tuneBy,
+    });
+    await pause();
+  }
+  return (performance.now() - started) / 1000 / n;
+}
+
 /** The same classifier three times, on the same samples and splits: with the metadata columns, with the taxa, with both. */
 export async function compareSources(design: Design, y: number[], samples: string[], plan: Plan, learner: Learner, options: Partial<EvaluateOptions> = {}): Promise<MetadataAnswer> {
   const o = { ...DEFAULT_OPTIONS, ...options }, { rows, names, taxa } = design;
@@ -239,7 +255,7 @@ export function manifest(e: Pick<Evaluation, 'samples' | 'plan' | 'prep' | 'feat
   const choice = (v?: number[]) => (!v ? 'automatic' : v.length > 1 ? { searched: v } : { fixed: v[0] });
   return {
     software: more.software, use: 'Research and exploratory use. Not a validated clinical diagnostic system.', groups: { reference: more.groups[0], compared: more.groups[1] }, selection: more.selection,
-    validation: { scheme: e.plan.scheme, folds: e.plan.folds, repeats: e.plan.repeats.length, seed: e.plan.seed, keptTogether: more.subjectField ?? '', studies: more.studyField ?? '' },
+    validation: { scheme: e.plan.unit ?? e.plan.scheme, folds: e.plan.folds, repeats: e.plan.repeats.length, seed: e.plan.seed, keptTogether: more.subjectField ?? '', studies: more.studyField ?? '' },
     preparation: { ...prep, note: 'Every filter, scale, setting, probability and threshold was fitted on training samples alone.' },
     models: models.map((m) => {
       const own = params?.[m.id], folds = e.runs?.find((r) => r.id === m.id)?.folds;

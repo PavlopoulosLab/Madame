@@ -80,7 +80,7 @@ export function diversityManifest(ctx: Pick<Ctx, 'st' | 'proc' | 'ds' | 'design'
 }
 
 export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, includeFigures: boolean) {
-  const {dsAll, st, proc, da, palette, lists, selected} = ctx;
+  const {dsAll, st, proc, da, palette, lists, selected} = ctx, figures = includeFigures ? reportStore.get() : []; // now: another analysis may be open when the distances are there
   const session = buildSession({ds:dsAll, st, tab:'code', selected, lists, palette, snapshots:ctx.snapshots, kept:keptNow(), studies:ctx.studies, rResults:ctx.rResults?.key===ctx.analysisKey ? ctx.rResults : null, texts:{ draft:ctx.draft, checklist:readNotes(dsAll) }});
   const retained = new Set(proc.samples);
   const included = new Set(ctx.ds.samples);
@@ -104,7 +104,7 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
       'Review scripts and dependencies before execution. They cover selected analyses only.',
       'processed.json preserves numeric precision. In differential.json unavailable numeric results are null.',
       'Settings history covers at most 100 states since the dataset last changed in this tab.',
-      'Pinned figures are snapshots and may reflect earlier settings. Check the figure index.',
+      'Pinned figures are snapshots and may reflect earlier settings, or earlier data (dataChanged). Check the figure index.',
       'The session leaves out the studies of a meta-analysis and the results of the R packages.',
       ...(diversity.distanceMatrix ? [`${DISTANCE_FILE} holds the ${diversity.distance} distances between all samples, with full precision.`]
         : ['There is no distance matrix, because it was not available or the table is very large. The Beta diversity page can export it.']),
@@ -121,7 +121,6 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
     files['differential_results.tsv'] = differentialTsv(ctx, da);
   }
   if (includeFigures) {
-    const figures = reportStore.get();
     figures.forEach((f,i) => { files['figures/'+(i+1)+'.svg'] = f.svg;
       if (f.methods) files['figures/'+(i+1)+'.txt'] = f.methods; });
     const escape = (s: string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -143,4 +142,5 @@ export async function exportStudy(ctx: Ctx, scripts: Record<string,string>, incl
     serverRun:ctx.rResults?.key === ctx.analysisKey && ctx.rResults.include ? ctx.rResults.ran : null
   });
   download('MADAME-analysis.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
+  reportStore.inZip(figures);
 }

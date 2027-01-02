@@ -1,12 +1,14 @@
 // Choices made on a page (a method, a layout, a sort order) stay as they are when another page is opened and this one is
 // opened again. Settings that change results on several pages are in Settings, not here. Other data start afresh.
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { fitted } from '../lib/io/sessionParts';
 
 const store = new Map<string, unknown>();
 /** names whose value came from a file or a copy and was not changed since; such a value is checked before a page uses it */
 const given = new Set<string>();
-const forgetKept = () => { store.clear(); given.clear(); };
+/** counts the analyses that were put in place */
+let turn = 0;
+const forgetKept = () => { turn++; store.clear(); given.clear(); };
 export const keptNow = (): Readonly<Record<string, unknown>> => Object.fromEntries(store);
 /** Puts the choices of another workspace in place. Pages that are open must be built again (App raises `opened`). */
 export const setKept = (kept: Readonly<Record<string, unknown>>) => { forgetKept(); for (const [name, v] of Object.entries(kept)) { store.set(name, v); given.add(name); } };
@@ -30,12 +32,13 @@ function first<T>(name: string, initial: T | (() => T), ok?: (v: T) => boolean):
 
 /** useState whose value outlives the page; `name` is "page choice", and pages that share a name share the choice. */
 export function useKept<T>(name: string, initial: T | (() => T), ok?: (v: NoInfer<T>) => boolean): [T, (next: T | ((old: T) => T)) => void] {
-  const [value, set] = useState<T>(() => first(name, initial, ok));
-  const keep = useCallback((next: T | ((old: T) => T)) => set((old) => {
+  const [value, set] = useState<T>(() => first(name, initial, ok)), mine = useRef(turn);
+  mine.current = turn; // a page that is gone is not drawn again: what it still chooses, after reading a file, belongs to the analysis before
+  const keep = useCallback((next: T | ((old: T) => T)) => { if (mine.current === turn) set((old) => {
     const v = next instanceof Function ? next(old) : next;
     store.set(name, v); given.delete(name); tell();
     return v;
-  }), [name]);
+  }); }, [name]);
   return [value, keep];
 }
 

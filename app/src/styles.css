@@ -64,7 +64,7 @@ h2, h3 { font-weight: 800; text-wrap: balance; }
 .hint-pop { position: fixed; z-index: 70; width: max-content; max-width: min(400px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); font-size: 14px; font-weight: 400; line-height: 1.5; text-align: left; text-wrap: pretty; white-space: normal; }
 .hint-pop[hidden] { display: none; }
 .hint-pop:focus { outline: none; } /* it only holds the focus */
-@media (pointer: coarse) { .hint-btn { width: 24px; height: 24px; } .hint-btn::after { inset: -10px; } }
+@media (pointer: coarse) { .hint-btn { width: 24px; height: 24px; margin-block: -4px; } .hint-btn::after { inset: -10px; } } /* not higher than its line of text */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .skip-link { position: absolute; left: 8px; top: -60px; z-index: 1000; padding: 8px 14px; border-radius: 8px; background: var(--ink); color: var(--sheet); font-weight: 700; text-decoration: none; }
 .skip-link:focus { top: 8px; }
@@ -133,7 +133,7 @@ input:is([type='range'], [type='checkbox'], [type='radio']) { accent-color: var(
 .fields .field input[type='range'] { height: var(--ctl); margin-block: 0; } /* as high as a menu, so that the labels line up */
 .fields .taglist { min-height: var(--ctl); align-items: center; }
 .fields .field input { line-height: 22px; }
-.fields.snug > .field { flex-basis: 174px; }
+.fields.snug > .field { flex-basis: 182px; }
 .field-check { display: flex; align-items: center; gap: 8px; min-height: var(--ctl); cursor: pointer; }
 .plain-list { margin: 0 0 12px; padding: 0; list-style: none; }
 .plain-list > li { display: flex; align-items: center; gap: 8px 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
@@ -202,6 +202,17 @@ table.data thead th.sort-desc::after { content: ' ▼'; }
 table.data thead th[tabindex]:focus-visible { outline-offset: -2px; }
 table.data tr:has(> td .btn) > td { vertical-align: middle; }
 table.storms td { white-space: normal; vertical-align: top; }
+table.storms-items { min-width: 760px; }
+@media screen and (max-width: 860px) { /* item, what is known and the notes below each other: a note is typed without pushing the table sideways */
+  .storms-items, .storms-items :is(tbody, tr, td, th[colspan]) { display: block; }
+  .storms-items :is(thead, col) { display: none; }
+  table.storms-items { min-width: 0; }
+  .storms-items tr:not(.storms-part) { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.storms-items td { padding: 2px 0; border: 0; }
+  .storms-items td:first-child { font-weight: 700; }
+  .storms-items td:nth-child(2)::before { content: 'From MADAME: '; color: var(--muted); }
+  .storms-items .storms-part th { padding: 16px 0 4px; }
+}
 .scroll { max-height: 440px; overflow: auto; scroll-padding-top: 36px; /* the head of the table stays on top */ border-bottom: 1px solid var(--line);
   /* a shade at the right edge while more columns follow */
   background: linear-gradient(to left, var(--panel) 40%, transparent) right / 40px 100% no-repeat local, linear-gradient(to left, rgb(0 40 38 / .2), transparent) right / 14px 100% no-repeat scroll; }
@@ -232,7 +243,6 @@ table.ev-table :is(th, td) { padding-inline: 7px; }
 .ev-strip .turned { background: linear-gradient(to top right, transparent 40%, var(--teal) 40% 60%, transparent 60%); }
 .ev-strip .gone { border: 1.5px dotted var(--muted); }
 .ev-key { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.ev-notes { max-width: 96ch; margin: 0 0 12px; padding-left: 20px; font-size: 14.5px; }
 .ev-covs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; max-height: 148px; min-height: var(--ctl); overflow: auto; }
 .field .ev-covs label { display: flex; align-items: center; gap: 7px; min-height: 30px; color: var(--ink); font-weight: 400; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
 .ev-detail { scroll-margin-block: 12px 16px; }
@@ -292,8 +302,12 @@ svg .gridline { stroke: var(--grid); }
 i.dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; }
 #tip { position: fixed; z-index: 100; max-width: 300px; padding: 7px 10px; border-radius: 6px; background: var(--ink); color: var(--sheet); font-size: 13.5px; line-height: 1.4; opacity: 0; transition: opacity .08s; pointer-events: none; }
 .fig-max { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--sheet); overflow: auto; }
-.fig-max .figure-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.fig-max .figure-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; } /* safe: what is too tall starts at the top, where it can be scrolled to */
 .fig-max .figure-body svg { width: 100%; min-width: 0 !important; max-height: calc(100dvh - 140px); }
+/* the network takes what the settings leave, and is never squeezed away by them */
+.fig-max .netview { display: flex; flex-direction: column; flex: 1 0 min(440px, 70dvh); }
+.fig-max .netview > svg { flex: 1 1 0; min-height: 0; height: 0; }
+@media (max-width: 760px) { .fig-max .figure-body > .netview { order: -1; } } /* the picture was asked for: its settings stand below it */
 .fig-max-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* two palette colours are too dark for the dark sheet; an exported figure is drawn in the light theme and keeps them */
@@ -383,8 +397,6 @@ label.btn { position: relative; }
 .check-list li > div { min-width: 0; }
 .check-list li > .btn { align-self: center; justify-content: center; text-align: center; } /* one column: the same edges left and right, in the middle of the row */
 .check-list p { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
-.depth-groups { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.depth-groups h3 { margin: 0 0 6px; }
 .depth-groups .scroll { width: fit-content; max-width: 100%; }
 .depth-groups p { margin: 8px 0 0; max-width: 90ch; }
 .depth-groups :is(th, td):not(:first-child) { text-align: right; }
@@ -499,6 +511,7 @@ textarea.api-body { width: 100%; font: 13px var(--font); }
   .figure-body svg:not(.tool-logo, .fit-plot, .small-plot) { min-width: var(--fig-min, 520px); } /* the two exceptions are readable when they shrink */
   .figure-body svg.fit-plot { max-width: 520px !important; } /* drawn for a phone (useNarrow): fills it, and stays readable on a small tablet */
   .figure-body .netview svg:not(.tool-logo) { min-width: 0; }
+  .figure-body :is(button, a) svg:not(.tool-logo) { min-width: 0; } /* an icon, such as the one of a Hint, is no chart */
   .seg { flex-wrap: wrap; } /* every choice in sight */
   .plot-actions { margin-left: -9px; }
   .export-panel { position: fixed; left: 16px; right: 16px; top: 72px !important; width: auto; max-height: calc(100dvh - 96px); }
@@ -521,7 +534,7 @@ textarea.api-body { width: 100%; font: 13px var(--font); }
   .api-send { flex-wrap: wrap; }
 }
 @media (pointer: coarse) {
-  :root { --ctl: 44px; --ctl-small: 40px; }
+  :root { --ctl: 44px; --ctl-small: 44px; }
   .chip { min-height: 40px; }
   select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']) { min-height: var(--ctl); font-size: 16px; }
   input:is([type='checkbox'], [type='radio']) { width: 20px; height: 20px; }
@@ -529,8 +542,11 @@ textarea.api-body { width: 100%; font: 13px var(--font); }
   .legend span { padding: 5px 0; }
   .figure-tools :is(select, .input) { font-size: 16px; } /* smaller text makes a phone zoom in when the field is touched */
   .legend button, summary, .row-btn { min-height: 34px; }
-  summary { padding-block: 6px; }
-  .help-link { min-height: 40px; }
+  summary { padding-block: 10px; }
+  .result a.small { display: inline-block; padding-block: 8px; }
+  :is(.link-btn, .row-btn) { position: relative; }
+  .all-none .link-btn { min-width: 44px; padding-block: 5px; }
+  :is(.link-btn, .row-btn)::after { content: ''; position: absolute; inset: -7px -2px; } /* easier to hit than it looks */
 }
 .experimental { display: inline-block; padding: 0 9px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px var(--warn-mark); color: var(--warn-ink); font-size: 13px; font-weight: 700; line-height: 1.7; white-space: nowrap; vertical-align: middle; }
 /* waiting: the logo looks around a field of microbes; transforms and opacity only, so it moves while the page is busy */

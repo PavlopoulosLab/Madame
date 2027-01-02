@@ -18,7 +18,8 @@ export interface StepFacts {
   /** taxa that differ, once the tests have run */
   hits: number | null;
 }
-const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+/** the words of the overview on Check data */
+const times = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function stepState(id: GroupId, f: StepFacts): StepState {
   const visited = f.visited.has(id), stop = worst(f.input) === 'stop';
@@ -29,15 +30,15 @@ export function stepState(id: GroupId, f: StepFacts): StepState {
     case 'check': {
       const all = openPoints(f), design = all.filter((p) => p.from === 'design').length, open = all.length - design;
       if (stop) return { visited, badge: 'warn', note: 'No sample left' };
-      if (open) return { visited, badge: 'warn', note: `Input: ${points(open)}${design ? `, design: ${design}` : ' to look at'}` };
-      if (design) return { visited, badge: 'warn', note: `Input fine, design: ${points(design)}` };
+      if (open) return { visited, badge: 'warn', note: `Input: ${times(open, 'issue')}${design ? `, ${times(design, 'design concern')}` : ''}` };
+      if (design) return { visited, badge: 'warn', note: `Input fine, ${times(design, 'design concern')}` };
       if (f.design.level === 'none') return { visited, note: 'Input fine, design not assessed', say: 'input checks passed, study design not assessed' };
       return { visited, badge: 'passed', note: 'Input and design checked' };
     }
     case 'explore': return { visited, note: 'Who is there, how diverse' };
     case 'compare':
-      if (!f.contrast) return { visited, badge: 'warn', note: stop ? 'No sample left' : f.design.checks.length ? 'Needs two groups' : 'Needs sample metadata' };
-      return { visited, note: f.contrast + (f.hits !== null && visited ? `: ${f.hits} ${f.hits === 1 ? 'taxon' : 'taxa'} listed` : '') };
+      if (!f.contrast) return { visited, badge: 'warn', note: stop ? 'No sample left' : f.design.checks.length ? 'Requires two groups' : 'Requires sample metadata' };
+      return { visited, note: f.contrast + (f.hits !== null && visited ? `: ${f.hits} ${f.hits === 1 ? 'taxon' : 'taxa'}` : '') };
     case 'report': return { visited, note: 'Methods, figures, tables' };
     default: return { visited, note: '' };
   }

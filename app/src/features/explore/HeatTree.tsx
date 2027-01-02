@@ -11,7 +11,7 @@ import { treeStats, type TreeNodeStat } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { PAGE_W, ratioText, textWidth, thinRim } from './chart';
 import { unadjusted } from './diversityControls';
-import { About, DIV_SCALES, Figure, Seg, activeScales, diverging, esc, fitName, fmtPct, groupText, hideTip, placeLabels, showTip, trunc, SubTabs } from '../../ui';
+import { About, DIV_SCALES, Figure, Hint, Seg, activeScales, diverging, esc, fitName, fmtPct, groupText, hideTip, placeLabels, showTip, trunc, SubTabs } from '../../ui';
 
 export default function HeatTree({ ctx }: { ctx: Ctx }) {
   const { proc, idxA, idxB } = ctx;
@@ -91,7 +91,7 @@ function HeatTreeView({ ctx, stats }: { ctx: Ctx; stats: TreeNodeStat[] }) {
   return (
     <div className="card">
       <Figure title="Differential heat tree" name="heat_tree"
-        subtitle={<>Every rank at once, {ranks[0].toLowerCase()} {layout === 'radial' ? 'in the centre' : 'at the top'}: <b style={{ color: ink(true) }}>{high}</b> is higher in {st.groupB}, <b style={{ color: ink(false) }}>{low}</b> higher in {st.groupA}, grey not significant (Wilcoxon, FDR ≥ {st.alpha}). A larger circle is a more abundant taxon.{pale > 0 && ` ${pale} significant ${pale === 1 ? 'taxon has' : 'taxa have'} a ratio near 0, for example because both medians are 0: a pale colour shows the group with the higher ranks.`}{unadjusted(ctx)}{left > 0 && ` ${left} name${left === 1 ? ' does' : 's do'} not fit; point at a circle to read it.`}</>}
+        subtitle={<><b style={{ color: ink(true) }}>{high[0].toUpperCase() + high.slice(1)}</b> is higher in {st.groupB}, <b style={{ color: ink(false) }}>{low}</b> higher in {st.groupA}, grey not significant (Wilcoxon, FDR ≥ {st.alpha}).{unadjusted(ctx)} <Hint>Every rank at once, {ranks[0].toLowerCase()} {layout === 'radial' ? 'in the centre' : 'at the top'}. A larger circle is a more abundant taxon.{pale > 0 && ` ${pale} significant ${pale === 1 ? 'taxon has' : 'taxa have'} a ratio near 0, for example because both medians are 0: a pale colour shows the group with the higher ranks.`}{left > 0 && ` ${left} name${left === 1 ? ' does' : 's do'} not fit; point at a circle to read it.`}</Hint></>}
         tools={<>
           <Seg value={layout} options={[{ value: 'radial', label: 'Radial' }, { value: 'tidy', label: 'Tree' }]} onChange={setLayout} />
           <Seg value={labels} options={[{ value: 'sig', label: 'Label hits' }, { value: 'all', label: 'All labels' }, { value: 'none', label: 'No labels' }]} onChange={setLabels} />

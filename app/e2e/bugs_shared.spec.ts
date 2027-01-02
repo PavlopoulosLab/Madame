@@ -252,8 +252,9 @@ plain('a repository that fails leaves the others and the own files', async ({ pa
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/#public/qiita');
-    for (const [name, how] of [['MGnify', 'Search and analyse directly'], ['curatedMetagenomicData', 'Search and analyse directly'], ['Qiita', 'Search, download there, import the files']]) await expect(page.getByRole('tab', { name: new RegExp(`^${name}.*${how}`) })).toBeVisible();
-    for (const name of ['GMrepo', 'SRAscout']) await expect(page.getByRole('link', { name: `Open external repository: ${name}` })).toHaveAttribute('href', /^https:/);
+    for (const name of ['MGnify', 'curatedMetagenomicData', 'Qiita', 'GMrepo']) await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeVisible();
+    await expect(page.locator('.repo-head')).toContainText('Search, download and import'); // how access works stays in sight, also when the page of the repository fails
+    await expect(page.getByRole('link', { name: 'SRAscout, an external website' })).toHaveAttribute('href', /^https:/);
     await expect(page.locator('#repository-panel')).toContainText('This page needs a reload');
     await expectNoSidewaysScroll(page, `the repositories at ${width} px`);
   }

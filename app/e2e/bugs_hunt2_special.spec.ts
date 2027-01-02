@@ -1,6 +1,6 @@
 // Report & export and the advanced analyses: what the second hunt found there. Every test failed before its fix.
 import type { Page } from '@playwright/test';
-import { expect, openData, openSession, question, session, study, test, textFile } from './helpers';
+import { expect, openData, openSection, openSession, question, session, study, test, textFile, unfold } from './helpers';
 
 const go = (page: Page, tab: string) => page.goto(`/#${tab}`);
 const main = (page: Page) => page.locator('main');
@@ -195,6 +195,12 @@ test('meta-analysis: samples that count twice are noticed, and two studies have 
   await tutorial(page, 'Antibiotic time course', /time course/);
   await go(page, 'meta');
   const add = main(page).getByRole('button', { name: 'Add the current dataset' }), split = main(page).getByRole('button', { name: /^Split the current data by/ });
+  // parts of one study are offered only when the user says what they are, and are not called studies
+  await expect(split).toHaveCount(0);
+  await main(page).locator('summary', { hasText: 'Split the current data' }).click();
+  await expect(main(page).getByText('Independent study information is required for cross-study validation.')).toBeVisible();
+  await main(page).getByLabel('What identifies the study?').selectOption('sex');
+  await expect(main(page).getByLabel('What is it?')).toHaveValue('subgroup');
   await expect(split).toBeVisible();
   await add.click();
   await expect(split).toHaveCount(0);
@@ -202,17 +208,22 @@ test('meta-analysis: samples that count twice are noticed, and two studies have 
   await expect(main(page).getByText(/share 96 samples, which count twice here, so the p values are too small/)).toBeVisible();
   await main(page).getByRole('button', { name: 'Clear all' }).click();
   await split.click();
-  await expect(main(page).getByText(/studies, \d+ samples compared/)).toBeVisible();
+  await expect(main(page).getByText(/subgroups, \d+ samples compared/)).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Analysis across subgroups: which taxa differ?' })).toBeVisible();
+  await expect(main(page).getByText('not independent studies').first()).toBeVisible();
   await expect(main(page).getByText(/count twice here/)).toHaveCount(0);
 
   await main(page).getByRole('button', { name: 'Clear all' }).click();
-  await main(page).getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await main(page).getByRole('button', { name: 'Try an example' }).click();
   await main(page).getByRole('button', { name: /^Remove / }).nth(3).click();
   await main(page).getByRole('button', { name: /^Remove / }).nth(2).click();
   await expect(stat(page, /^\d+studies,/)).toHaveText('2');
-  const text = main(page).getByText(/^Per-study differential abundance/);
+  await unfold(page, 'Every pooled taxon');
+  await main(page).getByRole('button', { name: 'Methods text for your paper' }).click();
+  const text = page.getByRole('dialog').getByText(/^Per-study differential abundance/);
   await expect(text).toContainText('each of 2 studies');
   await expect(text).not.toContainText(/leave-one|robust|prediction interval/);
+  await page.keyboard.press('Escape');
 
   // copying says that it worked
   if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write']); // the others have no such permission to give
@@ -242,6 +253,7 @@ test('multi-omics: a table with negative values is used as it is, and the count 
 test('longitudinal: the window does not end before it starts, and selected taxa of another level are not claimed', async ({ page }) => {
   await tutorial(page, 'Antibiotic time course', /time course/);
   await go(page, 'longitudinal');
+  await unfold(page, 'Stability after a disturbance');
   const from = field(page, 'Disturbance from'), to = field(page, 'Disturbance to');
   await to.selectOption('7');
   await from.selectOption('28');
@@ -258,8 +270,15 @@ test('marker genes: sequences of other features do not count, and one feature is
   const s = study(), tax = Object.fromEntries(s.taxa.map((t, i) => [t, ['Bacteria', 'P', i ? 'C' : 'Chloroplast', 'O', 'F', t, i % 2 ? 'x' : '']])), base = 'ACGT'.repeat(20);
   await open(page, 'marker', { rank: 'Species', marker: { minConfidence: 0.7 } }, { taxonomy: tax, taxConfidence: Object.fromEntries(s.taxa.map((t, i) => [t, i ? 0.9 : 0.5])), sequences: Object.fromEntries([...s.taxa.slice(0, 5), ...Array.from({ length: 40 }, (_, k) => `other${k}`)].map((t) => [t, base])),
     copyNumbers: Object.fromEntries(s.taxa.map((t, i) => [t, { cn: 1 + (i % 5), rank: 'Genus', name: t }])), copyNumberTable: { release: '5.10', sha256: 'a'.repeat(64) } });
-  await expect(main(page).getByText(/with a sequence for 5 of them\./)).toBeVisible();
-  await expect(main(page).getByText(/5 of 20 have a sequence/)).toBeVisible();
+  // the numbers about the sequences open with the explanation of their section
+  const dialog = page.getByRole('dialog'), section = (name: RegExp) => main(page).locator('.card').filter({ has: page.getByRole('heading', { name }) });
+  await section(/^16S rRNA gene/).getByRole('button', { name: /^More/ }).click();
+  await expect(dialog.getByText(/with a sequence for 5 of them\./)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openSection(page, 'Compare ASVs with another study');
+  await section(/^Compare ASVs/).getByRole('button', { name: 'How this works' }).click();
+  await expect(dialog.getByText(/5 of 20 have a sequence/)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(main(page).getByRole('heading', { name: '1 feature is reported one rank higher' })).toBeVisible();
   await expect(main(page).getByText(/Remove chloroplasts and mitochondria \(1 feature, /)).toBeVisible();
   await expect(main(page).getByText(/Share of all reads at genus level/)).toBeVisible();
@@ -288,7 +307,7 @@ test('strain and mapping files about other samples are refused with the reason',
   const files = main(page).locator('input[type=file]').first();
   await files.setInputFiles(textFile('s__A_b.tre', '((Q1:1,Q2:1):1,Q3:2);'));
   await expect(main(page).getByText(/no two loaded samples are compared in it/)).toBeVisible();
-  await expect(main(page).getByRole('heading', { name: 'Add your strain files' })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Strain comparisons are missing' })).toBeVisible();
   await go(page, 'mapping');
   await expect(main(page).getByRole('heading', { name: 'Add coverage, mapping or assembly tables' })).toBeVisible();
   await files.setInputFiles(textFile('flagstat.tsv', 'sample\ttotal_reads\tmapped_reads\nQ1\t100\t90\nQ2\t100\t80\n'));

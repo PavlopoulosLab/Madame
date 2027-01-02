@@ -30,13 +30,13 @@ export function TrajectoryClusters({ ctx, L, baseTime }: { ctx: Ctx; L: LongStru
   const curves = useCurves(ctx, L, baseTime);
   const grid = useMemo(() => [...new Set(curves.flatMap((c) => c.times))].sort((a, b) => a - b), [curves]);
   const res = useMemo(() => (curves.length >= 4 && grid.length >= 3 ? trajectoryClusters(curves, grid) : null), [curves, grid]);
-  if (!res) return <div className="card"><h2>Trajectory clusters</h2><Empty text="This needs at least four subjects and three time points." /></div>;
+  if (!res) return <div className="card" data-closed><h2>Trajectory clusters</h2><Empty text="This needs at least four subjects and three time points." /></div>;
   const W = narrow ? PHONE_W : 500, H = narrow ? 260 : 300, m = { l: 48, r: 12, t: 12, b: 36 };
   const x = lin(grid[0], grid[grid.length - 1], m.l, W - m.r), y = lin(0, Math.max(0.1, ...res.X.flat()) * 1.05, H - m.b, m.t);
   const col = (k: number) => TAXON_COLORS[(k + 2) % TAXON_COLORS.length]; // not the first two colours: those are the groups beside this figure
   const groups = L.groups;
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <Figure title="Trajectory clusters" name="trajectory_clusters" subtitle="Subjects whose community moves away from its baseline in a similar way. Cluster 1 stays closest to it."
         onCsv={() => download('trajectory_clusters.tsv', toTsv(['subject', 'group', 'cluster', ...grid.map((t) => `d_${timeName(L, t)}`)], curves.map((c, i) => [c.s.id, c.s.group, res.labels[i] + 1, ...res.X[i]])))}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trajectory clusters" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.2 }}>
@@ -77,7 +77,7 @@ export function Stability({ ctx, L, gcol, baseTime }: { ctx: Ctx; L: LongStructu
   const W = narrow ? PHONE_W : 500, H = narrow ? 260 : 300, m = { l: 48, r: 10, t: 10, b: 34 };
   const y = lin(Math.min(-0.2, ...rows.map((r) => r.recovery)), 1.05, H - m.b, m.t), bw = (W - m.l - m.r) / Math.max(1, groups.length);
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <Figure title="Stability after a disturbance" name="stability" subtitle={`How far each subject has come back after a disturbance such as antibiotics: 100% is back to baseline.${rows.length < 2 ? '' : ` Largest distance from baseline in the chosen window (median): ${moved}. Recovery has a meaning only for a group that was disturbed.`}${Number.isFinite(p) ? ` Difference in recovery between groups${tested}: p = ${fmtP(p)}.` : ''}`}
         tools={<FigureFields>
           <Field label="Disturbance from"><select value={s0} onChange={(e) => setStart(label(+e.target.value))}>{times.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select></Field>

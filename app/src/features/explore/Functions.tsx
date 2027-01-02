@@ -12,7 +12,8 @@ import { download, toTsv } from '../../lib/io/export';
 import { hitDirection, hitName, requiredVotes, voteThreshold } from '../../lib/methods/da';
 import { PAGE_W, tooWide } from './chart';
 import { levelName } from './names';
-import { Hint, About, Empty, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fixed, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
+import { Hint, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fixed, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap } from '../../ui';
+import { MissingInput } from '../integrate/MissingInput';
 import LabExports from '../network/LabExports';
 import Activity from './Activity';
 import { offered } from '../../app/postponed';
@@ -23,19 +24,14 @@ export default function Functions({ ctx }: { ctx: Ctx }) {
   if (ds.kind !== 'functions') {
     return (
       <>
-      <div className="card">
-        <h2>Load a table of functions</h2>
-        <p className="lede">Analyse what the community can do instead of who is there. Functions then go through every page: composition, diversity, differential abundance, machine learning and networks.</p>
-        <Empty text="The loaded table does not hold functions. Load a pathway or gene-family table from HUMAnN or PICRUSt2.">
-          <button className="btn primary" onClick={() => ctx.goto('data')}>Upload a HUMAnN / PICRUSt2 table</button>
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('functions', 'functions'))}>Load the functional example</button>
-        </Empty>
-        <About title="Which files can be loaded">
+      <MissingInput title="A table of functions is missing" why="Your table names the microbes, not what they can do. Load pathways or gene families from HUMAnN or PICRUSt2."
+        load={{ label: 'Load a table of functions', go: () => ctx.goto('data') }} onExample={() => void ctx.requestWorkspace(openTutorial('functions', 'functions'))} format={['table']}
+        more={<>
+          <p>Functions then go through every page in place of taxa: composition, diversity, differential abundance, prediction and networks.</p>
           <p>HUMAnN <code>pathabundance</code> / <code>genefamilies</code> (joined; stratified rows are kept as taxon contributions).</p>
           <p>PICRUSt2 <code>path_abun_unstrat.tsv</code>, <code>pred_metagenome_unstrat.tsv</code> (KO, EC), their stratified versions or <code>pred_metagenome_contrib.tsv</code>.</p>
           <p>EC numbers also collapse to their enzyme classes.</p>
-        </About>
-      </div>
+        </>} />
       {offered('activity') && <Activity ctx={ctx} />}
       </>
     );
@@ -58,7 +54,7 @@ function FunctionsView({ ctx }: { ctx: Ctx }) {
     return proc.taxa.map((t, i) => { const r = call.get(t); return { t, i, mean: proc.rel[i].reduce((a, b) => a + b, 0) / Math.max(1, proc.samples.length), r, hit: r ? hitDirection(r, ctx.methods, st.alpha) : 'ns' }; })
       .sort((a, b) => (a.r && b.r ? (a.hit !== 'ns' ? 0 : 1) - (b.hit !== 'ns' ? 0 : 1) || a.r.rra - b.r.rra : b.mean - a.mean));
   }, [proc, da, ctx.methods, st.alpha]);
-  const { shown, note: more } = useRowCap(ranked, { first: 80, rest: 'The Methods & exports page has the full table.' });
+  const { shown, note: more } = useRowCap(ranked, { first: 80, rest: 'The Report page has the full table.' });
   const [picked, setPicked] = useState<string | null>(null);
   const cur = picked && proc.taxa.includes(picked) ? picked : ranked[0]?.t ?? null;
   const hits = ranked.filter((x) => x.hit !== 'ns').length;

@@ -12,7 +12,7 @@ import { defaultSettings } from '../src/lib/core/defaults';
 import { resistomeExample } from '../src/lib/core/resistome';
 import { strainExample } from '../src/lib/core/strains';
 import type { Dataset, Settings } from '../src/lib/core/types';
-import { expect, openSession, test } from './helpers';
+import { expect, openSession, test, unfold } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -113,7 +113,7 @@ test('the heat tree names the colours that are drawn', async ({ page }) => {
   await page.reload();
   const ds = exampleDataset();
   await open(page, 'heattree', ds);
-  await expect(page.getByText(/orange is higher in IBD, purple higher in Control/)).toBeVisible();
+  await expect(page.getByText(/orange is higher in IBD, purple higher in Control/i)).toBeVisible();
 });
 
 test('a pattern search with two samples says why it is empty', async ({ page }) => {
@@ -167,6 +167,7 @@ test('the table of the genome view holds the genomes', async ({ page }) => {
 test('vOTUs keep their abundance when the pages work on families', async ({ page }) => {
   const ds = viromeExample();
   await open(page, 'virome', ds, { rank: 'Family' });
+  await unfold(page, 'Every virus');
   const f = figure(page, 'Every virus');
   const { rows } = await tsv(page, () => f.getByRole('button', { name: 'TSV' }).click());
   const at = rows[0].indexOf('mean_rel_abundance'), means = rows.slice(1).map((r) => Number(r[at]));
@@ -329,7 +330,8 @@ test('a SparCC network without a test is not described as filtered by FDR', asyn
   await open(page, 'network', exampleDataset());
   await page.getByLabel('Association method').selectOption('sparcc');
   await expect(page.getByText('SparCC has no closed-form test')).toBeVisible();
-  const here = page.locator('details p').filter({ hasText: /^Here: / }).first();
+  await page.locator('main').getByRole('button', { name: 'How this works' }).filter({ visible: true }).first().click();
+  const here = page.getByRole('dialog').locator('p').filter({ hasText: /^Here: / });
   await expect(here).toContainText('SparCC');
   await expect(here).not.toContainText('FDR');
 });

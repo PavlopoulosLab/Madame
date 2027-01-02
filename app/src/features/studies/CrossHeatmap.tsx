@@ -2,21 +2,23 @@
 import type { ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { oneOf, useKept } from '../../app/kept';
+import type { Say } from '../../lib/core/studyIdentity';
 import { needsTests, resultOf, whole, type CrossTaxon } from '../../lib/methods/crossStudy';
 import { Empty, Figure, inkOn, PHONE_W, em, esc, fitName, sequential, useNarrow } from '../../ui';
 import { useRoving } from '../overlap/roving';
 import { cellText, type Across } from './CrossStudy';
+import { useWords } from './words';
 
 type Mark = 'member' | 'found' | 'zero' | 'up' | 'down' | 'ns' | 'filtered' | 'untested' | 'absent' | 'shared';
-const KEY: Record<Mark, (b: string) => string> = {
-  member: () => 'belongs to the study', found: () => '% of samples in which it is found', zero: () => 'in the table, no reads', up: (b) => `higher in ${b}`, down: (b) => `lower in ${b}`, ns: () => 'tested, no clear difference',
-  filtered: () => 'removed by a filter before the test', untested: () => 'no estimate', absent: () => 'not in the table of the study', shared: () => 'several rows carry this name',
+const KEY: Record<Mark, (b: string, say: Say) => string> = {
+  member: (_, say) => say('belongs to the study'), found: () => '% of samples in which it is found', zero: () => 'in the table, no reads', up: (b) => `higher in ${b}`, down: (b) => `lower in ${b}`, ns: () => 'tested, no clear difference',
+  filtered: () => 'removed by a filter before the test', untested: () => 'no estimate', absent: (_, say) => say('not in the table of the study'), shared: () => 'several rows carry this name',
 };
 
 export function CrossHeatmap({ ctx, across, taxa, lead, tools, noun, picked, pick, onCsv }: {
   ctx: Ctx; across: Across; /** in the order to draw */ taxa: CrossTaxon[]; lead: string; tools: ReactNode; noun: (n: number) => string; picked: string | null; pick: (t: string) => void; onCsv: () => void;
 }) {
-  const narrow = useNarrow(), [most, setMost] = useKept('view cross study rows', 40, oneOf(20, 40, 80, 150)), shown = most ? taxa.slice(0, most) : taxa;
+  const say = useWords(), narrow = useNarrow(), [most, setMost] = useKept('view cross study rows', 40, oneOf(20, 40, 80, 150)), shown = most ? taxa.slice(0, most) : taxa;
   const { box, mark } = useRoving<SVGSVGElement>(shown.length, '.cross-row', 'y');
   const { on, studies, eff, groups, rule } = across, tests = needsTests(rule.membership) ? across.tests : null; // a test has no place where only its presence counts
   const names = shown.map((t) => fitName(t.taxon, narrow ? 9 : 24)), heads = on.map((k) => fitName(studies[k], narrow ? 9 : 14));
@@ -41,11 +43,11 @@ export function CrossHeatmap({ ctx, across, taxa, lead, tools, noun, picked, pic
   };
   const words = (t: CrossTaxon) => on.map((k) => { const c = cellText(across, t, k); return { name: studies[k], text: [c.found, c.result].filter(Boolean).join(', '), member: c.member }; });
   return (
-    <Figure title="Every taxon, study by study" name="cross_study_heatmap" onCsv={onCsv}
-      subtitle={<>{lead} A thick frame marks these. The number is the share of the study’s samples in which the {noun(1)} is found, in percent.{shown.length < taxa.length && ` The first ${shown.length} of ${taxa.length} are drawn; the table has all.`} Click a row to see it in every study.{shown.some((t) => ctx.selected.has(t.taxon)) && ' Names in bold are selected.'}</>}
+    <Figure title={say('Every taxon, study by study')} name="cross_study_heatmap" onCsv={onCsv}
+      subtitle={<>{lead}{say(' A thick frame marks these. The number is the share of the study’s samples in which the ')}{noun(1)} is found, in percent.{shown.length < taxa.length && ` The first ${shown.length} of ${taxa.length} are drawn; the table has all.`}{say(' Click a row to see it in every study.')}{shown.some((t) => ctx.selected.has(t.taxon)) && ' Names in bold are selected.'}</>}
       tools={<>{tools}{taxa.length > 20 && <select className="input" aria-label="Rows" value={most} onChange={(e) => setMost(+e.target.value)}>{[20, 40, 80, 150].map((n) => <option key={n} value={n}>First {n}</option>)}</select>}</>}>
       {!shown.length ? <Empty text={`No ${noun(1)} fits these choices.`} /> :
-        <svg ref={box} viewBox={`0 0 ${W} ${H}`} width={W} role="group" aria-label={`Heatmap: ${shown.length} ${noun(shown.length)} in ${on.length} studies`} className={narrow && W <= PHONE_W ? 'fit-plot' : W > (narrow ? PHONE_W : 1140) ? 'fixed' : 'small-plot'}>
+        <svg ref={box} viewBox={`0 0 ${W} ${H}`} width={W} role="group" aria-label={say`Heatmap: ${shown.length} ${noun(shown.length)} in ${on.length} studies`} className={narrow && W <= PHONE_W ? 'fit-plot' : W > (narrow ? PHONE_W : 1140) ? 'fixed' : 'small-plot'}>
           {heads.map((h, i) => <text key={on[i]} transform={`translate(${left + i * cw + cw / 2},${headH - 6}) rotate(${narrow ? -60 : -30})`} fontSize={12}>{h}</text>)}
           {shown.map((t, i) => {
             const y = headH + i * rh, now = words(t);
@@ -57,7 +59,7 @@ export function CrossHeatmap({ ctx, across, taxa, lead, tools, noun, picked, pic
               </g>
             );
           })}
-          {keys.map((m, i) => { const x = 6 + (i % keyRoom) * (W / 2), y = keyTop + Math.floor(i / keyRoom) * 20; return <g key={m}>{cell(m, x, y, 18, 15, m === 'found' ? 0.3 : null, m === 'member')}<text x={x + 26} y={y + 12} fontSize={11.5} style={{ fill: 'var(--muted)' }}>{KEY[m](groups[1])}</text></g>; })}
+          {keys.map((m, i) => { const x = 6 + (i % keyRoom) * (W / 2), y = keyTop + Math.floor(i / keyRoom) * 20; return <g key={m}>{cell(m, x, y, 18, 15, m === 'found' ? 0.3 : null, m === 'member')}<text x={x + 26} y={y + 12} fontSize={11.5} style={{ fill: 'var(--muted)' }}>{KEY[m](groups[1], say)}</text></g>; })}
         </svg>}
     </Figure>
   );

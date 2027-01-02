@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { isMissing } from '../../lib/core/missing';
 import { categoricalFields, levelChoices, levelWord } from '../../lib/core/process';
-import { RANKS, type Dataset, type Settings } from '../../lib/core/types';
+import { MEASURES, measureOf, RANKS, type Dataset, type Settings } from '../../lib/core/types';
 import { announce } from '../../lib/announce';
 import { download, toTsv } from '../../lib/io/export';
 import { FileError, readFile } from '../../lib/core/files';
-import { About, Empty, Field, NumberField, RowButton, FileButton } from '../../ui';
+import { About, Lede, Empty, Field, NumberField, RowButton, FileButton } from '../../ui';
 import { manuscript } from '../reproduce/manuscript';
 import { FormatPreview } from '../data/FormatPreview';
 
@@ -60,7 +60,7 @@ export function Metadata({ ctx }: { ctx: Ctx }) {
       <section className="card grid2">
         <div>
           <h2>Choose a field to clean</h2>
-          <p className="lede">Missing and different values in all {rows.length} samples, also those left out of the analysis.</p>
+          <Lede title="What is counted" more={<><p>These count as missing: an empty cell, NA, N/A, NaN, null, unknown, missing, not applicable, not collected, not provided, not available, not recorded and restricted access.</p></>}>All {rows.length} samples count, also those left out of the analysis.</Lede>
           <div className="scroll"><table className="data"><thead><tr><th>Field</th><th>Missing</th><th>Different values</th></tr></thead><tbody>{d.metaFields.map((f) => {
             const values = d.samples.map((s) => d.metadata[s]?.[f]?.trim()).filter((v) => !isMissing(v));
             return <tr key={f} className={f === field ? 'sel' : ''}>
@@ -68,17 +68,16 @@ export function Metadata({ ctx }: { ctx: Ctx }) {
               <td>{rows.length - values.length}</td><td>{new Set(values).size}</td>
             </tr>;
           })}</tbody></table></div>
-          <About title="What counts as missing"><p>An empty cell, NA, N/A, NaN, null, unknown, missing, not applicable, not collected, not provided, not available, not recorded and restricted access.</p></About>
         </div>
         <div>
           <h2>Clean {field}</h2>
-          <p className="lede">The cleaned values go into a new field, and {field} stays as it is. Spaces around a value are always removed.</p>
+          <Lede more={<p>Spaces around a value are always removed. Values that you edit in the table below are used as typed.</p>}>The cleaned values go into a new field; {field} stays as it is.</Lede>
           <div className="fields">
             <Field label="Name of the new field"><input type="text" placeholder={dest} value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Treat this value as missing"><input type="text" value={marker} onChange={(e) => setMarker(e.target.value)} /></Field>
           </div>
           <label className="check-row"><input type="checkbox" checked={lower} onChange={(e) => setLower(e.target.checked)} /><span>Write every value in lower case</span></label>
-          <p className="small muted">{changed ? `${changed} of ${rows.length} values will change.` : 'No value changes yet.'} Values you edit in the table below are used as typed. Adding a field clears the settings history and the figures saved for the ZIP.</p>
+          <p className="small muted">{changed ? `${changed} of ${rows.length} values will change.` : 'No value changes yet.'} Adding a field clears the settings history and the figures saved for the ZIP.</p>
           <div className="row">
             <button className="btn primary" ref={addButton} disabled={!valid} onClick={add}>Add {dest}</button>
             <button className="btn" onClick={() => download('metadata.tsv', toTsv(['Sample', field, dest], rows))}>Download preview</button>
@@ -167,7 +166,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
     <>
       <section className="card">
         <h2>Current and saved settings</h2>
-        <p className="lede">Save the current settings under a name, change them, and compare. {ctx.snapshots.length > 0 && 'Bold values differ from the current settings.'}</p>
+        <Lede more={<><p>Save the current settings under a name, change them, and compare.</p><p>Restoring settings runs the analysis again. The latest 20 saved settings of this dataset are part of a saved session.</p></>}>Bold values differ from the current settings.</Lede>
         <div className="fields">
           <Field label="Name for these settings"><input ref={nameField} type="text" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim() && !used) save(); }} /></Field>
           <button className="btn primary" disabled={!name.trim() || used} onClick={save}>Save settings</button>
@@ -175,14 +174,13 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
         </div>
         {used && <p className="small">This name is already used. Choose another one.</p>}
         {table(<>{row(s, 'now', 'Current', summary)}{ctx.snapshots.map((x) => row(x.settings, 'saved ' + x.name, x.name, x.summary, x.name))}</>, 'Result')}
-        <p className="small muted">Restoring settings runs the analysis again. The latest 20 saved settings of this dataset are part of a saved session.</p>
         {history.length > 0 && <details><summary>Settings history</summary>
           {table(history.map(({ at, settings }, i) => { const when = new Date(at).toLocaleString('en-GB'); return row(settings, i, when, '', when); }), 'Other settings')}
         </details>}
       </section>
       <section className="card">
         <h2>Change the main settings</h2>
-        <p className="lede">A recipe file holds these five settings, so that you can use them for another dataset.</p>
+        <p className="lede">Save them as a recipe to use them for another dataset.</p>
         <div className="fields">
           <Field label={ctx.ds.rankNames ? 'Level' : 'Taxonomic level'}><select value={s.rank} onChange={(e) => { ctx.setSt({ rank: e.target.value as Settings['rank'] }); ctx.setSelected(new Set()); }}>{levelChoices(ctx.ds, s.rank).map((c) => <option key={c.rank} value={c.rank}>{c.name}</option>)}</select></Field>
           <Field label="Minimum reads per sample"><NumberField label="Minimum reads per sample" disabled={depthless} step={1} min={0} max={1e9} value={s.minDepth} onCommit={(v) => { if (Number.isInteger(v)) ctx.setSt({ minDepth: v }); }} /></Field>
@@ -190,7 +188,7 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
           <Field label="Detected above (% of a sample)"><NumberField label="Detected above (% of a sample)" step={0.01} min={0} max={100} value={percent(s.minRelAbundance)} onCommit={(v) => ctx.setSt({ minRelAbundance: v / 100 })} /></Field>
           <Field label="FDR below"><NumberField label="FDR below" step={0.01} min={0.000001} max={0.999999} value={s.alpha} onCommit={(v) => ctx.setSt({ alpha: v })} /></Field>
         </div>
-        {depthless && <p className="small muted">These data hold proportions, so the minimum number of reads is not used.</p>}
+        {depthless && <p className="small muted">These data hold {MEASURES[measureOf(ctx.ds)].plural}, so the minimum number of reads is not used.</p>}
         <div className="row">
           <button className="btn" onClick={() => download('recipe.json', JSON.stringify(recipe))}>Save recipe</button>
           <FileButton kind="recipe" hint={<FormatPreview place="recipe" />} onFiles={([f]) => loadRecipe(f)}>Load recipe</FileButton>
@@ -200,14 +198,13 @@ export function Workflow({ ctx }: { ctx: Ctx }) {
       </section>
       <section className="card">
         <h2>Manuscript draft</h2>
-        <p className="lede">Written from the current settings and results. Check the methods, covariates and citations before you publish it.</p>
+        <Lede more={<><p>It is written from the current settings and results.</p><p>Refreshing replaces your edits. They belong to this analysis, and go into its session file.</p></>}>Check the methods, covariates and citations before you publish it.</Lede>
         {outdated && <p className="note" role="alert">This draft belongs to earlier analysis settings. Copy any edits you want to keep, then refresh before exporting.</p>}
         <textarea className="input" aria-label="Manuscript draft" rows={14} value={text} onFocus={() => { if (follows) hold({ text, version }); }} onBlur={() => hold(null)} onChange={(e) => edit(e.target.value)} />
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn" disabled={outdated} onClick={() => download('draft.md', text)}>Download Markdown</button>
-          <button className="btn" onClick={refresh}>Refresh from results</button>
+          <button className="btn" title="Replaces your edits" onClick={refresh}>Refresh from results</button>
         </div>
-        <p className="small muted">Refreshing replaces your edits. They belong to this analysis, and go into its session file.</p>
       </section>
     </>
   );

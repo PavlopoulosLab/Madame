@@ -341,7 +341,7 @@ export function confounderScreen(values: string[][], fields: string[], y: number
       const se2 = va / a.length + vb / b.length || 1;
       const t = (mb - ma) / Math.sqrt(se2);
       const df = se2 ** 2 / ((va / a.length) ** 2 / Math.max(1, a.length - 1) + (vb / b.length) ** 2 / Math.max(1, b.length - 1) || 1);
-      return { field: f, type: 'numeric', p: tTwoSided(t, df), summary: `${ma.toFixed(1)} vs ${mb.toFixed(1)}` };
+      return { field: f, type: 'numeric', p: tTwoSided(t, df), summary: [ma, mb].map((m) => (Math.abs(m) >= 1e6 ? m.toPrecision(3) : m.toFixed(1))).join(' vs ') }; // cells per gram are long numbers
     }
     const levels = [...new Set(idx.map((i) => v[i]))];
     if (levels.length < 2 || levels.length > 20) return { field: f, type: 'categorical', p: NaN, summary: `${levels.length} levels` };

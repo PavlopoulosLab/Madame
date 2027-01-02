@@ -6,7 +6,7 @@ import { hitDirection, requiredVotes, voteThreshold, type DARow, type MethodId }
 import { maxOf } from '../../lib/stats/stats';
 import { Hint, Figure, esc, fixed, fmtP, fmtPct, hideTip, lin, niceTicks, placeLabels, showTip, trunc, PHONE_W, useNarrow } from '../../ui';
 import { effectUnit } from './ResultsTable';
-import { hitWord, rowsAre, rowsNoun, sides, wasTested } from './wording';
+import { findingsName, rowsAre, rowsNoun, sides, wasTested } from './wording';
 
 type VolMode = 'consensus' | MethodId;
 
@@ -21,7 +21,7 @@ export default function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
   // the consensus has no p-value of its own: its height is the FDR at which enough methods agree on the direction
   const metric = consensus ? `FDR at which ${requiredVotes(ctx.methods.length)} methods agree` : 'FDR';
   const method = ctx.methods.find((mm) => mm.id === active), unit = method ? effectUnit(method) : 'log2FC';
-  const side = sides(ctx), name = hitWord(ctx.methods);
+  const side = sides(ctx), name = findingsName(ctx.methods);
   const hits = (want?: 'up' | 'down') => new Set(da.filter((r) => { const d = hitDirection(r, ctx.methods, st.alpha); return want ? d === want : d !== 'ns'; }).map((r) => r.taxon));
   const pts = da.map(r => {
     const e = consensus ? r.consensusEffect : r.methods[active].effect;
@@ -91,14 +91,14 @@ export default function Volcano({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
       </svg>
     </Figure>
     <aside>
-      <h3 ref={listRef} tabIndex={-1}>Select the {name} hits</h3>
+      <h3 ref={listRef} tabIndex={-1}>Select the {name}</h3>
       <ul className="plain-list">
         {answers.map(({ dir, label, color }) => <li key={dir}><span><i className="dot" style={{ background: color }} />{label}</span><span className="count">{hits(dir).size}</span>
           <button className="btn small" aria-label={`Select: ${label}`} onClick={() => ctx.setSelected(hits(dir))}>Select</button></li>)}
-        <li><span>All hits</span><span className="count">{hits().size}</span><button className="btn small" aria-label="Select all hits" onClick={() => ctx.setSelected(hits())}>Select</button></li>
+        <li><span>All {name}</span><span className="count">{hits().size}</span><button className="btn small" aria-label={`Select all ${name}`} onClick={() => ctx.setSelected(hits())}>Select</button></li>
       </ul>
-      <p className="small muted">Selected taxa are marked in every plot and table.{selected.size > 0 && <> <button type="button" className="link-btn" onClick={() => { ctx.setSelected(new Set()); listRef.current?.focus({ preventScroll: true }); }}>Clear the selection ({selected.size})</button></>}</p>
-      <p className="small muted">Coloured points pass FDR {st.alpha}; grey points do not.{absent > 0 && ` ${are(absent)} not drawn: absent from every compared sample, so not tested.`}{split > 0 && ` ${are(split)} not drawn, because ${consensus ? 'the methods do not agree on a direction' : 'this method has no result'}.`} <Hint label="Reading the plot">The height is the {metric}{consensus && ' on the direction'}, on a −log10 scale. Coloured points lie above the dashed line.</Hint></p>
+      {selected.size > 0 && <p className="small"><button type="button" className="link-btn" onClick={() => { ctx.setSelected(new Set()); listRef.current?.focus({ preventScroll: true }); }}>Clear the selection ({selected.size})</button></p>}
+      <p className="small muted">{absent > 0 && `${are(absent)} not drawn: absent from every compared sample, so not tested. `}{split > 0 && `${are(split)} not drawn, because ${consensus ? 'the methods do not agree on a direction' : 'this method has no result'}. `}<Hint label="Reading the plot">The height is the {metric}{consensus && ' on the direction'}, on a −log10 scale. Coloured points lie above the dashed line and pass FDR {st.alpha}; grey points do not. Selected taxa are marked in every plot and table.</Hint></p>
     </aside>
     </div>
   );

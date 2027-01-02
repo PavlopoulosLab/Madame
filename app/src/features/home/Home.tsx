@@ -19,8 +19,9 @@ export default function Home({ ctx, recovery }: { ctx: Ctx; /** the last analysi
           <p>MADAME turns your 16S, shotgun, viral or genome table into figures, statistics and a methods text. No code, no login. The analysis runs in your browser; your data leave it only if you share them or call an online service.</p>
           <div className="home-start">
             <button className="btn big tape-btn" onClick={() => ctx.goto('data')}>Analyse your data</button>
-            <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Published studies</button>
-            <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try a tutorial</button>
+            <button className="btn big ghost" onClick={() => ctx.goto('data', 'real')}>Explore published studies</button>
+            <button className="btn big ghost" onClick={() => ctx.goto('data', 'tutorial')}>Try an example</button>
+            <button className="link-btn" onClick={() => ctx.goto('public')}>Search repositories</button>
           </div>
         </div>
         {recovery}
@@ -33,13 +34,13 @@ export default function Home({ ctx, recovery }: { ctx: Ctx; /** the last analysi
         </ol>
       </section>
       <section className="home-part">
-        <h2>When your study needs more</h2>
-        <Topics goto={ctx.goto} need={ctx.need} />
+        <h2>Advanced analyses</h2>
+        <Topics goto={ctx.goto} need={ctx.need} brief />
       </section>
       <section className="home-part home-reads">
         <h2>Reads the tables of</h2>
         <p>{READS.map((t) => <ToolMark key={t} id={t} h={26} link />)}</p>
-        <button className="link-btn" onClick={() => ctx.goto('help', 'format-table')}>All file formats, with examples</button>
+        <button className="link-btn" onClick={() => ctx.goto('help', 'format-table')}>All file formats</button>
       </section>
     </div>
   );

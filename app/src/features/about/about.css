@@ -9,6 +9,7 @@
 .about-page dd p { margin: 0 0 10px; text-wrap: pretty; }
 .about-page cite { font-style: italic; }
 
+@media (pointer: coarse) { .about-page dd a { display: inline-block; padding-block: 11px; margin-block: -11px; } }
 @media (max-width: 640px) {
   .about-page dl { grid-template-columns: minmax(0, 1fr); }
   .about-page dt { padding-bottom: 0; border: 0; }

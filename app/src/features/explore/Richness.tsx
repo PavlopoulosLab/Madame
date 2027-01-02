@@ -2,6 +2,7 @@
 // (Willis, Bunge & Whitman 2017).
 // Uses the raw feature-level counts of the analysed samples: no prevalence filter, no rarefying (singletons matter).
 import type { Ctx } from '../../app/context';
+import { MEASURES, measureOf } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
 import { levelName, pText } from './names';
 import { betta, type BettaResult } from '../../lib/stats/richnessRatios';
@@ -24,7 +25,7 @@ export default function Richness({ ctx }: { ctx: Ctx }) {
   }
 
   if (ds.isRelative) return (
-    <div className="card"><h2>Richness estimation</h2><Empty text="This estimate needs read counts with their singletons; this table holds relative abundances." /></div>
+    <div className="card"><h2>Richness estimation</h2><Empty text={`This estimate needs read counts with their singletons. These data hold ${MEASURES[measureOf(ctx.ds)].plural}.`} /></div>
   );
   const W = Math.max(PAGE_W, 74 + proc.samples.length * 10), H = 320, m = { l: 64, r: 10, t: 14, b: 40 };
   const order = levels.flatMap((l) => groups.get(l) ?? []);
@@ -41,7 +42,7 @@ export default function Richness({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Richness estimation" name="richness_estimates"
-        subtitle={<>How many taxa each sample holds, including those present but not sequenced, with 95% intervals (Willis &amp; Bunge 2015).
+        subtitle={<>How many taxa each sample holds, also those that were not sequenced.
           {bt && <> {st.groupB} vs {st.groupA}: {fixed(bt.beta[1], 1).startsWith('-') ? '' : '+'}{fixed(bt.beta[1], 1)} ± {bt.se[1].toFixed(1)} taxa, {pText(bt.p[1])} (test of Willis et al. 2017; heterogeneity σ²ᵤ = {bt.ssqU.toFixed(1)}).{unadjusted(ctx)}</>}</>}
         tools={!auto && est ? <RunButton className="btn small" task={task}>Re-estimate</RunButton> : undefined}
         onCsv={est ? () => download('richness_estimates.tsv', toTsv(['sample', 'group', 'observed', 'estimate', 'se', 'lower', 'upper', 'model', 'note'], proc.samples.map((s, j) => [s, ctx.sampleGroup(j), est[j].observed, est[j].estimate, est[j].se, est[j].lower, est[j].upper, est[j].model, est[j].warning ?? '']))) : undefined}>

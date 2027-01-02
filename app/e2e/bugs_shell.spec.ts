@@ -1,4 +1,4 @@
-import { expect, expectNoSidewaysScroll, openSession, session, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openSection, openSession, session, test } from './helpers';
 
 const small = (tab: string, samples: string[], group: string[], counts: number[][]) => session(tab, { samples, group, counts, taxa: counts.map((_, i) => `Genus${i + 1}`) });
 const eight = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
@@ -35,6 +35,7 @@ test('a column of dates, words or numbers with a decimal comma sorts in its own 
   Object.entries(s.dataset.metadata).forEach(([, m], j) => Object.entries(columns).forEach(([k, v]) => { (m as Record<string, string>)[k] = v[j]; }));
   await page.goto('/#data');
   await openSession(page, s);
+  await openSection(page, 'Samples and metadata');
   const cells = (name: string) => page.locator('.page table.data thead th').filter({ hasText: new RegExp(`^${name}`) }).last();
   const sorted = async (name: string) => {
     await cells(name).click();
@@ -121,10 +122,10 @@ test('Escape closes the panel in front and leaves the settings open', async ({ p
 });
 
 test('Help marks the topic that was chosen, also the last ones', async ({ page }) => {
-  await page.goto('/#help');
+  await page.goto('/#help/faq-size');
   const list = page.locator('.help-toc');
   for (const name of ['Glossary', 'References', 'How to cite']) {
-    await list.getByRole('button', { name, exact: true }).or(list.getByRole('link', { name, exact: true })).click();
+    await list.getByRole('link', { name, exact: true }).click();
     await expect(list.locator('[aria-current]')).toHaveText(name);
   }
 });

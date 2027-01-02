@@ -3,32 +3,47 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { announce } from '../../lib/announce';
 import type { FileKind } from '../../lib/core/files';
-import { FileInput, onlyFirst } from '../../ui';
-import { FormatPreview } from '../data/FormatPreview';
+import { About, FileInput, onlyFirst } from '../../ui';
+import { MissingInput, RequiredFormat } from './MissingInput';
+import './missing.css';
 import type { Place } from '../help/fileFormats';
 
-/** `children`: the other ways to start, e.g. the example */
-export function AddFiles({ place, title, formats, kind, single, onFiles, children }: {
-  /** what the files look like, shown in the corner */ place: Place; title: string; formats: ReactNode; kind: FileKind; single?: boolean; onFiles: (files: File[]) => void; children?: ReactNode;
-}) {
+interface FileBox {
+  place: Place; /** of the button */ label: string; /** in one line */ formats: ReactNode; kind: FileKind; single?: boolean; /** the page has results: adding is no longer the main thing to do */ more?: boolean;
+  /** `left`: what to say when several files came where one belongs */ onFiles: (files: File[], left: string) => void; onExample?: () => void;
+}
+
+/** One box that takes files by button or by drop, with the other ways to start beside the button. */
+export function AddFiles({ place, label, formats, kind, single, more, onFiles, onExample }: FileBox) {
   const [over, setOver] = useState(false);
-  const [left, setLeft] = useState('');
-  const take = (list: Iterable<File>) => { const files = [...list]; if (!files.length) return; setLeft(single && files.length > 1 ? onlyFirst(files) : ''); onFiles(files.slice(0, single ? 1 : undefined)); };
-  return <>
-    <div className="drop-wrap" style={{ maxWidth: 720, margin: '14px 0' }}>
-    <label className={'drop' + (over ? ' over' : '')}
-      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+  const take = (list: Iterable<File>) => { const files = [...list]; if (files.length) onFiles(files.slice(0, single ? 1 : undefined), single && files.length > 1 ? onlyFirst(files) : ''); };
+  return (
+    <div className={'add-files' + (over ? ' over' : '')}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files); }}>
-      <FileInput kind={kind} multiple={!single} className="sr-only" onFiles={take} />
-      <b>{title}</b>
-      <span className="drop-act"><span className="btn small">{single ? 'Choose a file' : 'Choose files'}</span> or drop {single ? 'it' : 'them'} here</span>
-      <span className="small muted">{formats}</span>
-    </label>
-    <FormatPreview place={place} />
+      <div className="row">
+        <label className={'btn' + (more ? '' : ' primary')}>{label}<FileInput kind={kind} multiple={!single} className="sr-only" onFiles={take} /></label>
+        {onExample && <button type="button" className="btn" onClick={onExample}>Try an example</button>}
+        <RequiredFormat places={[place]} />
+      </div>
+      <p className="small muted">Or drop {single ? 'it' : 'them'} here. {formats}</p>
     </div>
-    {left && <p className="small" role="status">{left}</p>}
-    <div className="row">{children}</div>
-  </>;
+  );
+}
+
+/** The card with the files of a page. Without results it says what is missing and why; with results it is folded below them. */
+export function FilesCard({ ready, missing, why, add, methods, children, ...files }: Omit<FileBox, 'more'> & {
+  ready: boolean; /** title without results */ missing: string; why: ReactNode; /** title with results */ add: string; /** formats and methods, in a popup */ methods: ReactNode; /** with results, above the box */ children?: ReactNode;
+}) {
+  if (!ready) return <MissingInput title={missing} why={why} more={methods}><AddFiles {...files} /></MissingInput>;
+  return (
+    <section key="more" className="card" data-closed>
+      <h2>{add}</h2>
+      {children}
+      <AddFiles {...files} more />
+      <About title="Formats and methods">{methods}</About>
+    </section>
+  );
 }
 
 /** What was read, and what went wrong, at the top of the page: the drop box itself moves below the results. */

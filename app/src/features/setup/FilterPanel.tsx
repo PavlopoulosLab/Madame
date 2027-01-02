@@ -104,7 +104,7 @@ export default function FilterPanel({ dsAll, st, setSt }: { dsAll: Dataset; st: 
           </select>
         </Field>
         {(filters.length > 0 || (st.excluded?.length ?? 0) > 0) && <button className="btn small" onClick={() => apply([], [])}>Use all samples again</button>}
-        {(st.excluded?.length ?? 0) > 0 && <p className="small muted">{st.excluded!.length} {st.excluded!.length === 1 ? 'sample is' : 'samples are'} unticked on the Data check page. <button className="link-btn" onClick={() => apply(filters, [])}>Bring {st.excluded!.length === 1 ? 'it' : 'them'} back</button></p>}
+        {(st.excluded?.length ?? 0) > 0 && <p className="small muted">{st.excluded!.length} {st.excluded!.length === 1 ? 'sample is' : 'samples are'} unticked on the Check data page. <button className="link-btn" onClick={() => apply(filters, [])}>Bring {st.excluded!.length === 1 ? 'it' : 'them'} back</button></p>}
       </>}
     </div>
   );

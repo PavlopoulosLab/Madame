@@ -1,7 +1,7 @@
 // Reusable interactive network canvas (SVG): d3 and cytoscape.js layouts, zoom, pan, drag, neighbour highlighting.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '../../app/kept';
-import { DimsPick, TurnButtons, em, esc, hideTip, look, showTip, trunc, useTurn, type Dims, type Seen } from '../../ui';
+import { DimsPick, Hint, TurnButtons, em, esc, hideTip, look, showTip, trunc, useTurn, type Dims, type Seen } from '../../ui';
 import { layout3D, layoutD3, layoutKey, type Layout, type Pos, type Pos3 } from './layouts';
 import { runTask } from '../../workers/pool';
 
@@ -255,7 +255,7 @@ export default function NetworkView(props: {
         </g>
       </svg>
       {in3 && <TurnButtons turn={turn} />}
-      {!props.noHint && <div className="small muted">{in3 ? 'Point at a node to see its neighbours. The 3D view has a force layout of its own; exports to other tools use the 2D one.' : 'Point at a node to see its neighbours. Drag a node to move it, or the background to pan; zoom with the buttons or Ctrl/⌘ + scroll.'}</div>}
+      {!props.noHint && <div className="small muted">Point at a node to see its neighbours. <Hint label="Moving around in the network">{in3 ? 'The 3D view has a force layout of its own; exports to other tools use the 2D one.' : 'Drag a node to move it, or the background to pan; zoom with the buttons or Ctrl/⌘ + scroll.'}</Hint></div>}
     </div>
   );
 }

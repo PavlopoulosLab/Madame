@@ -218,6 +218,11 @@ export const TASKS = {
     const [{ compareSources }, { makePlan }, { LEARNERS }] = await Promise.all([import('../lib/ml/evaluate'), import('../lib/ml/plan'), import('../lib/ml/learners')]);
     return compareSources(a.design, a.y, a.samples, makePlan(a.y, a.plan), LEARNERS[a.model], { blocks: a.plan.blocks, ...a.options });
   },
+  /** seconds for one training set of mlMetadata, measured with one inner fold (lib/ml/evaluate) */
+  mlMetadataTime: async (a: { design: MLDesign; y: number[]; model: ModelId; plan: PlanOptions; options?: Partial<EvaluateOptions> }) => {
+    const [{ timeSources }, { makePlan }, { LEARNERS }] = await Promise.all([import('../lib/ml/evaluate'), import('../lib/ml/plan'), import('../lib/ml/learners')]);
+    return timeSources(a.design, a.y, makePlan(a.y, a.plan), LEARNERS[a.model], { blocks: a.plan.blocks, ...a.options });
+  },
   /** machine learning across studies: within a study, from one to another, and each study left out (lib/ml/crossStudy) */
   mlCrossStudy: async (a: { studies: Study[]; settings: Settings; models: import('../lib/ml/types').ModelId[]; options: Partial<import('../lib/ml/crossStudy').CrossOptions> }) => {
     const [{ crossData, crossStudyML }, { LEARNERS }] = await Promise.all([import('../lib/ml/crossStudy'), import('../lib/ml/learners')]);

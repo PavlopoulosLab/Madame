@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { CATALOGUE, DESCRIPTION, fixture, PAPERS } from '../src/test/curatedFixture';
-import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openSession, session, study, test, runRobustness } from './helpers';
 
 /** Case is mostly in the second run, in which Genus1 is four times higher. */
 function runs() {
@@ -12,7 +12,7 @@ function runs() {
   d.dataset.samples.forEach((id, j) => Object.assign(d.dataset.metadata[id], { run: run[j] }));
   return d;
 }
-const robustness = async (page: Page) => { await page.goto('/#robustness'); await page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How robust is each finding?' }) }).getByRole('button', { name: 'Start' }).click(); };
+const robustness = async (page: Page) => { await page.goto('/#robustness'); await runRobustness(page); };
 const changes = (page: Page) => page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How does the result change?' }) });
 const tsv = async (page: Page, press: () => Promise<void>) => { const saved = page.waitForEvent('download'); await press(); const lines = readFileSync(await (await saved).path(), 'utf8').replace(/\n$/, '').split('\n'); return { notes: lines.filter((l) => l.startsWith('#')), table: lines.filter((l) => !l.startsWith('#')).map((l) => l.split('\t')) }; };
 
@@ -22,8 +22,9 @@ test('the result before and after a batch correction can be chosen once a correc
   await robustness(page);
   const box = changes(page), what = box.getByLabel('What is changed');
   await expect(what.locator('optgroup[label="Batch correction"]')).toHaveCount(0);
-  await expect(box).toContainText('A table that was corrected on the Batch correction page can be compared here with the one before');
-  await box.getByRole('button', { name: 'Batch correction page' }).click();
+  await box.getByRole('button', { name: 'Before and after a batch correction' }).click();
+  await expect(page.getByRole('dialog')).toContainText('A table that was corrected on the Batch correction page can be compared here with the one before');
+  await page.getByRole('dialog').getByRole('button', { name: 'Batch correction page' }).click();
   await expect(page.getByLabel('Batch', { exact: true })).toHaveValue('run');
   await page.getByRole('button', { name: 'Estimate the correction' }).click();
   await page.getByRole('button', { name: 'Use the corrected table for the whole analysis' }).click();
@@ -32,7 +33,7 @@ test('the result before and after a batch correction can be chosen once a correc
   await robustness(page);
   await what.selectOption({ label: 'Before and after the correction for run' });
   await expect(box.locator('svg[aria-label^="How does"]')).toHaveAttribute('aria-label', /Before the correction and Corrected for run/);
-  for (const text of ['which protected group', 'The comparison, the filters and the method are the same', 'one of LinDA-like alone', 'Corrected values are estimates, not read counts', 'does not know that the table was corrected', 'Both sides use 17 samples', 'Your table was corrected for run']) await expect(box).toContainText(text);
+  for (const text of ['which protected group', 'The comparison, the filters and the method are the same', 'one of LinDA-like alone', 'Corrected values are estimates, not read counts', 'does not know that the table was corrected', 'Both sides use 17 samples']) await expect(box).toContainText(text);
   await expect(box.locator('.changes-counts')).toContainText('found on both sides');
   await box.getByLabel('Quantity').selectOption('effect');
   const file = await tsv(page, () => box.getByRole('button', { name: 'TSV' }).click());
@@ -43,9 +44,14 @@ test('the result before and after a batch correction can be chosen once a correc
   await page.goto('/#composition');
   await page.goto('/#robustness');
   await expect(what).toHaveValue('batch_correction');
-  await box.getByRole('button', { name: 'Batch correction page' }).click();
+  await box.getByRole('button', { name: 'Before and after a batch correction' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Your table was corrected for run');
+  await page.getByRole('dialog').getByRole('button', { name: 'Batch correction page' }).click();
   await page.getByRole('button', { name: 'Undo the correction' }).click();
-  await robustness(page);
+  // the data are those from before again, so their result is there again, and nothing has to run
+  await page.goto('/#robustness');
+  await expect(box).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run robustness analysis' })).toHaveCount(0);
   await expect(what).not.toHaveValue('batch_correction');
   await expect(what.locator('optgroup[label="Batch correction"]')).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 // The contract that every classifier of MADAME follows, so that models can be compared: all of them get the same samples, the same
 // outer folds and the same inner folds, and nothing of a test sample enters a fit. Two classes: 1 is the compared group, 0 the reference.
+import type { SplitKind } from '../core/studyIdentity';
 import type { Norm } from '../methods/ml';
 
 export type ModelId = 'lasso' | 'enet' | 'ridge' | 'forest' | 'svm_linear' | 'svm_rbf' | 'boosting';
@@ -63,7 +64,7 @@ export interface Learner {
 /** One outer split: places within the samples. `inner` are places within `train`. */
 export interface Split { train: number[]; test: number[]; inner: Inner[]; /** the study or subject left out, where there is one */ name?: string }
 export interface Plan {
-  scheme: 'kfold' | 'subject' | 'study'; folds: number; seed: number;
+  scheme: 'kfold' | 'subject' | 'study'; folds: number; seed: number; /** with the scheme 'study': what is left out, where these are no studies. Only the words depend on it */ unit?: SplitKind;
   /** one list of splits per repeat; within a repeat every sample is tested once */ repeats: Split[][];
 }
 

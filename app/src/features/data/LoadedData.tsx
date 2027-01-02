@@ -48,13 +48,16 @@ function Source({ p, edited }: { p: Provenance; edited?: boolean }) {
 export default function LoadedData({ ctx }: { ctx: Ctx }) {
   const { dsAll, ds, proc, st } = ctx;
   const [inside, setInside] = useState(false);
-  const example = datasetRef(dsAll).kind === 'example';
+  const kind = datasetRef(dsAll).kind, example = kind === 'example';
   const reads = useMemo(() => dsAll.isRelative ? null : readTotals(dsAll).sort((a, b) => a - b), [dsAll]);
   // the diagnostic of the study design waits for the Data check page
   const open = openPoints(ctx.review).filter((c) => c.id !== 'confounding' && c.id !== 'design');
   const out = leftOut(ds, proc, st);
   // the check above the notes already names the samples without metadata
   const notes = open.some((c) => c.id === 'metadata') ? dsAll.notes.filter((t) => !t.includes('no metadata row (')) : dsAll.notes;
+  // what the source always says folds out; what was read from your own files, and what a shared link found, stays in sight
+  const shown = notes.filter((t) => kind === 'upload' || t.startsWith('Opened from a shared')), folded = notes.filter((t) => !shown.includes(t));
+  const list = (of: string[]) => <ul className="data-notes small muted" aria-label="Notes on these data">{of.map((note, i) => <li key={i}>{note}</li>)}</ul>;
   const special = SPECIAL.filter((t) => offered(t) && moduleHasData(t, dsAll));
   const n = (v: number) => Math.round(v).toLocaleString('en');
   return (
@@ -71,7 +74,8 @@ export default function LoadedData({ ctx }: { ctx: Ctx }) {
       {open.length > 0 && <ul className="check-list" aria-label="Worth a look">{open.map((c) => (
         <li key={c.key} className={c.level}><span className="check-icon" aria-hidden>{c.level === 'stop' ? '✕' : '!'}</span>
           <div><b>{c.title}</b><p>{c.id === 'samples' && out.length > 0 ? `${out.slice(0, 3).map((o) => `${o.sample} (${ds.isRelative ? '' : `${n(o.reads)} reads, `}${o.reason})`).join('; ')}${out.length > 3 ? ` and ${out.length - 3} more` : ''}` : c.detail}</p></div></li>))}</ul>}
-      {notes.length > 0 && <ul className="data-notes small muted" aria-label="Notes on these data">{notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+      {shown.length > 0 && list(shown)}
+      {folded.length > 0 && <details className="about"><summary>Notes on these data</summary>{list(folded)}</details>}
       <details className="fold data-inside" onToggle={(e) => { if (e.target === e.currentTarget) setInside(e.currentTarget.open); }}><summary><b>See and edit what is in the files</b></summary>{inside && <OpenData ctx={ctx} />}</details>
       {special.length > 0 && <div className="row more-pages"><span>These data also open:</span>{special.map((t) => <button key={t} className="btn small" onClick={() => ctx.goto(t)}>{viewOf(t).label}</button>)}</div>}
     </section>

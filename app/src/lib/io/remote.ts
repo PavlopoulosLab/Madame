@@ -297,7 +297,7 @@ function presentAddress(url: string, study: MgnifyRecord): { url: string; file: 
   const u = assertMgnifyUrl(url), direct = u.href.startsWith(FILES) ? u.href : u.pathname.startsWith('/proxy/mgnify-files/') ? FILES + u.pathname.slice('/proxy/mgnify-files/'.length) : '';
   if (direct) return { url: direct, file: Object.entries(study.files).find(([, x]) => x === direct)?.[0] ?? direct.split('/').pop()!, old: false };
   const file = decodeURIComponent(/\/file\/([^/]+)$/.exec(u.pathname)?.[1] ?? ''), now = study.files[file];
-  if (!now) throw new Error(`This link was made with an earlier interface of MGnify, and its table ${file ? `“${file}” ` : ''}is no longer among the files of ${study.accession}. Search for ${study.accession} under “Public repositories” and choose one of its present tables.`);
+  if (!now) throw new Error(`This link was made with an earlier interface of MGnify, and its table ${file ? `“${file}” ` : ''}is no longer among the files of ${study.accession}. Search for ${study.accession} under “Search repositories” and choose one of its present tables.`);
   return { url: now, file, old: true };
 }
 

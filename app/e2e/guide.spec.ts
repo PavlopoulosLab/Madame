@@ -1,6 +1,6 @@
 // Finding the way: the state of each step, the two verdicts of the data check, the menu of advanced analyses, Find, the
 // summary of the open data and the report so far.
-import { expect, expectNoSidewaysScroll, openData, openLiterature, openSession, session, steps, study, test } from './helpers';
+import { checkValue, expect, expectNoSidewaysScroll, openData, openLiterature, openSession, session, steps, study, test } from './helpers';
 
 const step = (page: Parameters<typeof steps>[0], n: number) => steps(page).getByRole('button', { name: new RegExp(`^Step ${n}:`) });
 
@@ -10,8 +10,9 @@ test('a step says whether it was visited, and only a passed check gets a tick', 
   await expect(step(page, 3)).toHaveAccessibleName('Step 3: Explore');
   // the example has a subtype that describes the patients only: a point about the design, not about the files
   await expect(step(page, 2)).toHaveAccessibleName('Step 2: Check data, needs attention');
-  await expect(page.locator('.verdict h2')).toHaveText(['Input quality: no problems found', 'Study design: 2 points to read']);
-  await expect(page.locator('.verdict b', { hasText: 'The groups share no value of subtype' })).toBeVisible();
+  await expect(checkValue(page, 'Input quality')).toHaveText(/Passed$/);
+  await expect(checkValue(page, 'Study design')).toHaveText(/2 concerns$/);
+  await expect(page.locator('.findings b', { hasText: 'The groups share no value of subtype' })).toBeVisible();
   await page.goto('/#code');
   await expect(step(page, 2)).toHaveAccessibleName('Step 2: Check data, visited, needs attention');
   await page.goto('/#composition');
@@ -19,20 +20,21 @@ test('a step says whether it was visited, and only a passed check gets a tick', 
   await expect(step(page, 5)).toHaveAccessibleName('Step 5: Report & export, visited');
   await expect(steps(page).locator('.path-n')).toHaveText(['1', '2', '3', '4', '5']);
   await expect(steps(page).locator('.path-n i.warn')).toHaveCount(1);
-  // the point leads to the full diagnostic
+  // the full text of the point opens here: no button sends the reader to another page that says the same
   await page.goto('/#check');
-  await page.getByRole('button', { name: 'See the design checks' }).click();
-  await expect(page).toHaveURL(/#differential$/);
-  await expect(page.getByRole('heading', { name: 'Study design checks' })).toBeFocused();
+  const point = page.locator('.findings li', { hasText: 'The groups share no value of subtype' });
+  await expect(point.getByRole('button')).toHaveText(['More']);
+  await point.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('dialog')).toContainText('its effect cannot be separated from that of the groups');
 });
 
 test('without a comparison the study design is not assessed, and the verdict follows the groups', async ({ page }) => {
   const data = session('check', study());
   await page.goto('/#data');
   await openSession(page, { ...data, settings: { ...data.settings, groupField: '', groupA: '', groupB: '' } });
-  await expect(page.locator('.verdict h2').nth(1)).toHaveText('Study design: not assessed');
+  await expect(checkValue(page, 'Study design')).toHaveText(/Not assessed$/);
   await openSession(page, data);
-  await expect(page.locator('.verdict h2').nth(1)).not.toHaveText('Study design: not assessed');
+  await expect(checkValue(page, 'Study design')).toHaveText(/(Passed|concerns?)$/);
 });
 
 for (const width of [320, 390, 768]) {
@@ -56,10 +58,12 @@ test('the menu of advanced analyses says what a page needs, and the page still o
   await page.goto('/#composition');
   const menu = page.getByRole('button', { name: 'Advanced analyses' });
   await menu.click();
-  for (const topic of ['Community ecology', 'Statistical modelling', 'Data integration', 'Specialised profiles']) await expect(page.getByRole('region', { name: topic })).toBeVisible();
+  const topic = (name: string) => page.locator('.more-panel').getByRole('region', { name });
+  for (const [name, pages] of [['Community ecology', ['Networks', 'Pattern search', 'Source tracking']], ['Study design', ['Longitudinal analysis', 'Power and sample size']], ['Data integration', ['Meta-analysis', 'Multi-omics']],
+    ['Specialised profiles', ['Functional profiles', 'Resistome', 'MAGs', 'Strain sharing', 'Virome']]] as const) await expect(topic(name).locator('button b')).toHaveText([...pages]);
   const mags = page.getByRole('region', { name: 'Specialised profiles' }).getByRole('button', { name: /^MAGs/ });
-  await expect(mags).toContainText('Needs genome quality or taxonomy files');
-  await expect(page.getByRole('region', { name: 'Statistical modelling' }).getByRole('button', { name: /^Machine learning/ })).not.toContainText('Needs');
+  await expect(mags).toContainText('Requires genome quality or taxonomy files');
+  await expect(topic('Study design').getByRole('button', { name: /^Power/ })).not.toContainText('Requires');
   await mags.click();
   await expect(page).toHaveURL(/#mags$/);
   await expect(page.getByRole('main').getByRole('button', { name: /example/i }).first()).toBeVisible();
@@ -87,8 +91,17 @@ test('Find lists the forms of PERMANOVA and opens each at its section', async ({
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await page.keyboard.press('Escape');
   // names used before still find their page
-  await find('sample report', /^Sample explorer/);
-  await expect(page).toHaveURL(/#samples$/);
+  for (const [old, now, url] of [['sample report', /^Sample explorer/, /#samples$/], ['Machine learning', /^Prediction/, /#ml$/], ['Robustness analysis', /^Robustness/, /#robustness$/], ['API', /^REST API/, /#api$/],
+    ['Compare settings', /^Compare settings/, /#workflow$/], ['Published studies', /^Featured studies/, /#data\/real$/], ['Qiita', /^Qiita/, /#public\/qiita$/]] as const) {
+    await find(old, now);
+    await expect(page, old).toHaveURL(url);
+  }
+  // Enter opens the page that had the name, not an analysis that only mentions it
+  await page.goto('/#composition');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('textbox', { name: 'Find' }).fill('Machine learning');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#ml$/);
 });
 
 test('every analysis in Find has its section', async ({ page }) => {
@@ -103,7 +116,7 @@ test('every analysis in Find has its section', async ({ page }) => {
     await page.getByRole('button', { name: 'Find', exact: true }).click();
     await page.getByRole('textbox', { name: 'Find' }).fill(t.label);
     await page.getByRole('dialog', { name: 'Find' }).locator('.find-hit', { hasText: t.detail }).click();
-    await expect(page, t.label).toHaveURL(new RegExp(`#${t.tab}$`));
+    await expect(page, t.label).toHaveURL(new RegExp(`#${t.tab}${t.topic ? `/${t.topic}` : ''}$`));
     if (t.section) await expect.poll(() => page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''), { message: t.label, timeout: 9000 }).toMatch(new RegExp('^' + t.section.replace(/[()]/g, '\\$&')));
   }
 });
@@ -120,7 +133,7 @@ test('the open data show their whole name on a phone, and the report says what i
   await expect(openData(page)).toBeFocused();
   await page.goto('/#code');
   const report = page.locator('.report-summary');
-  await expect(report).toContainText('No figure is saved yet');
+  await expect(page.getByText('No figures selected yet. Use Add to ZIP above any figure to include it in your report.')).toBeVisible();
   await expect(report).toContainText('The groups share no value of subtype');
   await page.goto('/#composition');
   await page.getByRole('button', { name: 'Add to ZIP' }).first().click();
@@ -146,9 +159,9 @@ async function countsOf(page: Step) {
   await expect(stat).toContainText('outstanding');
   const said = (await stat.locator('b').textContent())!, listed = await report.locator('.report-warnings li').allTextContents();
   await page.goto('/#check');
-  await expect(page.locator('.verdict h2')).toHaveCount(2);
-  const checked = await page.locator('.verdict .check-list > li:is(.warn, .stop) b').allTextContents();
-  return { said: said === 'None' ? 0 : Number(said), listed, checked: checked.map((t) => t.replace(/^[^:]+: /, '')) };
+  await expect(checkValue(page, 'Study design')).toBeVisible();
+  const checked = await page.locator('.findings .check-list > li:is(.warn, .stop) b').allTextContents();
+  return { said: said === 'None' ? 0 : Number(said), listed, checked: checked.map((t) => t.replace(/^[^:]+: /, '')).sort((a, b) => listed.indexOf(a) - listed.indexOf(b)) }; // Check data lists them by severity
 }
 
 for (const width of [320, 390]) {
@@ -157,10 +170,11 @@ for (const width of [320, 390]) {
     await page.goto('/#data');
     for (const compared of [false, true, false]) {
       await openSession(page, compared ? clean('check') : without(clean('check')));
-      await expect(page.locator('.verdict h2')).toHaveText(['Input quality: no problems found', compared ? 'Study design: no problems found' : 'Study design: not assessed']);
+      await expect(checkValue(page, 'Input quality')).toHaveText(/Passed$/);
+      await expect(checkValue(page, 'Study design')).toHaveText(compared ? /Passed$/ : /Not assessed$/);
       await expect(step(page, 2)).toHaveAccessibleName(compared ? 'Step 2: Check data, checks passed' : 'Step 2: Check data, input checks passed, study design not assessed');
       if (compared) await expect(badge(page)).toHaveText('✓'); else await expect(badge(page)).toHaveCount(0);
-      await expect(page.locator('.verdict .check-list > .warn')).toHaveCount(0);
+      await expect(page.locator('.findings .check-list > .warn')).toHaveCount(0);
       expect(await countsOf(page)).toEqual({ said: 0, listed: [], checked: [] });
       await page.goto('/#code');
       await expect(page.locator('.report-summary').getByText('not assessed, because no groups are compared')).toHaveCount(compared ? 0 : 1);
@@ -179,7 +193,7 @@ test('the report counts the points that the data check lists, also after the fil
   let now = await countsOf(page);
   expect(now.listed).toEqual(['1 of 17 samples left out', 'No taxonomy', 'The groups share no value of subtype']);
   expect([now.said, now.checked]).toEqual([3, now.listed]);
-  await expect(step(page, 2)).toHaveAttribute('title', /Input: 2 points, design: 1/);
+  await expect(step(page, 2)).toHaveAttribute('title', /Input: 2 issues, 1 design concern/);
   // the shallow sample is kept once the filter allows it: one point less in both
   await openSession(page, { ...three, settings: { ...three.settings, minDepth: 0 } });
   now = await countsOf(page);
@@ -206,16 +220,65 @@ test('on a phone the menu of advanced analyses opens Find, and the start buttons
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/#home');
-    for (const name of ['Analyse your data', 'Published studies', 'Try a tutorial']) {
+    for (const name of ['Analyse your data', 'Explore published studies', 'Try an example', 'Search repositories']) {
       const label = page.locator('.home-start').getByRole('button', { name });
       expect(await label.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }), `${name} at ${width}`).toBeLessThanOrEqual(2);
     }
     await page.goto('/#composition');
     await page.getByRole('button', { name: 'Advanced analyses' }).click();
-    await expect(page.getByRole('region', { name: 'Data integration' })).toContainText('Add at least two studies');
+    const part = (name: string) => page.locator('.more-panel').getByRole('region', { name }), entry = page.getByRole('button', { name: /^Meta-analysis/ });
+    await expect(part('Community ecology').getByRole('button', { name: /^Networks/ })).toBeVisible(); // the first topic is open, one at a time
+    await expect(entry).toBeHidden();
+    await part('Data integration').getByRole('button', { name: 'Data integration' }).click();
+    await expect(entry).toContainText('Requires multiple studies');
+    await expect(part('Community ecology').getByRole('button', { name: /^Networks/ })).toBeHidden();
     await page.getByRole('button', { name: 'Find a page or an analysis' }).click();
     await expect(page.getByRole('dialog', { name: 'Find' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Find' })).toBeFocused();
     await page.keyboard.press('Escape');
   }
+});
+
+test('every page has one place: pages of a step under small headings, and related pages that say where they live', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/#check');
+  const rail = page.getByRole('navigation', { name: 'Pages of Check data' });
+  await expect(rail.getByRole('list', { name: 'Data preparation' }).getByRole('button')).toHaveText(['Marker genes', 'Read mapping', 'Contamination', 'Batch correction', 'Absolute abundance']);
+  await page.goto('/#code');
+  await expect(page.getByRole('list', { name: 'Developer resources' }).getByRole('button')).toHaveText(['REST API']);
+  await page.goto('/#ml');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prediction');
+  await expect(steps(page).locator('[aria-current=step]')).toContainText('Compare groups');
+  const related = page.getByRole('navigation', { name: 'Pages of Compare groups' }).getByRole('list', { name: 'Related' }).getByRole('button');
+  await expect(related).toHaveText([/^Meta-analysis\s*in Data integration$/]);
+  await related.click();
+  await expect(page).toHaveURL(/#meta$/);
+  // on a phone the topic of the open page is the one that is open
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Advanced analyses' }).click();
+  await expect(page.locator('.more-panel [aria-current=page]')).toContainText('Meta-analysis');
+  await expect(page.locator('.more-panel [aria-current=page]')).toBeVisible();
+});
+
+test('the chosen repository shows its own mark and how access works', async ({ page }) => {
+  await page.route('**/relay/**', (route) => route.fulfill({ json: { data: [] } }));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/#public');
+  const head = page.locator('.repo-head');
+  await expect(head.getByRole('link', { name: 'MGnify' })).toBeVisible();
+  await expect(head).toContainText('Search and analyse directly');
+  for (const [name, part, how] of [['Qiita', 'qiita', 'Search, download and import'], ['curatedMetagenomicData', 'curated', 'Search and combine compatible studies'], ['GMrepo', 'gmrepo', 'External access and guided import']]) {
+    await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+    await expect(page).toHaveURL(new RegExp(`#public/${part}$`));
+    await expect(head).toHaveText(new RegExp(`^${name}\\s*${how}$`));
+    await expect(head.getByRole('link')).toHaveCount(0);
+  }
+  // GMrepo cannot be searched here: the page says so and leads on
+  const panel = page.getByRole('tabpanel', { name: /^GMrepo/ });
+  await expect(panel).toContainText('MADAME cannot search GMrepo');
+  await expect(panel.getByRole('link', { name: 'GMrepo' })).toHaveAttribute('target', '_blank');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expectNoSidewaysScroll(page, 'GMrepo on a narrow phone');
+  await panel.getByRole('button', { name: 'Go to Your files' }).click();
+  await expect(page).toHaveURL(/#data$/);
 });

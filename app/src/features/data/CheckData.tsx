@@ -1,11 +1,10 @@
-// Step 2, "Are my data fine?": a verdict on the input files, one on the study design (what the chosen comparison can
-// show), each with what was found and what to do about it, the samples that were left out and
-// why, and the read depth and group sizes behind it.
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+// Step 2, "Are my data fine?": four values at a glance, what was found and what to do about it (Findings.tsx), and the figures
+// and tables behind it. What most people need only now and then starts folded.
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { viewOf, type TabId } from '../../app/navigation';
 import { moduleHasData } from '../../app/needs';
-import { leftOut, readTotals, openPoints, worst, type DataCheck } from '../../lib/core/checks';
+import { leftOut, readTotals } from '../../lib/core/checks';
 import { levelChoices, levelWord } from '../../lib/core/process';
 import { RANKS } from '../../lib/core/types';
 import { download, toTsv } from '../../lib/io/export';
@@ -14,6 +13,7 @@ import { Figure, fmtPct, lin, niceTicks, trunc, PHONE_W, samplesOf, useNarrow } 
 import { levelName } from '../explore/names';
 import DepthTable from '../compare/DepthByGroup';
 import Completeness from './Completeness';
+import Findings from './Findings';
 import { OpenData } from './OpenData';
 import SampleTable from './SampleTable';
 import { useWaitingFiles } from './uploads';
@@ -22,8 +22,6 @@ import './data.css';
 const Rarefaction = lazy(() => import('./Rarefaction'));
 const TaxonomyBrowser = lazy(() => import('./TaxonomyBrowser'));
 
-const ICON = { ok: '✓', info: 'i', warn: '!', stop: '✕' } as const;
-const WORD = { ok: 'Fine', info: 'Note', warn: 'Look at this', stop: 'Problem' } as const;
 /** checks that depend on how the samples were made */
 const OTHER: [TabId, string][] = [
   ['marker', 'You sequenced 16S, 18S or ITS: remove chloroplasts and mitochondria, correct copy numbers'],
@@ -35,8 +33,7 @@ const OTHER: [TabId, string][] = [
 
 export default function CheckData({ ctx }: { ctx: Ctx }) {
   const { dsAll, ds, proc, st } = ctx;
-  const { input: checks, design } = ctx.review, level = worst(checks), open = openPoints(ctx.review).filter((p) => p.from === 'input').length;
-  const impossible = design.level === 'none' && design.points > 0; // groups or a formula were chosen, but cannot be used
+  const { depth } = ctx.review.design;
   const out = leftOut(ds, proc, st);
   const waiting = useWaitingFiles(dsAll);
   const example = datasetRef(dsAll).kind === 'example';
@@ -44,20 +41,14 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
   return (
     <>
       {waiting.length > 0 && <div className="note" role="status"><b>{waiting.join(', ')}</b> {waiting.length === 1 ? 'is' : 'are'} chosen but not loaded yet. This page still shows {dsAll.name}. <button className="btn small" onClick={() => ctx.goto('data')}>Back to Load data</button></div>}
-      <section className={`card verdict ${level}`}>
-        <h2>{level === 'ok' ? 'Input quality: no problems found' : level === 'stop' ? 'Input quality: the data cannot be analysed yet' : `Input quality: ${open} ${open === 1 ? 'point' : 'points'} worth a look`}</h2>
-        <p className="lede"><b>{ds.name}</b>{example && ' (not your data)'}: {dsAll.samples.length === 1 ? samplesOf(proc.samples.length) : `${proc.samples.length} of ${dsAll.samples.length} samples`} and {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : proc.taxa.length === 1 ? 'taxon' : 'taxa'} (${levelWord(ds, proc)} level)`} are analysed. {level === 'warn' && 'You can go on. '}These checks look at the files, not at the study design.</p>
-        <Checks ctx={ctx} checks={checks} />
-      </section>
-      <section className={`card verdict ${impossible ? 'warn' : design.level === 'none' ? 'unassessed' : design.level}`}>
-        <h2>{design.level === 'none' && !impossible ? 'Study design: not assessed' : design.level === 'ok' ? 'Study design: no problems found' : `Study design: ${design.points} ${design.points === 1 ? 'point' : 'points'} to read`}</h2>
-        <p className="lede">{impossible ? 'The comparison you chose cannot be made, so the rest of the design was not assessed. You can still explore the samples.' : design.level === 'none' ? 'There is no comparison between groups yet, so nothing was checked. You can still explore the samples.' : <>For the comparison {ctx.contrast.title}. The list is made again when you change the groups or the filters. These checks cannot show that there were enough samples, or rule out confounding.</>}</p>
-        {design.checks.length > 0 && <Checks ctx={ctx} checks={design.checks} />}
-        {design.depth && <DepthTable depth={design.depth} />}
-      </section>
-      {proc.samples.length > 0 && <Completeness ctx={ctx} />}
+      <Findings ctx={ctx} intro={<><b>{ds.name}</b>{example && ', not your data'}: {proc.taxa.length.toLocaleString('en')} {proc.unranked ? 'features' : `${ds.rankNames ? 'features' : proc.taxa.length === 1 ? 'taxon' : 'taxa'} at ${levelWord(ds, proc)} level`} in {samplesOf(proc.samples.length)}.</>} />
+      {(reads || st.groupField) && <section className={'card' + (reads && st.groupField ? ' split' : '')}>
+        {reads && <Reads ctx={ctx} />}
+        {st.groupField && <Sizes ctx={ctx} />}
+      </section>}
+      {depth && <section className="card" data-closed={depth.impact === 'low' || undefined}><DepthTable depth={depth} /></section>}
       {out.length > 0 && (
-        <section className="card">
+        <section className="card" data-closed>
           <h2>Samples left out</h2>
           <div className="scroll"><table className="data left-out-list">
             <thead><tr><th>Sample</th><th>Reads</th><th>Reason</th></tr></thead>
@@ -65,15 +56,12 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
           </table></div>
         </section>
       )}
-      {(reads || st.groupField) && <section className={'card' + (reads && st.groupField ? ' split' : '')}>
-        {reads && <Reads ctx={ctx} />}
-        {st.groupField && <Sizes ctx={ctx} />}
-      </section>}
-      {dsAll.samples.length > 0 && <Fold title="What is in the files" what="See, edit and download the abundance table, the metadata and the taxonomy, before any filter."><OpenData ctx={ctx} /></Fold>}
+      {proc.samples.length > 0 && <Completeness ctx={ctx} />}
       {dsAll.samples.length > 0 && <SampleTable ctx={ctx} />}
+      {dsAll.samples.length > 0 && <Fold title="What is in the files" what="See, edit and download the tables before any filter."><OpenData ctx={ctx} /></Fold>}
       {!ds.isRelative && proc.samples.length > 0 && <Fold title="Rarefaction curves" what="Was the sequencing deep enough to find most taxa?"><Rarefaction ctx={ctx} /></Fold>}
       {proc.taxa.length > 0 && !proc.unranked && <Fold title="Taxonomy browser" what="Which taxa were found, and how abundant they are in each group."><TaxonomyBrowser ctx={ctx} /><Resolved ctx={ctx} /></Fold>}
-      <section className="card">
+      <section className="card" data-closed>
         <h2>Checks that depend on your experiment</h2>
         <p className="lede">Skip the ones that do not apply.</p>
         <div className="link-rows">{OTHER.filter(([t]) => moduleHasData(t, dsAll)).map(([t, when]) => (
@@ -83,26 +71,18 @@ export default function CheckData({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Checks({ ctx, checks }: { ctx: Ctx; checks: DataCheck[] }) {
-  return (
-    <ul className="check-list">
-      {[...checks].sort((a, b) => Number(a.level === 'ok') - Number(b.level === 'ok')).map((c) => (
-        <li key={`${c.id} ${c.kind ?? ''}`} className={c.level}>
-          <span className="check-icon" aria-hidden>{ICON[c.level]}</span>
-          <div><b><span className="sr-only">{WORD[c.level]}: </span>{c.title}</b><p>{c.detail}</p></div>
-          {c.action && <button className="btn small" onClick={() => (c.settings ? ctx.openSettings(c.settings) : c.goto === 'differential' ? ctx.open({ tab: 'differential', section: 'Study design checks' }) : ctx.goto(c.goto!))}>{c.action}</button>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** A section that is worked out only once it is opened, so ticking samples stays quick on large tables. */
 function Fold({ title, what, children }: { title: string; what: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), box = useRef<HTMLElement>(null);
+  // "On this page" opens a section before it goes there (app/Folds.tsx)
+  useEffect(() => {
+    const el = box.current!, on = (e: Event) => { el.querySelector('details')!.open = !(e as CustomEvent<boolean>).detail; };
+    el.addEventListener('madame:fold', on);
+    return () => el.removeEventListener('madame:fold', on);
+  }, []);
   return (
-    <section className="card">
-      <details className="fold" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
+    <section className="card" ref={box}>
+      <details className="tuck" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
         <summary><h2>{title}</h2><p className="lede">{what}</p></summary>
         {open && <Suspense fallback={<p className="muted">Working…</p>}>{children}</Suspense>}
       </details>

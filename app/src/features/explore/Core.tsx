@@ -14,7 +14,7 @@ import { addList } from '../overlap/addList';
 import { tableNotes } from '../overlap/notes';
 import { Overlap } from '../overlap/Overlap';
 import { widest } from './chart';
-import { Empty, Field, Figure, RowButton, Seg, esc, fmtPct, hideTip, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Explain, Empty, Field, Figure, RowButton, Seg, esc, fmtPct, hideTip, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 const DETECTIONS = [0, 0.00001, 0.0001, 0.001, 0.005, 0.01, 0.02, 0.05, 0.1];
@@ -55,7 +55,7 @@ export default function Core({ ctx }: { ctx: Ctx }) {
     {scope === 'groups' && <Seg value={view} options={[{ value: 'table', label: 'Table' }, { value: 'upset', label: 'UpSet' }]} onChange={setView} />}
   </>;
   // a taxon outside the core of a group is not absent from it: its share of samples is shown wherever it is missing from a core
-  const notAbsent = <p className="small muted">A {noun(1)} that is not in the core of a group can still be present there, in fewer than {share} of its samples or below the abundance you chose.</p>;
+  const notAbsent = <p className="small muted">A {noun(1)} outside the core of a group can still be present there. <Explain title="What outside the core means" label="More"><p>It is in fewer than {share} of the samples of the group, or below the abundance you chose.</p></Explain></p>;
   const dependence = <p className="small muted">The core depends strongly on the thresholds and on sequencing depth; report both.</p>;
   const choice = <AtLeast ctx={ctx} n={atLeast} setN={setAsked} groups={cores.length} taxa={inCores.map((x) => x.t)} noun={noun} />;
   const coreTable = useRowCap(core, { keep: (c) => ctx.selected.has(c.t) });
@@ -74,7 +74,7 @@ export default function Core({ ctx }: { ctx: Ctx }) {
           <p className="small muted">With {above}. Bold: in the core of the group.</p>
         </>}
       </Overlap>
-      {include}{notAbsent}{dependence}
+      {include}{dependence}{notAbsent}
     </div>
   );
   return (
@@ -133,8 +133,9 @@ export default function Core({ ctx }: { ctx: Ctx }) {
         )}
       </Figure>
       {scope === 'all' && candidates.length > rows.length && <p className="small muted">The chart shows the {rows.length} most prevalent of {candidates.length} taxa.</p>}
-      {scope === 'groups' && <>{include}{notAbsent}</>}
+      {scope === 'groups' && include}
       {dependence}
+      {scope === 'groups' && notAbsent}
     </div>
   );
 }

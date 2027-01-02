@@ -69,6 +69,8 @@ export interface Ctx {
   draft: Workspace['texts']['draft'];
   setDraft: (d: Workspace['texts']['draft']) => void;
   saveSession: () => void;
+  /** opens the dialog that shares this analysis */
+  share: () => void;
   /** opens Settings at one section, e.g. from the button beside a warning */
   openSettings: (section: SettingsSection) => void;
   lists: SharedList[];

@@ -5,7 +5,7 @@ import { processDataset } from '../lib/core/process';
 import type { Dataset, Settings } from '../lib/core/types';
 import { aucDeLong, crossValidate, forestTrainTest, prCurve, trainTest } from '../lib/methods/ml';
 import { applyPlatt, platt } from '../lib/ml/calibrate';
-import { bestCut, compareSources, evaluate, evaluationTables, manifest, metadataTables } from '../lib/ml/evaluate';
+import { bestCut, compareSources, evaluate, evaluationTables, manifest, metadataTables, timeSources } from '../lib/ml/evaluate';
 import { forest } from '../lib/ml/learners/forest';
 import { enet, lasso, ridge } from '../lib/ml/learners/penalised';
 import { calibration, confusion, difference, estimate, interval, resamples, scorer } from '../lib/ml/metrics';
@@ -198,7 +198,7 @@ const n = 60, rng = mulberry32(5), meta = Object.fromEntries(s.samples.map((x, i
 }]; }));
 const fields = Object.keys(meta.s0), ds = { name: 't', source: '', samples: s.samples, features: s.names, counts: s.names.map((_, j) => s.rows.map((r) => r[j])), taxonomy: {}, metadata: meta, metaFields: fields, isRelative: true, notes: [] } as unknown as Dataset;
 {
-  const p = Object.fromEntries(screenPredictors(ds, s.samples, s.y, { outcome: 'group', groups: ['healthy', 'ill'], studyFields: ['site'] }).map((x) => [x.field, x])), flags = (f: string) => p[f].flags.map((x) => x.id);
+  const p = Object.fromEntries(screenPredictors(ds, s.samples, s.y, { outcome: 'group', groups: ['healthy', 'ill'], split: { field: 'site', kind: 'domain' } }).map((x) => [x.field, x])), flags = (f: string) => p[f].flags.map((x) => x.id);
   for (const f of ['age', 'sex', 'bmi', 'smoker', 'colour']) assert.deepEqual(flags(f), [], f);
   assert.ok(!p.group.usable && !p.stage.usable && !p.batch.usable && !p.subject_id.usable && !p.diagnosis_date.usable);
   assert.deepEqual(flags('stage'), ['oneclass', 'name']); assert.deepEqual(flags('site'), ['study']); assert.deepEqual(flags('tumour_size'), ['separates', 'name']);
@@ -220,6 +220,8 @@ const fields = Object.keys(meta.s0), ds = { name: 't', source: '', samples: s.sa
   const d = m.differences.find((x) => x.a === 'both' && x.b === 'metadata' && x.metric === 'auroc')!; near(d.value, m.sources[2].metrics.auroc.value - m.sources[0].metrics.auroc.value); assert.equal(m.calibrationDifferences.length, 6);
   assert.ok(metadataTables(m, ['healthy', 'ill']).differences.rows.some((r) => r[0] === 'Microbiome and metadata'));
   await assert.rejects(compareSources(design, s.y, s.samples, makePlan(s.y, kfold), ridge), /at least one metadata field/);
+  const seconds = await timeSources(q.design, q.y, plan, ridge); // the time that the page promises is measured on real fits
+  assert.ok(seconds > 0 && seconds < 5, `${seconds}`);
 }
 
 // ---------- the record ----------

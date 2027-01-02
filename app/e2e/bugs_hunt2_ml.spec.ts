@@ -2,7 +2,7 @@
 // figures without the keyboard, and sentences that did not fit what was shown. The table is made up: 20 people with three samples each.
 import type { Page } from '@playwright/test';
 import { analysis } from './sessionSteps';
-import { expect, expectNoSidewaysScroll, openSession, test } from './helpers';
+import { confirmStudy, expect, expectNoSidewaysScroll, openSession, test, unfold } from './helpers';
 
 /** Marker is higher in Case. Every person has their own level of the other taxa. Two studies, and a batch that goes with the group. */
 function people(change: { numeric?: boolean; clear?: boolean } = {}) {
@@ -24,11 +24,13 @@ function people(change: { numeric?: boolean; clear?: boolean } = {}) {
 }
 const open = async (page: Page, data: object = people()) => { await page.goto('/'); await openSession(page, data); };
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click();
-const classifier = (page: Page) => page.getByRole('tabpanel', { name: 'Two-group classifier' });
+const classifier = (page: Page) => page.getByRole('tabpanel', { name: 'Classification' });
+const algorithm = (page: Page, id: string) => classifier(page).getByLabel('Algorithm', { exact: true }).selectOption(id);
+const advanced = (page: Page) => classifier(page).locator('summary', { hasText: 'Advanced settings' });
 async function train(page: Page, model = 'lasso') {
   const own = classifier(page);
-  await own.locator('summary', { hasText: 'Model settings' }).click();
-  await own.getByLabel('Model', { exact: true }).selectOption(model);
+  await advanced(page).click();
+  await algorithm(page, model);
   await own.getByLabel('Repeats').selectOption('3');
   await own.getByRole('button', { name: 'Train and evaluate' }).click();
   await expect(own.getByRole('heading', { name: 'Taxa that drive the prediction' })).toBeVisible({ timeout: 60_000 });
@@ -36,36 +38,40 @@ async function train(page: Page, model = 'lasso') {
 
 test('a saved session brings back the settings of the two-group classifier', async ({ page }) => {
   await open(page);
-  const own = classifier(page), summary = own.locator('summary', { hasText: 'Model settings' });
-  await expect(summary).toContainText('5 folds, repeated 5 times, subject_id kept together'); // the guess
+  const own = classifier(page), summary = advanced(page);
+  await expect(own.getByText('5-fold cross-validation, repeated 5 times, subject_id kept together')).toBeVisible(); // the guess
+  await expect(summary).toContainText('all at their defaults');
   await train(page, 'enet');
   await own.getByLabel('Outer folds').selectOption('3');
-  await own.getByLabel('Keep together (block)').selectOption('');
+  await own.getByLabel('Keep samples together by').selectOption('');
   await own.getByRole('button', { name: 'Train and evaluate' }).click();
   await own.getByRole('button', { name: 'PR', exact: true }).click({ timeout: 60_000 });
   const saved = await analysis(page);
   expect(saved.kept['prediction block']).toBe('');
   await open(page, { ...saved, version: 2, created: '2026-01-02T00:00:00.000Z', tab: 'ml', made: { version: 'x', revision: 'x' } });
-  await expect(summary).toHaveText(/Elastic net \(α = 0\.5\), log abundances, 3 folds, repeated 3 times$/);
+  await expect(summary).toHaveText('Advanced settings changed: 3 folds, 3 repeats, no samples kept together');
+  await expect(own.getByLabel('Algorithm', { exact: true })).toHaveValue('enet');
   await page.goto('/#home'); await page.goto('/#ml'); // and another page leaves them alone
   await expect(summary).toContainText('3 folds');
 });
 
 test('the log-ratio signature keeps a person in one fold, and the field can be changed there', async ({ page }) => {
   await open(page);
-  await tab(page, 'Log-ratio signature');
-  const own = page.getByRole('tabpanel', { name: 'Log-ratio signature' });
-  await expect(own.getByText(/Samples of the same subject_id stay in the same fold/)).toBeVisible();
-  await own.getByLabel('Keep together (block)').selectOption('batch');
+  await algorithm(page, 'ratio');
+  const own = classifier(page);
+  await expect(own.getByText('10-fold cross-validation, subject_id kept together')).toBeVisible();
+  await advanced(page).click();
+  await own.getByLabel('Keep samples together by').selectOption('batch');
   await expect(own.getByText(/batch names 2 independent units here\. This needs at least 10, one per fold, and three in each group/)).toBeVisible();
-  await tab(page, 'Two-group classifier');
-  await expect(classifier(page).locator('summary', { hasText: 'Model settings' })).toContainText('batch kept together');
+  await algorithm(page, 'lasso');
+  await expect(advanced(page)).toContainText('changed: batch kept together');
 });
 
 test('there is one place for other studies, and with two of them its legend is whole', async ({ page }) => {
   await open(page);
-  await expect(page.getByRole('heading', { name: 'Does the prediction hold in other studies?' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Cross-study validation' })).toHaveCount(0);
   await tab(page, 'Cross-study validation');
+  await confirmStudy(page, 'study');
   await page.getByRole('button', { name: 'Test across studies' }).click();
   const figure = page.getByRole('group', { name: /^AUROC by training and test study/ });
   await expect(figure).toBeVisible({ timeout: 60_000 });
@@ -80,8 +86,9 @@ test('there is one place for other studies, and with two of them its legend is w
 test('the taxa in the figures of the three methods can be chosen with the keyboard', async ({ page }) => {
   await open(page);
   await train(page);
-  for (const [name, figure] of [['Two-group classifier', 'Model weights'], ['Random forest', 'Random forest feature importance'], ['Log-ratio signature', 'Log-ratio signature: taxon weights in the balance']]) {
-    await tab(page, name);
+  for (const [name, figure] of [['lasso', 'Model weights'], ['forest', 'Random forest feature importance'], ['ratio', 'Log-ratio signature: taxon weights in the balance']]) {
+    await algorithm(page, name);
+    if (name !== 'lasso') await page.getByRole('button', { name: 'Train and evaluate' }).click();
     const rows = page.getByRole('group', { name: figure }).getByRole('button'), first = rows.first();
     await expect(first).toBeVisible({ timeout: 60_000 });
     await expect(first).toHaveAttribute('tabindex', '0');
@@ -102,27 +109,31 @@ test('ridge claims no selection of taxa, and says that its probabilities are cau
   await expect(own.getByText(/Ridge selects no taxa/)).toBeVisible();
   await expect(own.getByText(/Ridge often gives probabilities that are too cautious/)).toBeVisible();
   await expect(own.getByText(/taxa selected in/)).toHaveCount(0);
-  await expect(own.getByRole('button', { name: 'Select robust features' })).toHaveCount(0);
-  await expect(own.getByText(/from the mean of 3 predictions per sample/)).toBeVisible();
-  await own.getByLabel('Model', { exact: true }).selectOption('lasso');
+  await expect(own.getByRole('button', { name: 'Select the steady taxa' })).toHaveCount(0);
+  await own.getByRole('button', { name: 'About this interval' }).click();
+  await expect(page.getByText(/from the mean of 3 predictions per sample/)).toBeVisible();
+  await algorithm(page, 'lasso');
   await own.getByRole('button', { name: 'Train and evaluate' }).click();
-  await expect(own.getByRole('button', { name: 'Select robust features' })).toBeVisible({ timeout: 60_000 });
+  await expect(own.getByRole('button', { name: 'Select the steady taxa' })).toBeVisible({ timeout: 60_000 });
 });
 
 test('a numeric field of interest is the outcome of the signature, and no forest takes its numbers for groups', async ({ page }) => {
   await open(page, people({ numeric: true }));
   await expect(page.getByText('The variable of interest is numeric. Classification needs two groups.')).toBeVisible();
-  await expect(page.getByLabel('Outcome')).toHaveValue('bmi');
-  await expect(page.getByLabel('Outcome').getByRole('option')).toHaveText(['age', 'bmi']);
+  await expect(page.getByLabel('Prediction target')).toHaveValue('bmi');
+  await expect(page.getByLabel('Prediction target').getByRole('option')).toHaveText(['age', 'bmi']);
   await expect(page.getByRole('heading', { name: /random forest/i })).toHaveCount(0);
+  await expect(page.getByLabel('Algorithm', { exact: true }).getByRole('option')).toHaveText(['Log-ratio signature']);
+  await page.getByRole('button', { name: 'More: How it works: Log-ratio signature' }).click();
   await expect(page.getByText(/to have a higher bmi/)).toBeVisible();
 });
 
 test('the metadata card looks at its own samples, and every set of fields counts as a try', async ({ page }) => {
   await open(page);
   await tab(page, 'Compare models');
-  const card = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Does the microbiome add predictive information?' }) });
-  const doubtful = card.getByRole('group', { name: 'Look at these before you use them' });
+  await page.getByRole('button', { name: 'Microbiome versus metadata' }).click();
+  const card = page.getByRole('tabpanel', { name: 'Compare models' });
+  const doubtful = card.getByRole('group', { name: 'May already contain the answer (target leakage)' });
   await expect(doubtful.getByRole('checkbox', { name: /^batch/ })).toBeVisible();
   await expect(card.getByText('It names the study or the batch.', { exact: false }).first()).toBeVisible();
   await card.getByRole('checkbox', { name: /^age/ }).check();
@@ -140,6 +151,8 @@ test('only samples in the wrong group are called far from the truth', async ({ p
     await open(page, people({ clear }));
     await tab(page, 'Compare models');
     await page.getByRole('button', { name: 'Compare selected models' }).click();
+    await expect(page.getByRole('heading', { name: 'Performance of each model' })).toBeVisible({ timeout: 60_000 });
+    await unfold(page, 'One model in detail');
     await expect(page.getByRole('heading', { name: 'Furthest from the truth' })).toBeVisible({ timeout: 60_000 });
     await page.getByRole('tabpanel', { name: 'Compare models' }).getByLabel('Model', { exact: true }).selectOption('forest');
     const wrong = await page.locator('.ml-wrong li').allTextContents();
@@ -150,12 +163,13 @@ test('only samples in the wrong group are called far from the truth', async ({ p
 
 test('the mark of a pooled effect that depends on one study stands only at taxa that are significant', async ({ page }) => {
   await page.goto('/#meta');
-  await page.getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await page.getByRole('button', { name: 'Try an example' }).click();
   const figure = page.getByRole('img', { name: 'Pooled effects' });
   await expect(figure).toBeVisible({ timeout: 60_000 });
   const marked = figure.locator('text').filter({ hasText: / †$/ }), bold = figure.locator('text[font-weight="700"]');
   expect(await marked.evaluateAll((all) => all.every((t) => t.getAttribute('font-weight') === '700'))).toBe(true);
   expect(await bold.count()).toBeGreaterThan(0);
+  await unfold(page, 'Every pooled taxon');
   const rows = page.locator('table').filter({ has: page.getByRole('columnheader', { name: 'Holds without any one study' }) }).locator('tbody tr');
   const seen = await rows.evaluateAll((all) => all.map((r) => [(r.children[5] as HTMLElement).style.fontWeight, r.lastElementChild!.textContent!]));
   expect(seen.filter(([weight]) => weight !== '700').length).toBeGreaterThan(0);

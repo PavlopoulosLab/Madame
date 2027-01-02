@@ -1,12 +1,12 @@
 // What is in a dataset, row by row: the abundance table, the metadata and the taxonomy, before any filter. The same for own files,
-// published studies, tutorials and studies from a repository. Every cell can be changed; changes wait until they are applied.
+// featured studies, guided examples and studies from a repository. Every cell can be changed; changes wait until they are applied.
 import { useMemo, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { describeEdits, EDIT_HEAD, editRows, fieldError, readText, readValue, undoEdits, withEdit, type CellEdit, type Edit } from '../../lib/core/edits';
 import { MEASURES, measureOf, RANKS, type Dataset } from '../../lib/core/types';
 import { announce } from '../../lib/announce';
 import { abundanceGrid, lineage, metadataGrid } from '../../lib/io/dataFiles';
 import { download, toTsv } from '../../lib/io/export';
-import { Field, Seg, useNarrow, useRowCap } from '../../ui';
+import { Field, Hint, Seg, useNarrow, useRowCap } from '../../ui';
 import './datafiles.css';
 
 type Part = 'table' | 'metadata' | 'taxonomy';
@@ -92,7 +92,7 @@ export default function DataFiles({ ds, edits, setEdits, onApply: apply, childre
         <button type="button" className={'btn' + (editing ? ' on' : '')} aria-pressed={editing} onClick={() => { setEditing(!editing); setProblem(''); setOutside(''); }}>{editing ? 'Stop editing' : 'Edit the values'}</button>
         <button type="button" className="btn" onClick={save}>{now === 'metadata' ? 'Download the metadata (TSV)' : 'Download the table (TSV)'}</button>
       </div>
-      {editing && <p className="small">Click a cell and type. Enter goes to the next row. You can paste a block of cells from a spreadsheet. {onApply ? 'The analyses change when you apply the changes.' : 'Your changes are used when you load the data.'} To leave a whole sample out, untick it under Samples and metadata.</p>}
+      {editing && <p className="small">Click a cell and type. {onApply ? 'The analyses change when you apply the changes.' : 'Your changes are used when you load the data.'} <Hint label="How to edit the cells">Enter goes to the next row. You can paste a block of cells from a spreadsheet. To leave a whole sample out, untick it under Samples and metadata.</Hint></p>}
       {editing && now === 'metadata' && <div className="fields snug"><Field label="Name of a new field"><input type="text" value={name} placeholder="for example: group" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addField(); }} /></Field><button type="button" className="btn" onClick={addField}>Add field</button></div>}
       {problem && <p className="note" role="alert">{problem} The cell keeps its old value.</p>}
       {outside && <p className="note" role="status">{outside}</p>}

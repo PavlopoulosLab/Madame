@@ -85,7 +85,8 @@ test('a link opens one operation of the API page, and the old link still works',
   await expect(operation(page, 'beta').locator('.api-ep-head')).toBeFocused();
   await page.goto('/#home');
   await page.goto('/#api');
-  await expect(operation(page, 'differential').locator('.api-ep-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.api-ep-head[aria-expanded=true]')).toHaveCount(0); // a list to choose from
+  await expect(operation(page, 'differential').locator('.api-ep-head')).toBeVisible();
   // every operation of the document has a card, and the document can be saved
   const doc = await (await page.request.get('/api/v1/openapi.json')).json();
   await expect(page.locator('.api-ep')).toHaveCount(Object.values(doc.paths).reduce((n: number, p) => n + Object.keys(p as object).length, 0));

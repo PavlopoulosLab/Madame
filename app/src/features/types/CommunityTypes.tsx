@@ -4,19 +4,21 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import type { Ctx } from '../../app/context';
 import { useKept } from '../../app/kept';
+import { openTutorial } from '../data/tutorials';
+import { NoCounts } from '../integrate/MissingInput';
 import { download, toTsv } from '../../lib/io/export';
 import { rankLabel } from '../../lib/core/process';
 import { association } from '../../lib/stats/contingency';
 import { widest } from '../explore/chart';
 import { leftText, pText, testedGroups } from '../explore/names';
 import { rowsName } from '../compare/wording';
-import { About, Empty, Figure, RunButton, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { About, Figure, RunButton, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 const MOST = [3, 4, 5, 6, 8];
 
 export default function CommunityTypes({ ctx }: { ctx: Ctx }) {
-  if(ctx.proc.isRelative) return <section className="card"><h2>Fit community types</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button></Empty></section>;
+  if(ctx.proc.isRelative) return <NoCounts ctx={ctx} example={() => void ctx.requestWorkspace(openTutorial('ibd', 'types'))} />;
   return <CountAnalysis ctx={ctx}/>;
 }
 

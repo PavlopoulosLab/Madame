@@ -43,3 +43,17 @@ for (const theme of ['light', 'dark']) for (const part of [0, 1, 2]) test(`text 
   }
   expect(found).toEqual([]);
 });
+
+for (const theme of ['light', 'dark']) test(`text can be read in a help topic, its details and the search, ${theme} theme`, async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem('madame-theme-choice', t), theme);
+  const found: string[] = [];
+  for (const id of ['differential', 'format-table', 'references', 'search']) {
+    await page.goto(`/#help/${id === 'search' ? 'start' : id}`);
+    await expect(page.locator('.help-topic')).toBeVisible();
+    if (id === 'search') { await page.getByRole('searchbox', { name: 'Search help' }).fill('group'); await expect(page.locator('.help-results mark').first()).toBeVisible(); }
+    await page.evaluate(() => document.querySelectorAll('#main details').forEach((d) => { (d as HTMLDetailsElement).open = true; }));
+    await page.waitForTimeout(250);
+    for (const f of await page.evaluate(weak)) found.push(`${id}: ${f}`);
+  }
+  expect(found).toEqual([]);
+});

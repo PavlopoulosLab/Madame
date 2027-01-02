@@ -2,35 +2,62 @@
 
 .card.da-answer > h2 { font-size: 22px; }
 .da-answer h2:focus { outline: none; }
-.cautions { margin: 0 0 16px; }
-.cautions h2 { margin: 0 0 4px; font-size: 15.5px; }
-.cautions ul { margin: 0; padding-left: 20px; }
-.cautions li { margin: 2px 0; max-width: 90ch; }
-.cautions details { margin-top: 6px; }
-.cautions details p { max-width: 90ch; margin: 6px 0 0; }
 .ev-short { max-height: none; margin-top: 10px; }
 .ev-brief td:nth-child(n + 2) { white-space: normal; }
-.da-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px 32px; margin: 14px 0; }
+.ev-count, .ev-brief .link-btn { white-space: nowrap; }
+.ev-brief td:first-child .link-btn { display: block; min-height: 32px; text-align: left; }
+.da-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(370px, 100%), 1fr)); gap: 16px 32px; margin: 14px 0; }
 .da-side { min-width: 0; }
 .da-side.up h3 span { color: var(--coral); }
 .da-side.down h3 span { color: var(--teal); }
 .card .da-side h3 { margin: 0; font-size: 15.5px; }
 .da-side ul { list-style: none; margin: 0; padding: 0; }
-.da-side :is(li, .da-key) { display: grid; grid-template-columns: minmax(0, 1fr) 110px 58px; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.da-side :is(li, .da-key) { display: grid; grid-template-columns: minmax(0, 1fr) 110px 58px; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; align-items: baseline; }
 .da-side.single :is(li, .da-key) { grid-template-columns: minmax(0, 1fr) 130px; }
 .da-side { container-type: inline-size; } /* with enough room both percentages stand on one line */
 @container (min-width: 380px) { .da-side:not(.single) :is(li, .da-key) { grid-template-columns: minmax(0, 1fr) 146px 58px; } }
 @container (max-width: 320px) { .da-side:not(.single) :is(li, .da-key) { grid-template-columns: minmax(0, 1fr) 86px 52px; gap: 5px; } .da-side li { font-size: 14px; } .da-side .da-key { font-size: 12px; } } /* names of genera are not broken on a small phone */
 .da-side .da-key { align-items: end; margin: 0; font-size: 13.5px; color: var(--muted); }
 .da-side p { margin: 6px 0 0; }
-.da-rule > p { flex: 1 1 340px; margin: 0; font-size: 14.5px; }
 .da-side .row-btn[aria-pressed='true'] { text-decoration: underline; }
-.da-checks { margin: 12px 0; font-size: 14.5px; }
+.da-side li .row-btn { vertical-align: top; } /* a name on two lines: the numbers stand beside the first, and Safari does not draw it over the row above */
+.da-checks { font-size: 14.5px; }
+.da-checks.note { margin-block: 0; }
+.da-checks:not(.note) { color: var(--muted); }
 .da-checks h3 { display: inline; margin: 0; font-size: inherit; }
-.da-checks summary { width: fit-content; }
-.da-checks details[open] > summary { margin-bottom: 8px; }
-.da-checks p { margin: 0 0 4px; max-width: 90ch; }
-.da-checks ul { margin: 0 0 6px; padding-left: 20px; }
+.page > .da-checks + .card { margin-top: 22px; }
+.da-points li { margin: 0 0 8px; }
+.da-points p { margin: 0 0 10px; }
+.da-figures > .subtab-list { margin: 12px 0 18px; }
+.da-figures .figure-head h2 { font-size: 16.5px; }
+.taxon-bar { position: sticky; bottom: 0; z-index: 12; display: flex; align-items: center; gap: 8px 18px; margin-inline: -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-strong); background: var(--sheet); font-size: 14.5px; }
+.taxon-bar-name { min-width: 0; overflow-wrap: anywhere; }
+.taxon-bar-name select { max-width: 220px; }
+.taxon-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+@media (max-width: 760px) {
+  .taxon-bar { flex-direction: column; align-items: stretch; gap: 4px; margin-inline: -16px; padding-inline: 16px; }
+  .taxon-bar > div { gap: 0 18px; }
+  .taxon-bar > div button { min-height: 44px; }
+  .da-all td .link-btn { display: block; } /* under the result, so that more columns are in sight */
+  .da-figures > .subtab-list { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); } /* eight short names, all in sight */
+  .da-figures > .subtab-list button { padding-inline: 2px; font-size: 13.5px; }
+  .da-figures > .subtab-list button:last-child:nth-child(odd) { grid-column: auto; }
+}
+@media (max-height: 560px) { .taxon-bar { position: static; } } /* a low window keeps its room for the page */
 .da-sure > summary h2 { display: inline; }
 .da-sure > summary > span { display: block; }
 .da-sure > section { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 24px; }
+
+/* the robustness page */
+.ev-ready { list-style: none; margin: 14px 0; padding: 0; }
+.ev-ready li { display: flex; gap: 10px; padding: 5px 0; }
+.ev-ready li > [aria-hidden] { flex: none; width: 1.1em; color: var(--muted); font-weight: 700; text-align: center; }
+.ev-ready li > .yes { color: var(--teal); }
+.ev-run { align-items: center; }
+.ev-why { margin: 10px 0; }
+.ev-why > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 2px 14px; padding: 3px 0; }
+.ev-why dt { font-weight: 700; }
+.ev-why dd { margin: 0; overflow-wrap: anywhere; }
+.scroll:has(> .ev-lost) { margin-bottom: 24px; }
+.ev-lost td:last-child { white-space: normal; min-width: 180px; }
+@media (max-width: 560px) { .ev-why > div { grid-template-columns: 1fr; } }

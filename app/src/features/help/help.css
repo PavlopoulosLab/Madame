@@ -1,42 +1,85 @@
-/* Help: the list of topics beside the text; on narrow screens a menu and the search that stay in view above it */
-.help { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px 40px; align-items: start; grid-template-rows: auto 1fr; margin-top: -26px; } /* the title at the height it has on other pages */
-.help-head { grid-column: 1 / -1; }
+/* Help: a start page, and one topic at a time beside a menu of folding categories. On narrow screens the menu is a sheet. */
+.help { margin-top: -26px; } /* the title at the height it has on other pages */
+.help h1 { margin: 0; font-size: 27px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; outline: none; overflow-wrap: anywhere; }
+.help h2 { margin: 26px 0 0; font-size: 17px; }
+.help a { overflow-wrap: anywhere; }
+.help ul, .help ol { margin: 8px 0 0; padding-left: 24px; }
+.help-search { width: 100%; }
+
+/* ---------- start page ---------- */
+.help-start .help-search { display: block; max-width: 640px; min-height: 44px; margin-top: 18px; font-size: 16px; }
+.help-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 64px; align-items: start; }
+.help-two h2 { font-size: 19px; }
+.help .help-tasks { margin-top: 6px; padding: 0; list-style: none; }
+.help-tasks a { display: block; padding: 9px 0; }
+
+/* ---------- menu ---------- */
+.help-menu ul { margin: 0; padding: 0; list-style: none; }
+.help-cat { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 14.5px; text-align: left; cursor: pointer; }
+.help-cat:hover, .help-topics a:hover { background: var(--ground); }
+.help-cat .chevron { color: var(--muted); rotate: -90deg; transition: rotate .15s; }
+.help-cat[aria-expanded=true] .chevron { rotate: none; }
+.help-cat small { display: block; margin-top: 1px; color: var(--muted); font-size: 14px; }
+.help-topics { padding: 1px 0 6px 10px; }
+.help-topics p { margin: 5px 0 1px; padding-left: 8px; color: var(--muted); font-size: 13px; }
+.help-topics a { display: block; min-height: 24px; padding: 2px 8px; border-radius: 6px; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.help-topics a[aria-current] { background: var(--teal-soft); color: var(--teal); font-weight: 700; }
+.with-blurbs { margin-top: 6px; }
+.with-blurbs > ul > li { border-bottom: 1px solid var(--line); }
+.with-blurbs .help-cat { padding-block: 5px; }
+.with-blurbs .help-topics a { padding-block: 5px; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- a topic ---------- */
+.help-open { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 48px; align-items: start; }
 .help-toc { position: sticky; top: calc(var(--hdr-vis, 60px) + 16px); max-height: calc(100vh - var(--hdr-vis, 60px) - 30px); overflow: auto; margin: -4px; padding: 4px; scrollbar-width: thin; } /* room for the focus ring of the search */
-.help-toc .input { margin-bottom: 8px; position: sticky; top: 0; z-index: 1; box-shadow: 0 -6px 0 var(--sheet), 0 0 0 5px var(--sheet); }
-.help-jump { display: none; }
-.help-link { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; font-size: 14.5px; text-align: left; cursor: pointer; text-wrap: balance; }
-.help-group { margin: 16px 0 4px; font-size: 14px; font-weight: 800; }
-.help-link:hover { background: var(--ground); }
-.help-link.on { background: var(--teal-soft); color: var(--teal); font-weight: 700; }
-.help-h { margin: 8px 0 0; font-size: 26px; }
-.help-topic { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
-.help-topic.on h3 { color: var(--teal); }
-.help-topic :is(p, li) { max-width: 80ch; }
-.help-topic-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-.help-topic-head .tool-marks { margin-left: auto; margin-right: 8px; }
-.help-code { margin: 6px 0; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 13px; line-height: 1.5; overflow-x: auto; }
+.help-toc .help-search { margin-bottom: 10px; }
+.help-body { min-width: 0; max-width: 860px; }
 .help-body code { overflow-wrap: anywhere; }
-.help-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
-.help-body > section + section { margin-top: 22px; }
-.help-body > section > h2 { margin: 0 0 18px; }
-.help-topic + .help-topic { padding-top: 22px; }
-.help-topic h3 { margin: 0; font-size: 19px; outline: none; }
-.help-topic :is(p, ul, ol) { margin: 10px 0 0; }
-.help-topic :is(ul, ol) { padding-left: 24px; }
-.help-topic li + li { margin-top: 5px; }
-.help-topic .help-code { margin-top: 12px; }
-.help-example { margin-top: 14px; }
-.help-example > summary { cursor: pointer; }
+.help-bar { display: none; }
+.help-crumb { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.help-topic-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.help-topic :is(p, li) { max-width: 76ch; }
+.help-topic li + li { margin-top: 6px; }
+.help-lead { margin: 10px 0 14px; font-size: 17px; line-height: 1.5; }
+.help-code { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 13px; line-height: 1.5; overflow-x: auto; }
+.help-example { margin-top: 12px; }
+.help-topic summary { width: fit-content; min-height: 24px; cursor: pointer; }
 .help-example > :is(.fp-scroll, .fp-code) { margin: 8px 0 10px; }
-.help-found { color: var(--muted); }
+.help-more { margin-top: 26px; padding: 12px 16px; border-radius: 8px; background: var(--panel-2); }
+.help-more > summary { color: var(--teal); font-size: 16px; font-weight: 700; }
+.help-more p { margin: 10px 0 0; }
+.help-more .help-code { background: var(--panel); }
+.help-see { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.help-topic .help-see { padding: 0; list-style: none; }
+.help-topic .help-see li { margin: 0; }
+.help-next { display: flex; justify-content: space-between; gap: 16px; margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); }
+.help-next a { max-width: 48%; }
+.help-next a[rel=next] { margin-left: auto; text-align: right; }
+.help-next small { display: block; color: var(--muted); font-size: 13.5px; }
+.help-refs { margin-top: 14px; }
+.help-refs li { overflow-wrap: anywhere; }
+
+/* ---------- results ---------- */
+.help-results { max-width: 860px; margin-top: 14px; }
+.help-results ol { margin-top: 6px; padding: 0; list-style: none; }
+.help-results li { border-bottom: 1px solid var(--line); }
+.help-results a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 8px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.help-results a:hover { background: var(--ground); }
+.help-results b { color: var(--teal); }
+.help-results a > span { flex-basis: 100%; font-size: 14.5px; }
+.help-results .where { color: var(--muted); font-size: 13.5px; }
+.help-results mark { border-radius: 2px; background: var(--teal-soft); color: inherit; font-weight: 700; }
 
 @media (max-width: 1000px) {
-  .help { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .help-toc { position: sticky; max-height: none; top: var(--hdr-vis, 48px); z-index: 5; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; margin: 0 -16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sheet); overflow: visible; }
-  .help-toc .input { position: static; margin: 0; }
-  .help-jump { display: block; order: -1; width: 100%; }
-  .help-list { display: none; }
-  html:has(.help-toc) { scroll-padding-top: calc(var(--hdr-vis, 48px) + 78px); } /* the search stays in view, too */
+  .help-two, .help-open { grid-template-columns: minmax(0, 1fr); }
+  .help-toc { display: none; }
+  .help-bar { display: block; margin-bottom: 14px; }
+  .help-bar .btn, .help-sheet .help-search { min-height: 44px; }
+  .help-sheet .help-menu { margin-top: 12px; }
+  .help-cat, .help-topics a, .help-sheet .help-topics a { display: flex; align-items: center; min-height: 44px; font-size: 15px; }
+  .help-sheet .help-cat { font-size: 16px; }
+  .help-see li a, .help-next a, .help-crumb a { padding-block: 6px; }
 }
-
-.help-refs li { margin-bottom: 10px; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .help h1 { font-size: 24px; } }
+@media (prefers-reduced-motion: reduce) { .help-cat .chevron { transition: none; } }
+@media print { .help-toc, .help-bar, .help-next { display: none; } .help-open { display: block; } }

@@ -3,7 +3,7 @@
 //   Workspace     one dataset with its settings, branches, selections and page choices. One is open in a tab.
 //   Branch        other settings for the SAME dataset (Compare settings). A part of a workspace, never a workspace.
 //   Session file  a workspace as a file on the user's computer (.madame.json).
-//   Previous      the workspace that was replaced last, in the memory of this tab. Gone when the tab closes or reloads.
+//   Open analyses the open workspace and those that were open before, in the memory of this tab. Gone when the tab closes or reloads.
 //   Local copy    a workspace in the IndexedDB of this browser; only after the user switched it on.
 //   Snapshot      a copy on the MADAME server that the user made with Share. Not handled here.
 import type { Dataset, DatasetRef, Settings } from '../../lib/core/types';
@@ -32,6 +32,8 @@ export interface Workspace {
   figureColors: unknown;
   /** text the user wrote: the edited manuscript draft and the notes of the reporting checklist */
   texts: { draft?: { text: string; source: string }; checklist?: Readonly<Record<string, string>> };
+  /** ids of the figures collected for the ZIP that are in no ZIP yet (lib/io/report.ts has the figures); no session file and no copy holds them */
+  figures?: readonly string[];
   /** other studies of the meta-analysis, and results of the R packages; large, and not in every file */
   studies: readonly Study[];
   rResults: RResults | null;
@@ -62,7 +64,7 @@ export interface Incoming {
   elsewhere?: DatasetRef;
   /** what the page says while it waits */
   loading?: string;
-  /** data that come from the open workspace (a derived table): the open one is kept as the previous, without a question */
+  /** data that come from the open workspace (a derived table): the open one stays in the list, without a question */
   derived?: boolean;
   /** where a complete workspace comes from. 'file': a session file, so nothing is unsaved. 'copy': a local copy, which is no file of the user */
   stored?: 'file' | 'copy';
@@ -70,20 +72,26 @@ export interface Incoming {
   note?: () => string | undefined;
   /** the page that asked shows a failure itself, for example with a button to try again; then there is no other message about it */
   onError?: (e: unknown) => void;
-  /** the page that asked says itself that it is open. `more`: what it has to say as well, "" when there is nothing; `restore`: the one before can be brought back */
-  onOpened?: (more: string, restore: boolean) => void;
+  /** the page that asked says itself that it is open. `more`: what it has to say as well, "" when there is nothing; `restore`: the one before, when it is still in the list */
+  onOpened?: (more: string, restore: Back | null) => void;
 }
+/** An analysis that one click brings back. `mark`: "551 samples" or "opened 14:05", when another open one has the same name, else "" */
+export interface Back { id: number; name: string; mark: string }
+/** One row of the list "Open analyses". The first row is the open one. */
+export interface OpenAnalysis extends Back { samples: number; features: number; state: SaveState }
 export type Outcome = 'opened' | 'elsewhere' | 'cancelled' | 'failed';
 
 export type Answer = 'save' | 'elsewhere' | 'discard' | 'cancel';
 /** What the question shows */
 export interface Question {
-  open: { name: string; samples: number; features: number };
+  open: { id: number; name: string; samples: number; features: number };
   incoming: string;
-  changes: Change[];
+  changes: readonly Change[];
   elsewhere: boolean;
   /** false: these data are too large to be kept in memory, so the question says that only a file brings them back */
   recoverable: boolean;
+  /** when it is about another analysis of the list: there is no place for it any more, no memory for it, or the user closes it */
+  about?: 'limit' | 'memory' | 'close';
   /** after a failed save: what went wrong; the question stays open */
   problem?: string;
 }
@@ -91,13 +99,13 @@ export interface Question {
 /** What App gives to the workspace store. */
 export interface Host {
   capture: () => Workspace;
-  /** puts a complete, checked workspace in place, in one step */
-  apply: (w: Workspace) => void;
+  /** puts a complete, checked workspace in place, in one step. True when that stopped a calculation of the one before */
+  apply: (w: Workspace) => boolean | void;
   /** asks the user; resolves with the answer. The signal says that the question is no longer needed: a newer request took its place */
   ask: (q: Question, signal: AbortSignal) => Promise<Answer>;
   openElsewhere: (ref: DatasetRef, tab?: TabId) => boolean;
   /** `stay`: the text says more than that something is open, so it waits for the reader */
-  notify: (n: { kind: 'opened' | 'error'; text: string; restore?: boolean; stay?: boolean }) => void;
+  notify: (n: { kind: 'opened' | 'error'; text: string; restore?: Back | null; stay?: boolean }) => void;
 }
 
 /** One local copy, without its data */

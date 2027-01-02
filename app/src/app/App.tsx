@@ -28,6 +28,7 @@ import { readPrefs } from '../lib/io/tabPrefs';
 import { Announcer, Experimental, ErrorBoundary, GROUP_COLORS, Logo, OTHER_COLOR, PALETTES, ToolMark, colorStore, FileInput, hideTip, keepDropsOut, LoadingOverlay, LoadingPage, whileLoading } from '../ui';
 import { PublicationContext, type Publication } from '../ui/PublicationContext';
 import { daProgress, useProgress } from '../workers/progressStore';
+import { idOf, sameId } from '../workers/results';
 import { stopBackground, useTask } from '../workers/useTask';
 import { dropGiven, keptNow, setKept } from './kept';
 import { CautionLine } from '../features/compare/Cautions';
@@ -41,20 +42,21 @@ import { Quick, openFind } from './Quick';
 import type { Ctx, RResults, SettingsSection, TabId } from './context';
 import { useHeader } from './hooks/useHeader';
 import { useTheme } from './hooks/useTheme';
-import { needsDifferential, parentOf, tabFromHash, viewOf, workflowGroup, worksEmpty, STEPS } from './navigation';
+import { needsDifferential, parentOf, tabFromHash, titleOf, viewOf, workflowGroup, worksEmpty, STEPS } from './navigation';
 import { Folds } from './Folds';
 import { SectionSelect, ViewTabs } from './PageNav';
-import { VIEW_TOOLS } from './viewTools';
+import { toolsOf } from './viewTools';
 import { DataBadge } from './DataBadge';
 import { needOf } from './needs';
 import { reveal } from './reveal';
+import { WayBack } from './wayBack';
 import { stepState } from './steps';
 import { useDiversity } from './usePhylo';
 import { SettingsDrawer, ShareDialog, VIEW, fetchAhead } from './views';
 import { PageRail, StepFooter, StepPath, hasRail } from './StepPath';
 import { same } from './workspace/changes';
 import { parseOpenHash, takeMark } from './workspace/elsewhere';
-import type { Workspace } from './workspace/types';
+import type { Back, Workspace } from './workspace/types';
 import { useSession } from './workspace/useSession';
 import { useSections } from './useSections';
 
@@ -79,7 +81,12 @@ function TestsStrip() {
   return <div className="busy-strip" role="progressbar" aria-label="Computing differential abundance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={f} title={`Computing differential abundance… ${f}%`}><i style={{ width: `${f}%` }} /></div>;
 }
 
-let procCounter = 0;
+/** The tools and databases whose files the open page reads. A repository shows its own mark beside its search. */
+function WorksWith({ tab }: { tab: TabId }) {
+  const ids = toolsOf(tab);
+  return ids.length ? <span className="page-aside"><span className="tool-marks-label">Works with</span>{ids.map((t) => <ToolMark key={t} id={t} h={20} link />)}</span> : null;
+}
+
 /** data that were changed here, and the same data as they were loaded */
 const asLoaded = new WeakMap<Dataset, Dataset>();
 const sameData = (a: Dataset, b: Dataset) => same({ ...a, edited: undefined, edits: a.edits?.length ? a.edits : undefined }, { ...b, edited: undefined });
@@ -118,7 +125,7 @@ export default function App() {
   const sessionInput = useRef<HTMLInputElement>(null);
   const shownTab = useRef(tab);
   useEffect(() => {
-    document.title = viewOf(tab).label + ', MADAME';
+    document.title = titleOf(tab) + ', MADAME';
     // after a change of view the keyboard continues in the new page; on first load it starts at the top
     if (shownTab.current === tab) return;
     shownTab.current = tab;
@@ -150,7 +157,7 @@ export default function App() {
     const d = renewCopyNumbers(dsAll, changed, openedCopyNumbers());
     const first = asLoaded.get(dsAll) ?? dsAll, next = !first.edited && sameData(d, first) ? first : { ...d, edited: true }; // put back to the original values: not changed any more
     asLoaded.set(next, first);
-    setBranches((old) => (old?.dataset === dsAll ? { ...old, dataset: next } : old)); setDs(next);
+    setBranches((old) => (old?.dataset === dsAll ? { ...old, dataset: next } : old)); setDs(next); reportStore.changed(next);
     if (changed.copyNumbers && !d.copyNumbers) {
       if (st.marker?.copyNumber) setSt({ marker: { ...st.marker, copyNumber: false } });
       if (!pendingShare) setNotice({ kind: 'changed', text: 'The taxonomy has changed, so the 16S copy numbers that belonged to the earlier one were removed. To correct for them, open the table of rrnDB again on Check data › Marker genes.' });
@@ -185,7 +192,7 @@ export default function App() {
   const session = useSession({
     capture: () => live.current(), knownTab, notice: (n) => setNotice(n),
     put: (w) => {
-      stopBackground(); setKept(w.kept);
+      setKept(w.kept);
       // Back leads to the page where the data were chosen, but never to a link that would open them again
       if (location.hash !== `#${w.tab}`) history[parseShareHash(location.hash) || parseOpenHash(location.hash) ? 'replaceState' : 'pushState'](null, '', `#${w.tab}`);
       // one step, and drawn at once: who asked for it may put the focus into the new page
@@ -197,10 +204,13 @@ export default function App() {
         colorStore.set({ palette: Object.prototype.hasOwnProperty.call(PALETTES, w.palette) ? w.palette : 'madame', ...w.scales });
         setTab(w.tab);
       });
+      const stopped = stopBackground(); // a page that was left just now put its calculation there; its result belongs to the analysis before
       restoreFigurePrefs(w);
-      if (w.texts.checklist) writeNotes(w.dataset, w.texts.checklist);
+      // notes that another open analysis of the same study got meanwhile are empty here
+      if (w.texts.checklist) writeNotes(w.dataset, { ...Object.fromEntries(Object.keys(readNotes(w.dataset)).map((k) => [k, ''])), ...w.texts.checklist });
       window.dispatchEvent(new HashChangeEvent('hashchange')); // parts of a page that read the address
       window.scrollTo({ top: 0 });
+      return stopped;
     },
   }, [dsAll, st, tab, selected, branches, lists, palette, colorVersion, draft, studies, rResults]);
   const { request, saveSession } = session;
@@ -220,7 +230,7 @@ export default function App() {
     return { dataset: base, settings: merged, selected: Array.isArray(state.selected) ? state.selected.filter((t) => typeof t === 'string') : [], lists: cleanLists(state.lists), palette: state.palette, tab: knownTab(state.tab, 'differential') };
   };
   /** The way back in the line of a link. Not for the example that every tab starts with; the Session menu has it in any case. */
-  const goBack = (restore: boolean): Pick<ShareNotice, 'action'> => (restore && hadWork.current ? { action: { label: 'Restore previous analysis', run: () => { void session.restorePrevious(); } } } : {});
+  const goBack = (restore: Back | null): Pick<ShareNotice, 'action'> => (restore && hadWork.current ? { action: session.restoreAction(restore) } : {});
   const when = (iso: string) => Number.isNaN(Date.parse(iso)) ? 'on an unknown date' : new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
   const revision = useRef(0); // raised by every link, so that an earlier one that is still loading is dropped
   /** Takes a link that was not opened out of the address, so that a reload does not ask again. */
@@ -314,27 +324,28 @@ export default function App() {
   }, []);
 
   // sample subset (metadata rules + manual exclusions) applied before any processing
-  const ds = useMemo(() => subsetDataset(dsAll, st), [dsAll, st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute]);
-  const proc = useMemo(() => processDataset(ds, st), [ds, st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop]);
+  const cut = [st.filters, st.excluded, st.removedFeatures, st.viralFilter, st.minBreadth, st.lengthNorm, st.magQuality, st.marker, st.absolute], rest = [st.rank, st.minPrevalence, st.minRelAbundance, st.minDepth, st.normalisation, st.absolute, st.minCount, st.minCountPrev, st.varFilter, st.varDrop];
+  // the same data with the same settings, also after another analysis was open: then finished results are found again
+  const ds = useMemo(() => sameId(subsetDataset(dsAll, st), idOf(dsAll), cut), [dsAll, ...cut]);
+  const proc = useMemo(() => sameId(processDataset(ds, st), idOf(ds), rest), [ds, ...rest]);
   const groups = useMemo(() => (st.groupField ? groupsOf(ds, proc.samples, st.groupField) : new Map([['All', proc.samples.map((_, j) => j)]])), [ds, proc, st.groupField]);
   const levels = useMemo(() => { const order = sortLevels([...groups.keys()].filter((l) => !isMissing(l))); return [...groups.keys()].sort((a, b) => (a === st.groupA ? -1 : b === st.groupA ? 1 : a === st.groupB ? -1 : b === st.groupB ? 1 : Number(isMissing(a)) - Number(isMissing(b)) || order.indexOf(a) - order.indexOf(b))); }, [groups, st.groupA, st.groupB]);
   const idxA = st.groupA ? groups.get(st.groupA) ?? [] : [];
   const idxB = st.groupB ? groups.get(st.groupB) ?? [] : [];
   const designInfo = useMemo(() => resolveDesign(ds, proc, st), [st.design, st.groupField, st.groupA, st.groupB, proc, ds]);
   // Object identity distinguishes uploads with identical sample names and dimensions.
-  useEffect(() => { reportStore.clear(); }, [dsAll]);
-  const procId = useMemo(() => ++procCounter, [proc]);
-  const analysisKey = JSON.stringify([procId, st.alpha, st.groupField, st.groupA, st.groupB, st.design]);
+  useEffect(() => { reportStore.open(dsAll); }, [dsAll]);
+  const analysisKey = JSON.stringify([idOf(proc), st.alpha, st.groupField, st.groupA, st.groupB, st.design]);
   live.current = () => { const { seq, div } = colorStore.get(); return {
     dataset: dsAll, settings: st, tab, selected: chosen, branches: snapshots, lists, palette, scales: { seq, div }, kept: keptNow(), figureStyles: figureStyles(), figureColors: figureColors(),
-    texts: { draft, checklist: readNotes(dsAll) }, studies, rResults: rResults?.key === analysisKey || rResults?.key === RESTORED ? rResults : null }; };
+    texts: { draft, checklist: readNotes(dsAll) }, figures: reportStore.waiting(dsAll), studies, rResults: rResults?.key === analysisKey || rResults?.key === RESTORED ? rResults : null }; };
   // R results from a file or from the previous analysis belong to the analysis that was put in place together with them
   useEffect(() => { if (rResults?.key === RESTORED) setRResults({ ...rResults, key: analysisKey }); }, [rResults, analysisKey]);
   const daKey = analysisKey;
-  const settingsHistory = useRef<{dataset: Dataset; changes: {at: string; settings: Settings}[]}>({dataset: dsAll, changes: []});
+  const histories = useRef(new WeakMap<Dataset, {at: string; settings: Settings}[]>()).current; // each open analysis has its own
   useEffect(() => {
-    if (settingsHistory.current.dataset !== dsAll) settingsHistory.current = {dataset: dsAll, changes: []};
-    const changes = settingsHistory.current.changes;
+    const changes = histories.get(dsAll) ?? [];
+    histories.set(dsAll, changes);
     if (changes[changes.length-1]?.settings !== st) {
       changes.push({at: new Date().toISOString(), settings: st});
       if (changes.length > 100) changes.shift();
@@ -414,20 +425,25 @@ export default function App() {
   }, [proc, contrast.title, comparable, selected, facts.hits, daTask.busy]);
   const states = Object.fromEntries(STEPS.map((g) => [g.id, stepState(g.id, facts)]));
 
+  // What a page that was left still wants to change, for example with a file that it was reading, belongs to the analysis before: dropped.
+  const openedNow = useRef(opened);
+  openedNow.current = opened;
+  const own = <A extends unknown[]>(f: (...a: A) => void, reads?: true) => (...a: A) => { if (openedNow.current === opened) f(...a); else if (reads) session.dropped(); };
+  const set = useMemo(() => ({ selected: own(setSelected), rResults: own(setRResults, true), studies: own(setStudies, true), draft: own(setDraft), settings: own(setStRaw) }), [opened]);
   const ctx: Ctx = {
-    methods, snapshots, saveSnapshot: (x) => setBranches({ dataset: dsAll, items: [x, ...snapshots].slice(0, 20) }), restore: setStRaw,
+    methods, snapshots, saveSnapshot: own((x) => setBranches({ dataset: dsAll, items: [x, ...snapshots].slice(0, 20) })), restore: set.settings,
     focused: focus, focus: (k, x, here) => setFocus((f) => (here && f[k] === x ? f : { ...f, [k]: x, revision: here ? f.revision : f.revision + 1 })),
-    div, patchDataset, history: () => settingsHistory.current.changes, daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, error: daTask.error },
-    ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected,
+    div, patchDataset: own(patchDataset, true), history: () => histories.get(dsAll) ?? [], daStatus: { cancel: daTask.cancel, run: daTask.run, busy: daTask.busy, error: daTask.error },
+    ds, dsAll, st, proc, groups, levels, idxA, idxB, da, selected, setSelected: set.selected,
     toggle: (t) => {
       setSelected((old) => { const s = new Set(old); if (!s.delete(t)) s.add(t); return s; });
       if (!selected.has(t)) setFocus((f) => ({ ...f, taxa: t })); // the next page opens at it
     },
     groupColor: (l) => colorMap.get(l) ?? OTHER_COLOR,
     sampleGroup: (j) => sampleGroupArr[j],
-    requestWorkspace: request, draft, setDraft, setSt, goto, need, review, saveSession, lists,
-    open: ({ tab: to, ...place }) => { goto(to); reveal(() => (activeTab.current === to ? pageRef.current : null), place); },
-    setLists, palette, contrast, rResults, setRResults, analysisKey, studies, setStudies,
+    requestWorkspace: request, draft, setDraft: set.draft, setSt: own(setSt), goto, need, review, saveSession, share: () => setShareOpen(true), lists,
+    open: ({ tab: to, topic, ...place }) => { goto(to, topic); reveal(() => (activeTab.current === to ? pageRef.current : null), place); },
+    setLists: own(setLists), palette, contrast, rResults, setRResults: set.rResults, analysisKey, studies, setStudies: set.studies,
     openSettings,
     design: fitted,
   };
@@ -449,12 +465,12 @@ export default function App() {
       <header className={tab === 'home' ? 'topbar plain' : 'topbar'} ref={headerRef}>
         <div className="bar">
           <a className="brand" href="#home" onClick={(e) => { e.preventDefault(); goto('home'); }}><Logo /></a>
-          {tab !== 'home' && <DataBadge ctx={ctx} source={sourceName} />}
+          {tab !== 'home' && <DataBadge ctx={ctx} source={sourceName} others={session.analyses.length - 1} showAnalyses={session.showAnalyses} />}
           <Quick ctx={ctx} />
           {session.menu(() => sessionInput.current?.click())}
           <FileInput inputRef={sessionInput} kind="session" hidden onFiles={([f]) => { void session.openSession(f); }} />
           <button className="bar-btn" title="Share this analysis as a link" aria-label="Share this analysis" onClick={() => setShareOpen(true)}>{ICON.share}<span className="label">Share</span></button>
-          <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' || tab === 'about' || tab === 'licences' ? goto('help') : goto('help', parentOf(tab)))}>{ICON.help}<span className="label">Help</span></button>
+          <button className="bar-btn" title="Help on this page" aria-label="Help" aria-current={tab === 'help' ? 'page' : undefined} onClick={() => (tab === 'home' || tab === 'help' || tab === 'about' || tab === 'licences' ? goto('help') : goto('help', tab))}>{ICON.help}<span className="label">Help</span></button>
           <button className="bar-btn" title="About MADAME: last update and how to cite" aria-label="About" aria-current={tab === 'about' ? 'page' : undefined} onClick={() => goto('about')}>{ICON.about}<span className="label">About</span></button>
           <button className="bar-btn" aria-label={`Theme: ${theme}`} title={`Theme: ${theme}. Click for light, dark or automatic (as your system)`} onClick={nextTheme}>{ICON[theme]}</button>
         </div>
@@ -489,12 +505,13 @@ export default function App() {
         <main className="main" id="main" tabIndex={-1}>
           {tab !== 'help' && <>
             <div className="page-head">
-              <div><h1>{viewOf(parentOf(tab)).label}</h1>{viewOf(tab).experimental && <Experimental>{viewOf(tab).experimental!}</Experimental>}<p>{viewOf(tab).blurb}</p></div>
-              {VIEW_TOOLS[tab] && <span className="page-aside"><span className="tool-marks-label">Works with</span>{VIEW_TOOLS[tab].map((t) => <ToolMark key={t} id={t} h={20} link />)}</span>}
+              <div><h1>{titleOf(parentOf(tab))}</h1>{viewOf(tab).experimental && <Experimental>{viewOf(tab).experimental!}</Experimental>}<p>{viewOf(tab).blurb}</p></div>
+              <WorksWith tab={tab} />
             </div>
             <SettingsLine tab={tab} ctx={ctx} design={design} open={settings} />
             {!proc.samples.length && <div className="note" role="alert">No samples remain. <button className="link-btn" onClick={() => openSettings('data')}>Change the filters</button> or <button className="link-btn" onClick={() => { setStRaw(defaultSettings(dsAll)); document.getElementById('main')?.focus(); }}>restore the settings these data started with</button>.</div>}
           </>}
+          <WayBack ctx={ctx} tab={tab} />
           <ViewTabs tab={tab} goto={goto} />
           <CautionLine ctx={ctx} tab={tab} />
           {!hasRail(tab) && <SectionSelect sections={sections} />}
@@ -504,8 +521,8 @@ export default function App() {
               <ErrorBoundary key={opened} resetKey={`${tab}|${dsAll.name}`} onSave={saveSession} onBroken={dropGiven}>
                 <Suspense fallback={<LoadingPage text="Opening the page…" />}>
                   {!proc.samples.length && !worksEmpty(tab)
-                    ? <div className="card"><h2>Nothing to analyse yet</h2><p>The filters leave no sample. Change them to see results.</p>
-                      <button className="btn" onClick={() => goto('check')}>Open the data check</button></div>
+                    ? <div className="card"><h2>Nothing to analyse yet</h2>
+                      <button className="btn" onClick={() => goto('check')}>See which samples are left out</button></div>
                     : VIEW[tab](ctx)}
                 </Suspense>
               </ErrorBoundary>

@@ -50,11 +50,11 @@ export function SettingsLine({ tab, ctx, design, open }: { tab: TabId; ctx: Ctx;
   }
   if (!NO_FEATURES.includes(tab)) {
     parts.push((after) => proc.unranked ? tape('features', 'the filters', `${proc.taxa.length} features as supplied`, after) : <>at {tape('features', 'the taxonomic level and filters', `${levelWord(ds, proc)} level`, after)}</>);
-    parts.push((after) => <>present in {tape('features', 'the prevalence filter', `at least ${Number((st.minPrevalence * 100).toFixed(4))}% of samples`, after)}</>);
+    parts.push((after) => <>in {tape('features', 'the prevalence filter', `at least ${Number((st.minPrevalence * 100).toFixed(4))}% of samples`, after)}</>);
     if (st.normalisation !== 'relative' && (USES_SCALE.includes(tab) || (tab === 'diversity' && st.normalisation === 'rarefy'))) parts.push((after) => <>plotted as {tape('features', 'the scale', scaleLabel(st, ds), after)}</>);
   }
   if (USES_FDR.includes(tab)) parts.push((after) => <span className="tape-word">FDR below {tape('results', 'the significance threshold', String(st.alpha), after)}</span>);
-  if (USES_TOPN.includes(tab)) parts.push((after) => <>showing the {tape('results', 'the number of taxa shown', `top ${st.topN} taxa`, after)}</>);
+  if (USES_TOPN.includes(tab)) parts.push((after) => tape('results', 'the number of taxa shown', `top ${st.topN} taxa`, after));
   const missing = !!design?.error || (!NO_GROUPS.includes(tab) && !(ALL_GROUPS.includes(tab) ? st.groupField : design || compared)); // a choice to make is never folded away
   const fold = narrow && !missing;
   const short = [samplesOf(n), NO_GROUPS.includes(tab) ? '' : ALL_GROUPS.includes(tab) ? `by ${st.groupField}` : design ? design.formula : `${st.groupB} with ${st.groupA}`, NO_FEATURES.includes(tab) ? '' : levelWord(ds, proc)].filter(Boolean).join(', ');

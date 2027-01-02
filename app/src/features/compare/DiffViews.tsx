@@ -3,21 +3,21 @@ import { maxOf } from '../../lib/stats/stats';
 import { useMemo } from 'react';
 import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import { hitDirection, hitName, voteText, type DARow, type MethodId } from '../../lib/methods/da';
+import { hitDirection, voteText, type DARow, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
 import { effectColumn, effectUnit, oddsNote } from './ResultsTable';
-import { hitWord, rowsAre, sides, wasTested } from './wording';
-import { Figure, Seg, TAXON_COLORS, diverging, esc, fitName, fixed, fmtP, fmtPct, hideTip, lin, niceTicks, shade, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { FindingsName, findingsName, rowsAre, sides, wasTested } from './wording';
+import { Figure, TAXON_COLORS, diverging, esc, fitName, fixed, fmtP, fmtPct, hideTip, lin, niceTicks, shade, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 
-type View = 'bars' | 'bubble' | 'bump' | 'forest';
+export type View = 'bars' | 'bubble' | 'bump' | 'forest';
+export type Only = 'hits' | 'all' | 'selected';
+const TITLE: Record<View, string> = { bars: 'Change per taxon', bubble: 'Every method as bubbles', bump: 'Ranks in every method', forest: 'Effect sizes with intervals' };
 type Order = 'effect' | 'significance' | 'name';
 
-export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
+export default function DiffViews({ ctx, da, view, only, setOnly }: { ctx: Ctx; da: DARow[]; view: View; only: Only; setOnly: (o: Only) => void }) {
   const { st } = ctx;
-  const [view, setView] = useKept<View>('differential view', 'bars', oneOf('bars', 'bubble', 'bump', 'forest'));
   const [top, setTop] = useKept('differential top', 25, oneOf(10, 15, 25, 40, 60));
   const [order, setOrder] = useKept<Order>('differential order', 'effect', oneOf('effect', 'significance', 'name'));
-  const [only, setOnly] = useKept<'hits' | 'all' | 'selected'>('differential only', 'hits', oneOf('hits', 'all', 'selected'));
 
   const wanted = useMemo(() => (only === 'selected' ? da.filter((x) => ctx.selected.has(x.taxon)) : only === 'hits' ? da.filter((x) => hitDirection(x, ctx.methods, st.alpha) !== 'ns') : da), [da, only, ctx.selected, ctx.methods, st.alpha]);
   // a taxon without a result has no effect, no interval and no rank to draw
@@ -33,17 +33,16 @@ export default function DiffViews({ ctx, da }: { ctx: Ctx; da: DARow[] }) {
 
   const subtitle: Record<View, string> = {
     bars: single ? `Log2 fold change from ${ctx.methods[0].name} (${ctx.contrast.b} / ${ctx.contrast.a}).` : `Median log2 fold change over the methods (${ctx.contrast.b} / ${ctx.contrast.a}). A stronger colour means that more methods agree.`,
-    bubble: 'A larger bubble means a lower FDR, colour is the log2 fold change, and a dark outline marks a significant result.' + oddsNote(ctx.methods),
+    bubble: 'Larger bubbles have a lower FDR, colour is the log2 fold change, and a dark outline marks a significant result.' + oddsNote(ctx.methods),
     bump: 'Rank of each taxon (by p-value) in every method. Flat lines mean the methods agree; crossing lines show where they disagree.',
     forest: 'Effect size per method with an approximate 95% interval. Filled points are significant.' + oddsNote(ctx.methods),
   };
 
   return (
-    <Figure title="Other plots of the same results" name={`differential_${view}`} subtitle={subtitle[view] + (absent ? ` ${rowsAre(ctx.ds, ctx.proc, absent)} not drawn: absent from every compared sample, so not tested.` : '') + (matching.length ? '' : ` ${only === 'selected' ? (absent ? 'No other taxon is selected' : 'No taxon is selected') : `There are no ${hitWord(ctx.methods)} hits`}, so all ${tested.length < da.length ? 'tested ' : ''}taxa are used.`)}
+    <Figure title={TITLE[view]} name={`differential_${view}`} subtitle={subtitle[view] + (absent ? ` ${rowsAre(ctx.ds, ctx.proc, absent)} not drawn: absent from every compared sample, so not tested.` : '') + (matching.length ? '' : ` ${only === 'selected' ? (absent ? 'No other taxon is selected' : 'No taxon is selected') : `There are no ${findingsName(ctx.methods)}`}, so all ${tested.length < da.length ? 'tested ' : ''}taxa are used.`)}
       tools={<>
-        <Seg value={view} options={[{ value: 'bars', label: 'Bars' }, { value: 'bubble', label: 'Bubble' }, { value: 'bump', label: 'Bump' }, { value: 'forest', label: 'Forest' }]} onChange={setView} />
-        <select className="input" value={only} onChange={(e) => setOnly(e.target.value as typeof only)} aria-label="Taxa">
-          <option value="hits">{hitName(ctx.methods)} hits</option><option value="all">All taxa</option><option value="selected">Selected taxa</option>
+        <select className="input" value={only} onChange={(e) => setOnly(e.target.value as Only)} aria-label="Taxa">
+          <option value="hits">{FindingsName(ctx.methods)}</option><option value="all">All taxa</option><option value="selected">Selected taxa</option>
         </select>
         <select className="input" value={top} onChange={(e) => setTop(+e.target.value)} aria-label="Top N">
           {[10, 15, 25, 40, 60].map((n) => <option key={n} value={n}>Top {n}</option>)}

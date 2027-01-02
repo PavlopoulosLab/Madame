@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BROWSER_HOSTS, SOURCES, type Permission, type SourceKind } from '../lib/io/sources';
 import { REFERENCES, fullRef, type RefKey } from '../lib/references';
 
-const KINDS: Record<SourceKind, string> = { search: 'Searched and analysed in MADAME', link: 'Opened at the provider', example: 'Published studies to try', reference: 'Reference data', send: 'Services that receive data of the user' };
+const KINDS: Record<SourceKind, string> = { search: 'Searched and analysed in MADAME', link: 'Opened at the provider', example: 'Featured studies', reference: 'Reference data', send: 'Services that receive data of the user' };
 const PERMISSION: Record<Permission, string> = { yes: 'Allowed', conditions: 'Allowed with conditions', unclear: 'No statement found', no: 'No permission' };
 
 assert.equal(new Set(SOURCES.map((s) => s.id)).size, SOURCES.length);

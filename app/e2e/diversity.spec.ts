@@ -136,11 +136,13 @@ test('dispersion, pairs, methods text and checklist use the chosen number of per
   await expect(page.getByText(/PERMANOVA: R² = [\d.]+%, F = [\d.]+, p = 0\.\d{4}, 199 permutations/)).toBeVisible();
   // the text describes the tests that ran, and only those
   await page.goto('/#code');
+  await page.getByText('Show the methods text').click();
   await expect(page.getByText(/compared by PERMANOVA \[.*199 random permutations\. P was.*PERMDISP/)).toBeVisible();
   await expect(page.getByText(/Alpha diversity was measured/)).toHaveCount(0);
   await page.goto('/#diversity');
   await expect(page.getByText(/^Shannon of each sample/)).toBeVisible();
   await page.goto('/#code');
+  await page.getByText('Show the methods text').click();
   await expect(page.getByText(/Alpha diversity was measured/)).toBeVisible();
   await page.goto('/#storms');
   await expect(page.getByText(/beta diversity \(Bray–Curtis\) with PERMANOVA \(199 permutations, seed 1\)/)).toBeVisible();

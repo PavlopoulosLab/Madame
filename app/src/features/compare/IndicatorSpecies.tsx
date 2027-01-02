@@ -59,7 +59,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
   return (
     <div className="card">
       <h2>Which taxa mark each group?</h2>
-      <p className="lede">An indicator taxon is <i>specific</i> to one group and <i>faithful</i> to it, meaning present in most of its samples. {r && <>{sig.length || 'None'} of {rows.length} {rowsNoun(ds, proc, rows.length)} {sig.length === 1 ? 'is an indicator' : 'are indicators'} (FDR below {st.alpha}).</>}</p>
+      <p className="lede">{!r ? 'An indicator taxon is found mostly in one group, and in most of its samples.' : <>{sig.length || 'None'} of {rows.length} {rowsNoun(ds, proc, rows.length)} {sig.length === 1 ? 'is an indicator' : 'are indicators'} (FDR below {st.alpha}).</>}</p>
       {lv.length < 2 ? <p className="muted">Choose a field under “Groups from” with at least two groups of two or more samples.</p> : <>
         <div className="fields">
           {lv.length >= 3 && <Field label="Look for indicators of"><Seg value={mode} options={[{ value: 'single', label: 'Single groups' }, { value: 'comb', label: 'Group combinations' }]} onChange={setMode} /></Field>}
@@ -110,7 +110,6 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
             <ul className="plain-list">
               {r.combos.map((c, k) => (counts[k] > 0 || r.members[k].length === 1) && <li key={c}><span><i className="dot" style={{ background: comboColor(k) }} />{trunc(comboName(k), 40)}</span><b>{counts[k]}</b></li>)}
             </ul>
-            <p className="small muted">Indicators describe association, not a difference in abundance. With repeated samples per subject the p-values can be wrong.</p>
           </aside>
         </div>
         {sig.length > 0 && <label className="field-check"><input type="checkbox" checked={onlySig} onChange={(e) => setOnlySig(e.target.checked)} /> <span>Only significant indicators ({tableRows.length} of {rows.length} taxa{tableRows.length > 300 ? '; the first 300 are listed, the TSV has all' : ''})</span></label>}
@@ -125,6 +124,7 @@ export default function IndicatorSpecies({ ctx, field }: { ctx: Ctx; field: stri
         </div>}
       </>}
       <About>
+        <p>An indicator taxon is <i>specific</i> to one group and <i>faithful</i> to it, meaning present in most of its samples. Indicators describe association, not a difference in abundance. With repeated samples per subject the p-values can be wrong.</p>
         <p>Which {rowsName(ds, proc)} characterise each group of <b>{field || 'samples'}</b>? A, specificity: the share of the taxon's mean abundance, averaged per group, that falls in that group. B, fidelity: the share of that group's samples where it is present. IndVal = √(A × B), from 0 to 1; p from {perms} permutations of the group labels, q = FDR across taxa (IndVal.g of indicspecies::multipatt; Dufrêne &amp; Legendre 1997, De Cáceres &amp; Legendre 2009).</p>
         <p>Every taxon is assigned to the group{comb ? ' or combination of groups' : ''} where its IndVal is highest; p tests that maximum against permuted labels. Rare taxa can reach only modest values. Permutations assume independent samples.{comb && withAll ? ' Taxa assigned to “all groups” are generalists and get no p-value.' : ''}</p>
       </About>

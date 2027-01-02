@@ -19,7 +19,7 @@
 
 MADAME takes the tables that microbiome pipelines produce (QIIME 2, DADA2, MetaPhlAn, Kraken/Bracken, HUMAnN, MGnify, BIOM and others) and takes you from a first check of the data to figures, tests, a methods text and code. The statistics are written in TypeScript for this application and run on your own computer. Data leave the browser only when you share them, call an optional online service or run the optional R methods.
 
-**Contents:** [What you can do](#what-you-can-do) · [Public repositories](#public-repositories) · [Input formats](#input-formats) · [How reliable is it?](#how-reliable-is-it) · [Run it yourself](#run-it-yourself) · [Data and licences](#data-and-licences) · [Citation](#citation)
+**Contents:** [What you can do](#what-you-can-do) · [Search repositories](#search-repositories) · [Input formats](#input-formats) · [How reliable is it?](#how-reliable-is-it) · [Run it yourself](#run-it-yourself) · [Data and licences](#data-and-licences) · [Citation](#citation)
 
 ## What you can do
 
@@ -27,18 +27,18 @@ An analysis follows five steps, shown at the top of every page:
 
 | Step | Question | What you find there |
 |---|---|---|
-| **1 Load data** | Where do the data come from? | Your files, seven published studies, ten simulated tutorials, or public repositories (see [below](#public-repositories)) |
-| **2 Check data** | Are the samples, reads and groups fine? | Verdicts on the input and on the study design, metadata clean-up, contaminants, marker-gene filters, batch correction, absolute abundance |
-| **3 Explore** | Who is there, and how diverse? | Composition, Krona, core microbiome, alpha and beta diversity, community types, single samples and taxa |
-| **4 Compare groups** | What differs, and how sure is it? | Several differential-abundance methods and their agreement, heat trees, LEfSe, three or more groups, taxon-set enrichment, robustness analysis |
+| **1 Load data** | Where do the data come from? | Your files, nine published studies, ten simulated examples, or a search in public repositories (see [below](#search-repositories)) |
+| **2 Check data** | Are the samples, reads and groups fine? | Verdicts on the input and on the study design, metadata clean-up, and data preparation: marker genes, read mapping, contamination, batch correction, absolute abundance |
+| **3 Explore** | Who is there, and how diverse? | Composition, Krona, core microbiome, alpha and beta diversity, links with the metadata, community types, single samples and taxa |
+| **4 Compare groups** | What differs, and does it hold? | Several differential-abundance methods and their agreement, heat trees, LEfSe, three or more groups, robustness, prediction, taxon-set enrichment, taxon lists |
 | **5 Report & export** | How do I write it up? | Methods text with references, figures, tables, R and Python examples, STORMS checklist, one archive with everything |
 
 **Advanced analyses** go further:
 
 | Topic | Analyses |
 |---|---|
-| **Community ecology** | Co-occurrence networks (SparCC, CLR correlation, proportionality), pattern search, source tracking (model of FEAST), community types |
-| **Statistical modelling** | Comparison of seven classifiers, prediction of studies left out of the training, log-ratio signatures, repeated samples over time, power and sample size (experimental) |
+| **Community ecology** | Co-occurrence networks (SparCC, CLR correlation, proportionality), pattern search, source tracking (model of FEAST) |
+| **Study design** | Repeated samples over time, power and sample size (experimental) |
 | **Data integration** | Random-effects meta-analysis, shared and study-specific taxa, multi-omics (Mantel, Procrustes, sparse PLS) |
 | **Specialised profiles** | Functional profiles, resistance genes, metagenome-assembled genomes, strain sharing, viruses |
 
@@ -50,16 +50,18 @@ An analysis follows five steps, shown at the top of every page:
 
 **Made to be easy to use**
 
-- **The settings are one sentence.** Samples, groups, taxonomic level and cut-offs stand under each page title. Click a yellow phrase to change it.
-- **The answer comes first**, then the figures and tables behind it.
+- **The settings are one sentence.** Samples, groups, taxonomic level and cut-offs stand under each page title. Click a highlighted phrase to change it.
+- **The answer comes first**, then the figures and tables behind it. Explanations open in a small window when you ask for them.
 - **See what is expected.** A question mark beside every file button shows an example file for each tool.
 - **See and edit your data.** Preview a table, its metadata and its taxonomy before or after loading, correct a value by hand, and undo it. Edits are recorded in the session and in the methods text.
-- **Your work is protected.** MADAME asks before other data replace work that is not saved, can bring back the previous analysis, and, if you switch it on, keeps recovery copies in your own browser.
+- **Several analyses at once.** Up to six stay open in one tab. Switch between them in the Session menu; each comes back with its own settings and page.
+- **Your work is protected.** MADAME asks before work that is not saved is lost, and, if you switch it on, keeps recovery copies in your own browser.
+- **Studies are told apart.** MADAME asks what identifies a study before it tests anything across studies. Centres and batches are called domains, sex and age classes subgroups, and the results are named after them.
 - **Problems are explained.** Files are checked when you choose them, and a message says what is wrong and how to fix it. MADAME also warns about unequal sequencing depth, repeated samples and batches that coincide with your groups.
 - **Every figure can be adjusted**: labels, sizes, colours and palettes, 2D or 3D for ordinations and networks, and export as PNG, SVG, PDF, JPEG or WebP at journal widths, with or without a transparent background.
 - **Everything is linked.** Select a taxon in one figure and it is marked in the others. **Find** (⌘ K or Ctrl K) searches pages, analyses, samples and taxa.
 - **Phones and tablets** have their own layout, and there is a light and a dark theme.
-- **Help** has an example of every input format, an explanation of every analysis, an FAQ and a glossary.
+- **Help** explains every page in steps, shows an example of every input format, and has answers to common questions and a glossary. You can search it, and every page opens its own topic.
 
 **Works with other tools.** Networks open in Arena3D<sup>web</sup> and NORMA, trees in iTOL, and files are written for Cytoscape. A session file (`.madame.json`) restores an analysis on any computer without uploading anything.
 
@@ -71,7 +73,7 @@ An analysis follows five steps, shown at the top of every page:
 - **Diversity.** Faith's PD, estimates of total richness with a test between groups; Bray–Curtis, Jaccard, Aitchison and UniFrac; PCoA, NMDS, robust Aitchison PCA and db-RDA; PERMANOVA with several terms and strata, PERMDISP, ANOSIM and MiRKAT. The complete distance matrix and the PERMANOVA table can be downloaded with full precision, and the session and the archive record the distance, the number of permutations and the seeds.
 - **Three or more groups.** Kruskal–Wallis with all pairwise contrasts, pairwise PERMANOVA, indicator species (IndVal), group × time slopes.
 - **Enrichment.** BugSigDB signatures and microbial traits, read from GitHub when the user asks for them.
-- **Prediction.** Seven classifiers compared on the same splits: LASSO, elastic net, ridge, random forest, linear and RBF support vector machines, and gradient boosted trees, with paired intervals, calibration and curves. Every parameter can stay automatic, be fixed, or be searched inside the training folds; the files record what was tried and what was chosen. Also: whether the microbiome adds to the metadata, the taxa that several models share, validation on studies left out of the training, and export as tables, figures, and R and Python scripts. For research and exploration, not a validated clinical diagnostic system.
+- **Prediction** (in Compare groups). *Classification* fits one model: LASSO, elastic net, ridge, a random forest or a log-ratio signature. *Compare models* runs seven classifiers on the same splits: LASSO, elastic net, ridge, random forest, linear and RBF support vector machines, and gradient boosted trees, with paired intervals, calibration and curves. Every parameter can stay automatic, be fixed, or be searched inside the training folds; the files record what was tried and what was chosen. *Candidate biomarkers* shows the taxa that several models share. *Cross-study validation* trains on some studies and tests on another, once you have said what identifies a study. Also: whether the microbiome adds to the metadata, and export as tables, figures, and R and Python scripts. For research and exploration, not a validated clinical diagnostic system.
 - **Meta-analysis.** REML or DerSimonian–Laird, z-test or Hartung–Knapp, prediction intervals, I², forest plots, leave-one-out. Shared and study-specific taxa (UpSet, heatmap and table), each study judged on its own samples, and how the pooled result changes with another test or without one study.
 - **Linked views.** Interactive UpSet charts of the methods (by direction, with conflicting results), of the core microbiome of each group and of taxon lists; prevalence and abundance of each taxon in both groups with sample counts and 95% intervals; how many samples each set of covariates leaves (for curatedMetagenomicData, before a study is opened); and slopegraphs of how each finding changes with covariates and filters. A taxon selected in one view stays selected in the next, up to the Robustness page.
 - **Time.** Trajectories, volatility, distance to baseline, intraclass correlation, trajectory clusters, recovery after a disturbance.
@@ -84,7 +86,7 @@ An analysis follows five steps, shown at the top of every page:
 <summary><b>From data to a reproducible result</b></summary>
 
 1. Load a table and metadata. On Check data, review sample identifiers and exclusions.
-2. Open Compare groups → Differential abundance. Define independent groups or a design formula. Inspect study design warnings, model assumptions and the method-specific results.
+2. Open Differential abundance (in Compare groups). Define independent groups or a design formula. Inspect study design warnings, model assumptions and the method-specific results.
 3. For independent groups, download CLR uncertainty for pointwise intervals and leave-one-out direction stability. The consensus is exploratory. Per-method correction does not guarantee FDR control over consensus calls.
 4. Save SVG snapshots with **Add to ZIP**. In Report & export, review the snapshots and download the archive. Keep it private if samples, metadata or lists identify participants.
 5. Extract the files and open `analysis.madame.json` in MADAME. Check `manifest.json` for hashes and build provenance. Review the scripts before running them. The archive leaves out the studies of a meta-analysis and the results of the R packages.
@@ -93,7 +95,7 @@ An analysis follows five steps, shown at the top of every page:
 
 </details>
 
-## Public repositories
+## Search repositories
 
 MADAME is not a database and passes no copies on. It reads public data from their official source when you ask for them, and records the source, accession, date, version and a checksum with the data. A shared link loads the data again and says so when they have changed.
 
@@ -157,7 +159,7 @@ What leaves the browser was tested as well: see the [privacy report](validation/
 | Longitudinal | q2-longitudinal definitions, `lm`, `lmer` | identical; intraclass correlation within 1.2e-7 | [report](validation/longitudinal/REPORT.md) |
 | Contamination QC | decontam | scores and calls identical | [report](validation/decontam/REPORT.md) |
 | Meta-analysis | metafor `rma` | DerSimonian–Laird estimates and p-values identical; REML and Hartung–Knapp within 1e-9, prediction limits within 5e-9, 95% limits of the z-test within 4e-8 | [report](validation/meta/REPORT.md) |
-| Machine learning | glmnet, pROC, PRROC, SIAMCAT | coefficients within 3e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
+| Prediction: elastic net | glmnet, pROC, PRROC, SIAMCAT | coefficients within 3e-7; AUROC and DeLong CI identical; CV AUROC matches SIAMCAT on real data | [report](validation/ml/REPORT.md) |
 | Support vector machines | scikit-learn, e1071 | 216 fits: objective within 2.2e-11, decision values within 6.3e-5 of the largest, the same class for all new samples | [report](validation/svm/REPORT.md) |
 | Gradient boosted trees | scikit-learn | every split and leaf follows the definition; identical with one split per tree; deeper trees differ where several splits are equally good, without a difference in mean AUROC (XGBoost was not compared) | [report](validation/gradient_boosting/REPORT.md) |
 | Comparison of models, parameters at other values than the defaults | scikit-learn, glmnet, e1071, pROC | metrics identical; the same analysis in scikit-learn gives mean AUROCs within 0.01. The 95% intervals are too narrow: without any signal, 11% of them leave out 0.5 | [comparison](validation/model_comparison/REPORT.md), [parameters](validation/model_parameters/REPORT.md) |
@@ -255,8 +257,8 @@ docs/         project plan, verification guide, references, and the logo with th
 ## Data and licences
 
 - **Data from others.** [DATA_LICENSES.md](DATA_LICENSES.md) lists every source with its provider, licence, terms and citation, and what is not settled yet. Only two third-party data files are part of this repository's application: the diet-swap study (CC0) and a small table of lineages from the NCBI Taxonomy.
-- **Published studies.** The other six are read from the public repository of an R package (phyloseq, MicrobiomeStat, SIAMCAT, MMUPHin, maaslin3, DirichletMultinomial) at a fixed version. Please cite the original studies, which MADAME names with the data.
-- **Simulated tutorials** (IBD, time course, low biomass, functions, multi-omics, virome, MAGs and others) were made for MADAME.
+- **Featured studies.** The other eight are read from the public repository of an R package (phyloseq, MicrobiomeStat, SIAMCAT, MMUPHin, maaslin3, DirichletMultinomial, mia) at a fixed version. Please cite the original studies, which MADAME names with the data.
+- **Guided examples, simulated** (IBD, time course, low biomass, functions, multi-omics, virome, MAGs and others) were made for MADAME.
 - **Code from others.** [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the libraries and adapted parts with their licences.
 - **Logos** of external tools (`app/public/logos`, sources in `SOURCES.txt`) belong to their owners and only identify those tools.
 - A licence for MADAME itself has not been chosen yet.

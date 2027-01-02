@@ -29,7 +29,7 @@ console.log('ok  compared models: one word per model, with its counts');
 const cell = (test: number, runs: ModelRun[], rare: number[] = [], untrained: number[] = []) => ({ scheme: 'loso', test, train: [], runs, panel: { taxa: [], rare, untrained, zero: [], absent: [], unclear: [] } });
 const out = { taxa: ['A', 'B', 'C', 'D', 'E'], studies: ['North', 'South', 'East'].map((name) => ({ name })), cells: [
   cell(0, [run('lasso', [fold(['A', 'B', 'C'], [1, 0, 1])])], [3], [4]), cell(1, [run('lasso', [fold(['A', 'B', 'C'], [1, 0, 0])])], [3], [4]), cell(2, [run('lasso', [fold(['B', 'C'], [0, 0])])], [0, 3], [4]),
-] } as unknown as CrossOutput;
+], options: { unit: 'study' } } as unknown as CrossOutput;
 const left = (taxon: string, dir: 'up' | 'down' = 'up') => inLeftOut(out, taxon, dir)[0];
 assert.deepEqual([left('A').word, left('A').selected, left('A').why], ['supports', '2 of 2', 'not offered without East'], 'a model that was not offered it does not count as a no');
 assert.equal(left('A', 'down').word, 'tested without support');

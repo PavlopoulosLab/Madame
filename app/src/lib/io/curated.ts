@@ -113,7 +113,7 @@ export function cautions(ix: CuratedIndex, studies: string[], site: string): str
   if (!site && sites.length > 1) out.push(`The samples come from ${sites.length} body sites (${sites.join(', ')}). Body sites differ more than most conditions, so compare within one site.`);
   const crc = ['FengQ_2015', 'HanniganGD_2017', 'VogtmannE_2016', 'YuJ_2015', 'ZellerG_2014'].filter((s) => studies.includes(s));
   const built = [...crc, ...studies.filter((s) => s === 'HMP_2019_ibdmdb')];
-  if (built.length) out.push(`${built.join(', ')}: also among the “Published studies” of MADAME, there with another processing. Do not pool the two versions.`);
+  if (built.length) out.push(`${built.join(', ')}: also among the “Featured studies” of MADAME, there with another processing. Do not pool the two versions.`);
   return out;
 }
 

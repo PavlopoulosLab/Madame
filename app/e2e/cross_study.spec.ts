@@ -1,7 +1,7 @@
 // Shared and study-specific taxa on the Meta-analysis page: one file with three cohorts, whose answers are known by construction.
 import { readFileSync } from 'node:fs';
 import type { Download, Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openSession, session, test } from './helpers';
+import { confirmStudy, expect, expectNoSidewaysScroll, openSession, session, test, unfold } from './helpers';
 
 const COHORTS = ['North', 'South', 'West'];
 /** 3 × 24 samples, half of them Case. Up1 is ten times higher in Case, in every cohort; Local has reads in North only; Rare is in 1 of 24 samples of South and in 6 of West. */
@@ -23,6 +23,8 @@ async function start(page: Page) {
   await page.goto('/#home');
   await openSession(page, cohorts());
   await page.goto('/#meta');
+  await expect(page.getByRole('button', { name: /^Split the current data by/ })).toHaveCount(0); // a name is no proof
+  await confirmStudy(page, 'cohort');
   await page.getByRole('button', { name: 'Split the current data by cohort' }).click();
   await expect(shared(page)).toBeVisible();
 }
@@ -113,6 +115,7 @@ test('the comparison inside each study runs on request, and what the filter remo
 
 test('the pooled result with another test, and without one study', async ({ page }) => {
   await start(page);
+  await unfold(page, 'How does the pooled result change?');
   const box = card(page, 'How does the pooled result change?');
   await expect(box).toContainText('The pooled effect of every taxon is the same on both sides');
   await expect(box.getByLabel('Quantity').locator('option')).toHaveText(['FDR', '−log10 FDR', 'Rank']); // the estimate is the same, so it is not offered
@@ -124,7 +127,7 @@ test('the pooled result with another test, and without one study', async ({ page
 
 test('studies from different tables: what is not in a table is not a zero', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await page.getByRole('button', { name: 'Try an example' }).click();
   const box = shared(page);
   await expect(box.getByText('Before you compare').locator('..')).toContainText('The groups have different names: Case vs Control; IBD vs Control');
   await box.getByLabel('In at least').selectOption('1');

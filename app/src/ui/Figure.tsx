@@ -124,6 +124,7 @@ export function Figure(props: { title: string; subtitle?: ReactNode; name: strin
 function useChart(ref: RefObject<HTMLDivElement | null>) {
   const [cut, setCut] = useState(false);
   const [chart, setChart] = useState(true); // false for a figure that holds a table only
+  const centred = useRef(false);
   const check = () => {
     const el = ref.current;
     if (!el) return;
@@ -135,6 +136,8 @@ function useChart(ref: RefObject<HTMLDivElement | null>) {
     // a wide table scrolls too, but the sentence above is about the chart
     const left = el.getBoundingClientRect().left - el.scrollLeft;
     setCut(el.scrollWidth > el.clientWidth + 8 && svgs.some((s) => s.getBoundingClientRect().right - left > el.clientWidth + 8));
+    // a picture drawn around its centre, such as a round tree, begins with an empty corner: its middle is shown first; with most of it in sight it begins at the left, where its legend stands
+    if (!centred.current && el.clientWidth && el.scrollWidth > el.clientWidth * 2 && svgs.some((s) => (s.viewBox.baseVal?.x ?? 0) < 0)) { centred.current = true; el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; }
   };
   useLayoutEffect(check); // before the chart is shown, so that it does not change its size on screen
   useEffect(() => {

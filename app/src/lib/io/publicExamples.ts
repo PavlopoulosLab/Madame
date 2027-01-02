@@ -10,41 +10,46 @@ import { termsOf } from './sources';
 /** What a study needs from its source: bytes, CRC-32 and SHA-256 of each file are pinned. SHA-256 needs a secure page, CRC-32 does not. */
 interface SourceFile { path: string; bytes: number; crc32: string; sha256: string }
 export interface PublicExample {
-  id: string; title: string; study: string; type: string; size: string; goodFor: string; open: string;
+  id: string; title: string; /** one line on the card */ about: string; /** what can mislead, always in sight */ care?: string; study: string; type: string; size: string; goodFor: string; open: string;
   /** the repository on GitHub that the files come from; none for the study that is part of MADAME */
   from?: { repo: string; commit: string; package: string; files: SourceFile[] };
   /** keys of lib/references.ts */
   refs: RefKey[];
 }
+const MIA = { repo: 'microbiome/mia', commit: 'b266f884dcbe47ca6c00fff8577ea78257fc6173', package: 'mia' };
 export const PUBLIC_EXAMPLES: PublicExample[] = [
-  { id: 'globalpatterns', title: 'GlobalPatterns', study: 'Caporaso et al. 2011, PNAS', type: '16S OTUs + phylogeny', size: '26 samples, 9 environments, 1,500 OTUs', goodFor: 'Diversity, UniFrac and Faith’s PD with a real tree, ordination, iTOL export', open: 'beta', refs: ['globalpatterns'],
+  { id: 'globalpatterns', title: 'GlobalPatterns', about: 'From soil and ocean to skin and gut, with a real tree', study: 'Caporaso et al. 2011, PNAS', type: '16S OTUs + phylogeny', size: '26 samples, 9 environments, 1,500 OTUs', goodFor: 'Diversity, UniFrac and Faith’s PD with a real tree, ordination, iTOL export', open: 'beta', refs: ['globalpatterns'],
     from: { repo: 'joey711/phyloseq', commit: '8a6c2350b985afb909428d396081605e9b3e2f0b', package: 'phyloseq', files: [
       { path: 'data/GlobalPatterns.RData', bytes: 435652, crc32: '0bcbaaf1', sha256: 'bea90c3c48275ea874e0c9400b133da1647e4cddd11b39f89a3d8ffd78512d2d' }] } },
-  { id: 'smokers', title: 'Smokers’ throat', study: 'Charlson et al. 2010, PLoS One', type: '16S OTU read counts', size: '73 people, one sample each, 460 OTUs', goodFor: 'Differential abundance with all four methods, two independent groups', open: 'differential', refs: ['charlson'],
+  { id: 'smokers', title: 'Smokers’ throat', about: 'The throats of smokers and non-smokers', study: 'Charlson et al. 2010, PLoS One', type: '16S OTU read counts', size: '73 people, one sample each, 460 OTUs', goodFor: 'Differential abundance with all four methods, two independent groups', open: 'differential', refs: ['charlson'],
     from: { repo: 'cran/MicrobiomeStat', commit: '67a6cc7d7254a67dcbde91f7fba7819405345626', package: 'MicrobiomeStat', files: [
       { path: 'data/smokers.rda', bytes: 108833, crc32: 'b2dcce2a', sha256: '5931fc39c40f14f7d094dcdf4e14d61c88051cc50bd882a8bd88dc417cc5e953' }] } },
-  { id: 'dietswap', title: 'Diet swap', study: 'O’Keefe et al. 2015, Nat Commun', type: 'HITChip microarray signals of genera, repeated sampling', size: '222 samples, 38 subjects, up to 6 time points', goodFor: 'Longitudinal views, design formulas with subject as block, nationality and diet effects', open: 'longitudinal', refs: ['dietswap'] },
-  { id: 'crc_zeller', title: 'Colorectal cancer (France)', study: 'Zeller et al. 2014, Mol Syst Biol', type: 'Shotgun, mOTU species', size: '141 metagenomes, 368 species', goodFor: 'Machine learning (SIAMCAT-style), differential abundance, BugSigDB enrichment. Confounding too: the patients are older, so compare with and without age in the model', open: 'ml', refs: ['zeller'],
+  { id: 'dietswap', title: 'Diet swap', about: 'African Americans and rural Africans on each other’s diet', study: 'O’Keefe et al. 2015, Nat Commun', type: 'HITChip microarray signals of genera, repeated sampling', size: '222 samples, 38 subjects, up to 6 time points', goodFor: 'Longitudinal views, design formulas with subject as block, nationality and diet effects', open: 'longitudinal', refs: ['dietswap'] },
+  { id: 'crc_zeller', title: 'Colorectal cancer (France)', about: 'Patients and controls in one country', care: 'The patients are older: compare with and without age in the model.', study: 'Zeller et al. 2014, Mol Syst Biol', type: 'Shotgun, mOTU species', size: '141 metagenomes, 368 species', goodFor: 'Prediction (SIAMCAT-style), differential abundance, BugSigDB enrichment', open: 'ml', refs: ['zeller'],
     from: { repo: 'zellerlab/siamcat', commit: '6fcb862126985515560c663df6fb187bf1bd3d9c', package: 'SIAMCAT', files: [
       { path: 'data/feat_crc_zeller.RData', bytes: 238644, crc32: '1c934d13', sha256: '80d2814c0fc50fb98139c19de965e4958c2f561afbe9ea3d53c052e0265676a3' },
       { path: 'data/meta_crc_zeller.RData', bytes: 1496, crc32: '91c8fc67', sha256: '5596fb8442d168512677aa2fc794001d1aa910817e85ec87f21c5ff997610751' }] } },
-  { id: 'crc_multistudy', title: 'Colorectal cancer, 5 cohorts', study: 'curatedMetagenomicData (Pasolli et al. 2017), via MMUPHin', type: 'Shotgun, MetaPhlAn2 species', size: '551 metagenomes, 5 studies, 232 species', goodFor: 'Batch correction (batch = study), meta-analysis, cross-study ML', open: 'batch', refs: ['cmd', 'mmuphin'],
+  { id: 'crc_multistudy', title: 'Colorectal cancer, 5 cohorts', about: 'Patients and controls of five independent studies', study: 'curatedMetagenomicData (Pasolli et al. 2017), via MMUPHin', type: 'Shotgun, MetaPhlAn2 species', size: '551 metagenomes, 5 studies, 232 species', goodFor: 'Batch correction (batch = study), meta-analysis, cross-study ML', open: 'batch', refs: ['cmd', 'mmuphin'],
     from: { repo: 'biobakery/MMUPHin', commit: '2c6cd74813ed574d4883dcf30eb72ceb2cd83a48', package: 'MMUPHin', files: [
       { path: 'data/CRC_abd.RData', bytes: 567168, crc32: '1c80de7d', sha256: 'c53afa466a19c58a8e682d3fc8e7f67dc79e4e425e1faab0fc2c11ffd8891124' },
       { path: 'data/CRC_meta.RData', bytes: 25110, crc32: 'e3944c0c', sha256: '6f98c83ee3cec23616b82f497fe4e06bcb57ab5a107ea9df86f8929f007ad0ee' }] } },
-  { id: 'hmp2_ibd', title: 'Inflammatory bowel disease', study: 'Lloyd-Price et al. 2019, Nature (HMP2)', type: 'Shotgun, MetaPhlAn species', size: '1,527 metagenomes of 120 people, 151 species', goodFor: 'Repeated samples over a year, design formulas with subject as block, antibiotics and dysbiosis', open: 'longitudinal', refs: ['hmp2'],
+  { id: 'hmp2_ibd', title: 'Inflammatory bowel disease', about: 'Patients and controls followed over a year', study: 'Lloyd-Price et al. 2019, Nature (HMP2)', type: 'Shotgun, MetaPhlAn species', size: '1,527 metagenomes of 120 people, 151 species', goodFor: 'Repeated samples over a year, design formulas with subject as block, antibiotics and dysbiosis', open: 'longitudinal', refs: ['hmp2'],
     from: { repo: 'biobakery/maaslin3', commit: '4daba5424ba8b9c94a816da1b0d7d64ba0ceb2be', package: 'maaslin3', files: [
       { path: 'inst/extdata/HMP2_taxonomy.tsv', bytes: 1217306, crc32: 'c25622d9', sha256: '425aaef124056c2be50b3afd5f77c4f7df6f256855ce95b98fafa23aa1629a01' },
       { path: 'inst/extdata/HMP2_metadata.tsv', bytes: 338295, crc32: '902c1a4a', sha256: 'beb2cc6979d251e63e556dce257ea94eb79a73926a73f310919f4bd7d19e2308' }] } },
-  { id: 'twins', title: 'Lean and obese twins', study: 'Turnbaugh et al. 2009, Nature', type: '16S genera', size: '278 samples, 130 genera', goodFor: 'Community types (Dirichlet-multinomial mixtures), SparCC networks', open: 'types', refs: ['twins'],
+  { id: 'twins', title: 'Lean and obese twins', about: 'Lean, overweight and obese twins and their mothers', study: 'Turnbaugh et al. 2009, Nature', type: '16S genera', size: '278 samples, 130 genera', goodFor: 'Community types (Dirichlet-multinomial mixtures), SparCC networks', open: 'types', refs: ['twins'],
     from: { repo: 'mtmorgan/DirichletMultinomial', commit: '87ba13842eb0f2f6b38e27e3f68d4f0887eae473', package: 'DirichletMultinomial', files: [
       { path: 'inst/extdata/Twins.csv', bytes: 80573, crc32: 'e1dae928', sha256: 'b6a231acded317b49b7fd800bf8b4ce12a75340c5b88499b51e92d72528f93ba' },
       { path: 'inst/extdata/TwinStudy.t', bytes: 556, crc32: '460f9c24', sha256: '4286c3f9255f7f1ce7f5c5ac5e60d4e27284fe358ceb553108748c67ab4d8b05' }] } },
+  { id: 'hintikka_xo', title: 'Dietary fat and a prebiotic in rats', about: 'Rats on four diets: bacteria and metabolites', study: 'Hintikka et al. 2021, Int J Environ Res Public Health', type: '16S OTU read counts + NMR metabolites', size: '40 rats, 2,594 OTUs, 38 metabolites of the same samples', goodFor: 'Multi-omics (bacteria with metabolites), differential abundance, design formulas with two factors', open: 'integration', refs: ['hintikka'],
+    from: { ...MIA, files: [{ path: 'data/HintikkaXOData.rda', bytes: 209288, crc32: 'a44abfef', sha256: '4235bfc0ba53a42fad51dde82ade31e2d5e5f0b56991dd18294f5b0b8d0f3957' }] } },
+  { id: 'tito2024_qmp', title: 'Colorectal cancer in cells per gram', about: 'Cancer, polyps and controls, with measured loads', care: 'Age, weight and gut inflammation differ between the groups but are not in the file, so a difference may come from them.', study: 'Tito et al. 2024, Nat Med', type: '16S species, quantitative profiles', size: '589 people, 595 species and unclassified groups', goodFor: 'Absolute abundance with measured loads, three diagnosis groups', open: 'absolute', refs: ['tito'],
+    from: { ...MIA, files: [{ path: 'data/Tito2024QMP.rda', bytes: 189804, crc32: '8eede04e', sha256: '06f8974e8cbc22589a369a59d149d00e6b4be174e4da59e74a1ef7886e8cb40c' }] } },
 ];
 
 /** Studies of earlier versions. Links and sessions may still name them, so the reason is given. */
 const RETIRED = new Map([
-  ['americangut', 'The American Gut study is no longer part of MADAME: the file that it came from also holds birth dates and postal codes of the participants. The data of the project are public in Qiita (study 10317) and in MGnify (MGYS00000596), which you can open under Public repositories.'],
+  ['americangut', 'The American Gut study is no longer part of MADAME: the file that it came from also holds birth dates and postal codes of the participants. The data of the project are public in Qiita (study 10317) and in MGnify (MGYS00000596), which you can open under Search repositories.'],
   ['hiv_msm', 'The study of HIV and sexual practice is no longer part of MADAME, because it gives the HIV status and the sexual practice of single people. To see how a confounder works, open the study “Colorectal cancer (France)” and compare with and without age in the model.'],
 ]);
 
@@ -57,6 +62,7 @@ const clean = (v: string) => { const x = v.replace(/^[a-zA-Z]__/, ''); return ['
 /** Values with six decimals, or seven significant digits when they are below 0.00001: the precision of the tables since the first version. */
 function rounded(v: number): number {
   const a = Math.abs(v);
+  if (a > 9e9) return v; // cells per gram: a double has no six decimals left at this size
   if (!(a > 1e-5)) return a ? Number(v.toPrecision(7)) : 0;
   const whole = Math.trunc(a), part = (a - whole) * 1e6, low = Math.trunc(part), rest = part - low;
   return (Math.sign(v) * (whole * 1e6 + low + (rest > 0.5 || (rest === 0.5 && (low === 0 || low % 2 === 1)) ? 1 : 0))) / 1e6;
@@ -82,7 +88,7 @@ function lineage(species: string, ncbi: Lineages): string[] {
 }
 
 interface Table { samples: string[]; features: string[]; counts: number[][]; taxonomy: string[][]; fields: Record<string, string[]> }
-type Made = Table & Pick<Dataset, 'name' | 'notes' | 'isRelative' | 'newick'>;
+type Made = Table & Pick<Dataset, 'name' | 'notes' | 'isRelative' | 'newick' | 'measure' | 'omics'>;
 /** Rows of a matrix that fulfil a condition. */
 const rowsOf = (rows: string[], columns: number[], at: (i: number, j: number) => number, keep: (row: number[], name: string) => boolean) => rows.flatMap((name, i) => { const row = columns.map((j) => at(i, j)); return keep(row, name) ? [{ name, row, i }] : []; });
 const share = (row: number[]) => row.filter((v) => v > 0).length / row.length;
@@ -91,6 +97,40 @@ const shotgun = 'Lineages come from NCBI Taxonomy; taxa without a genus are kept
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const lines = (b: Uint8Array, separator: string) => text(b).trimEnd().split(/\r?\n/).map((l) => l.split(separator).map((c) => c.replace(/^"(.*)"$/, '$1')));
 const rda = (b: Uint8Array, name: string): RValue => { const all = readRda(unpackR(b)); if (!(name in all)) throw new Error(`The file has no object ${name}.`); return all[name]; };
+
+/** Columns of a DataFrame and a table of values of a SummarizedExperiment (Bioconductor). */
+const columnOf = (frame: RValue, name: string) => asText(element(slot(frame, 'listData'), name));
+const assay = (se: RValue, name: string) => matrix(element(slot(slot(slot(se, 'assays'), 'data'), 'listData'), name));
+const aboutRows = (se: RValue) => slot(slot(se, 'rowRanges'), 'elementMetadata');
+
+/** Ranks of SILVA 132 as QIIME writes them ("D_5__Blautia"), without the entries that name nobody. The species are those of the nearest
+ *  reference sequence, strain included: only a binomial of the genus given before it is taken as a species. The file has no kingdom; its phyla
+ *  are all bacteria, so that is filled in. */
+function silvaRanks(ranks: string[]): string[] {
+  const named = ranks.map((v) => v.replace(/^D_\d__/, '')).map((v) => (/uncultured|unidentified|metagenome|ambiguous|\bbacterium\b|\borganism\b|\bsp\./i.test(v) ? '' : v));
+  const species = /^(\[?[A-Z][a-z]+\]?) [a-z]{3,}/.exec(named[5]);
+  return [named[0] && 'Bacteria', ...named.slice(0, 5), species && named[4].split('-').includes(species[1]) ? species[0] : ''];
+}
+
+const NAMED_RANK: Record<string, number> = { p: 1, c: 2, o: 3, f: 4 };
+/** The ranks down to a class, order or family that the list knows only as the rank of other names, such as Prevotellaceae. */
+function higherTaxon(name: string, ncbi: Lineages): string[] | undefined {
+  for (const ranks of ncbi.values()) { const i = ranks.slice(0, 5).indexOf(name); if (i > 0) return ranks.slice(0, 5).map((v, j) => (j <= i ? v : '')); }
+}
+/** A name of the DADA2 and SILVA 138.1 form: "Blautia_obeum", "Blautia_unclassified", or "uc_f_Lachnospiraceae_unclassified" when only the family
+ *  is known. The ranks above come from NCBI for the names that the list of lineages holds; for others only what the name itself says
+ *  is filled in. A genus in brackets ("[Eubacterium] hallii group") is not that genus, so it has a lineage only under its full name. */
+function silvaName(name: string, ncbi: Lineages): string[] {
+  const high = /^uc_([pcof])_(.+)_unclassified$/.exec(name), cut = name.lastIndexOf('_'), group = high ? high[2] : name.slice(0, cut), epithet = high ? '' : name.slice(cut + 1);
+  const words = group.replace(/[[\]]/g, '').split(' '), single = group.startsWith('[') ? '' : words[0].replace(/_\d+$/, '');
+  const own = (ncbi.get(words.slice(0, 2).join(' ')) ?? ncbi.get(single) ?? ncbi.get(single.split('-')[0]) ?? (single ? higherTaxon(single, ncbi) : undefined) ?? []).slice(0, 5);
+  while (own.length < 5) own.push('');
+  if (high) own[NAMED_RANK[high[1]]] ||= group;
+  else if (/ /.test(group) && /aceae$/.test(single)) own[4] ||= single; // "Prevotellaceae UCG-001"
+  // SILVA joins genera that 16S does not tell apart ("Escherichia-Shigella"); the species has the name of its own genus
+  const joined = group.replace(/_\d+$| sensu stricto \d+$| [a-z]+ group$/, ''), genus = joined === 'Escherichia-Shigella' && /^(boydii|dysenteriae|flexneri|sonnei)$/.test(epithet) ? 'Shigella' : joined.split('-')[0];
+  return [...own, high ? '' : group, epithet && !['unclassified', 'bacterium'].includes(epithet) ? `${genus} ${epithet}` : ''];
+}
 
 /** The tree with the kept tips only, as Newick: nodes with one child left are joined with it (drop.tip and write.tree of ape). */
 export function prunedTree(tree: RValue, keep: Set<string>): { newick: string; tips: string[] } {
@@ -188,6 +228,32 @@ const MAKE: Record<string, (files: Uint8Array[], ncbi: () => Promise<Lineages>) 
         'Source: Turnbaugh PJ et al. A core gut microbiome in obese and lean twins. Nature 457:480 (2009); data from the DirichletMultinomial R package (Holmes et al. 2012).'],
     };
   },
+  hintikka_xo([file]) {
+    const all = rda(file, 'HintikkaXOData'), parts = slot(slot(all, 'ExperimentList'), 'listData'), rats = slot(all, 'colData'), otu = assay(element(parts, 'microbiota'), 'counts'), nmr = assay(element(parts, 'metabolites'), 'nmr');
+    const ranks = ['Phylum', 'Class', 'Order', 'Family', 'Genus', 'Species'].map((r) => columnOf(aboutRows(element(parts, 'microbiota')), r)), at = new Map(columnOf(rats, 'Sample').map((s, i) => [s, i])), of = (k: string) => { const v = columnOf(rats, k); return otu.columns.map((s) => v[at.get(s)!]); };
+    const kept = rowsOf(otu.rows, range(otu.columns.length), otu.at as (i: number, j: number) => number, (row) => share(row) >= 0.1);
+    return {
+      name: 'Dietary fat and a prebiotic in rats (Hintikka et al. 2021)', samples: otu.columns, features: kept.map((r) => r.name), counts: kept.map((r) => r.row), isRelative: false, taxonomy: kept.map((r) => silvaRanks(ranks.map((v) => v[r.i]))),
+      fields: { fat: of('Fat').map((v) => ({ Low: '10% fat (low)', High: '60% fat (high)' })[v] ?? ''), xos: of('XOS').map((v) => ({ 0: 'no XOS', 1: 'XOS' })[v] ?? ''), diet: of('Diet') },
+      omics: [{ name: 'Metabolites of the caecum (NMR)', features: nmr.rows, samples: nmr.columns, values: nmr.rows.map((_, i) => nmr.columns.map((_, j) => nmr.at(i, j) as number)) }],
+      notes: ['16S rRNA OTU read counts of the caecum contents of 40 male rats, ten on each of four diets for 12 weeks; OTUs found in at least 4 rats (10%).', 'The second table holds 38 metabolites of the same samples, measured by NMR. The file gives no unit for them, and 27 values are missing.',
+        'Diets: 10% or 60% of the energy from fat, with or without xylo-oligosaccharides (XOS). The field diet joins fat and xos, so groups of fat never share a diet. The lineages are those of the file (SILVA). It gives no kingdom, and as all its phyla are bacteria, Bacteria was added.', 'Good for comparing bacteria with metabolites, and for design formulas with fat and XOS as two factors.',
+        'Source: Hintikka J et al. Xylo-oligosaccharides in prevention of hepatic steatosis and adipose tissue inflammation. Int J Environ Res Public Health 18:4049 (2021); data from the mia R package.'],
+    };
+  },
+  async tito2024_qmp([file], ncbi) {
+    const all = rda(file, 'Tito2024QMP'), cells = assay(all, 'counts'), people = slot(all, 'colData'), names = columnOf(aboutRows(all), 'species'), known = await ncbi(), columns = range(cells.columns.length);
+    const at = new Map(columnOf(people, 'sampleID').map((s, i) => [s, i])), diagnosis = columnOf(people, 'diagnosis');
+    const kept = rowsOf(names, columns, cells.at as (i: number, j: number) => number, (row) => row.some((v) => v > 0)), load = columns.map((j) => Math.round(kept.reduce((n, r) => n + r.row[j], 0)));
+    return {
+      name: 'Colorectal cancer, polyps and controls in cells per gram (Tito et al. 2024)', samples: cells.columns, features: kept.map((r) => r.name), counts: kept.map((r) => r.row), isRelative: true, measure: 'absolute', taxonomy: kept.map((r) => silvaName(r.name, known)),
+      // the reason for the colonoscopy is in the file too, and is left out: no analysis here needs it
+      fields: { diagnosis: cells.columns.map((s) => ({ CTL: 'Control', ADE: 'Polyps', CRC: 'CRC' })[diagnosis[at.get(s)!]] ?? ''), cells_per_g: load.map(String) },
+      notes: ['Cells per gram of stool of 589 people (quantitative 16S profiles), species and unclassified groups found in at least one person.', 'The values are amounts, not read counts, so methods that need read counts are off.',
+        'The load (cells_per_g) is the sum of the table for each person. The authors scaled every profile to the cells counted by flow cytometry, so the sum is the load that they measured.', 'Controls had a colonoscopy without lesions; they are patients, not a sample of healthy people. Age, weight and gut inflammation differ between the groups and are not in the file.',
+        'NCBI lineages were added for 398 names. The other 197 (24% of the cells) keep the ranks that their own names tell, so genus and species are better levels here than phylum.', 'Source: Tito RY et al. Microbiome confounders and quantitative profiling challenge predicted microbial targets in colorectal cancer development. Nat Med 30:1339 (2024); data from the mia R package.'],
+    };
+  },
 };
 
 /** A file of a source, exactly the one that the rules were written for. */
@@ -202,7 +268,7 @@ async function original(from: NonNullable<PublicExample['from']>, file: SourceFi
 /** Opens a published study: the files come from their official repository, except for the one study that is part of MADAME. */
 export async function loadPublicExample(id: string, progress: Progress = () => {}, signal?: AbortSignal): Promise<Dataset> {
   const e = PUBLIC_EXAMPLES.find((x) => x.id === id);
-  if (!e) throw new Error(RETIRED.get(id) ?? `MADAME has no published study named “${id}”. Choose one under Load data.`);
+  if (!e) throw new Error(RETIRED.get(id) ?? `MADAME has no featured study named “${id}”. Choose one under Load data.`);
   const publications = e.refs.map((k) => ({ text: fullRef(k), doi: reference(k).doi, pmid: reference(k).pmid }));
   const ref = { kind: 'public' as const, id }, { from } = e;
   if (!from) {
@@ -220,7 +286,7 @@ export async function loadPublicExample(id: string, progress: Progress = () => {
   const ds: Dataset = {
     name: t.name, source: 'example-public', samples: t.samples, features: t.features, counts: t.counts.map((r) => r.map(rounded)),
     taxonomy: Object.fromEntries(t.features.map((f, i) => [f, t.taxonomy[i].map(clean)])), metadata: Object.fromEntries(t.samples.map((s, j) => [s, Object.fromEntries(metaFields.map((k) => [k, t.fields[k][j]]))])),
-    metaFields, isRelative: t.isRelative, notes: t.notes, ref, ...(t.newick ? { newick: t.newick } : {}),
+    metaFields, isRelative: t.isRelative, ...(t.measure ? { measure: t.measure } : {}), notes: t.notes, ref, ...(t.newick ? { newick: t.newick } : {}), ...(t.omics ? { omics: t.omics } : {}),
   };
   return recordProvenance(ds, {
     source: id, repository: `the ${from.package} package on GitHub`, accessions: [from.repo], release: `commit ${from.commit.slice(0, 7)}`, urls: [`https://github.com/${from.repo}`, ...from.files.map((f) => fileUrl(from, f.path))],

@@ -24,7 +24,7 @@ export default function About() {
   return (
     <div className="about-page">
       <p className="about-lead"><b>M</b>icrobiome <b>A</b>nalysis, <b>D</b>ata integration, <b>A</b>nnotation, <b>M</b>eta-analysis and <b>E</b>xploration</p>
-      <p>MADAME turns the tables of 16S, shotgun, viral and genome pipelines into figures, statistics and a methods text. It is free, and there is nothing to install and no account to create.</p>
+      <p>Tables of 16S, shotgun, viral and genome pipelines become figures, statistics and a methods text. Free, with nothing to install and no account.</p>
       <dl>
         <dt>Last update</dt>
         <dd><time dateTime={__UPDATED__}>{day}, {time} UTC</time></dd>
@@ -35,8 +35,6 @@ export default function About() {
           <p>{PAPER.authors}. <cite>{PAPER.title}</cite>. <b>{PAPER.status}</b>. <a href={ADDRESS}>{ADDRESS}</a></p>
           <button type="button" className="btn small" onClick={copy}>Copy the citation</button> <span className="small muted" role="status">{copied}</span>
         </dd>
-        <dt>Web address</dt>
-        <dd><a href={ADDRESS}>{ADDRESS}</a></dd>
         <dt>Source code</dt>
         <dd><a href={REPOSITORY} target="_blank" rel="noreferrer">{REPOSITORY.replace('https://', '')}</a></dd>
         <dt>Made by</dt>

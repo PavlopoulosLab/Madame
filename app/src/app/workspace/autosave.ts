@@ -3,6 +3,7 @@
 //
 // Which copy: every page load has an id of its own, so two tabs, also a duplicated one, never write the same copy. Another analysis
 // in the same tab has another copy (`moved`): written over, the copy of the one before would be gone although nobody was asked.
+// The copies of all analyses that are open in this tab stay marked as in use (`only`), so no other tab goes on with one of them.
 // After a reload the copy from before stays as it is until the user opens it; then `adopt` lets this tab go on with it.
 // The browser's sessionStorage only remembers which copy was the one of this tab.
 import { expire, holdLocal, LocalError, localSetting, localSupport, newLocalId, onLocalNews, put, type LocalNews } from '../../lib/io/localAnalyses';
@@ -41,6 +42,8 @@ export function createAutosave(times = TIMES) {
   let job: { stop: AbortController; workspace: Workspace; atOnce: boolean; over: Promise<void> } | null = null;
   let done: Workspace | null = null, at = 0, removed = false; // what the copy holds, since when, and whether the user deleted it
   const copies = new WeakMap<Dataset, string>(); // of the analyses that were open here before
+  const aside = new Set<string>(), locks = new Map<string, () => void>(); // those copies and their marks, while the analyses are still in the list of this tab
+  const parting = new Map<string, AbortController>(); // the last writing of a copy whose analysis was set aside
   let left: Dataset | null = null; // the data that are leaving: `get` still gives them until the page is drawn again
   let status: AutosaveStatus = { state: 'off' };
   const listeners = new Set<() => void>();
@@ -70,11 +73,17 @@ export function createAutosave(times = TIMES) {
     job?.stop.abort();
     job = null;
     // written once more after `moved`, before the page was drawn again: that was still the copy of the one that left
-    if (w && left && w.dataset !== left) { if (id && id === copies.get(left)) { release?.(); release = null; id = ''; done = null; } left = null; }
+    if (w && left && w.dataset !== left) { if (id && id === copies.get(left)) { park(id); done = null; } left = null; }
     if (!w) { if (status.state !== 'unavailable') say({ state: 'unsaved' }); return Promise.resolve(); }
     if (done && sameWork(w, done)) { if (status.state !== 'local' && !removed) say({ state: 'local', saved: at, workspace: w }); return Promise.resolve(); }
     tried = Date.now();
-    if (!id) { id = copies.get(w.dataset) ?? newLocalId(); remember(); void own(id); }
+    if (!id) {
+      id = copies.get(w.dataset) ?? newLocalId(); remember();
+      parting.get(id)?.abort(); // this writing has the newer state
+      aside.delete(id);
+      release = locks.get(id) ?? null;
+      if (!locks.delete(id)) void own(id);
+    }
     const mine = job = { stop: new AbortController(), workspace: w, atOnce, over: Promise.resolve() };
     return mine.over = write(mine);
   }
@@ -100,7 +109,17 @@ export function createAutosave(times = TIMES) {
   const remember = () => { try { sessionStorage.setItem(TAB, id); } catch { /* only the place in the list is lost */ } };
   async function own(which: string) {
     const free = await holdLocal(which);
-    if (id === which && on) { release?.(); release = free; } else free?.();
+    if (id === which && on) { release?.(); release = free; } else if (free && on && aside.has(which)) locks.set(which, free); else free?.();
+  }
+  /** The copy of this tab stays marked as in use, but is not the one that is written. */
+  function park(copy: string) { aside.add(copy); if (release) locks.set(copy, release); release = null; id = ''; }
+  /** the newest state of an analysis that is set aside, for its copy */
+  function part(w: Workspace) {
+    const copy = copies.get(w.dataset) ?? newLocalId(), stop = new AbortController();
+    copies.set(w.dataset, copy); parting.set(copy, stop);
+    aside.add(copy);
+    if (!locks.has(copy)) void own(copy);
+    void put(copy, w, { signal: stop.signal }).catch(() => { /* the copy from before is still there */ }).finally(() => { if (parting.get(copy) === stop) parting.delete(copy); });
   }
 
   // Safari gives up what is asked for in pagehide; in beforeunload, where it comes at all, there is still a moment
@@ -122,6 +141,7 @@ export function createAutosave(times = TIMES) {
     job?.stop.abort();
     job = done = null; first = last = 0; tried = -Infinity; failed = removed = false;
     release?.(); release = null;
+    locks.forEach((free) => free()); locks.clear(); aside.clear();
     if (!goOn) { id = ''; try { sessionStorage.removeItem(TAB); } catch { /* storage is switched off */ } }
     say({ state: 'off' });
   }
@@ -156,21 +176,30 @@ export function createAutosave(times = TIMES) {
       if (left === to.dataset) left = null; // it comes back, or the switch did not work
       if (!on || w?.dataset === to.dataset) return;
       left = w?.dataset ?? null;
-      const before = id, written = done, free = release;
+      const written = done;
       clearTimeout(timer);
-      job?.stop.abort(); job = null; release = null; id = '';
-      if (w) copies.set(w.dataset, before || newLocalId());
+      job?.stop.abort(); job = null;
+      if (w) copies.set(w.dataset, id || copies.get(w.dataset) || newLocalId());
+      if (w && id) park(id); else { release?.(); release = null; id = ''; }
       // a copy that the user deleted comes back only with something new in it
-      if (w && !(written && sameWork(w, written))) void put(copies.get(w.dataset)!, w).catch(() => { /* the copy from before is still there */ }).finally(() => free?.());
-      else free?.();
+      if (w && !(written && sameWork(w, written))) part(w);
       done = null; first = last = 0; tried = -Infinity; failed = removed = false;
       say({ state: 'unsaved' });
     },
+    /** The data of all analyses that are open in this tab: the copies of others are free for every tab. */
+    only(open: readonly Dataset[]) {
+      const here = new Set(open.map((d) => copies.get(d)));
+      for (const copy of aside) if (!here.has(copy)) { aside.delete(copy); locks.get(copy)?.(); locks.delete(copy); }
+    },
+    /** Analyses of the list that were set aside while no copies were kept get theirs. */
+    add(those: readonly Workspace[]) { if (on) those.forEach(part); },
+    /** the copy of an analysis that was set aside in this tab */
+    copyOf: (d: Dataset): string | undefined => copies.get(d),
     /** Writes now what is not written yet; resolves when it is done or has failed (see `status`). */
     flush: () => save(true),
     status: () => status,
     subscribe: (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; },
-    /** The copy of this tab, or the one it had before it was reloaded; for "Continue where you left off". */
+    /** The copy of this tab, or the one it had before it was reloaded; for "Continue your analysis". */
     current: (): string | null => { if (id) return id; if (!localSetting().on) return null; try { return sessionStorage.getItem(TAB); } catch { return null; } },
     /** The copy of the analysis that is open in this tab now; null after a reload, until it was opened again. */
     open: (): string | null => id || null,

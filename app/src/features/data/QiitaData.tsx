@@ -6,7 +6,7 @@ import type { Ctx } from '../../app/context';
 import { openQiita, firstComparison, placeOf, qiitaStudyLink, sampleInfoLink, searchQiita, TOO_LARGE, type QiitaHit } from '../../lib/io/qiita';
 import { sourceById } from '../../lib/io/sources';
 import { linkOf, reference, shortRef, type RefKey } from '../../lib/references';
-import { About, Empty, ProgressBar } from '../../ui';
+import { About, Empty, Explain, Hint, ProgressBar } from '../../ui';
 import { chosenTable, combineFiles, planUploads } from './combineFiles';
 import { unpackCounts, type Packed } from './packCounts';
 import { KIND, type ReadResult } from './readUpload';
@@ -51,13 +51,17 @@ export default function QiitaData({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <p className="lede">Find a public study in Qiita (University of California San Diego), download two files there, and open them here.</p>
+      <p className="lede">Find a study, download two files at Qiita, and open them here. <Explain title="What is in Qiita, and which table to take" label="More">
+        <p>Qiita (University of California San Diego) holds studies that their authors have made public and processes their reads in the same ways. The search looks at the metadata of single samples, not at abstracts, so a study can appear because one word stands in a field of no interest. It does not show whether the study has a 16S table; the page of the study does.</p>
+        <p>Take a table made by closed-reference picking: its features are OTUs of the Greengenes 13_8 reference at 97% identity, and their lineages are in the file. Reads that resemble no reference are missing, more of them in soil, water and sediment than in the human gut. Deblur tables have sequences as features and no lineages, so they need a taxonomy file as well; open them under “Your files”.</p>
+        <p>Studies from different laboratories differ in primers, reads and sample handling, also here.</p>
+      </Explain></p>
       <form onSubmit={(e) => { e.preventDefault(); ask(typed); }}>
         <div className="fields">
-          <div className="field wide"><label htmlFor={wordsId}>Words in the sample metadata, or a study number</label>
+          <div className="field wide"><span><label htmlFor={wordsId}>Words in the sample metadata, or a study number</label> <Hint label="How several words are searched">Several words find samples that mention all of them.</Hint></span>
             <input id={wordsId} type="text" value={typed} maxLength={200} placeholder="crohn biopsy" aria-describedby={hintId} onChange={(e) => setTyped(e.target.value)} /></div>
         </div>
-        <p id={hintId} className="small muted">Search words go through this server to redbiom, the search service of Qiita, without encryption, so do not type anything confidential. Several words find samples that mention all of them.</p>
+        <p id={hintId} className="small muted">Search words go through this server to redbiom, the search service of Qiita, without encryption, so do not type anything confidential.</p>
         <div className="row"><button className="btn primary">Search Qiita</button></div>
       </form>
       <div className="taglist try-row" role="group" aria-label="Topics"><span>Or try</span>
@@ -79,11 +83,6 @@ export default function QiitaData({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
-      <About title="What is in Qiita, and which table to take">
-        <p>Qiita holds studies that their authors have made public and processes their reads in the same ways. The search looks at the metadata of single samples, not at abstracts, so a study can appear because one word stands in a field of no interest. It does not show whether the study has a 16S table; the page of the study does.</p>
-        <p>Take a table made by closed-reference picking: its features are OTUs of the Greengenes 13_8 reference at 97% identity, and their lineages are in the file. Reads that resemble no reference are missing, more of them in soil, water and sediment than in the human gut. Deblur tables have sequences as features and no lineages, so they need a taxonomy file as well; open them under “Your files”.</p>
-        <p>Studies from different laboratories differ in primers, reads and sample handling, also here.</p>
-      </About>
       <Terms />
     </>
   );
@@ -93,10 +92,10 @@ function Terms() {
   const s = sourceById('qiita')!;
   return (
     <section className="qiita-terms">
-      <h3>Terms and citation</h3>
-      <p><b>For research, not for clinical use.</b> The files come from Qiita; MADAME holds no copy and passes none on. What you open stays in this browser.</p>
-      <p>{s.dataLicence.text} <Out to={s.dataLicence.url}>FAQ of Qiita</Out>, <Out to={s.terms!.url}>{s.terms!.text}</Out>.</p>
-      <p>{s.attribution} {s.refs.map((k, i) => <span key={k}>{i > 0 && '; '}<Out to={linkOf(reference(k as RefKey))}>{shortRef(k as RefKey)}</Out></span>)}.</p>
+      <h3>Terms</h3>
+      <p><b>For research, not for clinical use.</b> {s.dataLicence.text} <Out to={s.dataLicence.url}>FAQ of Qiita</Out>, <Out to={s.terms!.url}>{s.terms!.text}</Out>.</p>
+      <About title="Citation and copies" inline><p>The files come from Qiita; MADAME holds no copy and passes none on. What you open stays in this browser.</p>
+      <p>{s.attribution} {s.refs.map((k, i) => <span key={k}>{i > 0 && '; '}<Out to={linkOf(reference(k as RefKey))}>{shortRef(k as RefKey)}</Out></span>)}.</p></About>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 // The read depth of the compared groups is always shown for read counts, and a difference that goes along with them is a point to read.
 import { example } from '../src/test/examples';
-import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
+import { checkValue, expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
 
 const twins = example('twins');
 const lean = { groupField: 'phenotype', groupA: 'Lean', groupB: 'Obese', rank: 'Genus', minDepth: 900, minPrevalence: 0.1 };
@@ -12,12 +12,13 @@ for (const width of [390, 1280]) test(`lean and obese twins: depth goes along wi
   await page.goto('/#data');
   await openSession(page, open({}));
   await page.goto('/#differential');
-  const line = page.locator('.depth-line');
+  await page.getByRole('button', { name: 'Review concerns' }).click();
+  const line = page.getByRole('dialog', { name: 'Study design checks' }).locator('.depth-line');
   await expect(line).toHaveText(/^The mean depth is 1\.48 times as high in Lean as in Obese \(p = 0\.0048\)\. Possible effect: review recommended\./);
   await expectNoSidewaysScroll(page, 'Differential abundance');
   await line.getByRole('button', { name: 'See the depth of the groups' }).click();
   await expect(page.getByRole('heading', heading)).toBeFocused();
-  await expect(page.locator('.verdict .check-list > .warn b').filter({ hasText: 'Mean read depth differs 1.48-fold between the groups' })).toHaveCount(1);
+  await expect(page.locator('.findings .check-list > .warn b').filter({ hasText: 'Mean read depth differs 1.48-fold between the groups' })).toHaveCount(1);
   const box = page.locator('.depth-groups');
   await expect(box.locator('tbody tr')).toHaveText(['Lean561,7942,813', 'Obese1751,6041,895']);
   await expect(box).toContainText('p = 0.0048');
@@ -50,9 +51,10 @@ test('proportions have no read depth', async ({ page }) => {
   await page.goto('/#data');
   await openSession(page, { ...base, dataset: { ...base.dataset, isRelative: true, counts: s.counts.map((r) => r.map((v, j) => v / total[j])) } });
   await page.goto('/#check');
-  await expect(page.locator('.verdict h2')).toHaveCount(2);
+  await expect(checkValue(page, 'Study design')).toBeVisible();
   await expect(page.getByRole('heading', heading)).toHaveCount(0);
   await page.goto('/#differential');
-  await expect(page.getByRole('heading', { name: 'Study design checks' })).toBeVisible();
+  await page.getByRole('region', { name: 'Study design checks' }).getByRole('button').click();
+  await expect(page.getByRole('dialog', { name: 'Study design checks' })).toBeVisible();
   await expect(page.locator('.depth-line')).toHaveCount(0);
 });

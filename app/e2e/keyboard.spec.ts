@@ -97,7 +97,7 @@ test('network: sliders reuse the SparCC matrices, and a pair is selected by keyb
 
 test('a trained prediction and its seed are still there after another page', async ({ page }) => {
   await page.goto('/#ml');
-  await page.locator('summary', { hasText: 'Model settings' }).press('Enter');
+  await page.locator('summary', { hasText: 'Advanced settings' }).press('Enter');
   const seed = page.getByRole('spinbutton', { name: 'Random seed' });
   await seed.fill('7');
   await seed.press('Enter');
@@ -106,10 +106,10 @@ test('a trained prediction and its seed are still there after another page', asy
   await expect(page.getByText(/approximate 95% interval/).first()).toBeVisible({ timeout: 20000 });
   await page.goto('/#groups');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Multiple groups');
-  await expect(page.locator('summary', { hasText: 'Model settings' })).toHaveCount(0); // the title changes before the page on a slow computer
+  await expect(page.locator('summary', { hasText: 'Advanced settings' })).toHaveCount(0); // the title changes before the page on a slow computer
   await page.goto('/#ml');
   await expect(page.getByRole('button', { name: 'Run again' }).first()).toBeVisible();
   await expect(train).toHaveCount(0);
-  await page.locator('summary', { hasText: 'Model settings' }).press('Enter');
+  await page.locator('summary', { hasText: 'Advanced settings' }).press('Enter');
   await expect(seed).toHaveValue('7');
 });

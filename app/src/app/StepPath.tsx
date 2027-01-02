@@ -1,12 +1,13 @@
 // Navigation. The path across the top is the menu: five numbered steps in the order of an analysis, then the specialist
 // topics. The rail on the left lists the pages of the open step and the sections of the open page. Every page ends with
 // one way back and one way on.
-import { useEffect, useId, useRef } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { fold } from './Folds';
 import { ICON } from './icons';
-import { MORE, STEPS, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabId } from './navigation';
+import { MORE, STEPS, neighbours, parentOf, viewOf, workspaceOf, type NavGroup, type TabDef, type TabId } from './navigation';
 import type { Need } from './needs';
+import { useNarrow } from '../ui/useNarrow';
 import { spoken, type StepState } from './steps';
 import { usePopover } from './usePopover';
 import type { Sections } from './useSections';
@@ -15,6 +16,12 @@ type Goto = (t: TabId) => void;
 /** What a page still needs, or null; see needs.ts. */
 export type NeedOf = (t: TabId) => Need | null;
 const pages = (g: NavGroup) => g.tabs.filter((t) => !t.parent);
+/** the pages of a group in the parts that its small headings make; those without a heading come first */
+const parts = (g: NavGroup) => pages(g).reduce<{ under?: string; list: TabDef[] }[]>((all, t) => {
+  const last = all[all.length - 1];
+  if (last && last.under === t.under) last.list.push(t); else all.push({ under: t.under, list: [t] });
+  return all;
+}, []);
 
 export function StepPath({ tab, goto, states, need, find }: { tab: TabId; goto: Goto; states: Record<string, StepState>; need: NeedOf; find: () => void }) {
   const group = workspaceOf(tab), inMore = MORE.some((g) => g.id === group?.id);
@@ -48,31 +55,33 @@ function MoreMenu({ tab, goto, on, need, find }: { tab: TabId; goto: Goto; on: b
   return (
     <div className="more" ref={box}>
       <button ref={button} className={'path-step path-more' + (on ? ' on' : '')} aria-label="Advanced analyses" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <span className="path-text"><Name long="Advanced analyses" short="Advanced" /><small>{on ? workspaceOf(tab)?.label : 'Ecology, models, integration, profiles'}</small></span><Chevron />
+        <span className="path-text"><Name long="Advanced analyses" short="Advanced" /><small>{on ? workspaceOf(tab)?.label : 'Specialist topics'}</small></span><Chevron />
       </button>
       {open && <div className="more-panel" id={id} data-panel>
-        {/* on a phone the list is long: search it instead */}
+        {/* on a phone the pages are folded into their topics: search finds them at once */}
         <button type="button" className="btn more-find" onClick={() => { setOpen(false); button.current?.focus({ preventScroll: true }); find(); }}>{ICON.find}Find a page or an analysis</button>
         <Topics goto={(t) => { setOpen(false); button.current?.focus({ preventScroll: true }); goto(t); }} tab={tab} need={need} /></div>}
     </div>
   );
 }
 
-/** Specialist topics and their pages; also used on the home page. */
-export function Topics({ goto, tab, need }: { goto: Goto; tab?: TabId; need: NeedOf }) {
-  const here = tab && (MORE.some((g) => g.links.includes(tab)) ? tab : parentOf(tab));
+/** Specialist topics and their pages, in columns; on a phone one topic is open at a time. `brief`, for the home page: the names alone. */
+export function Topics({ goto, tab, need, brief }: { goto: Goto; tab?: TabId; need: NeedOf; brief?: boolean }) {
+  const narrow = useNarrow(), id = useId();
+  const [shown, setShown] = useState<string | null>(() => (MORE.find((g) => g.tabs.some((t) => t.id === tab)) ?? MORE[0]).id);
   return (
     <div className="topics">
-      {MORE.map((g) => (
+      {MORE.map((g) => { const open = !narrow || shown === g.id; return (
         <section key={g.id} aria-label={g.label}>
-          <h3>{g.label}</h3>
-          {g.links.map(viewOf).map((t) => { const n = need(t.id), home = workspaceOf(t.id); return (
-            <button key={t.id} aria-current={here === t.id ? 'page' : undefined} onClick={() => goto(t.id)}><b>{t.label}</b><small>{t.blurb}</small>
-              {n && <small className={`need ${n.kind}`}>{n.text}</small>}{home?.step && <small className="at-step">In step {home.step}, {home.label}</small>}</button>
-          ); })}
+          <h3>{narrow ? <button type="button" aria-expanded={open} aria-controls={id + g.id} onClick={() => setShown(open ? null : g.id)}>{g.label}<Chevron /></button> : g.label}</h3>
+          <div id={id + g.id} hidden={!open}>
+            {g.tabs.map((t) => { const n = need(t.id); return (
+              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} title={brief ? t.blurb : undefined} onClick={() => goto(t.id)}><b>{t.label}</b>{!brief && <small>{t.blurb}</small>}{!brief && n && <small className="need">{n.text}</small>}</button>
+            ); })}
+          </div>
         </section>
-      ))}
-      <p className="topics-note">Every page opens. One that needs something more takes it there, and has an example to try.</p>
+      ); })}
+      {!brief && <p className="topics-note">Every page opens, says what to add, and has an example to try.</p>}
     </div>
   );
 }
@@ -104,11 +113,13 @@ export function PageRail({ tab, goto, need, sections }: { tab: TabId; goto: Goto
       {groups.map((g) => (
         <div key={g.id} className="rail-group">
           {groups.length > 1 && <p className="rail-title">{g.label}</p>}
-          <ul aria-label={groups.length > 1 ? g.label : undefined}>
-            {pages(g).map((t) => (
+          {parts(g).map(({ under, list }) => <Fragment key={under ?? ''}>
+          {under && <p className="rail-title">{under}</p>}
+          <ul aria-label={under ?? (groups.length > 1 ? g.label : undefined)}>
+            {list.map((t) => (
               <li key={t.id}>
-                <button className="rail-page" title={t.blurb} aria-current={page === t.id ? 'page' : undefined} onClick={() => { setOpen(false); goto(t.id); }}>
-                  {t.label}{need(t.id)?.kind === 'file' && <small>{need(t.id)!.text}</small>}
+                <button className="rail-page" title={[t.blurb, need(t.id)?.text].filter(Boolean).join(' ')} aria-current={page === t.id ? 'page' : undefined} onClick={() => { setOpen(false); goto(t.id); }}>
+                  {t.label}
                 </button>
                 {page === t.id && sections.items.length > 0 && (<div className="rail-here">
                   <p aria-hidden>On this page</p>
@@ -119,10 +130,10 @@ export function PageRail({ tab, goto, need, sections }: { tab: TabId; goto: Goto
                 )}
               </li>
             ))}
-          </ul>
-          {!!g.step && g.links.length > 0 && <>
-            <p className="rail-title">Related pages</p>
-            <ul aria-label="Related pages">{g.links.map(viewOf).map((t) => <li key={t.id}><button className="rail-page link" title={t.blurb} onClick={() => { setOpen(false); goto(t.id); }}>{t.label}<small>in {workspaceOf(t.id)?.label}</small></button></li>)}</ul>
+          </ul></Fragment>)}
+          {g.related.length > 0 && <>
+            <p className="rail-title">Related</p>
+            <ul aria-label="Related">{g.related.map(viewOf).map((t) => <li key={t.id}><button className="rail-page link" title={t.blurb} onClick={() => { setOpen(false); goto(t.id); }}>{t.label}<small>in {workspaceOf(t.id)?.label}</small></button></li>)}</ul>
           </>}
         </div>
       ))}

@@ -134,8 +134,8 @@ test('a settings link, a session, tables and the ZIP are made in the browser', a
 });
 
 // The pages for other kinds of data have no use for a small taxon table: here they compute on their own examples.
-for (const [id, button] of [['mapping', 'Load the genome example'], ['qc', 'Load the low-biomass example'], ['absolute', 'Load an example with loads'], ['functions', 'Load the functional example'], ['resistome', 'Load the simulated example'],
-  ['mags', 'Load the MAG example'], ['strains', /^Load the simulated mother/], ['virome', 'Load the IBD virome example'], ['crispr', /^Load the /], ['integration', /^Load the 16S/]] as const) {
+for (const [id, button] of [['mapping', 'Try an example'], ['qc', 'Try an example'], ['absolute', 'Try an example'], ['functions', 'Try an example'], ['resistome', 'Try an example'],
+  ['mags', 'Try an example'], ['strains', 'Try an example'], ['virome', 'Try an example'], ['crispr', 'Try an example'], ['integration', 'Try an example']] as const) {
   if (!TABS.some((t) => t.id === id)) continue; // a page that this version does not offer
   test(`${id}: the example of the page is computed in the browser`, async ({ page, context }) => {
     const sent = record(context);

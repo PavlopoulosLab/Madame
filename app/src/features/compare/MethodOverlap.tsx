@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { oneOf, useKept, within } from '../../app/kept';
 import { comparedSamples, occurrence } from '../../lib/core/occurrence';
-import { hitDirection, hitName, voteText, type DARow } from '../../lib/methods/da';
+import { hitDirection, voteText, type DARow } from '../../lib/methods/da';
 import { GROUP_COLORS, Seg, trunc } from '../../ui';
 import type { Row } from '../overlap/Dumbbell';
 import { agreement, methodSets, type MethodView } from '../overlap/methodSets';
@@ -11,7 +11,7 @@ import { tableNotes } from '../overlap/notes';
 import { Overlap } from '../overlap/Overlap';
 import { PrevalenceFigure } from '../overlap/Prevalence';
 import { checkTaxon } from './Evidence';
-import { hitSide, hitWord, rowsNoun, sides } from './wording';
+import { FindingsName, hitSide, hitWord, rowsNoun, sides } from './wording';
 
 export function MethodOverlap({ ctx, da, aside, onCompare, onTable }: {
   ctx: Ctx; da: DARow[]; aside: ReactNode;
@@ -81,7 +81,7 @@ export function GroupOccurrence({ ctx, da, only, setOnly }: { ctx: Ctx; da: DARo
   }), [da, methods, st.alpha, proc, a, b, detection, contrast.title]);
   const rows = useMemo(() => counted.filter(({ r, row }) => (only === 'all' ? true : only === 'hits' ? row.strong : only === 'any' ? methods.some((m) => r.methods[m.id]?.q < st.alpha) : selected.has(r.taxon))).map((x) => x.row), [counted, only, methods, st.alpha, only === 'selected' ? selected : null]);
   const own: [string, string] = [ctx.groupColor(st.groupA), ctx.groupColor(st.groupB)];
-  const which: Record<Shown, string> = { hits: `${hitName(methods)} hits`, any: 'Found by any method', selected: `Selected (${selected.size})`, all: `All ${noun(2)}` };
+  const which: Record<Shown, string> = { hits: FindingsName(methods), any: 'Found by any method', selected: `Selected (${selected.size})`, all: `All ${noun(2)}` };
   return (
     <PrevalenceFigure ctx={ctx} name="group_prevalence" title="Compare prevalence and abundance" rows={rows} names={[contrast.a, contrast.b]}
       // the compared field of a model can be another one than the field that gives the groups their colours

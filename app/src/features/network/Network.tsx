@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState } from 'react';
 import { idOf, useTask } from '../../workers/useTask';
 import { oneOf, useKept, within } from '../../app/kept';
 import type { Ctx } from '../../app/context';
+import { MEASURES, measureOf } from '../../lib/core/types';
 import { ASSOC_LABEL, NO_TEST, cytoscapeJson, edgeListTsv, graphml, networkTaxa, type Assoc, type Net, type NetEdge } from '../../lib/methods/network';
 import { hitDirection, hitName } from '../../lib/methods/da';
 import { twoLayerEdges, type XEdge } from '../../lib/io/networkExport';
@@ -200,7 +201,7 @@ export default function Network({ ctx }: { ctx: Ctx }) {
             <label><input type="checkbox" checked={hideIsolated} onChange={(e) => setHideIsolated(e.target.checked)} /> Hide unconnected taxa</label>
             {canDrawAll && <label><input type="checkbox" checked={drawAll} onChange={(e) => setDrawAll(e.target.checked)} /> Draw all edges</label>}
           </div>
-          {proc.isRelative && <p className="note info">These are proportions, not read counts, so SparCC is off. <Hint>Prevalence uses observed proportions, the CLR offset is half the smallest positive proportion in each network, and SparCC needs the original counts.</Hint></p>}
+          {proc.isRelative && <p className="note info">These are {MEASURES[measureOf(proc)].plural}, not read counts, so SparCC is off. <Hint>Prevalence uses observed proportions, the CLR offset is half the smallest positive proportion in each network, and SparCC needs the original counts.</Hint></p>}
           {isSparcc && scope !== 'compare' && (
             <div className="row small">
               <button className="btn small" onClick={permTask.busy ? permTask.cancel : permTask.run}>{permTask.busy ? 'Cancel' : usePerm ? 'Run again' : 'Permutation p-values (100 shuffles)'}</button>

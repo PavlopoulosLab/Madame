@@ -13,7 +13,7 @@ export interface Baseline {
   ran: number;
 }
 
-/** Data that count as work as soon as they are open. Tutorials and published studies open again with one click. */
+/** Data that count as work as soon as they are open. Guided examples and featured studies open again with one click. */
 export function freshWork(ds: Dataset): string | null {
   const { kind } = datasetRef(ds);
   if (ds.edited) return 'data that were changed in MADAME';
@@ -63,7 +63,7 @@ function dataChanges(now: Dataset, old: Dataset): string[] {
   return [...new Set(keys.map((k) => PARTS[k] ?? 'annotations'))];
 }
 
-/** What would be lost with the open workspace, compared with the baseline. `ran`: names of the calculations that the user ran. */
+/** What would be lost with the open workspace, compared with the baseline. `ran`: names of the calculations that the user ran, '' for one whose result is not kept any more. */
 export function changesOf(now: Workspace, base: Baseline, ran: readonly string[] = []): Change[] {
   const old = base.workspace, out: Change[] = [], say = (part: Change['part'], text: string) => { out.push({ part, text }); };
   if (base.fresh) say('dataset', base.fresh);
@@ -93,7 +93,9 @@ export function changesOf(now: Workspace, base: Baseline, ran: readonly string[]
   if (added) say('studies', n(added, 'study of the meta-analysis', 'studies of the meta-analysis'));
   else if (now.studies.length < old.studies.length) say('studies', 'removed studies of the meta-analysis');
   if (now.rResults && now.rResults.res !== old.rResults?.res) say('rResults', 'results of R packages');
-  const fresh = ran.slice(base.ran), names = [...new Set(fresh)];
+  const figures = now.figures?.filter((id) => !old.figures?.includes(id)).length;
+  if (figures) say('figures', `${n(figures, 'figure')} collected for the ZIP`);
+  const fresh = ran.slice(base.ran).filter(Boolean), names = [...new Set(fresh)];
   if (fresh.length) say('results', `${n(fresh.length, 'finished calculation')} (${names.slice(0, 3).join(', ')}${names.length > 3 ? ' and others' : ''})`);
   return out;
 }

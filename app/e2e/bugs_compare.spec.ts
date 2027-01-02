@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { example } from '../src/test/examples';
-import { expect, openLiterature, openSession, session, study, test } from './helpers';
+import { expect, openLiterature, openSession, session, study, test, resultFigure, detailedMethods, unfold } from './helpers';
 
 type Session = ReturnType<typeof session> & { settings: Record<string, unknown> };
 /** The test cohort with more metadata fields and other settings. */
@@ -42,7 +42,7 @@ const design = (patch: Record<string, unknown> = {}) => ({ design: { enabled: tr
 
 test('the robustness page survives groups that become too small and comes back', async ({ page }) => {
   await open(page, cohort('robustness', { solo: (j) => (j ? 'many' : 'alone') }), 'robustness');
-  const card = page.getByRole('heading', { name: 'How robust is each finding?' });
+  const card = page.getByRole('heading', { name: 'How robust are your findings?' });
   await expect(card).toBeVisible();
   const drawer = await compare(page), field = drawer.getByLabel('Group samples by');
   await field.selectOption('solo');
@@ -58,7 +58,7 @@ test('with one model, the downloads name the same hits as the page', async ({ pa
   await expect(card('All results').locator('tbody tr').filter({ hasText: 'Up1' })).toContainText('↑');
   const table = await saved(page, () => card('All results').getByRole('button', { name: 'Download TSV' }).click());
   expect(table.rows.filter((r) => ['Up1', 'Down1'].includes(r[0])).map((r) => [r[0], r.at(-1)]).sort()).toEqual([['Down1', 'down'], ['Up1', 'up']]);
-  await page.getByRole('heading', { name: 'How sure is this? Methods and checks' }).click();
+  await resultFigure(page, 'Heatmap');
   const heat = page.locator('.figure').filter({ has: page.getByRole('heading', { name: 'Every method, taxon by taxon' }) });
   const plot = await saved(page, () => heat.getByRole('button', { name: /TSV|CSV|data/i }).first().click());
   expect(plot.rows.find((r) => r[0] === 'Up1')!.at(-1)).toBe('up');
@@ -124,6 +124,7 @@ test('the disturbance window follows the time field', async ({ page }) => {
   for (const m of Object.values(s.dataset.metadata) as Record<string, string>[]) m.week = String(100 + Number(m.day) / 7);
   await open(page, s, 'longitudinal');
   const box = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'Stability after a disturbance' }) });
+  await unfold(page, 'Stability after a disturbance');
   await box.getByLabel('Disturbance from').selectOption('7');
   await page.getByLabel('Time', { exact: true }).selectOption('week');
   await expect(box.getByLabel('Disturbance from')).toHaveValue('101');
@@ -136,7 +137,7 @@ test('several groups use a field that exists after samples are left out', async 
   await expect(page.getByRole('heading', { name: /between \w+, \w+ and \w+$/ })).toBeVisible();
 });
 
-test('two parts of one dataset stay two studies in the meta-analysis', async ({ page }) => {
+test('two parts of one dataset stay two parts in the meta-analysis, called domains', async ({ page }) => {
   await open(page, cohort('meta', { country: (j) => (j % 2 ? 'Greece' : 'France') }, { filters: [{ kind: 'in', field: 'country', values: ['Greece'] }] }), 'meta');
   await expect(page.getByText('added with its comparison, Case vs Control')).toBeVisible();
   const add = page.getByRole('button', { name: 'Add the current dataset' });
@@ -147,8 +148,8 @@ test('two parts of one dataset stay two studies in the meta-analysis', async ({ 
   await drawer.getByRole('button', { name: /^France/ }).click();
   await page.keyboard.press('Escape');
   await add.click();
-  await expect(page.getByRole('heading', { name: 'Which taxa differ across the studies?' })).toBeVisible();
-  const batch = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'Do samples group by study or by condition?' }) });
+  await expect(page.getByRole('heading', { name: 'Analysis across domains: which taxa differ?' })).toBeVisible();
+  const batch = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'Do samples group by domain or by condition?' }) });
   await expect(batch.locator('.legend span')).toHaveText(['Test cohort', 'Test cohort (2)']);
   await expect(batch).not.toContainText('cannot be computed');
 });
@@ -156,7 +157,7 @@ test('two parts of one dataset stay two studies in the meta-analysis', async ({ 
 test('a study that is not ready can be corrected, and does not shift the colours of the others', async ({ page }) => {
   await open(page, cohort('meta', { site: (j) => (j % 2 ? 'gut' : 'skin') }, { filters: [{ kind: 'in', field: 'group', values: ['Case'] }] }), 'meta');
   await page.getByRole('button', { name: 'Add the current dataset' }).click();
-  await page.getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await page.getByRole('button', { name: 'Try an example' }).click();
   const rows = page.locator('main table.data').filter({ has: page.getByLabel('Study name') }).locator('tbody tr');
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(0)).toContainText('not ready');
@@ -180,8 +181,9 @@ test('the strongest confounder stands first', async ({ page }) => {
 
 test('a random forest names the groups it leaves out', async ({ page }) => {
   await open(page, cohort('ml', { site: (j) => (j === 0 ? 'soil' : ['gut', 'skin', 'oral'][j % 3]) }, { groupField: 'site', groupA: 'gut', groupB: 'oral' }), 'ml');
-  await page.getByRole('tab', { name: 'Random forest' }).click();
-  await expect(page.getByText('Classifies samples into 3 groups')).toContainText('Groups with a single sample are left out: soil.');
+  await page.getByLabel('Algorithm', { exact: true }).selectOption('forest');
+  await expect(page.getByLabel('Prediction target')).toHaveText(/All 3 groups of site/);
+  await expect(page.getByText('Groups with a single sample are left out: soil.')).toBeVisible();
 });
 
 test('a filter on numbers starts at the smallest number, not at 0 for a missing value', async ({ page }) => {
@@ -195,8 +197,8 @@ test('a filter on numbers starts at the smallest number, not at 0 for a missing 
 
 test('other plots say when there is nothing to show for the choice', async ({ page }) => {
   await open(page, cohort('differential'), 'differential');
-  await page.getByRole('heading', { name: 'How sure is this? Methods and checks' }).click();
-  const plots = page.locator('.figure').filter({ has: page.getByRole('heading', { name: 'Other plots of the same results' }) });
+  await resultFigure(page, 'Bars');
+  const plots = page.locator('.figure').filter({ has: page.getByRole('heading', { name: 'Change per taxon' }) });
   await plots.getByLabel('Taxa').selectOption('selected');
   await expect(plots).toContainText('No taxon is selected, so all taxa are used.');
   await plots.getByLabel('Taxa').selectOption('hits');
@@ -210,7 +212,7 @@ test('a lost connection ends the job in R with a message', async ({ page }) => {
   await page.route('**/api/v1/r/jobs', (r) => r.fulfill({ json: { id: 'job1', status: 'queued', position: 1 } }));
   await page.route('**/api/v1/r/jobs/job1', (r) => { polls++; return r.fulfill({ status: 200, body: '<html>', contentType: 'text/html' }); });
   await open(page, cohort('differential'), 'differential');
-  await page.getByRole('heading', { name: 'How sure is this? Methods and checks' }).click();
+  await detailedMethods(page).click();
   await page.getByRole('checkbox', { name: /^LinDA/ }).check();
   await page.getByRole('checkbox', { name: /^Send the processed count table/ }).check();
   await page.getByRole('button', { name: /^Run \d+ packages? in R/ }).click();
@@ -224,6 +226,7 @@ test('a lost connection ends the job in R with a message', async ({ page }) => {
 test('subjects without a sample at the chosen baseline are left out everywhere', async ({ page }) => {
   await open(page, timeCourse('longitudinal', ['0', '7', '14', '28']), 'longitudinal');
   await page.getByLabel('Baseline time').selectOption('14'); // the four cases have none
+  await unfold(page, 'Trajectory clusters');
   const card = page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'Trajectory clusters' }) }).last();
   const file = await saved(page, () => card.getByRole('button', { name: /TSV|CSV|data/i }).first().click());
   expect(file.rows.slice(1).map((r) => r[0])).toEqual(['P1', 'P2', 'P3', 'P4']);
@@ -244,7 +247,8 @@ test('data without any spread give a sentence instead of numbers that cannot be 
   await page.getByRole('tab', { name: 'Whole communities' }).click();
   await expect(page.getByText('All samples have the same profile')).toBeVisible();
   await page.goto('/#ml');
-  await page.getByRole('tab', { name: 'Log-ratio signature' }).click();
+  await page.getByLabel('Algorithm', { exact: true }).selectOption('ratio');
+  await page.getByRole('button', { name: 'Train and evaluate' }).click();
   await expect(page.getByText('No log-ratio was selected')).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/NaN|Infinity/);
 });

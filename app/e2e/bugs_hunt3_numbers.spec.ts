@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { defaultSettings } from '../src/lib/core/defaults';
 import type { StrainPair } from '../src/lib/core/strains';
 import type { Dataset, Settings } from '../src/lib/core/types';
-import { expect, openSession, test } from './helpers';
+import { expect, openSession, test, unfold } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -70,6 +70,7 @@ test('virus–host coupling compares shares, whatever the depth of the host tabl
 test('the phage–host network says when the null model cannot change anything', async ({ page }) => {
   await open(page, 'virome', coupled(), { minPrevalence: 0, minDepth: 0 });
   const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Phage–host network structure' }) });
+  await unfold(page, 'Phage–host network structure');
   await card.getByRole('button', { name: 'Test against null models' }).click();
   await expect(card).toContainText('Every vOTU has one predicted host', { timeout: 60_000 });
   await expect(card).not.toContainText('z = NaN');

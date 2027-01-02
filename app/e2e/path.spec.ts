@@ -1,7 +1,7 @@
 // The way every analysis goes: load files, check them, explore, compare, export.
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { choose, expect, expectNoSidewaysScroll, next, openData, openSession, openStep, session, slot, steps, study, test } from './helpers';
+import { checkValue, openSection, choose, expect, expectNoSidewaysScroll, next, openData, openSession, openStep, session, slot, steps, study, test } from './helpers';
 
 for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375, 812]] as const) {
   test(`own files go through the five steps with Next on ${device}`, async ({ page }) => {
@@ -22,12 +22,14 @@ for (const [device, width, height] of [['a desktop', 1440, 900], ['a phone', 375
 
     await next(page, 'Check data').click();
     await expect(page).toHaveURL(/#check$/);
-    await expect(heading).toHaveText('Data check');
+    await expect(heading).toHaveText('Check data');
     await expect(step).toHaveAccessibleName('Step 2: Check data, needs attention');
     await expect(page.getByRole('main')).toBeFocused();
-    await expect(page.getByRole('heading', { name: /^Input quality: 1 point worth a look/ })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Study design: no problems found' })).toBeVisible();
+    await expect(checkValue(page, 'Input quality')).toHaveText(/1 issue$/);
+    await expect(checkValue(page, 'Study design')).toHaveText(/Passed$/);
+    await expect(checkValue(page, 'Samples retained')).toHaveText(/16\/17$/);
     await expect(page.getByText('1 of 17 samples left out')).toBeVisible();
+    await openSection(page, 'Samples left out');
     const out = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Samples left out' }) }).locator('tbody tr');
     await expect(out).toHaveCount(1);
     await expect(out.locator('td')).toHaveText(['S17', '300', 'below 1,000 reads']);
@@ -82,6 +84,7 @@ test('metadata added later keeps the settings and the unticked samples', async (
   await page.locator('.load-row').getByRole('button', { name: 'Load data' }).click();
   await next(page, 'Check data').click();
   await expect(page.getByText('No sample metadata')).toBeVisible();
+  await openSection(page, 'Samples and metadata');
   await page.getByRole('checkbox', { name: 'Use S1', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Add metadata' }).click();
   await choose(page, 'Sample metadata', metadata);
@@ -133,7 +136,8 @@ test('a published study opens on the data check', async ({ page }) => {
   await page.getByRole('button', { name: /^Load this study: .*GlobalPatterns/ }).click();
   await expect(page).toHaveURL(/#check$/);
   await expect(openData(page)).toContainText('published study');
-  await expect(page.locator('.verdict h2')).toHaveText([/^Input quality/, /^Study design/]);
+  await expect(checkValue(page, 'Input quality')).toBeVisible();
+  await expect(checkValue(page, 'Study design')).toBeVisible();
 });
 
 test('the example answers which taxa differ, and the table sorts all rows', async ({ page }) => {

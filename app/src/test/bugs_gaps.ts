@@ -122,7 +122,7 @@ assert.deepEqual([at(1, 'compared models, LASSO: result'), at(1, 'compared model
 assert.equal(at(0, 'trained without one study: status'), 'not calculated in this visit for these data, settings and models');
 assert.deepEqual(['result', 'selected in', 'ranks', 'points to'].map((c) => at(0, `trained without one study: ${c}`)), ['', '', '', '']);
 const cell = (test: number) => ({ scheme: 'loso', test, train: [], runs: [model('lasso', [fold(['A', 'B'], [1, 0])])], panel: { taxa: [], rare: [], untrained: [], zero: [], absent: [], unclear: [] } });
-const cross = { taxa: ['A', 'B', 'C'], studies: [{ name: 'North' }, { name: 'South' }], cells: [cell(0), cell(1)] } as unknown as CrossOutput;
+const cross = { taxa: ['A', 'B', 'C'], options: { unit: 'study' }, studies: [{ name: 'North' }, { name: 'South' }], cells: [cell(0), cell(1)] } as unknown as CrossOutput;
 const u = modelColumns(groups, rows, { comparison: null, names: null, cross, loaded: true }), un = (k: number, name: string) => u.cells[k][u.head.indexOf(`machine learning, ${name}`)];
 assert.match(un(0, 'trained without one study: status'), /^calculated; .*of the Meta-analysis page; selected means a weight that is not zero$/);
 assert.deepEqual([un(0, 'trained without one study, LASSO: result'), un(0, 'trained without one study, LASSO: selected in'), un(0, 'compared models: status')], ['supports', '2 of 2', 'not calculated in this visit for these data, settings and models']);

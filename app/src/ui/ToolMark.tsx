@@ -31,7 +31,7 @@ export const TOOL_LOGOS: Record<string, LogoDef> = {
   cytoscape: { ratio: 1, src: L('cytoscape.svg'), label: 'Cytoscape', url: 'https://cytoscape.org' },
 };
 /** tools without an official logo: shown as a name chip */
-const NAMES: Record<string, string> = { strainphlan: 'StrainPhlAn', instrain: 'inStrain', card: 'CARD / RGI', amrfinder: 'AMRFinderPlus', minced: 'MinCED', cctyper: 'CRISPRCasTyper', propagate: 'PropagAtE', picrust2: 'PICRUSt2', checkm2: 'CheckM2', checkv: 'CheckV', iphop: 'iPHoP', vcontact2: 'vConTACT2', bracken: 'Bracken', drep: 'dRep', coverm: 'CoverM', rrndb: 'rrnDB', bacphlip: 'BACPHLIP', phatyp: 'PhaTYP', quast: 'QUAST', coptr: 'CoPTR' };
+export const TOOL_NAMES: Record<string, string> = { strainphlan: 'StrainPhlAn', instrain: 'inStrain', card: 'CARD / RGI', amrfinder: 'AMRFinderPlus', minced: 'MinCED', cctyper: 'CRISPRCasTyper', propagate: 'PropagAtE', picrust2: 'PICRUSt2', checkm2: 'CheckM2', checkv: 'CheckV', iphop: 'iPHoP', vcontact2: 'vConTACT2', bracken: 'Bracken', drep: 'dRep', coverm: 'CoverM', rrndb: 'rrnDB', bacphlip: 'BACPHLIP', phatyp: 'PhaTYP', quast: 'QUAST', coptr: 'CoPTR', curated: 'curatedMetagenomicData', qiita: 'Qiita', gmrepo: 'GMrepo' };
 
 const darkNow = () => document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 const sub = (f: () => void) => {
@@ -46,7 +46,7 @@ const height = (h: number, ratio: number) => Math.round(h * Math.min(1.3, Math.m
 export function ToolMark({ id, h = 18, link = false }: { id: string; h?: number; link?: boolean }) {
   const dark = useSyncExternalStore(sub, darkNow, () => false);
   const d = TOOL_LOGOS[id];
-  if (!d) return NAMES[id] ? <span className="tool-mark text">{NAMES[id]}</span> : null;
+  if (!d) return TOOL_NAMES[id] ? <span className="tool-mark text">{TOOL_NAMES[id]}</span> : null;
   const src = dark && d.srcDark ? d.srcDark : d.src;
   // logos that only work on one background get that background; others sit on the page colour
   const bg = d.srcDark ? '' : d.bg === 'dark' || d.bg === 'mid' ? ` on-${d.bg}` : d.bg === 'light' && dark ? ' on-light' : '';

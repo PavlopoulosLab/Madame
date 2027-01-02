@@ -1,6 +1,6 @@
 // Every page of the menu opens on the example, on a desktop, on tablets and on phones, without console errors and without the
 // page scrolling sideways. The specialist pages are also opened with the data they are made for.
-import { WORKSPACE, parentOf, viewOf, type TabId } from '../src/app/navigation';
+import { WORKSPACE, parentOf, titleOf, type TabId } from '../src/app/navigation';
 import { sessionEntry, sessionMenu, expect, expectNoSidewaysScroll, openSession, session, test, openStep, steps } from './helpers';
 
 const SMALL = { width: 320, height: 640 }, PHONE = { width: 375, height: 812 }, TABLET = { width: 768, height: 1024 }, WIDE_TABLET = { width: 1024, height: 768 }, DESKTOP = { width: 1440, height: 900 };
@@ -14,7 +14,7 @@ for (const group of WORKSPACE) {
       await page.goto(`/#${id}`);
       for (const size of [DESKTOP, WIDE_TABLET, TABLET, PHONE, SMALL]) {
         await page.setViewportSize(size);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(viewOf(parentOf(id as TabId)).label);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(titleOf(parentOf(id as TabId)));
         await expect(page.locator('.page > *').first()).toBeVisible();
         await expect(page.getByText('Opening the page…')).toHaveCount(0);
         await expect(page.getByText(/could not be shown|Something went wrong/i)).toHaveCount(0);
@@ -55,7 +55,7 @@ for (const part of [0, 1, 2]) {
     expect(n).toBeGreaterThan(5);
     for (let i = part; i < n; i += 3) {
       await page.goto('/#data/tutorial');
-      const label = (await open.nth(i).innerText()).replace('Load and open ', '');
+      const label = (await open.nth(i).innerText()).replace(/^Load and open /, '');
       await open.nth(i).click();
       await expect(page.locator('.page-head, .help').first()).toBeVisible();
       await expect(page.locator('.page > *').first()).toBeVisible();
@@ -68,8 +68,11 @@ for (const part of [0, 1, 2]) {
 
 test('help has one title and opens at the topic in the address', async ({ page }) => {
   await page.goto('/#help/check');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Help']);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Check data']);
   await expect(page.locator('#help-check')).toBeInViewport();
+  await expect(page.locator('.help-topic')).toHaveCount(1); // one topic at a time
+  await page.goto('/#help');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Help']);
 });
 
 test('the first page answers three questions with the open data, and names what the session buttons do', async ({ page }) => {

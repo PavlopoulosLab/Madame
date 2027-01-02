@@ -67,14 +67,15 @@ test('no section is hidden without a title to open it', async ({ page }) => {
 test('the tabs inside a page work with the arrow keys and keep a finished result', async ({ page }) => {
   await page.goto('/#ml');
   const tab = (name: string) => page.getByRole('tab', { name });
-  await tab('Two-group classifier').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(tab('Random forest')).toBeFocused();
+  await page.getByLabel('Algorithm', { exact: true }).selectOption('forest');
+  await page.getByRole('button', { name: 'Train and evaluate' }).click();
   const forest = page.getByRole('heading', { name: /A random forest places/ });
   await expect(forest).toBeVisible({ timeout: 20000 });
-  await tab('Log-ratio signature').click();
+  await tab('Classification').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Compare models')).toBeFocused();
   await expect(forest).toBeHidden();
-  await tab('Random forest').click();
+  await page.keyboard.press('ArrowLeft');
   await expect(forest).toBeVisible();
 });
 
@@ -298,11 +299,11 @@ test('no page scrolls sideways on the smallest phone, also where the letters are
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/#home');
   await page.addStyleTag({ content: '* { letter-spacing: .035em !important }' }); // other systems replace Arial by a wider font
-  for (const id of ['data', 'check', 'composition', 'differential', 'code', 'storms', 'api', 'network', 'help', 'about', 'licences']) {
+  for (const id of ['data', 'check', 'composition', 'differential', 'code', 'storms', 'api', 'network', 'help', 'help/format-metaphlan', 'help/glossary', 'about', 'licences']) {
     await page.goto(`/#${id}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText('Opening the page…')).toHaveCount(0);
-    if (id === 'code') await expect(page.getByText('https://doi.org').first()).toBeVisible();
+    if (id === 'code') { await page.getByText('Show the methods text').click(); await expect(page.getByText('https://doi.org').first()).toBeVisible(); }
     await expectNoSidewaysScroll(page, `#${id} with wider letters`);
   }
 });
@@ -318,4 +319,123 @@ test('the names in the upper menu are never cut and never overlap', async ({ pag
     expect.soft(names.filter((n) => n.cut).map((n) => n.name), `cut at ${width}`).toEqual([]);
     for (const [i, n] of names.entries()) if (i) expect.soft(n.left, `${n.name} at ${width}`).toBeGreaterThanOrEqual(names[i - 1].right - 1);
   }
+});
+
+test('the choices of a page are all in sight on a phone, in full and large enough to tap', async ({ page }) => {
+  for (const width of [320, 390, 760]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const tab of ['composition', 'diversity', 'differential', 'heattree', 'robustness', 'groups', 'enrichment', 'power', 'ml', 'network']) {
+      await page.goto(`/#${tab}`);
+      await expect(page.getByText('Opening the page…')).toHaveCount(0);
+      const lists = page.locator('main :is(.view-tabs, .subtab-list):visible');
+      await expect(lists.first(), tab).toBeVisible();
+      const bad = await lists.evaluateAll((all) => all.flatMap((list) => [
+        ...(list.scrollWidth > list.clientWidth + 1 ? ['the row scrolls'] : []),
+        ...[...list.querySelectorAll<HTMLElement>('[role=tab]')].filter((t) => { const r = t.getBoundingClientRect(); return r.height < 44 || r.left < 0 || r.right > innerWidth + 1 || t.scrollWidth > t.clientWidth + 1; }).map((t) => t.textContent)]));
+      expect.soft(bad, `#${tab} at ${width} px`).toEqual([]);
+    }
+  }
+});
+
+test('a network in full screen is drawn whole, and its settings can be reached', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [720, 450], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/?width=${width}#network`); // the query makes it a new load; a reload right after the address would cut off files that are on their way
+    await page.getByRole('button', { name: 'Full screen' }).first().click();
+    const full = page.getByRole('dialog', { name: /Co-occurrence network/ }), view = full.locator('.netview'), net = view.getByRole('img');
+    await expect(net).toBeVisible();
+    await expect.poll(async () => { const a = (await view.boundingBox())!, b = (await net.boundingBox())!; return b.height > 180 && b.y + b.height <= a.y + a.height + 1; }, { message: `whole at ${width} px` }).toBe(true);
+    await net.scrollIntoViewIfNeeded();
+    await expect(net).toBeInViewport({ ratio: .6 });
+    await full.getByLabel('Association method').scrollIntoViewIfNeeded();
+    await expect(full.getByLabel('Association method')).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(full).toHaveCount(0);
+  }
+});
+
+test('the reporting checklist and the bar of the chosen taxon do not scroll sideways on a phone', async ({ page }) => {
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#storms');
+    const table = page.locator('table.storms-items');
+    await expect(table.getByRole('textbox').first()).toBeVisible();
+    expect(await table.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `checklist at ${width} px`).toBeLessThanOrEqual(1);
+    await page.goto('/#differential');
+    await expect(page.locator('.da-side li').first()).toBeVisible();
+    // a name on two lines stays in its own row (Safari drew it over the row above)
+    expect(await page.locator('.da-side li').evaluateAll((all) => all.flatMap((li) => { const row = li.getBoundingClientRect(), name = li.querySelector('button')!.getBoundingClientRect(); return name.top < row.top || name.bottom > row.bottom ? [li.textContent] : []; })), `names at ${width} px`).toEqual([]);
+    await page.locator('.da-side button').first().click();
+    const bar = page.getByRole('region', { name: 'Selected taxon' }), clear = bar.getByRole('button', { name: 'Clear' });
+    const box = (await clear.boundingBox())!;
+    expect(box.x + box.width, `Clear at ${width} px`).toBeLessThanOrEqual(width);
+    await clear.click();
+    await expect(bar).toHaveCount(0);
+  }
+});
+
+test('the name of the open data can be read at every width, and opens its summary', async ({ page }) => {
+  await page.goto('/#composition');
+  const badge = page.locator('.data-badge'), name = badge.locator('b');
+  for (const width of [320, 390, 768, 860, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.width, `name at ${width} px`).toBeGreaterThan(140);
+    await badge.click();
+    await expect(page.locator('.data-panel').getByRole('heading')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expectNoSidewaysScroll(page, `the header at ${width} px`);
+  }
+});
+
+test('on a phone the way on stands below the way back, as the Tab key reaches them', async ({ page, browserName }) => {
+  await page.goto('/#composition');
+  const buttons = page.getByRole('navigation', { name: 'Previous and next step' }).getByRole('button');
+  await expect(buttons).toHaveText([/^Back: /, /^Next: /]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [back, next] = [(await buttons.first().boundingBox())!, (await buttons.last().boundingBox())!];
+    expect(width < 760 ? next.y - back.y - back.height : next.x - back.x - back.width, `at ${width} px`).toBeGreaterThanOrEqual(0);
+  }
+  await buttons.first().focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab'); // Safari: Tab stops at buttons only with Option
+  await expect(buttons.last()).toBeFocused();
+});
+
+test('small links and names in tables are easy to hit with a finger', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }), page = await context.newPage();
+  // a link looks small and answers around itself: its own box and the one drawn over it
+  const small = (selector: string) => page.locator(selector).evaluateAll((all) => all.filter((e) => e.checkVisibility()).flatMap((e) => {
+    const r = e.getBoundingClientRect(), over = getComputedStyle(e, '::after'), more = over.position === 'absolute' ? -parseFloat(over.top) - parseFloat(over.bottom) : 0, height = r.height + (more || 0);
+    return height < 43.5 ? [`${e.textContent} ${height}`] : [];
+  }));
+  for (const [tab, selector] of [['data', '.more-files > summary'], ['differential', 'main .row-btn'], ['robustness', 'main .all-none button'], ['licences', '.source dd a']] as const) {
+    await page.goto(`/#${tab}`);
+    if (tab === 'licences') await page.locator('.source').first().waitFor().then(() => page.locator('.source').evaluateAll((all) => all.forEach((d) => { (d as HTMLDetailsElement).open = true; })));
+    if (tab === 'robustness') await page.getByText('Advanced settings').first().click();
+    await expect(page.locator(selector).first(), tab).toBeVisible();
+    expect.soft(await small(selector), tab).toEqual([]);
+  }
+  await context.close();
+});
+
+test('the menus of a meta-analysis and of taxon sets show their chosen entry in full', async ({ browser, page }) => {
+  const cut = (on = page) => on.locator('main select:visible').evaluateAll((all) => all.flatMap((e) => {
+    const s = e as HTMLSelectElement, css = getComputedStyle(s), c = document.createElement('canvas').getContext('2d')!, text = s.selectedOptions[0]?.text ?? '';
+    c.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    return c.measureText(text).width > s.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + .5 ? [text] : [];
+  }));
+  // the letters of a menu are larger on a touch screen
+  const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 768, height: 900 } }), tablet = await touch.newPage();
+  await tablet.goto('/#enrichment');
+  await expect(tablet.getByLabel('Rank taxa by')).toBeVisible();
+  expect.soft(await cut(tablet)).toEqual([]);
+  await touch.close();
+  await page.goto('/#data/real');
+  await page.getByRole('button', { name: 'Load this study: Colorectal cancer, 5 cohorts' }).click();
+  await expect(page).toHaveURL(/#check$/);
+  await page.goto('/#meta');
+  await page.getByRole('button', { name: /Split the current data by study/ }).click();
+  await expect(page.getByLabel(/^Compare by, /).first()).toBeVisible();
+  for (const width of [390, 768, 1280]) { await page.setViewportSize({ width, height: 900 }); expect.soft(await cut(), `at ${width} px`).toEqual([]); }
 });

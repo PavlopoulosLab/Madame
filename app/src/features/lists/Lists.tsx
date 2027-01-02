@@ -15,7 +15,7 @@ import { isLayout, type Layout } from '../network/layouts';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 import { rowsNoun, sides } from '../compare/wording';
 import { groupText } from '../../ui/groupText';
-import { CopyButton, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, esc, hideTip, sequential, showTip, trunc, AllNone, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { CopyButton, Empty, Field, Figure, Lede, RowButton, Seg, TAXON_COLORS, esc, hideTip, sequential, showTip, trunc, AllNone, PHONE_W, phoneName, useNarrow } from '../../ui';
 
 export type TaxonList = SharedList;
 
@@ -86,7 +86,7 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
     <>
       <div className="card">
         <h2 ref={head} tabIndex={-1}>Your lists <span className="muted">({lists.length} of {MAX_LISTS})</span></h2>
-        <p className="lede">Tick two or more lists to compare them. They are kept in this browser.</p>
+        <p className="lede">{lists.length > 1 && 'Tick two or more lists to compare them. '}They are kept in this browser.</p>
         <div className="beside">
           <div>
             {lists.length === 0
@@ -108,7 +108,7 @@ export default function Lists({ ctx }: { ctx: Ctx }) {
                 <div className="small muted list-preview" title={l.taxa.join(', ')}>From {l.source}: {trunc(l.taxa.join(', '), 90)}</div>
               </div>
             ))}
-            {lists.length > 0 && sel.length < 2 && <p className="note info">{lists.length < 2 ? 'Add one more list to compare the two.' : 'Tick at least two lists to compare them.'}</p>}
+            {lists.length > 0 && lists.length < 2 && <p className="note info">Add one more list to compare the two.</p>}
           </div>
           <div>
             <h3>Add from this analysis</h3>
@@ -275,7 +275,7 @@ function Membership({ ctx, sel, all }: { ctx: Ctx; sel: Ticked[]; all: string[] 
   return (
     <>
       <div className="figure-head">
-        <div><h2>Which list is each taxon in?</h2><p className="lede">With its mean abundance and its result in the open data; a dash means that the taxon is not there at the current level.</p></div>
+        <div><h2>Which list is each taxon in?</h2><Lede more="Each taxon has its mean abundance and its result in the open data. A dash means that the taxon is not there at the current level.">With its abundance and result in the open data.</Lede></div>
         <button className="btn small" onClick={() => download('list_membership.csv', toCsv(['taxon', ...sel.map((l) => l.name), 'n_lists', 'mean_rel_abundance', 'call'], rows.map((r) => [r.t, ...sets.map((s) => (s.has(r.t) ? 1 : 0)), r.n, isNaN(r.abund) ? '' : r.abund, r.call ? hitDirection(r.call, ctx.methods, ctx.st.alpha) : ''])))}>Download CSV</button>
       </div>
       <div className="scroll">

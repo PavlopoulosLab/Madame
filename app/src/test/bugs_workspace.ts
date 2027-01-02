@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import { baselineOf, cellsOf, changesOf, freshWork, isView, same } from '../app/workspace/changes';
 import { addressOf, openInNewTab, parseOpenHash, takeMark } from '../app/workspace/elsewhere';
-import type { Answer, Question, Workspace } from '../app/workspace/types';
-import { createWorkspaces, MEMORY_CELLS, type Saved, type WorkspaceHost, type WorkspaceRequest } from '../app/workspace/workspace';
+import type { Answer, Back, Question, Workspace } from '../app/workspace/types';
+import { createWorkspaces, MAX_OPEN, MEMORY_CELLS, type Saved, type WorkspaceHost, type WorkspaceRequest } from '../app/workspace/workspace';
 import { defaultSettings } from '../lib/core/defaults';
 import type { Dataset, DatasetRef, Settings } from '../lib/core/types';
+import { reportStore } from '../lib/io/report';
+import { idOf, keepResult, resultOf, sameId } from '../workers/results';
 
 const freeze = <T,>(x: T): T => { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); Object.values(x).forEach(freeze); } return x; };
 const data = (name: string, ref: DatasetRef = { kind: 'public', id: 'smokers' }, more: Partial<Dataset> = {}): Dataset => {
@@ -45,6 +47,9 @@ const texts = (c: readonly { text: string }[]) => c.map((x) => x.text);
   assert.deepEqual(of({ rResults: r }), ['results of R packages']);
   assert.deepEqual(texts(changesOf({ ...w, rResults: { ...r, include: false } }, baselineOf({ ...w, rResults: r }))), [], 'the same results, not shown');
   assert.deepEqual(of({}, ['machine learning', 'machine learning', 'network']), ['3 finished calculations (machine learning, network)']);
+  assert.deepEqual(of({}, ['', 'network', '']), ['1 finished calculation (network)'], 'results that are not kept any more');
+  assert.deepEqual(of({ figures: ['f1', 'f2'] }), ['2 figures collected for the ZIP']);
+  assert.deepEqual(texts(changesOf({ ...w, figures: ['f1', 'f2'] }, baselineOf({ ...w, figures: ['f1'] }))), ['1 figure collected for the ZIP']);
   assert.deepEqual(of({ dataset: { ...d, edited: true } }), [], 'nothing in the data differs');
   assert.deepEqual(of({ dataset: { ...d, edited: true, metadata: {}, newick: '(a,b);' } }), ['changes to the data (metadata, tree)']);
   const filled = baselineOf(workspace(d, { selected: ['a', 'b'], branches: [branch], lists: [{ id: 'l', name: 'L', taxa: [], source: '' }] }));
@@ -76,7 +81,7 @@ const texts = (c: readonly { text: string }[]) => c.map((x) => x.text);
 // ---------- a host without a browser ----------
 function setup(start: Workspace, answers: Answer[] = []) {
   let open = freeze(start);
-  const asked: Question[] = [], notes: { kind: string; text: string; restore?: boolean }[] = [], applied: Workspace[] = [], files: Workspace[] = [], opened: string[] = [];
+  const asked: Question[] = [], notes: { kind: string; text: string; restore?: Back | null }[] = [], applied: Workspace[] = [], files: Workspace[] = [], opened: string[] = [];
   const env = { save: async (w: Workspace): Promise<Saved> => { files.push(w); return 'saved'; }, tab: true, ask: null as null | ((q: Question, s: AbortSignal) => Promise<Answer>), apply: null as null | ((w: Workspace) => void), loading: null as null | AbortController, late: false };
   const host: WorkspaceHost = {
     capture: () => ({ ...open }),
@@ -96,30 +101,34 @@ function setup(start: Workspace, answers: Answer[] = []) {
   ws.touch();
   return { ws, env, host, asked, notes, applied, files, opened, get open() { return open; }, change(more: Partial<Workspace>) { open = freeze({ ...open, ...more }); ws.touch(); }, set(patch: Partial<Settings>) { this.change({ settings: { ...open.settings, ...patch } }); } };
 }
+/** the analysis that was open last, as the list shows it, and the names of all of them */
+const last = (t: ReturnType<typeof setup>) => t.ws.get().analyses[1] ?? null;
+const names = (t: ReturnType<typeof setup>) => t.ws.get().analyses.map((a) => a.name).join(', ');
+const go = (t: ReturnType<typeof setup>, name: string) => t.ws.switchTo(t.ws.get().analyses.find((a) => a.name === name)!.id);
 const incoming = (name: string, more: Partial<WorkspaceRequest> = {}): WorkspaceRequest => ({ name, get: () => ({ dataset: data(name) }), ...more });
-/** the open workspace, the previous one and the unsaved work are as before */
+/** the open workspace, the list and the unsaved work are as before */
 const untouched = async (t: ReturnType<typeof setup>, act: () => Promise<unknown>, outcome: string) => {
-  const before = t.open, previous = t.ws.previous(), changes = texts(t.ws.get().changes), n = t.applied.length;
+  const before = t.open, list = t.ws.get().analyses.map(({ state: _, ...a }) => a), changes = texts(t.ws.get().changes), n = t.applied.length;
   assert.equal(await act(), outcome);
-  assert.equal(t.open, before); assert.deepEqual(t.ws.previous(), previous); assert.deepEqual(texts(t.ws.get().changes), changes); assert.equal(t.applied.length, n);
+  assert.equal(t.open, before); assert.deepEqual(t.ws.get().analyses.map(({ state: _, ...a }) => a), list); assert.deepEqual(texts(t.ws.get().changes), changes); assert.equal(t.applied.length, n);
 };
 
 { // an untouched study is replaced without a question, and kept
   const t = setup(workspace(data('One'), { lists: [{ id: 'l', name: 'L', taxa: ['a'], source: '' }], palette: 'viridis', kept: { 'network minAbs': 1 }, texts: { checklist: { a: 'x' } } })), one = t.open;
-  assert.deepEqual(t.ws.get(), { state: 'clean', changes: [], previous: null });
+  assert.deepEqual(t.ws.get(), { state: 'clean', changes: [], analyses: [{ id: 1, name: 'One', mark: '', samples: 4, features: 3, state: 'clean' }] });
   assert.equal(await t.ws.request(incoming('Two', { tab: 'check' })), 'opened');
   assert.equal(t.asked.length, 0);
   const two = t.open;
   assert.deepEqual([two.dataset.name, two.tab, two.selected, two.kept, two.texts, two.palette, two.lists.length], ['Two', 'check', [], {}, {}, 'viridis', 1], 'lists and colours belong to the browser');
   assert.deepEqual(two.settings, defaultSettings(two.dataset));
-  assert.deepEqual(t.notes, [{ kind: 'opened', restore: true, text: '“Two” is open.' }]);
-  assert.deepEqual(t.ws.previous(), { name: 'One', samples: 4, features: 3 });
+  assert.deepEqual(t.notes, [{ kind: 'opened', restore: { id: 1, name: 'One', mark: '' }, text: '“Two” is open.' }]);
+  assert.deepEqual(last(t), { id: 1, name: 'One', mark: '', samples: 4, features: 3, state: 'clean' });
   assert.equal(t.ws.get().state, 'clean');
   assert.equal(t.ws.atRisk(), false);
   // back, and back again
   assert.equal(await t.ws.restorePrevious(), 'opened');
   assert.deepEqual(t.open, one);
-  assert.equal(t.ws.previous()!.name, 'Two');
+  assert.equal(last(t)!.name, 'Two');
   await t.ws.restorePrevious();
   assert.deepEqual(t.open, two);
   assert.equal(t.asked.length, 0);
@@ -131,7 +140,7 @@ const untouched = async (t: ReturnType<typeof setup>, act: () => Promise<unknown
   const two = incoming('Two', { elsewhere: { kind: 'public', id: 'smokers' }, tab: 'check', get: () => { got++; return { dataset: data('Two') }; } });
   let t = dirty(['cancel']);
   await untouched(t, () => t.ws.request(two), 'cancelled');
-  assert.deepEqual(t.asked, [{ open: { name: 'One', samples: 4, features: 3 }, incoming: 'Two', changes: [{ part: 'settings', text: '1 setting' }, { part: 'selected', text: '1 selected taxon' }], elsewhere: true, recoverable: true }]);
+  assert.deepEqual(t.asked, [{ open: { id: 1, name: 'One', samples: 4, features: 3 }, incoming: 'Two', changes: [{ part: 'settings', text: '1 setting' }, { part: 'selected', text: '1 selected taxon' }], elsewhere: true, recoverable: true }]);
   assert.deepEqual(t.notes, []);
 
   t = dirty(['elsewhere']);
@@ -145,7 +154,7 @@ const untouched = async (t: ReturnType<typeof setup>, act: () => Promise<unknown
   t = dirty(['discard']);
   const one = t.open;
   assert.equal(await t.ws.request(two), 'opened');
-  assert.deepEqual([t.files.length, t.open.dataset.name, t.ws.atRisk()], [0, 'Two', false], 'the user has decided');
+  assert.deepEqual([t.files.length, t.open.dataset.name, t.ws.atRisk()], [0, 'Two', true], 'it is still in the list, and a closed tab would lose it');
   await t.ws.restorePrevious();
   assert.deepEqual(t.open, one);
   assert.deepEqual(texts(t.ws.get().changes), ['1 setting', '1 selected taxon'], 'what was unsaved is still unsaved');
@@ -205,7 +214,7 @@ const untouched = async (t: ReturnType<typeof setup>, act: () => Promise<unknown
   t.env.apply = (w) => { if (w.dataset.name === 'Two') throw Error('Broken'); };
   assert.equal(await t.ws.request(incoming('Two')), 'failed');
   assert.equal(t.open.dataset, one.dataset, 'the old one is put back');
-  assert.equal(t.ws.previous(), null);
+  assert.equal(last(t), null);
   await t.ws.request(incoming('Three'));
   assert.deepEqual(texts(t.asked[1].changes), ['data from your files'], 'the decision held for that request only');
 }
@@ -229,7 +238,7 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   const end = [() => a.done({ dataset: data('A') }), () => b.done({ dataset: data('B') })];
   for (const f of order === 'older first' ? end : end.reverse()) { f(); await tick(); }
   assert.equal(await second, 'opened');
-  assert.deepEqual([t.open.dataset.name, t.applied.length, t.ws.previous()!.name], ['B', 1, 'One']);
+  assert.deepEqual([t.open.dataset.name, t.applied.length, last(t)!.name], ['B', 1, 'One']);
 }
 { // a failure of an older request says nothing
   const t = setup(workspace(data('One'))), a = defer<{ dataset: Dataset }>(), first = t.ws.request({ name: 'A', get: () => a.promise });
@@ -270,23 +279,20 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   two.done({ dataset: data('Two') });
   assert.equal(await r, 'opened');
   assert.equal(t.ws.atRisk(), true, 'a closed tab would lose it');
-  // a study with nothing to lose does not push it out
+  // others that are opened later stand beside it in the list, and the question is about the open one alone
   assert.equal(await t.ws.request(incoming('Three')), 'opened');
-  assert.equal(t.ws.previous()!.name, 'One');
-  assert.match(t.notes.at(-1)!.text, /“One” is still kept/);
-  // one with work: the question names both
+  assert.equal(names(t), 'Three, Two, One');
   t.change({ selected: ['a'] });
   await untouched(t, () => t.ws.request(incoming('Four')), 'cancelled');
-  assert.deepEqual(texts(t.asked[0].changes), ['1 selected taxon', '“One”, the analysis before this one']);
+  assert.deepEqual(texts(t.asked[0].changes), ['1 selected taxon']);
 }
-{ // saving the open one keeps the one before it; going on without saving lets it go
+{ // whatever the answer, the open analysis and those before it stay in the list
   for (const answer of ['save', 'discard'] as const) {
-    const t = setup(workspace(own('One')), [answer]), one = t.open;
+    const t = setup(workspace(own('One')), [answer]);
     await t.ws.request({ name: 'table', derived: true, get: () => ({ dataset: own('table', { counts: [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]] }) }) });
     assert.deepEqual(texts(t.ws.get().changes), ['a table made from unsaved data']);
     await t.ws.request(incoming('Two'));
-    assert.deepEqual([t.asked.length, t.ws.previous()!.name], [1, answer === 'save' ? 'One' : 'table']);
-    assert.equal(one.dataset.name, 'One');
+    assert.deepEqual([t.asked.length, names(t), t.ws.get().analyses.map((a) => a.state)], [1, 'Two, table, One', ['clean', answer === 'save' ? 'file' : 'unsaved', 'unsaved']]);
   }
 }
 { // derived tables ask nothing, and the way back brings the settings back
@@ -297,7 +303,7 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   assert.equal(t.open.settings.alpha, 0.05);
   assert.equal(await t.ws.request({ name: 'One', derived: true, tab: 'virome', get: () => ({ dataset: t.open.dataset.hostOf! }) }), 'opened');
   assert.deepEqual(t.open, { ...before, tab: 'virome' });
-  assert.equal(t.ws.previous()!.name, 'hosts');
+  assert.equal(last(t)!.name, 'hosts');
   assert.equal(t.asked.length, 0);
   // from data that are safe, it is safe
   const u = setup(workspace(data('One')));
@@ -317,10 +323,10 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   const half = MEMORY_CELLS / 2;
   let t = setup({ ...workspace(data('One')), dataset: large('One', half) });
   await t.ws.request(incoming('fits', { get: () => ({ dataset: large('fits', half), settings: defaultSettings(data('x')) }) }));
-  assert.equal(t.ws.previous()!.name, 'One');
+  assert.equal(last(t)!.name, 'One');
   await t.ws.request(incoming('too large', { get: () => ({ dataset: large('too large', half + 3), settings: defaultSettings(data('x')) }) }));
-  assert.equal(t.ws.previous(), null, 'nothing unsaved, so nothing is asked');
-  assert.deepEqual([t.notes.at(-1)!.restore, /“fits” is too large to be kept/.test(t.notes.at(-1)!.text)], [false, true]);
+  assert.equal(last(t), null, 'nothing unsaved, so nothing is asked');
+  assert.deepEqual([t.notes.at(-1)!.restore, t.notes.at(-1)!.text], [null, '“too large” is open. “fits” and “One” had no unsaved work and left the open analyses: the tables are too large to be kept in memory together.']);
 
   // unsaved work: the promise of the question does not hold, so there is another one that says so
   const big = incoming('Two', { get: () => ({ dataset: large('Two', half + 3), settings: defaultSettings(data('x')) }) });
@@ -345,30 +351,30 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   t.change({ dataset: { ...large('Two', MEMORY_CELLS), edited: true } });
   await untouched(t, () => t.ws.restorePrevious(), 'cancelled');
   assert.equal(await t.ws.restorePrevious(), 'opened');
-  assert.deepEqual([t.open.dataset.name, t.ws.previous()], ['One', null]);
+  assert.deepEqual([t.open.dataset.name, last(t), t.notes.at(-1)!.text], ['One', null, 'Switched to “One”.'], 'the question said that it leaves');
 }
-{ // "Save and continue" saves the open analysis; the one before it, which nobody was asked about, is not pushed out by that
+{ // "Save and continue" saves the open analysis; another one with unsaved work that has no room any more is asked about by itself
   const half = MEMORY_CELLS / 2, huge = incoming('Huge', { get: () => ({ dataset: large('Huge', half + 3), settings: defaultSettings(data('x')) }) });
-  for (const last of ['save', 'discard', 'cancel'] as const) {
-    const t = setup({ ...workspace(data('One')), dataset: large('Older', half, { kind: 'upload' }) }, ['save', last]);
+  for (const end of ['save', 'discard', 'cancel'] as const) {
+    const t = setup({ ...workspace(data('One')), dataset: large('Older', half, { kind: 'upload' }) }, ['save', end]);
     await t.ws.request({ name: 'table', derived: true, get: () => ({ dataset: own('table') }) });
-    assert.equal(await t.ws.request(huge), last === 'cancel' ? 'cancelled' : 'opened');
-    assert.deepEqual(t.asked.map((q) => [q.open.name, q.recoverable, texts(q.changes)]), [['table', true, ['a table made from unsaved data', '“Older”, the analysis before this one']], ['Older', false, ['data from your files']]], 'the second question is about the older one alone');
-    assert.deepEqual(t.files.map((w) => w.dataset.name), last === 'save' ? ['table', 'Older'] : ['table']);
-    assert.equal(t.ws.previous()!.name, last === 'cancel' ? 'Older' : 'table');
+    assert.equal(await t.ws.request(huge), end === 'cancel' ? 'cancelled' : 'opened');
+    assert.deepEqual(t.asked.map((q) => [q.open.name, q.recoverable, q.about, texts(q.changes)]), [['table', true, undefined, ['a table made from unsaved data']], ['Older', false, 'memory', ['data from your files']]]);
+    assert.deepEqual(t.files.map((w) => w.dataset.name), end === 'save' ? ['table', 'Older'] : ['table']);
+    assert.equal(names(t), end === 'cancel' ? 'table, Older' : 'Huge, table');
   }
 }
 { // after a change of the data the baseline still holds the table from before, so it counts for the memory
   const third = 3 * Math.ceil(MEMORY_CELLS / 9), t = setup({ ...workspace(data('One')), dataset: large('One', third) }, ['discard', 'discard']);
   t.change({ dataset: { ...large('One', third), counts: [[], [], []], edited: true } });
   await t.ws.request(incoming('Two', { get: () => ({ dataset: large('Two', third + 3), settings: defaultSettings(data('x')) }) }));
-  assert.deepEqual([t.ws.previous(), t.asked.map((q) => q.recoverable)], [null, [true, false]]);
+  assert.deepEqual([last(t), t.asked.map((q) => q.recoverable)], [null, [true, false]]);
 }
 { // the colours of the heatmaps come with a file, and a message that says what is missing waits for the reader
   const t = setup(workspace(data('One'), { scales: { seq: 'madame', div: 'madame' } }));
   await t.ws.request({ name: 'Mine', stored: 'file', note: () => 'Not in the file: 2 studies.', get: () => workspace(own('Mine'), { scales: { seq: 'viridis', div: 'rdbu' } }) });
   assert.deepEqual([t.open.scales, t.ws.get().changes], [{ seq: 'viridis', div: 'rdbu' }, []]);
-  assert.deepEqual(t.notes, [{ kind: 'opened', restore: true, stay: true, text: '“Mine” is open. Not in the file: 2 studies.' }]);
+  assert.deepEqual(t.notes, [{ kind: 'opened', restore: { id: 1, name: 'One', mark: '' }, stay: true, text: '“Mine” is open. Not in the file: 2 studies.' }]);
   t.change({ scales: { seq: 'magma', div: 'rdbu' } });
   assert.deepEqual(texts(t.ws.get().changes), ['the colours of the heatmaps']);
   await t.ws.restorePrevious();
@@ -439,6 +445,8 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   await t.ws.request(incoming('Three'));
   assert.equal(t.asked.length, 1);
   await t.ws.save();
+  assert.deepEqual(t.ws.get().analyses.map((a) => `${a.name} ${a.state}`), ['Three file', 'Two clean', 'One unsaved'], 'no file holds "One" with its study');
+  await go(t, 'One'); await t.ws.save(); await go(t, 'Three');
   assert.equal(t.ws.atRisk(), false);
   await t.ws.request({ name: 'f', stored: 'file', get: () => workspace(own('f'), { studies: [s('f1')] }) });
   assert.equal(t.ws.atRisk(), false, 'they are in the file');
@@ -446,7 +454,7 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
 { // a page that says itself what is open: it gets the rest of the message
   const t = setup(workspace(data('One'))), heard: unknown[] = [];
   await t.ws.request({ name: 'Two', note: () => 'Not in the file: 2 studies.', onOpened: (...x) => heard.push(x), get: () => workspace(data('Two')) });
-  assert.deepEqual([heard, t.notes], [[['Not in the file: 2 studies.', true]], []]);
+  assert.deepEqual([heard, t.notes], [[['Not in the file: 2 studies.', { id: 1, name: 'One', mark: '' }]], []]);
 }
 { // a page that shows its errors itself: no second message
   const t = setup(workspace(data('One'))), heard: string[] = [];
@@ -464,6 +472,230 @@ for (const order of ['older first', 'newer first']) { // the newest request wins
   await new Promise((r) => setTimeout(r, 10));
   t.ws.touch();
   assert.deepEqual(texts(t.ws.get().changes), ['data from your files']);
+}
+
+// ---------- the list of open analyses ----------
+{ // three analyses, switching in all orders: each comes back as it was left, and its state is its own
+  const t = setup(workspace(data('A')), ['discard', 'discard']);
+  const left = new Map<string, Workspace>();
+  for (const [i, name] of ['A', 'B', 'C'].entries()) {
+    if (i) await t.ws.request(incoming(name));
+    t.change({ selected: [name], tab: (['beta', 'network', 'ml'] as const)[i], kept: { 'network minAbs': i }, texts: { draft: { text: name, source: '' } }, branches: [{ name, settings: t.open.settings, summary: '' }], figureStyles: { [name]: { text: 2 } }, palette: `p${i}` });
+    t.set({ alpha: 0.01 * (i + 1) });
+    left.set(name, t.open);
+  }
+  assert.equal(names(t), 'C, B, A', 'the one that was open last comes first');
+  for (const name of ['A', 'B', 'C', 'B', 'A', 'C', 'A']) {
+    assert.equal(await go(t, name), 'opened');
+    assert.deepEqual(t.open, left.get(name));
+    assert.equal(t.notes.at(-1)!.text, `Switched to “${name}”.`);
+    assert.equal(t.ws.get().changes.length, 7);
+  }
+  assert.equal(names(t), 'A, C, B');
+  assert.equal(t.asked.length, 2, 'to switch is never a question');
+  await t.ws.save();
+  assert.deepEqual(t.ws.get().analyses.map((a) => a.state), ['file', 'unsaved', 'unsaved'], '"Save session" saves the open one');
+  await go(t, 'B');
+  assert.deepEqual([t.ws.get().state, t.ws.get().analyses.map((a) => `${a.name} ${a.state}`)], ['unsaved', ['B unsaved', 'A file', 'C unsaved']]);
+  t.set({ alpha: 0.5 }); await go(t, 'A');
+  assert.deepEqual([t.ws.get().state, t.open.settings.alpha], ['file', 0.01]);
+  await go(t, 'B'); assert.equal(t.open.settings.alpha, 0.5, 'edits made after a switch are kept');
+  assert.equal(await t.ws.switchTo(t.ws.get().analyses[0].id), 'cancelled', 'it is open already');
+  assert.equal(await t.ws.switchTo(99), 'cancelled');
+}
+{ // figures for the ZIP are in no session file and in no local copy: they stay unsaved until a ZIP has them
+  const t = setup(workspace(data('One')), ['cancel', 'save']);
+  t.change({ figures: ['f1', 'f2'] });
+  assert.deepEqual([t.ws.get().state, texts(t.ws.get().changes), t.ws.atRisk()], ['unsaved', ['2 figures collected for the ZIP'], true]);
+  t.change({ selected: ['a'] });
+  assert.equal(await t.ws.save(), 'saved');
+  assert.deepEqual([t.ws.get().state, texts(t.ws.get().changes), t.ws.atRisk()], ['unsaved', ['2 figures collected for the ZIP'], true], 'the file does not hold them');
+  t.ws.markSaved('local'); assert.equal(t.ws.get().state, 'unsaved', 'neither does a local copy');
+  t.env.save = async () => { throw Error('The disk is full.'); };
+  await t.ws.save(); assert.equal(t.ws.get().state, 'failed');
+  t.env.save = async () => 'saved';
+  await t.ws.request(incoming('Two')); assert.equal(t.open.dataset.name, 'One', 'asked');
+  t.env.ask = async () => 'discard'; await t.ws.request(incoming('Two')); t.env.ask = null;
+  assert.deepEqual([t.ws.get().state, t.ws.get().analyses[1].state, t.ws.atRisk()], ['clean', 'unsaved', true]);
+  const seen = t.asked.length;
+  assert.equal(await t.ws.close(1), 'closed'); // after saving there is one answer, not the same question again
+  assert.deepEqual([t.asked.length, texts(t.asked.at(-1)!.changes), t.asked.at(-1)!.open.id], [seen + 1, ['2 figures collected for the ZIP'], 1]);
+}
+{ // in a ZIP: no work any more; and an analysis that has to leave the memory is asked about once, also when it was saved
+  const t = setup(workspace(data('1')), ['save']);
+  t.change({ figures: ['f1'] }); t.change({ figures: [] });
+  assert.deepEqual([t.ws.get().state, t.ws.atRisk()], ['clean', false]);
+  const u = setup(workspace(large('Big', MEMORY_CELLS + 3)), ['save']);
+  u.change({ figures: ['f1'], selected: ['a'] });
+  assert.equal(await u.ws.request(incoming('Two')), 'opened');
+  assert.deepEqual([u.asked.length, u.asked[0].recoverable, names(u)], [1, false, 'Two']);
+}
+{ // a result that is not kept any more, or belongs to the data from before an edit, is not counted; also in the list
+  const t = setup(workspace(data('One')), ['discard']), before = t.open.dataset;
+  const gone = t.ws.noteResult('prediction'), later = t.ws.noteResult('source tracking');
+  gone(); assert.deepEqual(texts(t.ws.get().changes), ['1 finished calculation (source tracking)']);
+  t.change({ dataset: { ...before, edited: true, newick: '(a,b);' } });
+  assert.deepEqual(texts(t.ws.get().changes), ['changes to the data (tree)']);
+  t.change({ dataset: before });
+  assert.deepEqual(texts(t.ws.get().changes), ['1 finished calculation (source tracking)'], 'put back, its result is there again');
+  await t.ws.request(incoming('Two'));
+  assert.equal(t.ws.get().analyses[1].state, 'unsaved');
+  later(); assert.equal(t.ws.get().analyses[1].state, 'clean');
+}
+{ // a study that was still being read when another analysis was opened: one line says so
+  const t = setup(workspace(data('One')));
+  await t.ws.request(incoming('Two'));
+  const slow = defer<{ dataset: Dataset }>(), first = t.ws.request({ name: 'Slow', get: () => slow.promise });
+  await tick(); await tick();
+  assert.equal(await go(t, 'One'), 'opened');
+  assert.equal(await first, 'cancelled');
+  assert.equal(t.notes.at(-1)!.text, 'Switched to “One”. “Slow” was still being read, so it was not opened.');
+  const again = t.ws.request({ name: 'Slow', get: () => slow.promise }); await tick(); await tick();
+  await t.ws.request({ name: 'Broken', get: () => { throw Error('No network.'); } });
+  assert.equal(await again, 'cancelled');
+  assert.match(t.notes.at(-1)!.text, /No network\..*“Slow” was still being read, so it was not opened\.$/);
+  await t.ws.request(incoming('Three')); assert.ok(!t.notes.at(-1)!.text.includes('Slow'), 'said once');
+}
+{ // finished results: the same inputs find them again, and those that the user started stay longest
+  const d = data('One'), e = data('One'), table = {}, same1 = sameId({}, idOf(d), ['x']);
+  assert.equal(idOf(sameId(table, idOf(d), ['x'])), idOf(same1), 'calculated again from the same data with the same settings');
+  for (const other of [sameId({}, idOf(e), ['x']), sameId({}, idOf(d), ['y']), {}]) assert.notEqual(idOf(other), idOf(same1));
+  const gone: string[] = [], start = (k: string) => keepResult(k, k, () => gone.push(k));
+  start('mine'); start('mine'); assert.deepEqual(gone, ['mine'], 'run again: counted once'); gone.length = 0;
+  for (let i = 0; i < 60; i++) keepResult(`auto ${i}`, i);
+  assert.deepEqual([resultOf('mine'), resultOf('auto 59'), resultOf('auto 10'), gone], ['mine', 59, undefined, []]);
+  for (let i = 0; i < 23; i++) start(`own ${i}`);
+  assert.deepEqual([resultOf('mine'), gone], ['mine', []]);
+  keepResult('auto 60', 60); assert.deepEqual([resultOf('mine'), gone, resultOf('auto 60')], [undefined, ['mine'], 60], 'then the oldest goes, and says so');
+}
+{ // figures belong to the data of their analysis; those of another one do not mix in
+  const a = data('A'), b = data('B'), add = (name: string) => reportStore.add({ name, title: name, caption: '', svg: '<svg/>', view: '#x' });
+  reportStore.open(a); const one = add('one'); add('two');
+  reportStore.open(b); add('three');
+  assert.deepEqual([reportStore.waiting(a).length, reportStore.waiting(b).length, reportStore.waiting(data('C')).length], [2, 1, 0]);
+  reportStore.open(a); reportStore.remove(one); assert.equal(reportStore.waiting(a).length, 1);
+  const edited = { ...a, edited: true }; reportStore.changed(edited); reportStore.open(edited);
+  assert.deepEqual(reportStore.get().map((i) => [i.name, i.dataChanged]), [['two', true]], 'kept, and marked');
+  const zip = reportStore.get(); add('four'); reportStore.inZip(zip);
+  assert.equal(reportStore.waiting(edited).length, 1, 'what was added after the ZIP');
+}
+{ // the same study twice, also when its data are one and the same object: two analyses that can be told apart
+  const d = data('Same'), t = setup(workspace(d), ['discard']);
+  t.change({ selected: ['a'] });
+  await t.ws.request({ name: 'Same', get: () => ({ dataset: d }) });
+  assert.notEqual(t.open.dataset, d); assert.deepEqual(t.open.dataset, d);
+  t.ws.noteResult('network', d);
+  assert.deepEqual(t.ws.get().changes, [], 'a result of the other one');
+  t.change({ selected: ['b'] });
+  const marks = t.ws.get().analyses.map((a) => a.mark);
+  for (const m of marks) assert.match(m, /^opened \d\d:\d\d(:\d\d)?$/);
+  assert.notEqual(marks[0], marks[1]);
+  await t.ws.restorePrevious();
+  assert.deepEqual(t.open.selected, ['a']);
+  assert.equal(t.notes.at(-1)!.text, `Switched to “Same (${marks[1]})”.`);
+  await t.ws.restorePrevious();
+  assert.deepEqual(t.open.selected, ['b']);
+  // other numbers of samples tell enough
+  t.env.ask = async () => 'discard';
+  await t.ws.close(last(t).id);
+  await t.ws.request({ name: 'Same', get: () => ({ dataset: { ...data('Same'), samples: ['s1', 's2'], counts: d.counts.map((r) => r.slice(0, 2)) } }) });
+  assert.deepEqual(t.ws.get().analyses.map((a) => a.mark), ['2 samples', '4 samples']);
+}
+{ // the limit: analyses without unsaved work leave, the oldest first, and one line says so
+  const t = setup(workspace(data('1')), []);
+  for (let i = 2; i <= MAX_OPEN; i++) await t.ws.request(incoming(`${i}`));
+  assert.equal(names(t), '6, 5, 4, 3, 2, 1');
+  await t.ws.request(incoming('7'));
+  assert.equal(names(t), '7, 6, 5, 4, 3, 2');
+  assert.equal(t.notes.at(-1)!.text, '“7” is open. “1” had no unsaved work and left the open analyses: there is room for 6.');
+  await go(t, '2'); t.change({ selected: ['a'] }); // the oldest two have work now
+  await go(t, '3'); t.change({ selected: ['a'] });
+  for (const n of ['7', '6', '5', '4']) await go(t, n);
+  await t.ws.request(incoming('8'));
+  assert.equal(names(t), '8, 4, 5, 6, 3, 2', 'the oldest without work leaves, not the oldest');
+  assert.equal(t.asked.length, 0);
+}
+for (const end of ['save', 'discard', 'cancel', 'elsewhere'] as const) { // the limit, when all have unsaved work: asked before anything is fetched
+  const t = setup(workspace(own('1')), [...Array<Answer>(MAX_OPEN - 1).fill('discard'), 'discard', end]);
+  for (let i = 2; i <= MAX_OPEN; i++) await t.ws.request(incoming(`${i}`, { get: () => ({ dataset: own(`${i}`) }) }));
+  let got = 0;
+  const next = () => t.ws.request(incoming('7', { elsewhere: { kind: 'public', id: 'smokers' }, get: () => { got++; return { dataset: data('7') }; } }));
+  if (end === 'cancel' || end === 'elsewhere') { await untouched(t, next, end === 'cancel' ? 'cancelled' : 'elsewhere'); assert.equal(got, 0); } else assert.equal(await next(), 'opened');
+  assert.deepEqual(t.asked.slice(-2).map((q) => [q.open.name, q.recoverable, q.about]), [['6', true, undefined], ['1', false, 'limit']]);
+  assert.deepEqual(t.files.map((w) => w.dataset.name), end === 'save' ? ['1'] : []);
+  assert.equal(names(t), end === 'save' || end === 'discard' ? '7, 6, 5, 4, 3, 2' : '6, 5, 4, 3, 2, 1');
+  if (got) assert.equal(t.notes.at(-1)!.text, '“7” is open.', 'nothing more is said about the one that was asked about');
+}
+{ // closing: asked only when work would be gone, and the open one cannot be closed
+  const t = setup(workspace(own('One')), ['discard', 'cancel', 'save', 'save', 'discard']);
+  await t.ws.request(incoming('Two')); await t.ws.request(incoming('Three'));
+  const id = (name: string) => t.ws.get().analyses.find((a) => a.name === name)!.id, one = id('One');
+  assert.equal(await t.ws.close(id('Two')), 'closed'); assert.deepEqual([names(t), t.asked.length], ['Three, One', 1]);
+  assert.equal(await t.ws.close(id('Three')), 'cancelled'); assert.equal(await t.ws.close(99), 'cancelled');
+  await untouched(t, () => t.ws.close(one), 'cancelled');
+  assert.deepEqual(t.asked[1], { open: { id: 1, name: 'One', samples: 4, features: 3 }, incoming: '', changes: [{ part: 'dataset', text: 'data from your files' }], elsewhere: false, recoverable: false, about: 'close' });
+  const saves = [async (): Promise<Saved> => { throw Error('The disk is full'); }, async (w: Workspace): Promise<Saved> => { assert.equal(w.dataset.name, 'One'); return 'started'; }];
+  t.env.save = (w) => saves.shift()!(w);
+  assert.equal(await t.ws.close(one), 'started');
+  assert.equal(t.asked[3].problem, 'The disk is full.');
+  assert.deepEqual([names(t), t.ws.atRisk()], ['Three', false]);
+}
+{ // a question before closing gives way to a request, and an analysis that was closed meanwhile is not opened
+  const t = setup(workspace(own('One')), ['discard']), never = new Promise<Answer>(() => {});
+  await t.ws.request(incoming('Two'));
+  t.env.ask = () => never;
+  const closing = t.ws.close(last(t).id);
+  await t.ws.request(incoming('Three'));
+  assert.equal(await closing, 'cancelled');
+  assert.equal(names(t), 'Three, Two, One');
+  const two = last(t).id, opening = t.ws.switchTo(two);
+  const closed = t.ws.close(two);
+  assert.deepEqual([await closed, await opening], ['closed', 'cancelled']);
+  assert.deepEqual([t.open.dataset.name, names(t)], ['Three', 'Three, One']);
+}
+{ // a switch that fails leaves the open analysis and the list as they were
+  const t = setup(workspace(data('One')));
+  await t.ws.request(incoming('Two')); await t.ws.request(incoming('Three'));
+  t.change({ selected: ['a'] });
+  const open = t.open;
+  t.env.apply = (w) => { if (w.dataset.name === 'One') throw Error('Broken'); };
+  assert.equal(await go(t, 'One'), 'failed');
+  assert.deepEqual([t.open, names(t)], [open, 'Three, Two, One']);
+  assert.equal(t.notes.at(-1)!.text, 'Could not switch to “One”: Broken. Your open analysis is unchanged.');
+  t.env.apply = null;
+  assert.equal(await go(t, 'One'), 'opened');
+}
+{ // a file that is being written belongs to the analysis that was open then, also in the list
+  const t = setup(workspace(own('One')), ['discard']), one = defer<Saved>();
+  const saving = t.ws.save(() => one.promise);
+  await t.ws.request(incoming('Two'));
+  assert.deepEqual(t.ws.get().analyses.map((a) => a.state), ['clean', 'saving']);
+  one.done('saved'); await saving;
+  assert.deepEqual(t.ws.get().analyses.map((a) => a.state), ['clean', 'file']);
+  assert.equal(t.ws.atRisk(), false);
+}
+{ // what was removed in one analysis does not come back through another; what was added does come along
+  const l = (id: string) => ({ id, name: id, taxa: ['a'], source: '' }), t = setup(workspace(data('One'), { lists: [l('1'), l('2')] }));
+  await t.ws.request(incoming('Two'));
+  await go(t, 'One');
+  t.change({ lists: [l('2')] });
+  await go(t, 'Two'); assert.deepEqual(t.open.lists.map((x) => x.id), ['1', '2'], 'each has its own');
+  t.change({ lists: [...t.open.lists, l('3')] });
+  await go(t, 'One'); assert.deepEqual(t.open.lists.map((x) => x.id), ['2', '3']);
+  assert.deepEqual(texts(t.ws.get().changes), ['removed taxon lists'], 'the one that came along is no change');
+}
+{ // studies that are in no file are work when the last analysis that has them would go
+  const s = { id: 's1', name: 's1', ds: data('s1'), field: 'group', a: 'a', b: 'b' }, t = setup(workspace(data('One')), ['discard', 'discard', 'cancel']);
+  t.change({ studies: [s] });
+  await t.ws.request(incoming('Two')); // it goes along
+  await t.ws.request({ name: 'f', stored: 'file', get: () => workspace(own('f'), { studies: [] }) }); // and here it does not
+  const two = last(t).id, one = t.ws.get().analyses[2].id;
+  assert.deepEqual(t.ws.get().analyses.map((a) => a.state), ['clean', 'clean', 'unsaved']);
+  assert.equal(await t.ws.close(one), 'closed');
+  assert.equal(last(t).state, 'unsaved');
+  await untouched(t, () => t.ws.close(two), 'cancelled');
+  assert.deepEqual(texts(t.asked.at(-1)!.changes), ['1 study of the meta-analysis']);
+  assert.equal(t.ws.atRisk(), true);
 }
 
 // ---------- another tab ----------
@@ -518,3 +750,12 @@ assert.deepEqual(parseOpenHash(made('{"kind":"public","id":"dietswap","__proto__
   assert.equal(openInNewTab(refs[1], 'beta', { ...w, get sessionStorage(): never { throw Error('off'); } }), true, 'without storage it opens, and asks there');
 }
 console.log('workspace: changes, questions, failures, overtaking, going back, memory and addresses ok');
+
+{ // what changes while the file of a large analysis is written is not in it, so it is asked about before the analysis leaves
+  const t = setup(workspace(large('Big', MEMORY_CELLS + 3))), answers: Answer[] = ['save', 'cancel'];
+  t.set({ alpha: 0.1 });
+  t.env.ask = async () => answers.shift()!;
+  t.env.save = async (w) => { t.files.push(w); await tick(); t.set({ alpha: 0.2 }); return 'saved'; };
+  assert.equal(await t.ws.request(incoming('Small')), 'cancelled');
+  assert.deepEqual([t.asked.length, t.open.dataset.name, t.open.settings.alpha, t.ws.get().state], [2, 'Big', 0.2, 'unsaved']);
+}

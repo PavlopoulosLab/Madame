@@ -51,7 +51,7 @@ export default function Power({ ctx }: { ctx: Ctx }) {
     <SubTabs name="power" label="What to detect" tabs={[{ id: 'taxa', label: 'Single taxa', content: <>
       <div className="card">
         <h2>{!res ? `Samples needed to detect a ${fc}-fold change` : half ? <>{half} samples per group detect a {fc}-fold change</> : <>More than {NS[NS.length - 1]} samples per group are needed</>}</h2>
-        {res && <p className="lede">{half ? <>With {half} per group, half of the taxa would be found at least {Math.round(target * 100)}% of the time if they changed {fc}-fold.</> : <>Even then, half of the taxa would be found less than {Math.round(target * 100)}% of the time if they changed {fc}-fold.</>} The spread within the loaded {st.groupA} and {st.groupB} groups, and how many samples contain each taxon, set this number. It holds when about as many taxa rise as fall; <b>if most change in the same direction, plan for more</b>. {leftOut}</p>}
+        {res && <p className="lede">{half ? <>With {half} per group, half of the taxa would be found at least {Math.round(target * 100)}% of the time if they changed {fc}-fold.</> : <>Even then, half of the taxa would be found less than {Math.round(target * 100)}% of the time if they changed {fc}-fold.</>} {leftOut}</p>}
         <div className="fields">
           <Field label="Fold change to detect"><Seg value={String(fc)} options={FOLDS.map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => setFc(+v)} /></Field>
           <Field label="Share of taxa that truly differ" hint="Sets the per-taxon level that keeps the FDR"><Seg value={String(pi)} options={[{ value: '0.05', label: '5%' }, { value: '0.1', label: '10%' }, { value: '0.2', label: '20%' }]} onChange={(v) => setPi(+v)} /></Field>
@@ -79,10 +79,10 @@ export default function Power({ ctx }: { ctx: Ctx }) {
               <li><span>Median power for {fc}×, FDR {st.alpha}</span><b>{fmtPct(medNow)}</b></li>
               <li><span>Taxa with {Math.round(target * 100)}% power</span><b>{rows.filter((r) => r.need <= nNow).length} of {rows.length}</b></li>
             </ul>
-            <p className="small muted">Use this to plan a study, or to judge whether a negative result had enough samples.</p>
           </aside>
         </div>}
-        <About><p>The loaded data serve as a pilot study: the spread of each taxon's centred log-ratio abundance between samples sets how many samples are needed to detect a change. Spread is estimated within {st.groupA} and {st.groupB}. The curve is the power of a two-sample t test on CLR values to detect a {fc}-fold difference at FDR {st.alpha} (Benjamini–Hochberg, assuming {Math.round(pi * 100)}% of taxa differ), by samples per group (log scale). The change is put into the loaded samples: values are multiplied or divided by {fc}, zeros stay zeros, and the power is the mean of a rise and a fall.</p></About>
+        <About><p>The spread within the loaded {st.groupA} and {st.groupB} groups, and how many samples contain each taxon, set the number of samples. It holds when about as many taxa rise as fall; <b>if most change in the same direction, plan for more</b>.</p>
+          <p>Use this to plan a study, or to judge whether a negative result had enough samples. The loaded data serve as a pilot study: the spread of each taxon's centred log-ratio abundance between samples sets how many samples are needed to detect a change. Spread is estimated within {st.groupA} and {st.groupB}. The curve is the power of a two-sample t test on CLR values to detect a {fc}-fold difference at FDR {st.alpha} (Benjamini–Hochberg, assuming {Math.round(pi * 100)}% of taxa differ), by samples per group (log scale). The change is put into the loaded samples: values are multiplied or divided by {fc}, zeros stay zeros, and the power is the mean of a rise and a fall.</p></About>
       </div>
       {res && <div className="card" data-closed>
         <h2>Samples needed for each {rowsNoun(ds, proc, 1)}</h2>
@@ -139,7 +139,7 @@ function BetaPower({ ctx }: { ctx: Ctx }) {
         </Figure>
         <aside>
           <h3>What this cannot tell</h3>
-          <p className="small muted">The estimate assumes a new study resembles this one. A single pilot can be far off, more so towards its own size. <Hint>Above half the pilot size the curve mostly reflects whether the pilot itself was significant. Sizes beyond the pilot groups cannot be estimated this way (duplicating samples would make the test anti-conservative); to plan a larger study, simulate one (e.g. micropower, Kelly et al. 2015).</Hint></p>
+          <p className="small muted">The estimate assumes a new study resembles this one. <Hint>A single pilot can be far off, more so towards its own size. Above half the pilot size the curve mostly reflects whether the pilot itself was significant. Sizes beyond the pilot groups cannot be estimated this way (duplicating samples would make the test anti-conservative); to plan a larger study, simulate one (e.g. micropower, Kelly et al. 2015).</Hint></p>
         </aside>
       </div>}
       <About><p>Subsampling n of the {st.groupA} and {st.groupB} samples without replacement, 40 times per size up to the smaller group ({nMax}; standard error up to 8 points), PERMANOVA with 99 permutations ({dist}); power = share of subsamples with p ≤ 0.05.</p></About>

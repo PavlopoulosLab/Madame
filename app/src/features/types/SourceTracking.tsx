@@ -3,6 +3,7 @@
 // mother's skin/vagina/stool → infant gut, soil/water → host.
 import { levelsOf } from '../../lib/core/defaults';
 import { openTutorial } from '../data/tutorials';
+import { MissingInput, NoCounts } from '../integrate/MissingInput';
 import { useMemo } from 'react';
 import type { Ctx } from '../../app/context';
 import { useKept } from '../../app/kept';
@@ -10,7 +11,7 @@ import { categoricalFields } from '../../lib/core/process';
 import { median } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
 import { widest } from '../explore/chart';
-import { Hint, About, Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow, shade } from '../../ui';
+import { Hint, About, Field, Figure, OTHER_COLOR, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, showTip, trunc, AllNone, RunButton, PHONE_W, useNarrow, shade } from '../../ui';
 import { idOf, useTask } from '../../workers/useTask';
 
 export default function SourceTracking({ ctx }: { ctx: Ctx }) {
@@ -53,13 +54,15 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
   const rowH = 17, ml = 12 + widest(names), W = narrow ? PHONE_W : 660, H = 4 + names.length * rowH + 24;
   const sx = (v: number) => ml + v * (W - ml - 16);
   const parts = agg ? [...srcLv.map((l, t) => ({ name: l, color: shade(TAXON_COLORS, t), v: agg.map((a) => a.by[t]) })), { name: 'Unknown', color: OTHER_COLOR, v: agg.map((a) => a.unknown) }] : [];
-  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('lowbiomass', 'sources'))}>Load the low-biomass example</button>;
-  if (ds.isRelative) return <div className="card"><h2>Choose sources and sinks</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button>{example}</Empty></div>;
+  const example = () => void ctx.requestWorkspace(openTutorial('lowbiomass', 'sources'));
+  if (ds.isRelative) return <NoCounts ctx={ctx} example={example} />;
+  if (!cats.length) return <MissingInput title="Sample groups are missing" why="This analysis needs a metadata field that says what each sample is, such as blank, environment or gut."
+    load={{ label: 'Load metadata', go: () => ctx.goto('data') }} onExample={example} format={['meta']} />;
   return (
     <>
       <div className="card">
         <h2>Choose sources and sinks</h2>
-        <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. <Hint label="Example">In the low-biomass example the sources are blanks, so the shares show how much of each sample is contamination.</Hint></p>
+        <p className="lede">You get the share of each <b>sink</b> sample that comes from each <b>source</b>, plus an unknown source. <Hint label="Example">In the example the sources are blanks, so the shares show how much of each sample is contamination.</Hint></p>
         <div className="fields">
           <Field label="Metadata field"><select value={field} onChange={(e) => { setField(e.target.value); if (ownSrc) setSrcLv(null); if (ownSink !== null) setSinkLv(null); }}>{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
           <div className="field wide">
@@ -70,7 +73,7 @@ export default function SourceTracking({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="row">
           <RunButton className="btn primary" task={task} disabled={!sources.length || !sinks.length}>Estimate source contributions ({sources.length} source sample{sources.length === 1 ? '' : 's'}, {sinks.length} sink{sinks.length === 1 ? '' : 's'})</RunButton>
-          {example}
+          <button className="btn" onClick={example}>Try an example</button>
         </div>
         {task.busy && <TaskProgress label={`FEAST for ${sinks.length} sink${sinks.length === 1 ? '' : 's'}`} progress={task.progress} />}
         {task.error && <div className="note">{task.error}</div>}

@@ -18,7 +18,7 @@ import RunTests from './RunTests';
 import { levelName } from '../explore/names';
 import { hitWord } from './wording';
 import './compare.css';
-import { Hint, About, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, diverging, esc, fixed, fmtP, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, SubTabs, TaskProgress, shade } from '../../ui';
+import { Hint, About, Lede, Empty, Field, Figure, RowButton, Seg, TAXON_COLORS, diverging, esc, fixed, fmtP, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow, SubTabs, TaskProgress, shade } from '../../ui';
 import { groupText } from '../../ui/groupText';
 
 type RankBy = 'consensus' | MethodId;
@@ -48,11 +48,14 @@ function ReadLibraries({ ids }: { ids: LibraryId[] }) {
   return (
     <div className="sub">
       {failed.map((id) => <p key={id} className="note" role="alert">{LIBRARY_SOURCES[id].name[0].toUpperCase() + LIBRARY_SOURCES[id].name.slice(1)} could not be read. {states[id].error} Your data and all other analyses are not affected.</p>)}
-      {busy.length ? busy.map((id) => <TaskProgress key={id} compact label={states[id].step!} progress={states[id].share ?? 0} />) : <p>This analysis needs {open.map((id) => `${LIBRARY_SOURCES[id].name} (${LIBRARY_SOURCES[id].version}, ${LIBRARY_SOURCES[id].mb} MB)`).join(' and ')}. Your browser reads {open.length > 1 ? 'them' : 'it'} from GitHub and keeps {open.length > 1 ? 'them' : 'it'} until you close the page. Nothing of your data is sent.</p>}
+      {busy.length ? busy.map((id) => <TaskProgress key={id} compact label={states[id].step!} progress={states[id].share ?? 0} />) : <p>This analysis needs {open.map((id) => `${LIBRARY_SOURCES[id].name} (${LIBRARY_SOURCES[id].mb} MB)`).join(' and ')}. Your browser reads {open.length > 1 ? 'them' : 'it'} from GitHub and keeps {open.length > 1 ? 'them' : 'it'} until you close the page. Nothing of your data is sent.</p>}
       <div className="row"><button type="button" className={busy.length ? 'btn' : 'btn primary'} onClick={act}>{busy.length ? 'Cancel' : failed.length ? 'Try again' : `Read ${names} (${open.reduce((mb, id) => mb + LIBRARY_SOURCES[id].mb, 0).toFixed(1)} MB)`}</button></div>
     </div>
   );
 }
+
+/** For the popup: which version will be read. */
+const Versions = ({ ids }: { ids: LibraryId[] }) => <p>MADAME always reads the same version and checks the file: {ids.map((id) => `${LIBRARY_SOURCES[id].name} in ${LIBRARY_SOURCES[id].version}`).join(' and ')}.</p>;
 
 /** Source, release, licence and checksum of a library that was read. */
 function LibraryNote({ id, children }: { id: LibraryId; children: React.ReactNode }) {
@@ -138,7 +141,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
     <SubTabs name="enrichment" label="Questions" tabs={[{ id: 'sets', label: 'Taxon sets', content: <>
       <div className="card">
         <h2>{!results.length ? 'Which known groups of microbes shift?' : nSig ? `${nSig} of ${results.length} taxon sets ${nSig === 1 ? 'shifts' : 'shift'} ${across}` : `None of ${results.length} taxon sets shifts clearly ${across}`}</h2>
-        <p className="lede">{results.length > 0 && !nSig ? `No set shifts as a whole (KS test, FDR ${st.alpha}); the plot shows those with the smallest p-values.${nOra ? ` But ${nOra} ${nOra === 1 ? 'set holds' : 'sets hold'} more of your hits than expected by chance (over-representation, ORA in the table).` : ''}` : 'A set shifts when most of its members rise, or most fall.'} <Hint>A taxon set is a known group of microbes: a published disease signature (BugSigDB) or a shared trait such as oxygen tolerance.</Hint></p>
+        <p className="lede">{results.length > 0 && !nSig ? `No set shifts as a whole (KS test, FDR ${st.alpha}); the plot shows those with the smallest p-values.${nOra ? ` But ${nOra} ${nOra === 1 ? 'set holds' : 'sets hold'} more of your hits than expected by chance (over-representation, ORA in the table).` : ''}` : 'A set shifts when most of its members rise, or most fall.'}</p>
         <div className="fields snug">
           <Field label="Rank taxa by">
             <select value={rankBy} onChange={(e) => setRankBy(e.target.value as RankBy)}>
@@ -156,7 +159,7 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
         {!rankOk && <Empty text="Enrichment works at phylum, family, genus or species level."><button className="btn" onClick={() => ctx.openSettings('features')}>Change the taxonomic level</button></Empty>}
         <ReadLibraries ids={wanted} />
         {changed.map((id) => <p key={id} className="note" role="status">The file of {LIBRARY_SOURCES[id].name} is not the one that MADAME was checked with, so the source may have changed it. The sets follow the file as it is now.</p>)}
-        {lib && coverage && <p className="small muted" title="Your taxa whose names (after harmonisation) occur in BugSigDB">{coverage.hit} of your {coverage.total} taxa occur in BugSigDB. {results.length} of {sets.length} sets have enough members in your data to be tested.</p>}
+        {lib && coverage && <p className="small muted" title="Your taxa whose names (after harmonisation) occur in BugSigDB">{coverage.hit} of your {coverage.total} taxa occur in BugSigDB, and {results.length} of {sets.length} sets can be tested.</p>}
         {coverage?.hit === 0 && <Empty text="None of your taxa has a name that BugSigDB knows. Enrichment needs taxon names, such as Faecalibacterium." />}
         {results.length > 0 && (
           <div className="beside sub">
@@ -165,20 +168,22 @@ export default function Enrichment({ ctx }: { ctx: Ctx }) {
           </div>
         )}
         <About>
-          <p>Are known groups of microbes (published disease signatures, oxygen tolerance, Gram stain…) shifted {across}? Taxa are ranked by their {ranking} {unit === 'log2FC' ? 'log2 fold change' : unit}, and each set is tested with a two-sided Kolmogorov–Smirnov test against the whole ranking (as in TaxSEA, Pham et al. 2025) plus one-sided Fisher over-representation among the {hitWord(ctx.methods)} hits (up and down). FDR (Benjamini–Hochberg) within each library.</p>
+          <p>A taxon set is a known group of microbes: a published disease signature (BugSigDB) or a shared trait such as oxygen tolerance. This page asks whether whole sets shift {across}.</p>
+          <p>Taxa are ranked by their {ranking} {unit === 'log2FC' ? 'log2 fold change' : unit}, and each set is tested with a two-sided Kolmogorov–Smirnov test against the whole ranking (as in TaxSEA, Pham et al. 2025) plus one-sided Fisher over-representation among the {hitWord(ctx.methods)} hits (up and down). FDR (Benjamini–Hochberg) within each library.</p>
           <p>Statistics follow TaxSEA (Pham et al., Brief Bioinform 2025, doi:10.1093/bib/bbaf173); validated against the TaxSEA R package (validation/enrichment). Name harmonisation maps SILVA/Greengenes names to current NCBI names (phylum renames, the 2020 <i>Lactobacillus</i> split, “[Genus] species group” labels); unmatched taxa are simply not in any set. Libraries are dominated by human gut studies.</p>
+          {wanted.some((id) => !(id === 'traits' ? tlib : lib)) && <Versions ids={wanted.filter((id) => !(id === 'traits' ? tlib : lib))} />}
           {lib && <LibraryNote id="bugsigdb">BugSigDB, export of {day(lib.release.slice(0, 10))}, {lib.signatures.length.toLocaleString('en')} signatures. MADAME keeps those that are reviewed or complete and name a direction and taxa.</LibraryNote>}
           {tlib && <LibraryNote id="traits">Traits: a genus gets a trait when at least 70% of its species with data share it.</LibraryNote>}
         </About>
       </div>
       {results.length > 0 && <div className="card"><ResultsTable ctx={ctx} unit={unit} results={results} onPick={setPicked} picked={pickedRes?.set.id} /></div>}
-    </> }, calls && rankOk && known && { id: 'studies', label: 'Published studies', content: !lib ? <div className="card"><h2>Do published studies agree?</h2><p className="lede">See how often each of your taxa is reported up or down in published studies of a condition.</p><ReadLibraries ids={['bugsigdb']} /></div> : <>
+    </> }, calls && rankOk && known && { id: 'studies', label: 'Published studies', content: !lib ? <div className="card"><h2>Do published studies agree?</h2><Lede title="The file that is read" more={<Versions ids={['bugsigdb']} />}>See how often each of your taxa is reported up or down in published studies of a condition.</Lede><ReadLibraries ids={['bugsigdb']} /></div> : <>
         <div className="card">
           <div className="fields snug">{origin}</div>
           <Replication ctx={ctx} lib={lib} filter={filter} userKeys={userKeys} calls={calls} conds={conds} setConds={(c) => setConds(c.map((i) => lib.conditions[i]))} />
         </div>
       <div className="card"><Signatures ctx={ctx} lib={lib} filter={filter} userKeys={userKeys} calls={calls} /></div>
-    </> }, proc.rank === 'Genus' && { id: 'traits', label: 'Community traits', content: <div className="card">{tlib ? <TraitProfile ctx={ctx} tlib={tlib} userKeys={userKeys} /> : <><h2>Traits of the whole community</h2><p className="lede">See how much of each group lives with or without oxygen, forms spores or moves.</p><ReadLibraries ids={['traits']} /></>}</div> }]} />
+    </> }, proc.rank === 'Genus' && { id: 'traits', label: 'Community traits', content: <div className="card">{tlib ? <TraitProfile ctx={ctx} tlib={tlib} userKeys={userKeys} /> : <><h2>Traits of the whole community</h2><Lede title="The file that is read" more={<Versions ids={['traits']} />}>See how much of each group lives with or without oxygen, forms spores or moves.</Lede><ReadLibraries ids={['traits']} /></>}</div> }]} />
   );
 }
 

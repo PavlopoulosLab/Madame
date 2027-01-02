@@ -1,126 +1,127 @@
-// Help: a searchable manual with a list of topics (a menu on narrow screens). Links of the form #help/<topic> open a topic directly.
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Ctx, TabId } from '../../app/context';
-import { TABS, viewOf } from '../../app/navigation';
+// Help: a start page (#help) with a search, the usual tasks and the categories, and one topic at a time (#help/<topic>). The
+// categories and what stands in them come from helpTree.ts, the text from helpContent.ts.
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import type { Ctx } from '../../app/context';
+import { titleOf } from '../../app/navigation';
 import { offered } from '../../app/postponed';
+import { Chevron } from '../../app/StepPath';
 import { download } from '../../lib/io/export';
 import { fullRef, linkOf, reference, REFERENCES, shortRef, type RefKey } from '../../lib/references';
 import { ToolMarks } from '../../ui';
+import { Modal } from '../../ui/Modal';
 import { ExampleLines } from '../data/FormatPreview';
 import { formatsOf } from './fileFormats';
-import { HELP, HELP_GROUPS, type HelpTopic } from './helpContent';
+import { CATEGORIES, categoryOf, search, TASKS, topicAt, topicsOf, type Hit, type Topic } from './helpTree';
 import './help.css';
-import { bringIntoView } from '../../ui/bringIntoView';
 
-// Topics about a page carry the name the menu gives it and follow its order; topics about a page that no longer exists are
-// left out.
-const PAGES = TABS.map((t) => t.id as string);
-/** a page before the other topics about it; topics without a page keep their order */
-const place = (t: HelpTopic) => (t.group === 'Pages' && t.open ? PAGES.indexOf(t.open) + (t.open === t.id ? 0 : 0.5) : 0);
-const TOPICS: HelpTopic[] = HELP_GROUPS.flatMap((g) => HELP.filter((t) => t.group === g && (!t.feature || offered(t.feature)) && (!t.open || PAGES.includes(t.open))).sort((a, b) => place(a) - place(b)))
-  .map((t) => (t.open === t.id ? { ...t, title: viewOf(t.id as TabId).label } : t));
+type Go = (id: string, unfold?: boolean) => void;
+const MOST = 10; // results that are shown
 
-/** **bold**, `code` and web addresses in help text */
+/** **bold**, `code`, [[topic]] and web addresses in help text */
 function rich(s: string): ReactNode {
-  return s.split(/(\*\*[^*]+\*\*|`[^`]+`|https:\/\/[^\s,)]+[^\s,.)])/g).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('https://') ? <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a> : <Fragment key={i}>{p}</Fragment>));
+  return s.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\[[^\]]+\]\]|https:\/\/[^\s,)]+[^\s,.)])/g).map((p, i) => {
+    if (p.startsWith('**')) return <b key={i}>{p.slice(2, -2)}</b>;
+    if (p.startsWith('`')) return <code key={i}>{p.slice(1, -1)}</code>;
+    if (p.startsWith('https://')) return <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a>;
+    if (!p.startsWith('[[')) return <Fragment key={i}>{p}</Fragment>;
+    const [id, text] = p.slice(2, -2).split('|'), t = topicAt(id);
+    return t && <a key={i} href={`#help/${t.id}`}>{text ?? t.title}</a>;
+  });
 }
 
-export const topicFromHash = (h: string) => (h.replace('#', '').split('/')[1] ?? '');
-const heading = (id: string) => document.getElementById(`help-${id}`);
-const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdr-vis')) || 0;
+export const topicFromHash = (h: string) => { const [page, id = ''] = h.replace('#', '').split('/'); return page === 'help' ? decodeURIComponent(id) : ''; };
+/** A link within Help. What it does on the page is done at once; a click for a new tab is left to the browser. */
+const link = (id: string, go: Go, unfold?: boolean) => ({ href: `#help/${id}`, onClick: (e: MouseEvent) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) go(id, unfold); } });
 
 export default function Help({ ctx }: { ctx: Ctx }) {
-  const [q, setQ] = useState('');
-  const [current, setCurrent] = useState(() => topicFromHash(location.hash) || TOPICS[0].id);
-  const list = useRef<HTMLElement>(null), asked = useRef(''), body = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
+  const [id, setId] = useState(() => topicFromHash(location.hash));
+  const [q, setQ] = useState(''), [sheet, setSheet] = useState(false);
+  const [visit, setVisit] = useState({ n: 0, unfold: false }); // raised by every choice, also of the topic that is open already
+  const title = useRef<HTMLHeadingElement>(null), first = useRef(true);
+  const topic = id ? topicAt(id) : undefined;
   useEffect(() => {
-    // a link to a topic waits until the page around it is laid out
-    let timer = 0;
-    const open = () => {
-      const id = topicFromHash(location.hash);
-      if (!id) return;
-      asked.current = id;
-      setQ('');
-      timer = window.setTimeout(() => bringIntoView(heading(id)), 250);
-    };
-    open();
-    window.addEventListener('hashchange', open);
-    return () => { clearTimeout(timer); window.removeEventListener('hashchange', open); };
+    const on = () => { const next = topicFromHash(location.hash); setId((now) => { if (now !== next) { setQ(''); setSheet(false); } return next; }); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
   }, []);
-  const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q]);
-  const shown = useMemo(() => TOPICS.filter((t) => {
-    const hay = [t.title, ...t.body, ...(t.steps ?? []), ...(t.points ?? []), t.commands ?? '', ...cited(t.refs ?? {}).flatMap(([k, about]) => [shortRef(k), about])].join(' ').toLowerCase();
-    return words.every((w) => hay.includes(w));
-  }), [words]);
-
-  // the topic at the top of the screen is the marked one
   useEffect(() => {
-    const onScroll = () => {
-      const top = headerHeight() + 110;
-      const read = shown.filter((t) => (heading(t.id)?.getBoundingClientRect().top ?? Infinity) <= top);
-      // the last topics cannot reach the top of the screen: at the end of the page the one that was asked for is marked
-      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4, wanted = end && shown.find((t) => t.id === asked.current);
-      const seen = wanted && (heading(wanted.id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight;
-      setCurrent((seen ? wanted : read[read.length - 1] ?? shown[0])?.id ?? '');
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [shown]);
-  useEffect(() => { // keep the marked one in sight in a list longer than the screen, without moving the page
-    const box = list.current, on = box?.querySelector<HTMLElement>('.on');
-    if (!box || !on) return;
-    const a = box.getBoundingClientRect(), b = on.getBoundingClientRect();
-    if (b.top < a.top + 60 || b.bottom > a.bottom - 20) box.scrollTop += b.top - a.top - box.clientHeight / 2;
-  }, [current]);
+    window.scrollTo(0, 0);
+    const timer = window.setTimeout(() => { document.title = `${topic ? `${topic.title}, Help` : 'Help'}, MADAME`; }); // after the name that the app gives the page
+    if (!first.current) title.current?.focus({ preventScroll: true }); // on the way in the app has placed the focus
+    first.current = false;
+    return () => clearTimeout(timer);
+  }, [topic?.id, visit]);
+  const hits = useMemo(() => search(q), [q]), asking = !!q.trim();
 
-  const go = (id: string) => {
-    asked.current = id;
-    setCurrent(id); // there is nothing to scroll when the page is at its end already
-    history.replaceState(null, '', `#help/${id}`);
-    const topic = heading(id);
-    bringIntoView(topic);
-    topic?.querySelector('h3')?.focus({ preventScroll: true });
-  };
-  const search = (text: string) => {
-    setQ(text);
-    const top = (body.current?.getBoundingClientRect().top ?? 0) - headerHeight() - 90;
-    if (top < 0) window.scrollBy(0, top); // the first match, not the middle of the last search
-  };
-  const groups = HELP_GROUPS.map((g) => ({ g, topics: shown.filter((t) => t.group === g) })).filter((x) => x.topics.length);
-
+  const go: Go = (to, unfold = false) => { setQ(''); setSheet(false); setId(to); setVisit((v) => ({ n: v.n + 1, unfold })); };
+  const field = () => <SearchField q={q} setQ={setQ} onEnter={() => { if (hits.length) { location.hash = `help/${hits[0].topic.id}`; go(hits[0].topic.id, hits[0].folded); } }} />;
+  const results = <Results q={q} hits={hits} go={go} />;
+  if (!topic) return (
+    <div className="help help-start">
+      <h1 ref={title} tabIndex={-1}>Help</h1>
+      {id && <p className="note" role="status">There is no help topic with this address. Search for it, or choose one below.</p>}
+      {field()}
+      {asking ? results : <div className="help-two">
+        <section><h2>I want to</h2><ul className="help-tasks">{TASKS.map((t) => <li key={t.id}><a {...link(t.id, go)}>{t.want}</a></li>)}</ul></section>
+        <section><h2>All topics</h2><Menu go={go} blurbs /></section>
+      </div>}
+    </div>
+  );
   return (
-    <div className="help">
-      <div className="page-head help-head"><div><h1>Help</h1><p>How to use MADAME, which files it reads, and what each page does</p></div></div>
-      <aside className="help-toc" ref={list} aria-label="Help topics">
-        <input ref={field} className="input" type="search" placeholder="Search help" value={q} onChange={(e) => search(e.target.value)} aria-label="Search help" />
-        <select className="help-jump" aria-label="Go to a topic" value={current} onChange={(e) => go(e.target.value)}>
-          {groups.map(({ g, topics }) => <optgroup key={g} label={g}>{topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>)}
-        </select>
-        <div className="help-list">
-          {groups.map(({ g, topics }) => (
-            <div key={g}>
-              <div className="help-group">{g}</div>
-              {topics.map((t) => <button key={t.id} className={'help-link' + (current === t.id ? ' on' : '')} aria-current={current === t.id || undefined} onClick={() => go(t.id)}>{t.title}</button>)}
-            </div>
-          ))}
-        </div>
-      </aside>
-      <div className="help-body" ref={body}>
-        {words.length > 0 && <div className="help-found" role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'topic mentions' : 'topics mention'} “${q.trim()}”.` : `Nothing matches “${q.trim()}”.`} <button className="link-btn" onClick={() => { setQ(''); field.current?.focus(); }}>Show all topics</button></div>}
-        {groups.map(({ g, topics }) => (
-          <section key={g}>
-            <h2 className="help-h">{g}</h2>
-            {topics.map((t) => <Topic key={t.id} t={t} ctx={ctx} />)}
-          </section>
-        ))}
+    <div className="help help-open">
+      <aside className="help-toc">{field()}<Menu current={topic.id} go={go} /></aside>
+      <div className="help-body">
+        <div className="help-bar"><button type="button" className="btn" aria-haspopup="dialog" onClick={() => setSheet(true)}>Topics <Chevron /></button></div>
+        {asking && !sheet ? <><h1 ref={title} tabIndex={-1}>Search in Help</h1>{results}</> : <TopicPage key={topic.id} t={topic} ctx={ctx} title={title} unfold={visit.unfold} />}
       </div>
+      {sheet && <Modal title="Help topics" className="explain help-sheet" close="Close" onDismiss={() => { setSheet(false); setQ(''); }} onOutside={() => { setSheet(false); setQ(''); }}>
+        {field()}{asking ? results : <Menu current={topic.id} go={go} />}
+      </Modal>}
     </div>
   );
 }
 
+function SearchField({ q, setQ, onEnter }: { q: string; setQ: (q: string) => void; onEnter: () => void }) {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); }
+    if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); } // clears the field; only then it closes the sheet
+  };
+  return <input className="input help-search" type="search" placeholder="Search help" aria-label="Search help" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} />;
+}
+
+/** The categories; one is open at a time, at first that of the open topic. */
+function Menu({ current, go, blurbs }: { current?: string; go: Go; blurbs?: boolean }) {
+  const mine = current ? categoryOf(current)?.id ?? '' : '', [open, setOpen] = useState(mine), name = useId();
+  useEffect(() => setOpen(mine), [mine, current]);
+  return (
+    <nav className={`help-menu${blurbs ? ' with-blurbs' : ''}`} aria-label="Help topics"><ul>
+      {CATEGORIES.map((c) => <li key={c.id}>
+        <button type="button" className="help-cat" aria-expanded={open === c.id} aria-controls={open === c.id ? `${name}${c.id}` : undefined} onClick={() => setOpen(open === c.id ? '' : c.id)}>
+          <span><b>{c.label}</b>{blurbs && <small>{c.blurb}</small>}</span><Chevron /></button>
+        {open === c.id && <div id={`${name}${c.id}`} className="help-topics">{c.parts.map((p) => <Fragment key={p.under}>
+          {p.under && <p id={`${name}${p.under}`}>{p.under}</p>}
+          <ul aria-labelledby={p.under ? `${name}${p.under}` : undefined}>{p.topics.map((t) => <li key={t.id}><a {...link(t.id, go)} aria-current={t.id === current ? 'page' : undefined}>{t.menu}</a></li>)}</ul>
+        </Fragment>)}</div>}
+      </li>)}
+    </ul></nav>
+  );
+}
+
+function Results({ q, hits, go }: { q: string; hits: Hit[]; go: Go }) {
+  return (
+    <section className="help-results" aria-label="Search results">
+      <p role="status" className="small muted">{!hits.length ? `Nothing matches “${q.trim()}”. Try a shorter or more general word, or clear the search and choose a topic.`
+        : hits[0].partly ? 'No topic has all of these words. These come closest.'
+        : hits.length > MOST ? `The best ${MOST} of ${hits.length} topics. Add a word to find fewer.` : `${hits.length} ${hits.length === 1 ? 'topic' : 'topics'}. Enter opens the first.`}</p>
+      <ol>{hits.slice(0, MOST).map(({ topic: t, line, folded }) => <li key={t.id}>
+        <a {...link(t.id, go, folded)}><b>{t.title}</b><small className="where">{categoryOf(t.id)!.label}</small>
+          <span>{line.map((p, i) => (p.on ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}</span></a></li>)}</ol>
+    </section>
+  );
+}
+
 const shownRef = (k: RefKey) => { const { postponed } = reference(k); return !postponed || offered(postponed); };
-const cited = (refs: NonNullable<HelpTopic['refs']>) => (Object.entries(refs) as [RefKey, string][]).filter(([k]) => shownRef(k));
+const cited = (refs: NonNullable<Topic['refs']>) => (Object.entries(refs) as [RefKey, string][]).filter(([k]) => shownRef(k));
 
 function References() {
   const keys = (Object.keys(REFERENCES) as RefKey[]).filter(shownRef).sort((a, b) => fullRef(a).localeCompare(fullRef(b), 'en'));
@@ -133,28 +134,52 @@ function References() {
   );
 }
 
-function Topic({ t, ctx }: { t: HelpTopic; ctx: Ctx }) {
+const List = ({ items, head, ordered }: { items?: string[]; head?: string; ordered?: boolean }) => {
+  if (!items?.length) return null;
+  const Tag = ordered ? 'ol' : 'ul';
+  return <>{head && <h2>{head}</h2>}<Tag>{items.map((p, i) => <li key={i}>{rich(p)}</li>)}</Tag></>;
+};
+
+function TopicPage({ t, ctx, title, unfold }: { t: Topic; ctx: Ctx; title: RefObject<HTMLHeadingElement>; unfold: boolean }) {
+  const category = categoryOf(t.id)!, part = category.parts.find((p) => p.topics.includes(t))!;
+  const list = topicsOf(category), at = list.indexOf(t), before = list[at - 1], after = list[at + 1];
+  const files = formatsOf(t.id), refs = t.refs ? cited(t.refs) : [], see = t.see.map(topicAt).filter((x) => x !== undefined);
   return (
     <article id={`help-${t.id}`} className="help-topic">
+      <p className="help-crumb"><a href="#help">Help</a><span aria-hidden> / </span>{category.label}{part.under && <><span aria-hidden> / </span>{part.under}</>}</p>
       <div className="help-topic-head">
-        <h3 tabIndex={-1}>{t.title}</h3>
+        <h1 ref={title} tabIndex={-1}>{t.title}</h1>
         {t.tools && <ToolMarks ids={t.tools} h={18} link />}
-        {t.open && <button className="btn small" aria-label={`Open this page: ${viewOf(t.open as TabId).label}`} onClick={() => ctx.goto(t.open as TabId)}>Open this page</button>}
       </div>
-      {t.body.map((p, i) => <p key={i}>{rich(p)}</p>)}
-      {t.steps && <ol>{t.steps.map((p, i) => <li key={i}>{rich(p)}</li>)}</ol>}
-      {t.points && <ul>{t.points.map((p, i) => <li key={i}>{rich(p)}</li>)}</ul>}
-      {t.commands && <pre className="help-code"><code>{t.commands}</code></pre>}
-      {formatsOf(t.id).map((f, i, all) => (
+      <p className="help-lead">{rich(t.lead)}</p>
+      {t.page && <button type="button" className="btn" onClick={() => ctx.goto(t.page!, t.open!.split('/')[1])}>Open {titleOf(t.page)}</button>}
+      <List items={t.need} head="What you need" />
+      <List items={t.means} head="What it means" />
+      <List items={t.steps} head="How to" ordered />
+      <List items={t.read} head="How to read the result" />
+      <List items={t.points} head={t.steps ? 'Good to know' : undefined} />
+      {t.commands && <><h2>Commands</h2><pre className="help-code" tabIndex={0} aria-label="Commands"><code>{t.commands}</code></pre></>}
+      {files.length > 0 && <h2>What the file looks like</h2>}
+      {files.map((f, i) => (
         <details className="help-example" key={f.file} open={i === 0 || undefined}>
-          <summary>{all.length > 1 ? `Example, ${f.tool}` : 'Example'}: <code>{f.file}</code></summary>
+          <summary>{files.length > 1 && `${f.tool}: `}<code>{f.file}</code></summary>
           {f.note && <p className="small muted">{f.note}</p>}
           <ExampleLines format={f} />
-          <button className="btn small" aria-label={`Download example: ${f.file}`} onClick={() => download(f.file, f.text)}>Download example</button>
+          <button type="button" className="btn small" aria-label={`Download example: ${f.file}`} onClick={() => download(f.file, f.text)}>Download example</button>
         </details>
       ))}
       {t.list && <References />}
-      {t.refs && <p className="small muted">See: {cited(t.refs).map(([k, about], i) => <Fragment key={k}>{i > 0 && '; '}<a href={linkOf(reference(k))} target="_blank" rel="noreferrer noopener">{shortRef(k)}</a>{about && ` (${about})`}</Fragment>)}.</p>}
+      {(t.details || refs.length > 0) && <details className="help-more" open={unfold || undefined}>
+        <summary>Details</summary>
+        {t.details?.map((p, i) => <p key={i}>{rich(p)}</p>)}
+        {refs.length > 0 && <p className="small muted">Publications: {refs.map(([k, about], i) => <Fragment key={k}>{i > 0 && '; '}<a href={linkOf(reference(k))} target="_blank" rel="noreferrer noopener">{shortRef(k)}</a>{about && ` (${about})`}</Fragment>)}.</p>}
+      </details>}
+      <h2>See also</h2>
+      <ul className="help-see">{see.map((x) => <li key={x.id}><a href={`#help/${x.id}`}>{x.title}</a></li>)}</ul>
+      <nav className="help-next" aria-label="Previous and next topic">
+        {before && <a href={`#help/${before.id}`} rel="prev"><small>Previous</small>{before.title}</a>}
+        {after && <a href={`#help/${after.id}`} rel="next"><small>Next</small>{after.title}</a>}
+      </nav>
     </article>
   );
 }

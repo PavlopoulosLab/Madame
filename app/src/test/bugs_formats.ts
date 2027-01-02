@@ -110,7 +110,7 @@ assert.ok(formatsOf('format-mags').length === 5 && formatsOf('format-taxonomy').
 // no file button and no drop box without its example
 for (const f of readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((x) => x.endsWith('.tsx') && !x.startsWith('test'))) {
   const code = readFileSync('src/' + f, 'utf8');
-  for (const tag of code.match(/<(FileButton|AddFiles)\b[^]*?onFiles=/g) ?? []) assert.match(tag, /hint=\{<FormatPreview|place="/, `${f}: ${tag.slice(0, 80)}`);
-  if (/<FileInput\b/.test(code) && !/ui\/FileInput|app\//.test(f)) assert.match(code, /<FormatPreview\b/, `${f}: show what the file looks like`);
+  for (const tag of code.match(/<(FileButton|AddFiles|FilesCard)\b[^]*?onFiles=/g) ?? []) assert.match(tag, /hint=\{<FormatPreview|place="/, `${f}: ${tag.slice(0, 80)}`);
+  if (/<FileInput\b/.test(code) && !/ui\/FileInput|app\//.test(f)) assert.match(code, /<(FormatPreview|RequiredFormat)\b/, `${f}: show what the file looks like`);
 }
 console.log('formats: every example file is read by its page');

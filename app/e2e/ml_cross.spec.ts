@@ -2,7 +2,7 @@
 // B and fails in C. Only A and B have the genus Local.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openSession, test } from './helpers';
+import { confirmStudy, expect, expectNoSidewaysScroll, openSession, test } from './helpers';
 
 /** `n` samples per group and study; `copies` samples of A stand in C again under other names. */
 function threeStudies(n = 16, copies = 0) {
@@ -24,13 +24,15 @@ const start = async (page: Page, data = threeStudies()) => {
   await openSession(page, data);
   await page.getByRole('tab', { name: 'Cross-study validation' }).click();
 };
-const run = async (page: Page) => { await page.getByRole('button', { name: 'Test across studies' }).click(); await expect(page.getByRole('heading', { name: 'AUROC across studies' })).toBeVisible({ timeout: 90_000 }); };
+const run = async (page: Page) => { const ask = page.getByRole('button', { name: 'Yes, use study' }), go = page.getByRole('button', { name: 'Test across studies' }); await expect(ask.or(go)).toBeVisible(); if (await ask.isVisible()) await confirmStudy(page, 'study'); await page.getByRole('button', { name: 'Test across studies' }).click(); await expect(page.getByRole('heading', { name: 'AUROC across studies' })).toBeVisible({ timeout: 90_000 }); };
 const square = (page: Page, name: RegExp) => page.locator('.cross-cell').and(page.getByRole('button', { name }));
 const valueOf = async (page: Page, name: RegExp) => Number(/ (\d\.\d+),/.exec((await square(page, name).getAttribute('aria-label'))!)![1]);
 
 test('a model moves between two studies that agree and fails in the third', async ({ page }) => {
   await start(page);
-  await expect(page.getByLabel('What is a study?')).toHaveValue('study');
+  await expect(page.getByRole('button', { name: 'Test across studies' })).toHaveCount(0); // only suggested
+  await confirmStudy(page, 'study');
+  await expect(page.getByLabel('What is it?')).toHaveValue('study');
   await run(page);
   await expect(page.locator('.cross-cell')).toHaveCount(12);
   expect(await valueOf(page, /^Trained on A, tested on B/)).toBeGreaterThan(0.95);
@@ -85,7 +87,7 @@ test('studies of the Meta-analysis page are tables of their own: a taxon without
   }
   await page.goto('/#ml');
   await page.getByRole('tab', { name: 'Cross-study validation' }).click();
-  await expect(page.getByLabel('What is a study?')).toHaveValue(' loaded');
+  await expect(page.getByLabel('What identifies the study?')).toHaveValue(' loaded');
   await run(page);
   await square(page, /^Trained on Study A, tested on Study B/).click();
   await expect(page.getByText(/^1 taxon of the model has no row in the table of Study B\. It is taken as zero there/)).toBeVisible();

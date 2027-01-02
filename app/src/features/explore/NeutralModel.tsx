@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
+import { MEASURES, measureOf } from '../../lib/core/types';
 import type { NeutralClass, NeutralTaxon } from '../../lib/methods/neutral';
 import { isMissing } from '../../lib/core/missing';
 import { levelWord } from '../../lib/core/process';
@@ -18,7 +19,7 @@ const CLS_LABEL: Record<NeutralClass, string> = { above: 'above prediction', wit
 const fmtNum = (x: number) => (Math.abs(x) >= 1000 || Math.abs(x) < 0.01 ? x.toExponential(2) : x.toPrecision(3));
 
 export default function NeutralModel({ ctx }: { ctx: Ctx }) {
-  if(ctx.proc.isRelative) return <section className="card"><h2>Neutral community model</h2><Empty text="Original read counts are required. Relative abundances do not preserve library size."><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button></Empty></section>;
+  if(ctx.proc.isRelative) return <section className="card"><h2>Neutral community model</h2><Empty text={`Original read counts are required. These data hold ${MEASURES[measureOf(ctx.ds)].plural}, which do not say how many reads a sample had.`}><button className="btn" onClick={() => ctx.goto('data')}>Load counts</button></Empty></section>;
   return <CountAnalysis ctx={ctx}/>;
 }
 

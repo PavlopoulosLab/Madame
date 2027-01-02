@@ -4,6 +4,7 @@ import { exampleDataset } from '../data/example';
 import { functionsDataset } from '../data/functions';
 import { viromeExample } from '../data/virome';
 import { HELP } from '../features/help/helpContent';
+import { textsOf } from '../features/help/helpTree';
 import { parentOf, tabFromHash, TABS, WORKSPACE } from '../app/navigation';
 import { offered } from '../app/postponed';
 import { tutorialDataset } from '../features/data/tutorials';
@@ -201,7 +202,7 @@ assert.deepEqual(TABS.filter((t) => !['home', 'help', 'about', 'licences'].inclu
 {
   const names = /Lotka|gLV|CRISPR|antiSMASH|biosynthetic gene|complementarity|RNA\/DNA|cross-feeding|transmission network/i;
   const shown = HELP.filter((t) => !t.feature || offered(t.feature));
-  assert.deepEqual(shown.filter((t) => names.test([t.title, ...t.body, ...(t.steps ?? []), ...(t.points ?? []), ...Object.entries(t.refs ?? {}).filter(([k]) => !(REFERENCES[k as RefKey] as Reference).postponed).flat()].join(' '))).map((t) => t.id), []);
+  assert.deepEqual(shown.filter((t) => names.test([t.title, t.words, ...textsOf(t), ...Object.entries(t.refs ?? {}).filter(([k]) => !(REFERENCES[k as RefKey] as Reference).postponed).flat()].join(' '))).map((t) => t.id), []);
   assert.ok(!TABS.some((t) => names.test(`${t.label} ${t.blurb}`)) && !WORKSPACE.some((g) => names.test(`${g.label} ${g.blurb}`)));
   assert.equal(tabFromHash('#crispr'), 'virome');
   assert.equal(tutorialDataset('crispr').ref?.kind, 'example'); // links and sessions that name the example still open it

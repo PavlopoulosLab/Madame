@@ -26,9 +26,12 @@ export function reveal(page: () => HTMLElement | null, { subtab, section }: Omit
     if (now - begun > WAIT || (found && now - found > SETTLE)) return stop();
     if (!root) return;
     for (const name of tabs) {
-      const tab = [...root.querySelectorAll<HTMLElement>('.subtab-list [role=tab]')].find((t) => t.textContent === name && !t.closest('[hidden]'));
+      const tab = [...root.querySelectorAll<HTMLElement>('.subtab-list [role=tab], .seg button, select.subtab-pick option')].find((t) => t.textContent === name && !t.closest('[hidden]'));
       if (!tab) return;
-      if (tab.getAttribute('aria-selected') !== 'true') { tab.click(); return; }
+      if (tab instanceof HTMLOptionElement) {
+        const list = tab.closest('select')!;
+        if (list.value !== tab.value) { list.value = tab.value; list.dispatchEvent(new Event('change', { bubbles: true })); return; }
+      } else if (!['aria-selected', 'aria-pressed'].some((a) => tab.getAttribute(a) === 'true')) { tab.click(); return; }
     }
     // again when the section was not ready to unfold, or when a calculation drew its title anew: the focus is lost then
     if (title && document.activeElement === title) return;

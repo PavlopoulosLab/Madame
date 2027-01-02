@@ -38,8 +38,8 @@ export function defaultSettings(ds: Dataset): Settings {
   const depths = columnTotals(ds.counts,ds.samples.length).sort((a, b) => a - b);
   const p10 = depths[Math.floor(depths.length * 0.1)] ?? 0;
   const minDepth = ds.isRelative ? 0 : Math.min(1000, Math.floor(p10 / 100) * 100);
-  // the example with loads opens with its loads in use; uploaded data never switch to amounts by themselves
-  const loads = ds.ref?.kind === 'example' && ds.ref.example === 'absolute';
+  // the examples with loads open with their loads in use; uploaded data never switch to amounts by themselves
+  const loads = (ds.ref?.kind === 'example' && ds.ref.example === 'absolute') || (ds.ref?.kind === 'public' && ds.ref.id === 'tito2024_qmp');
   return {
     rank: ds.kind === 'functions' || ds.kind === 'virome' || ds.mags ? 'Species' : ds.features.some((f) => ds.taxonomy[f]?.[5]) ? 'Genus' : ds.features.some((f) => ds.taxonomy[f]?.[6]) ? 'Species' : 'Genus',
     minPrevalence: 0.1, minRelAbundance: 0, minDepth, normalisation: loads ? 'absolute' : 'relative', ...(loads ? { absolute: { method: 'load', loadField: 'cells_per_g', unit: 'cells/g' } } : {}),

@@ -4,10 +4,11 @@ import { completeness, designWith, losses, tally, tallyBy, type Completeness, ty
 import { kindOf } from '../core/design';
 import { isMissing, notRecorded } from '../core/missing';
 import { inNumberOrder } from '../core/order';
+import { namesStudyOrBatch, ONE, type StudyChoice } from '../core/studyIdentity';
 import type { Dataset, Processed, Settings } from '../core/types';
 import type { Design } from './types';
 
-export type FlagId = 'outcome' | 'constant' | 'empty' | 'oneclass' | 'unique' | 'id' | 'separates' | 'level' | 'name' | 'study';
+export type FlagId = 'outcome' | 'constant' | 'empty' | 'oneclass' | 'unique' | 'id' | 'separates' | 'level' | 'name' | 'study' | 'stands';
 export interface Flag { id: FlagId; text: string }
 export interface Predictor {
   field: string; kind: 'number' | 'groups'; /** of the samples given */ recorded: number; total: number; levels: number; flags: Flag[];
@@ -18,8 +19,6 @@ export interface Predictor {
 const words = (field: string) => field.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const SAMPLE_ID = /(^| )(id|ids|uid|accession|barcode|identifier|sample name|sample id|run accession|biosample|library name|filename|file name)( |$)/;
 const PERSON = /^((study|sample|host) )?(subj|subject|patient|participant|individual|donor|person)( (code|number|num|no|nr|name|key))?$/;
-/** batch, plate and the like, but not the day of a study or the time of a run */
-const BATCH_NAME = /^(?!.*(^| )(days?|weeks?|months?|years?|time|age|date)( |$)).*(^| )(study|cohort|cent(re|er)|project|batch|plate|lane|(sequencing )?run|library prep)( |$)/;
 const OUTCOME_NAME = /(^| )(diagnos\w*|disease\w*|condition|stage|staging|ajcc|tnm|tumou?r\w*|cancer\w*|carcinoma|adenoma\w*|metasta\w*|histolog\w*|patholog\w*|lesion\w*|polyps?|grade|severity|activity index|remission|relapse|surviv\w*|death|deceased|outcome|case|control|case control|phenotype|symptoms?|biopsy|responder|response)( |$)/;
 const CARE_NAME = /(^| )(treat\w*|therap\w*|medicat\w*|medicines?|drugs?|antibiotics?|chemo\w*|radio\w*|surger\w*|surgical|dose|dosage|arm|intervention)( |$)/;
 /** balanced accuracy of one field alone from which it is said to separate the groups */
@@ -36,8 +35,9 @@ function bestSplit(v: number[], y: number[]): number {
 }
 
 /** All metadata fields for the samples of the comparison, with every reason to be careful in words.
- * `groups`: [reference, compared]; `studyFields`: fields that name the study or the batch. */
-export function screenPredictors(ds: Dataset, samples: string[], y: number[], o: { outcome: string; groups: [string, string]; subject?: string; studyFields?: string[] }): Predictor[] {
+ * `groups`: [reference, compared]; `split`: the field that is known or confirmed to name studies, or centres, batches and countries. A subgroup such as sex is none of these. */
+export function screenPredictors(ds: Dataset, samples: string[], y: number[], o: { outcome: string; groups: [string, string]; subject?: string; split?: StudyChoice | null }): Predictor[] {
+  const split = o.split && o.split.kind !== 'subgroup' ? o.split : null, part = (s: string) => ds.metadata[s]?.[split!.field] ?? '';
   return ds.metaFields.map((field): Predictor => {
     const own = kindOf(ds, field), kind = own === 'number' ? 'number' : 'groups', none = own === 'groups' ? isMissing : notRecorded;
     const values = samples.map((s) => ds.metadata[s]?.[field]), at = values.flatMap((v, i) => (none(v) ? [] : [i])), v = at.map((i) => values[i]!.trim()), t = at.map((i) => y[i]);
@@ -52,7 +52,13 @@ export function screenPredictors(ds: Dataset, samples: string[], y: number[], o:
     if (unique) add('unique', `Nearly every sample has its own value (${levels.size} values in ${at.length} samples), so there is nothing to learn from it.`);
     if (field === o.subject || PERSON.test(name)) add('id', 'It names the subject. A model would recognise people, not the condition.');
     else if (SAMPLE_ID.test(name)) add('id', 'It looks like an identifier. Numbers given in the order of recruitment can give the group away.');
-    if (o.studyFields?.includes(field) || (field !== o.outcome && BATCH_NAME.test(name))) add('study', 'It names the study or the batch. A model would learn how many samples of each group a study has, which says nothing about a new one.');
+    if (field === split?.field) add('study', `It names the ${split.kind === 'study' ? 'study' : 'centre, batch or country'}. A model would learn how many samples of each group each one has, which says nothing about a new one.`);
+    else if (field !== o.outcome && namesStudyOrBatch(field)) add('study', 'It names the study or the batch. A model would learn how many samples of each group a study has, which says nothing about a new one.');
+    else if (split && field !== o.outcome && levels.size > 1) {
+      // a country with one value in every study stands for the study, whatever its name
+      const own = new Map<string, string>(), stands = samples.every((s) => { const v = ds.metadata[s]?.[field] ?? '', had = own.get(part(s)); own.set(part(s), v); return had === undefined || had === v; });
+      if (stands) add('stands', `It has one value in every ${ONE[split.kind]}, so it can stand for ${split.field}. A model could learn how many samples of each group a ${ONE[split.kind]} has.`);
+    }
     if (field !== o.outcome && n0 && n1 && levels.size > 1) {
       // for groups: each value goes to the class it is more common in. With few samples per value this fits by itself, so values need to repeat.
       const alone = kind === 'number' ? bestSplit(v.map(Number), t) : unique ? 0 : [...levels.values()].reduce((s, [q, p]) => s + Math.max(p / n1, q / n0), 0) / 2;

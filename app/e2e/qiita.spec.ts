@@ -1,4 +1,4 @@
-// Qiita under "Public repositories": the search through the relay and the guided import, with made-up answers and files.
+// Qiita under "Search repositories": the search through the relay and the guided import, with made-up answers and files.
 import { zipSync, strToU8 } from 'fflate';
 import { test as plain, type Page } from '@playwright/test';
 import { newBiom, oldBiom, SAMPLES } from '../src/test/biomFiles';
@@ -40,6 +40,7 @@ test('a search shows number, title and how many samples mention the word', async
   const terms = page.locator('.qiita-terms');
   await expect(terms).toContainText('For research, not for clinical use');
   await expect(terms).toContainText('BSD 3-Clause');
+  await terms.getByText('Citation and copies').click();
   await expect(terms.getByRole('link', { name: 'Gonzalez et al. 2018, Nat Methods' })).toHaveAttribute('href', 'https://doi.org/10.1038/s41592-018-0141-9');
   expect(asked).toEqual(['crohn']); // no other site, and nothing before the search
 

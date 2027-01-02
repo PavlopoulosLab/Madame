@@ -49,7 +49,7 @@ export default function MappingQC({ ctx }: { ctx: Ctx }) {
     ctx.patchDataset({ ...dsAll, metadata: md, metaFields: [...fields] });
   };
   const file = (label: string, primary: boolean) => <FileButton kind="grid" hint={<FormatPreview place="mapping" />} className={'btn' + (primary ? ' primary' : '')} onFiles={([f]) => upload(f)}>{label}</FileButton>;
-  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('mags', 'mapping'))}>Load the genome example</button>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('mags', 'mapping'))}>Try an example</button>;
   const any = has.breadth || has.mapping || has.assembly;
   const lengthNorm = <>
     <select aria-label="Length normalisation" value={st.lengthNorm ? 'on' : 'off'} disabled={!lengths} onChange={(e) => ctx.setSt({ lengthNorm: e.target.value === 'on' || undefined })}><option value="off">Not divided by length</option><option value="on">Reads per kb of length</option></select>

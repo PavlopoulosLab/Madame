@@ -42,7 +42,7 @@ export default function Files({ ctx, base, cmp, e, notes }: { ctx: Ctx; base: Ba
   });
   const text = reportText(ctx, base, cmp, e);
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <h2>Files and text for your paper</h2>
       <p className="lede">Everything behind the numbers above. Each table names the groups, the filters, the splits and the seed.</p>
       <div className="row">{TABLES.map((t) => <button key={t.id} type="button" className="btn small" onClick={() => save(t.id)}>{t.label} (TSV)</button>)}<button type="button" className="btn small" disabled={busy} onClick={settings}>All settings (JSON)</button></div>

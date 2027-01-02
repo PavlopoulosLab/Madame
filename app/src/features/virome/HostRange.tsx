@@ -30,8 +30,8 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
   const res = structure.data ? { N: structure.data.nodf, mod: structure.data.mod, links: mat.M.flat().reduce((a, b) => a + b, 0) } : null;
   const nl = nullsTask.data;
   const busy = nullsTask.busy;
-  if (ok && !res) return <div className="card"><h2>Phage–host network structure</h2><Pending task={structure} label="Finding modules (LPAwb+)" /></div>;
-  if (!res) return <div className="card"><h2>Phage–host network structure</h2><Empty text="This needs at least 3 vOTUs with a predicted host and 2 different hosts." /></div>;
+  if (ok && !res) return <div className="card" data-closed><h2>Phage–host network structure</h2><Pending task={structure} label="Finding modules (LPAwb+)" /></div>;
+  if (!res) return <div className="card" data-closed><h2>Phage–host network structure</h2><Empty text="This needs at least 3 vOTUs with a predicted host and 2 different hosts." /></div>;
 
   // nested order: rows and columns by decreasing degree
   const rdeg = mat.M.map((row) => row.reduce((a, b) => a + b, 0));
@@ -47,7 +47,7 @@ export default function HostRange({ ctx }: { ctx: Ctx }) {
   const oneEach = rdeg.every((d) => d === 1);
   const cannotTest = (sd: number) => (oneEach ? ' Every vOTU has one predicted host, so the null matrices are rearrangements of the same links and there is nothing to test.' : sd > 1e-9 ? '' : ' Every null matrix gives the same value, so there is nothing to test.');
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <div className="split">
       <Figure title="Phage–host network structure" name="phage_host_structure"
         subtitle={<>{mat.rows.length} vOTUs × {mat.cols.length} host {r === 5 ? 'genera' : 'families'}, {res.links} links. <Hint label="Reading the plot">Each row is a vOTU, each column a host; coloured cells = links inside a module, dark = links between modules.</Hint></>}

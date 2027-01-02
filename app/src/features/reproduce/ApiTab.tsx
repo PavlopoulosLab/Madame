@@ -5,7 +5,7 @@ import { API_VERSION, PRIVACY, openapi, type Schema } from '../../../server/open
 import { buildState, listsOf } from '../../lib/io/share';
 import { repositoryOf } from '../../lib/io/provenance';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Field, FileButton, Seg } from '../../ui';
+import { About, Field, FileButton, Lede, Seg } from '../../ui';
 import { FILES, LANGUAGES, codeOf, type ApiRequest, type FileField, type Language } from './apiCode';
 import './api.css';
 import { FormatPreview } from '../data/FormatPreview';
@@ -346,11 +346,11 @@ function OperationCard({ op, ctx, online, days, open, onToggle, language, setLan
             </div>
           )}
 
-          {rows.length > 0 && <About title="Fields of the answer"><div className="scroll" tabIndex={0} role="group" aria-label="Fields of the answer"><table className="data api-fields" data-nosort>
+          {rows.length > 0 && <About title="Fields of the answer" inline><div className="scroll" tabIndex={0} role="group" aria-label="Fields of the answer"><table className="data api-fields" data-nosort>
             <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r.name}><td><code>{r.name}</code></td><td>{r.type}</td><td>{r.about}</td></tr>)}</tbody>
           </table></div>{answer.example !== undefined && <><p>A real answer, with shortened lists:</p><pre className="api-pre" tabIndex={0} aria-label="Example of an answer">{JSON.stringify(answer.example, null, 2)}</pre></>}</About>}
-          <About title="Status codes"><dl className="api-more">{op.responses.map((r) => <div key={r.code}><dt><code>{r.code}</code></dt><dd>{r.description}</dd></div>)}</dl></About>
+          <About title="Status codes" inline><dl className="api-more">{op.responses.map((r) => <div key={r.code}><dt><code>{r.code}</code></dt><dd>{r.description}</dd></div>)}</dl></About>
         </div>
       )}
     </div>
@@ -368,7 +368,7 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
   const [made, setMade] = useState<Made>({});
   const [target, setTarget] = useState(operationFromHash);
   const known = OPERATIONS.some((o) => o.id === target);
-  const [open, setOpen] = useState<Set<string>>(() => new Set([known ? target : 'differential']));
+  const [open, setOpen] = useState<Set<string>>(() => new Set(known ? [target] : []));
 
   const check = async () => {
     setOnline(null);
@@ -402,7 +402,12 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
     <>
       <section className="card">
         <h2>Choose an operation</h2>
-        <p className="lede">Open one, set its inputs, send the request and copy the code for your script. The API runs the same code as this app, so the numbers match.</p>
+        <Lede title="About the API" more={<>
+          <p>The API runs the same code as this app, so the numbers match. It does the main analyses. Networks, prediction, meta-analysis, taxon sets and the specialised profiles are in the web app only. It passes on no public data: ask the repositories themselves, and send the table that you get.</p>
+          <p>{PRIVACY}</p>
+          <p>One request can hold up to {MAX_MB} MB and 5 million table cells. No key is needed; each address can send a limited number of requests per minute.</p>
+          <p>openapi.json is the description of the API for programs such as Postman.</p>
+        </>}>Open one, set its inputs, send the request and copy the code for your script.</Lede>
         <div className="row">
           <span role="status" className={'api-online ' + (online === null ? 'wait' : online ? 'up' : 'down')}>{online === null ? 'Checking the API' : online ? `The API is running (version ${API_VERSION}${health.version ? `, app ${health.version}` : ''})` : 'The API is not running'}</span>
           <button className="link-btn" onClick={check}>Check again</button>
@@ -414,13 +419,12 @@ export default function ApiTab({ ctx }: { ctx: Ctx }) {
           </p>
         )}
         {target && !known && <p className="note" role="status">There is no operation called “{target}”. Choose one below.</p>}
-        <p>The API does the main analyses. Networks, machine learning, meta-analysis, taxon sets and the specialised profiles are in the web app only. It passes on no public data: ask the repositories themselves, and send the table that you get.</p>
-        <p className="small muted">{PRIVACY} One request can hold up to {MAX_MB} MB and 5 million table cells. No key is needed; each address can send a limited number of requests per minute.</p>
+        <p className="small">What you send goes to the MADAME server. It is not stored, except for snapshots and R jobs, which are kept for a limited time.</p>
         <div className="fields"><Field label="Filter operations"><input className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></Field></div>
         {!shown.length && <p className="small muted">No operation matches.</p>}
         <div className="row">
           <button className="btn" onClick={() => download('madame-openapi.json', JSON.stringify({ ...openapi, servers: [{ url: `${apiOrigin()}/api/v1` }] }, null, 2), 'application/json')}>Download openapi.json</button>
-          <span className="small muted">The description of the API for programs such as Postman. The address of the API is <code>{apiOrigin()}/api/v1</code>.</span>
+          <span className="small muted">Address: <code>{apiOrigin()}/api/v1</code></span>
         </div>
       </section>
 

@@ -15,7 +15,7 @@ import { isMissing } from '../../lib/core/missing';
 import { mean } from '../../lib/stats/stats';
 import { openTutorial } from '../data/tutorials';
 import { useFocusResults } from '../integrate/AddFiles';
-import NoGroups from '../compare/NoGroups';
+import { MissingInput } from '../integrate/MissingInput';
 import { levelName } from '../explore/names';
 import { download, toTsv } from '../../lib/io/export';
 import { offered } from '../../app/postponed';
@@ -41,51 +41,46 @@ export default function Longitudinal({ ctx }: { ctx: Ctx }) {
   const fields = ds.metaFields;
   const ok = L && L.subjects.filter((s) => s.samples.length >= 2).length >= 2;
   useFocusResults(!!ok);
-  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('timecourse', 'longitudinal'))}>Load the time-course example</button>;
+  const fieldOf = (k: 'subject' | 'time' | 'group', label: string, none: string, change: (v: string) => Partial<LongSpec>, from = fields) => (
+    <Field label={label}><select value={spec[k]} onChange={(e) => choose(change(e.target.value))}><option value="">{none}</option>{from.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
+  );
+  const choices = fields.length > 0 && (
+    <div className="fields">
+      {fieldOf('subject', 'Subject or individual', 'not chosen', (subject) => ({ subject }))}
+      {fieldOf('time', 'Time', 'not chosen', (time) => ({ time, baseline: '' }))}
+      {fieldOf('group', 'Group (between subjects)', 'none', (group) => ({ group }), fields.filter((f) => f !== spec.subject && f !== spec.time))}
+      {L && <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => choose({ time: spec.time, baseline: e.target.value })}><option value="">first of each subject</option>{L.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>}
+    </div>
+  );
+  const methods = <p>Trajectories, distance from baseline, volatility and individuality are defined as in q2-longitudinal (Bokulich et al. 2018). Statistical tests of change over time use the design-formula engine (subject as a blocking factor).</p>;
+  if (!ok) return (
+    <MissingInput title="Repeated measurements are missing"
+      why={spec.subject && spec.time ? 'Fewer than two subjects have two or more samples, so there is nothing to follow over time. Choose other fields, or load other metadata.'
+        : 'This analysis requires repeated measurements. Provide a subject identifier and a time-point field in your sample metadata.'}
+      more={<><p>Follow each person, animal or site through time: what changed after the start, how fast it recovered, and which taxa moved.</p>{methods}<p>The example is a simulated antibiotic time course.</p></>}
+      load={{ label: 'Load metadata', go: () => ctx.goto('data') }} onExample={() => void ctx.requestWorkspace(openTutorial('timecourse', 'longitudinal'))} format={['meta']}>{choices}</MissingInput>
+  );
   return (
     <>
       <div className="card">
-        <h2>{ok ? 'Who was sampled when' : 'Say who was sampled, and when'}</h2>
-        {!ok && <p className="lede">Follow each person, animal or site through time: what changed after the start, how fast it recovered, and which taxa moved.</p>}
-        {!fields.length ? <NoGroups ctx={ctx} what="Following subjects over time" /> : (
-          <div className="fields">
-            <Field label="Subject or individual"><select value={spec.subject} onChange={(e) => choose({ subject: e.target.value })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            <Field label="Time"><select value={spec.time} onChange={(e) => choose({ time: e.target.value, baseline: '' })}><option value="">not chosen</option>{fields.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            <Field label="Group (between subjects)"><select value={spec.group} onChange={(e) => choose({ group: e.target.value })}><option value="">none</option>{fields.filter((f) => f !== spec.subject && f !== spec.time).map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
-            {L && <Field label="Baseline time"><select value={spec.baseline} onChange={(e) => choose({ time: spec.time, baseline: e.target.value })}><option value="">first of each subject</option>{L.timeLabels.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>}
-          </div>
-        )}
-        {ok && !L.numericTime && <p className="small">The times are not numbers. Their order is {L.timeLabels.length > 8 ? `${L.timeLabels.slice(0, 8).join(', ')}, …` : L.timeLabels.join(', ')}. If that is not right, <button type="button" className="link-btn" onClick={() => ctx.goto('metadata')}>clean up the values</button> so that they start with a number, such as “1 before”.</p>}
-        {ok && L.groups.includes(SEVERAL_GROUPS) && <p className="small">Subjects with samples in more than one group are shown as “{SEVERAL_GROUPS}”.</p>}
-        {fields.length > 0 && !ok && (
-          <Empty text={!spec.subject || !spec.time
-            ? 'This needs two columns in your metadata: one that says who each sample comes from, and one that says when it was taken. Choose them above, or see the page with an example.'
-            : 'Fewer than two subjects have two or more samples, so there is nothing to follow over time. Choose other columns, or see the page with an example.'}>{example}</Empty>
-        )}
-        {ok && L && <SamplingDesign L={L} gcol={gcol} />}
-        <About>
-          <p>Trajectories, distance from baseline, volatility and individuality are defined as in q2-longitudinal (Bokulich et al. 2018). Statistical tests of change over time use the design-formula engine (subject as a blocking factor).</p>
-        </About>
+        <h2>Who was sampled when</h2>
+        {choices}
+        {!L.numericTime && <p className="small">The times are not numbers. Their order is {L.timeLabels.length > 8 ? `${L.timeLabels.slice(0, 8).join(', ')}, …` : L.timeLabels.join(', ')}. If that is not right, <button type="button" className="link-btn" onClick={() => ctx.goto('metadata')}>clean up the values</button> so that they start with a number, such as “1 before”.</p>}
+        {L.groups.includes(SEVERAL_GROUPS) && <p className="small">Subjects with samples in more than one group are shown as “{SEVERAL_GROUPS}”.</p>}
+        <SamplingDesign L={L} gcol={gcol} />
+        <About>{methods}</About>
       </div>
-      {ok && L && (
-        <>
-          <div className="card"><TaxaOverTime ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} /></div>
-          <div className="grid2">
-            <div className="card"><AlphaOverTime ctx={ctx} L={L} gcol={gcol} /></div>
-            <div className="card"><BetaOverTime ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} /></div>
-          </div>
-          <div className="card"><StreamOverTime ctx={ctx} L={L} /></div>
-          <div className="grid2">
-            <div className="card"><Trajectories ctx={ctx} L={L} gcol={gcol} /></div>
-            <TrajectoryClusters ctx={ctx} L={L} baseTime={baseTime} />
-          </div>
-          <div className="card"><Dynamics ctx={ctx} L={L} baseTime={baseTime} spec={spec} /></div>
-          <div className={offered('glv') ? 'grid2' : undefined}>
-            <Stability ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} />
-            {offered('glv') && <Interactions ctx={ctx} L={L} />}
-          </div>
-        </>
-      )}
+      <div className="card"><TaxaOverTime ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} /></div>
+      <div className="grid2">
+        <div className="card"><AlphaOverTime ctx={ctx} L={L} gcol={gcol} /></div>
+        <div className="card"><BetaOverTime ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} /></div>
+      </div>
+      <div className="card"><Dynamics ctx={ctx} L={L} baseTime={baseTime} spec={spec} /></div>
+      <div className="card"><StreamOverTime ctx={ctx} L={L} /></div>
+      <div className="card"><Trajectories ctx={ctx} L={L} gcol={gcol} /></div>
+      <TrajectoryClusters ctx={ctx} L={L} baseTime={baseTime} />
+      <Stability ctx={ctx} L={L} gcol={gcol} baseTime={baseTime} />
+      {offered('glv') && <Interactions ctx={ctx} L={L} />}
     </>
   );
 }
@@ -338,7 +333,7 @@ function Dynamics({ ctx, L, baseTime, spec }: { ctx: Ctx; L: LongStructure; base
       <div className="figure-head">
         <div>
           <h2>Which taxa change over time?</h2>
-          <p className="lede">On average {fmtPct(Math.max(0, meanIcc))} of a taxon's variance lies between subjects{meanIcc > 0.5 ? ': each person mostly keeps their own community, so analyse within-subject change, not raw group differences' : ''}.</p>
+          <p className="lede">On average {fmtPct(Math.max(0, meanIcc))} of a taxon's variance lies between subjects.{meanIcc > 0.5 && <> <Hint label="What this means">Each person mostly keeps their own community, so analyse within-subject change, not raw group differences.</Hint></>}</p>
         </div>
         <div className="figure-tools">
           <Seg value={sort} options={[{ value: 'change', label: 'By change' }, { value: 'icc', label: 'By individuality' }, { value: 'volatility', label: 'By volatility' }]} onChange={setSort} />

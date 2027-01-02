@@ -2,7 +2,7 @@
 // part of the analysis: they survive a switch of the data and are in the session file. What a page guesses is not a choice.
 import type { Page } from '@playwright/test';
 import { analysis } from './sessionSteps';
-import { expect, openData, openSession, question, session, sessionMenu, study, test } from './helpers';
+import { expect, openData, openSession, question, session, sessionMenu, study, test, unfold } from './helpers';
 
 async function tutorial(page: Page, title: string) {
   await page.goto('/#data/tutorial');
@@ -24,6 +24,7 @@ test('the design of a time course and the choices of its figures come back', asy
     await page.getByLabel('Baseline time').selectOption('3');
     await page.getByLabel('Diversity index').selectOption('Simpson');
     await page.getByRole('button', { name: 'Volatility', exact: true }).click();
+    await unfold(page, 'Stability after a disturbance');
     await page.getByLabel('Disturbance to').selectOption({ label: '28' });
   };
   const there = async () => {

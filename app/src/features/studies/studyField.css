@@ -1,0 +1,5 @@
+.study-field > .fields:last-child { margin-bottom: 12px; }
+.study-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.study-caveat { margin-top: -4px; }
+@media (min-width: 761px) { .study-field > .fields > .field + .field { flex-basis: 260px; } } /* "Centres, batches or countries" in full */
+@media (max-width: 760px) { .study-field > .fields { position: relative; } .study-field > .fields > .hint { position: absolute; top: -3px; right: 0; } } /* beside the first label, not on a line of its own */

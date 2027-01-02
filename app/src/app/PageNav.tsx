@@ -7,7 +7,7 @@ import type { Sections } from './useSections';
 const VIEW_LABEL: Partial<Record<TabId, string>> = {
   composition: 'Bars, heatmap and hierarchy', krona: 'Krona sunburst', core: 'Core microbiome', patterns: 'Pattern search',
   diversity: 'Alpha diversity', beta: 'Beta diversity', drivers: 'Metadata associations',
-  differential: 'Results', heattree: 'Heat tree and cladogram',
+  differential: 'Results', heattree: 'Heat tree and cladogram', robustness: 'Findings',
 };
 
 export function ViewTabs({ tab, goto }: { tab: TabId; goto: (t: TabId) => void }) {

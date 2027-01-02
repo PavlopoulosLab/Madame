@@ -4,6 +4,7 @@
 import { groupsOf, processDataset } from '../core/process';
 import { notRecorded } from '../core/missing';
 import { repeatedSubjects } from '../core/repeats';
+import { ONE, type SplitKind } from '../core/studyIdentity';
 import { labelAt } from '../core/taxonomy';
 import { RANKS, type Settings } from '../core/types';
 import { harmonise, type Study, type StudyEffects } from '../methods/meta';
@@ -103,6 +104,7 @@ function subjectFields(a: Study, b: Study, inA: string[], inB: string[]): string
 // ---------- the runs ----------
 export type Scheme = 'within' | 'transfer' | 'loso';
 export interface CrossOptions extends Pick<EvaluateOptions, 'classWeight' | 'threshold' | 'calibration' | 'tuneBy' | 'params' | 'draws'> {
+  /** what the tables are; it travels with the result, so that the words always fit it. No number depends on it */ unit: SplitKind; /** the field whose values they are; '' for tables of their own */ splitBy: string;
   schemes: Scheme[];
   /** training: found in `minPrevalence` of the training samples, and with a row in the table of every training study. shared: with reads in
    * every loaded study, the test study included, as in the first version of this card. */ panel: 'training' | 'shared'; minPrevalence: number;
@@ -110,7 +112,7 @@ export interface CrossOptions extends Pick<EvaluateOptions, 'classWeight' | 'thr
   /** shuffles per taxon, for the models that say nothing about their taxa themselves */ shuffles: number;
   /** cross-validation inside a study */ folds: number; repeats: number; innerFolds: number; seed: number;
 }
-export const CROSS_DEFAULTS: CrossOptions = { schemes: ['within', 'transfer', 'loso'], panel: 'training', minPrevalence: 0.1, norm: 'log.std', minMax: 0.001, top: 0, classWeight: 'none', threshold: 'half', calibration: 'auto', tuneBy: 'auroc', shuffles: 1, folds: 5, repeats: 2, innerFolds: 5, seed: 1, draws: 1000 };
+export const CROSS_DEFAULTS: CrossOptions = { unit: 'study', splitBy: '', schemes: ['within', 'transfer', 'loso'], panel: 'training', minPrevalence: 0.1, norm: 'log.std', minMax: 0.001, top: 0, classWeight: 'none', threshold: 'half', calibration: 'auto', tuneBy: 'auroc', shuffles: 1, folds: 5, repeats: 2, innerFolds: 5, seed: 1, draws: 1000 };
 
 /** Places in CrossData.taxa. */
 export interface Panel {
@@ -169,8 +171,8 @@ const few = (n: number, one: string, many = one + 's') => `${n.toLocaleString('e
 /** groups below this size make every measure of a test, or every model of a training set, very uncertain */
 const SMALL = 15;
 
-function cellWarnings(d: CrossData, c: CrossCell): string[] {
-  const out: string[] = [], test = d.studies[c.test], within = c.scheme === 'within', where = within ? 'This study' : 'The test study';
+function cellWarnings(d: CrossData, c: CrossCell, unit: SplitKind): string[] {
+  const out: string[] = [], test = d.studies[c.test], within = c.scheme === 'within', where = within ? `This ${ONE[unit]}` : `The test ${ONE[unit]}`;
   if (c.removed) out.push(`${few(c.removed, 'training sample')} ${c.removed === 1 ? 'was' : 'were'} left out of training, because ${test.name} has the same samples or subjects.`);
   const own = d.overlaps.filter((v) => !v.sure && ((v.a === c.test && c.train.includes(v.b)) || (v.b === c.test && c.train.includes(v.a))));
   for (const v of own) { const [other, n] = v.a === c.test ? [v.b, v.inA.length] : [v.a, v.inB.length]; out.push(`${few(n, `${v.kind} ID`)} of ${test.name} also ${n === 1 ? 'occurs' : 'occur'} in ${d.studies[other].name}. If they are the same ${v.kind === 'sample' ? 'samples' : 'people'}, this result is too good.`); }
@@ -207,7 +209,7 @@ export async function crossStudyML(d: CrossData, models: Learner[], options: Par
     const panel = panelFor(d, train, rows, test, o), names = at(d.taxa, panel.taxa), draws = resamples(T.y, T.repeated ? T.subjects : undefined, o.draws, 1000 * o.seed + test); // other draws in every study
     const cell: CrossCell = { id: `${scheme} ${train.join('+')} ${test}`, scheme, train, test, nTrain: count(y), nTest: count(T.y), panel, removed: gone.reduce((s, g) => s + g.size, 0), runs: [], metrics: {}, warnings: [], error: '' };
     cells.push(cell);
-    cell.warnings = cellWarnings(d, cell);
+    cell.warnings = cellWarnings(d, cell, o.unit);
     try {
       if (Math.min(...cell.nTrain) < 2) throw Error(cell.removed ? `Nearly all training samples are also in ${T.name}.` : 'The training samples are too few.');
       if (!names.length) throw Error('No taxon is left for the model. Lower the share of samples in which a taxon must be found.');

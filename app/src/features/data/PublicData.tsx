@@ -1,4 +1,4 @@
-// Public repositories: search the studies that MGnify has analysed, see which are ready to analyse (a table of taxa and a
+// MGnify under “Search repositories”: search the studies that MGnify has analysed, see which are ready to analyse (a table of taxa and a
 // field that can define groups) before anything is imported, and import one with its sample metadata. Only search words and
 // accessions leave the browser. SRAscout is a link.
 import { useEffect, useId, useRef, useState } from 'react';
@@ -7,7 +7,7 @@ import { OpenElsewhere } from '../../app/workspace/OpenElsewhere';
 import type { DatasetRef } from '../../lib/core/types';
 import { DownloadError } from '../../lib/io/download';
 import { importMgnify, isStudyAccession, mgnifyLookup, mgnifyStudyLink, ncbiLink, runSelectorLink, searchMgnify, srascoutSearchLink, studyRecord, type MgnifyField, type MgnifyHit, type MgnifyPage, type MgnifyStudy, type MgnifyTable } from '../../lib/io/remote';
-import { About, Empty, Field, ProgressBar, trunc } from '../../ui';
+import { Empty, Explain, Field, ProgressBar, trunc } from '../../ui';
 import { recordedText } from './recordedFields';
 import { useTabState } from './tabState';
 
@@ -134,8 +134,14 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
   const shown = results.filter(fits);
   return (
     <>
-      <p className="lede">Find a study that MGnify (EMBL-EBI) has analysed, see its tables and sample metadata, and open it.</p>
-      <p className="small muted">Your search words go to MGnify through the server of MADAME. Tables and sample metadata come straight from EMBL-EBI (its file server and the European Nucleotide Archive), which then sees your internet address. If the archive does not answer, MADAME passes the metadata of MGnify on without keeping them.</p>
+      <p className="lede">Search words go to MGnify through the server of MADAME. Data come straight from EMBL-EBI, which then sees your internet address. <Explain title="About the studies of MGnify" label="More">
+        <p>MGnify (EMBL-EBI) has analysed public studies of all biomes. See the tables and the sample metadata of a study before you open it.</p>
+        <p><b>Where the data come from.</b> Tables are read from the file server of EMBL-EBI, sample metadata from the European Nucleotide Archive. If the archive does not answer, MADAME passes the metadata of MGnify on without keeping them.</p>
+        <p><b>Ready to analyse</b> means that MGnify has a table of taxa for the study and that its sample metadata have a field with 2 to 12 values, at least two of them with three or more samples. MADAME reads the first 100 samples for this. Whether that field answers your question, and whether the groups differ in something else, is for you to judge; the data check helps.</p>
+        <p>Many studies do not give the diagnosis to the archives. You can load their table and add your own metadata table, with the run accessions as sample names.</p>
+        <p><b>Studies that are known to work.</b> Each was imported and compared on {CHECKED_ON}. It opens with the comparison named on its card.</p>
+        <p><b>Raw reads.</b> MADAME does not analyse them. <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">SRAscout</a> is another website that helps to find them.</p>
+      </Explain></p>
       <form onSubmit={(e) => {
         e.preventDefault();
         const typed = search.trim(), one = isStudyAccession(typed); // names one study, so the other choices could only hide it
@@ -169,7 +175,7 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
           {results.length === 0 ? <Empty text="No study matches. Try fewer keywords, another biome or any sequencing." /> : <>
             {read < results.length
               ? <div className="search-progress"><span className="small">Looking for tables and metadata, {read} of {results.length} studies</span><ProgressBar label="Looking for tables and metadata" done={read / results.length} /></div>
-              : <p className="small muted">Ready to analyse: {results.filter((h) => isReady(studies[h.accession])).length} of {many(results.length, 'study', 'studies')} on this page, with both a table of taxa and a field that can define groups.</p>}
+              : <p className="small muted">Ready to analyse: {results.filter((h) => isReady(studies[h.accession])).length} of {many(results.length, 'study', 'studies')} on this page</p>}
             <div className="row result-filters">
               <label className="check"><input type="checkbox" checked={onlyReady} onChange={(e) => setOnlyReady(e.target.checked)} /> Only studies ready to analyse</label>
               <label className="check">Samples <select value={least} onChange={(e) => setLeast(Number(e.target.value))}><option value={0}>any number</option>{[20, 50, 100, 200].map((n) => <option key={n} value={n}>at least {n}</option>)}</select></label>
@@ -181,25 +187,19 @@ export default function PublicData({ ctx }: { ctx: Ctx }) {
       )}
 
       <h3 className="checked-head">Studies that are known to work</h3>
-      <p className="small muted">Each was imported and compared on {CHECKED_ON}. It opens with the comparison named here.</p>
       <div className="study-cards checked">
         {CHECKED.map((e) => { const best = bestOf(studies[e.id]); return (
           <div key={e.id} className="result">
             <h4>{e.title}</h4>
             <div className="small muted">{e.where}</div>
-            <p>Compares {e.compares}.</p>
-            <div className="row"><button className="btn small" aria-label={`Load ${e.title} from MGnify`} onClick={() => load(e.id, e.title)}>Load from MGnify</button>
+            <p>{e.compares[0].toUpperCase() + e.compares.slice(1)}</p>
+            <div className="row"><button className="btn small" aria-label={`Load this study: ${e.title}`} onClick={() => load(e.id, e.title)}>Load this study</button>
               {best && <OpenElsewhere data={refOf(e.id, e.title, best)} name={e.title} />}
               <a className="small" href={mgnifyStudyLink(e.id)} target="_blank" rel="noreferrer">{e.id}</a></div>
             {failed[e.id] && <Failed {...failed[e.id]!} />}
           </div>
         ); })}
       </div>
-      <About title="What does “ready to analyse” mean, and what about raw reads?">
-        <p>A study is ready when MGnify has a table of taxa for it and its sample metadata have a field with 2 to 12 values, at least two of them with three or more samples. MADAME reads the first 100 samples for this. Whether that field answers your question, and whether the groups differ in something else, is for you to judge; the data check helps.</p>
-        <p>Many studies do not give the diagnosis to the archives. You can load their table and add your own metadata table, with the run accessions as sample names.</p>
-        <p>MADAME does not analyse raw reads. <a href={srascoutSearchLink({})} target="_blank" rel="noreferrer">SRAscout</a> is another website that helps to find them.</p>
-      </About>
     </>
   );
 }
@@ -229,7 +229,6 @@ function Study({ h, s, failed, retry, load }: { h: MgnifyHit; s: StudyState | un
       <h4>{h.name}</h4>
       <p className="small muted"><b>{h.accession}</b>, {facts}</p>
       <Status s={s} retry={retry} />
-      {h.abstract && <p className="small">{trunc(h.abstract, 260)}</p>}
       <div className="row small">
         {best && <button className="btn small tinted" aria-label={`Load ${h.accession}: ${h.name}`} onClick={() => load(best)}>Load this study</button>}
         {best && <OpenElsewhere data={refOf(h.accession, h.name, best)} name={h.name} />}
@@ -237,11 +236,12 @@ function Study({ h, s, failed, retry, load }: { h: MgnifyHit; s: StudyState | un
         {h.bioproject && <a href={ncbiLink(h.bioproject)} target="_blank" rel="noreferrer">NCBI BioProject</a>}
       </div>
       {failed && <Failed {...failed} />}
-      {known(s) && best && <details className="study-inside"><summary>Sample metadata and {many(s.downloads.length, 'table')}</summary>
-        <Metadata s={s} h={h} />
+      {(h.abstract || (known(s) && best)) && <details className="study-inside"><summary>{known(s) && best ? `${h.abstract ? 'Summary, sample' : 'Sample'} metadata and ${many(s.downloads.length, 'table')}` : 'Summary'}</summary>
+        {h.abstract && <p className="small">{trunc(h.abstract, 260)}</p>}
+        {known(s) && best && <><Metadata s={s} h={h} />
         <h5>Tables of taxa</h5>
         <p className="small">“Load this study” takes {tableName(best)}: {/ITS/.test(best.marker) ? 'the title says that fungi were sequenced' : 'the newest pipeline'}{/16S/.test(best.marker) ? ', and the usual marker for bacteria and archaea' : ''}.</p>
-        <ul className="study-tables">{s.downloads.map((d) => <li key={d.url}><button type="button" className="link-btn" style={{ textAlign: 'left' }} title={d.file} onClick={() => load(d)}>Load {tableName(d)}</button>{d === best && <span className="small muted"> recommended</span>}</li>)}</ul>
+        <ul className="study-tables">{s.downloads.map((d) => <li key={d.url}><button type="button" className="link-btn" style={{ textAlign: 'left' }} title={d.file} onClick={() => load(d)}>Load {tableName(d)}</button>{d === best && <span className="small muted"> recommended</span>}</li>)}</ul></>}
       </details>}
     </div>
   );

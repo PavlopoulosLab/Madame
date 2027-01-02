@@ -14,9 +14,9 @@ export const DETECTION = [0, 0.0001, 0.001, 0.01];
 export const detectionText = (d: number) => (d ? `more than ${+(100 * d).toFixed(4)}% of the sample` : 'any trace');
 type Sort = 'size' | 'signed' | 'given';
 
-export function PrevalenceFigure({ ctx, name, title, lead, rows, names, colors, what, rowWord, notes, detection, setDetection, tools, empty, picked, onPick, top: standard = 25 }: {
+export function PrevalenceFigure({ ctx, name, title, lead, rows, names, colors, what, rowWord, column = rowWord.toLowerCase(), notes, detection, setDetection, tools, empty, picked, onPick, top: standard = 25 }: {
   ctx: Ctx; name: string; title: string; lead: ReactNode; rows: Row[]; names: [string, string]; colors: [string, string];
-  /** "taxa", "studies" */ what: string; rowWord: string; notes: Note[]; detection: number; setDetection: (d: number) => void;
+  /** "taxa", "studies" */ what: string; rowWord: string; /** first column of the file */ column?: string; notes: Note[]; detection: number; setDetection: (d: number) => void;
   tools?: ReactNode; empty: string; picked?: ReadonlySet<string>; onPick?: (id: string) => void; /** rows drawn at most, 0 for all */ top?: number;
 }) {
   const [quantity, setQuantity] = useKept<Quantity>('view prevalence quantity', 'prevalence', oneOf('prevalence', 'mean', 'median')), [interval, setInterval] = useKept('view prevalence interval', false);
@@ -25,7 +25,7 @@ export function PrevalenceFigure({ ctx, name, title, lead, rows, names, colors, 
   const sorted = useMemo(() => { const key = (r: Row) => { const d = difference(r); return Number.isFinite(d) ? (sort === 'size' ? Math.abs(d) : d) : -Infinity; }; return sort === 'given' ? rows : [...rows].sort((x, y) => key(y) - key(x)); }, [rows, sort, quantity]);
   const shown = most ? sorted.slice(0, most) : sorted, table = useRowCap(sorted);
   const save = () => download(`${name}.tsv`, figureTable([['figure', title], ...notes, [names[0], 'reference'], [names[1], 'compared'], ['found', detectionText(detection)], ['difference', 'percentage points of the share of samples in which it is found'], ['interval', '95% Wilson score interval of each share']],
-    [rowWord.toLowerCase(), ...names.flatMap((n) => [`${n}: found in`, `${n}: samples`, `${n}: prevalence`, `${n}: low`, `${n}: high`, `${n}: mean abundance`, `${n}: median abundance`]), 'prevalence difference (points)', 'ratio of means', 'result of the test', 'selected'],
+    [column, ...names.flatMap((n) => [`${n}: found in`, `${n}: samples`, `${n}: prevalence`, `${n}: low`, `${n}: high`, `${n}: mean abundance`, `${n}: median abundance`]), 'prevalence difference (points)', 'ratio of means', 'result of the test', 'selected'],
     sorted.map((r) => r.none ? [r.label, ...Array(16).fill(NaN), r.none, (picked ?? ctx.selected).has(r.id) ? 'yes' : 'no'] : [r.label, ...[r.a, r.b].flatMap((o) => [o.n, o.of, share(o), ...wilson(o.n, o.of), o.mean, o.median]), 100 * (share(r.b) - share(r.a)), r.a.mean > 0 ? r.b.mean / r.a.mean : NaN, r.tip ?? '', (picked ?? ctx.selected).has(r.id) ? 'yes' : 'no'])));
   const ratio = log && quantity !== 'prevalence';
   const drawn = rows.some((r) => !r.none), pick = onPick ?? ((id: string) => ctx.toggle(id));

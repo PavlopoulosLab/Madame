@@ -8,8 +8,8 @@ import { addResistomeFile, emptyResistome, isMobile, resistomeDataset, resistome
 import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, median } from '../../lib/stats/stats';
 import { fileMessage, readFile } from '../../lib/core/files';
-import { About, Empty, Figure, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
-import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import { Empty, Figure, Hint, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { FilesCard, FileReport, useFocusResults } from '../integrate/AddFiles';
 import NoGroups from '../compare/NoGroups';
 import { levelName } from '../explore/names';
 import { isMissing } from '../../lib/core/missing';
@@ -56,19 +56,15 @@ export default function Resistome({ ctx }: { ctx: Ctx }) {
         <Hosts ctx={ctx} />
         <GeneTable ctx={ctx} />
       </>}
-      <div className="card">
-        <h2>{ready ? 'Add more resistance files' : 'Add your resistance files'}</h2>
-        {!ready && <p className="lede">See which drugs your microbes may resist, how the groups differ, and which genes sit on plasmids and could spread. You need one result file per sample or per genome, from RGI (CARD) or AMRFinderPlus.</p>}
-        <AddFiles place="resistome" kind="resistome" title="Choose or drop resistance files" onFiles={upload}
-          formats={<>RGI main output or <code>gene_mapping_data.txt</code>, AMRFinderPlus output, a genes × samples table, geNomad <code>plasmid_summary.tsv</code>. Several at once.</>}>
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('resistome', 'resistome'))}>Load the simulated example</button>
-        </AddFiles>
-        <About title="Formats and methods">
+      <FilesCard ready={ready} missing="Resistance genes are missing" add="Add more resistance files"
+        why="Your table names the microbes, not their resistance genes. Add one result file per sample or genome."
+        place="resistome" kind="resistome" label="Load resistance files" onFiles={upload} formats="RGI (CARD), AMRFinderPlus, geNomad plasmids or a genes × samples table."
+        onExample={() => void ctx.requestWorkspace(openTutorial('resistome', 'resistome'))}
+        methods={<>
           <p>The page shows which resistance genes are present, against which drug classes and by which mechanism, how they differ between groups, which are on plasmids (mobile, transferable) and which genomes carry them.</p>
           <p>Load one resistance file per sample (from reads or assemblies) or per MAG; the sample or genome is recognised from the file name. Accepted: RGI (CARD) main output or <code>gene_mapping_data.txt</code> (bwt), AMRFinderPlus output, a genes × samples ARG table with a class column, and geNomad <code>plasmid_summary.tsv</code>. <a href="#help/format-resistome">See the formats with examples</a>.</p>
           <p>Files are read in your browser. The example is IBD vs control with a simulated resistome.</p>
-        </About>
-      </div>
+        </>} />
     </>
   );
 }
@@ -180,7 +176,7 @@ function GroupTest({ ctx }: { ctx: Ctx }) {
   const xs = [st.groupA, st.groupB];
   return (
     <div className="card">
-      <Figure title={`Resistance load: ${st.groupB} vs ${st.groupA}`} name="resistome_groups" subtitle={`Total resistance gene abundance per sample (${m.unit}); Wilcoxon p = ${fmtP(tot.p)}. The table tests each drug class (Wilcoxon, Benjamini–Hochberg FDR).`}
+      <Figure title={`Resistance load: ${st.groupB} vs ${st.groupA}`} name="resistome_groups" subtitle={<>Total resistance gene abundance per sample ({m.unit}); Wilcoxon p = {fmtP(tot.p)}. <Hint>The table tests each drug class (Wilcoxon, Benjamini–Hochberg FDR).</Hint></>}
         onCsv={() => download('resistome_group_tests.tsv', toTsv(['drug_class', `mean_${st.groupA}`, `mean_${st.groupB}`, 'log2FC', 'p', 'q'], rows.map((r) => [r.name, r.ma, r.mb, r.fc, r.p, r.q])))}>
         <div className="grid2">
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Resistance load by group" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
@@ -220,7 +216,7 @@ function Mobility({ ctx }: { ctx: Ctx }) {
   const x = lin(0, 1, mm.l, W - mm.r);
   return (
     <div className="card">
-      <Figure title="Mobile resistance: genes on plasmids" name="resistome_mobility" subtitle="Share of resistance-gene hits on plasmid contigs, per drug class (from geNomad plasmid calls). Plasmid-borne genes can move between bacteria by conjugation."
+      <Figure title="Mobile resistance: genes on plasmids" name="resistome_mobility" subtitle={<>Share of resistance genes on plasmids, per drug class. <Hint>Share of hits on plasmid contigs, from geNomad plasmid calls. Plasmid-borne genes can move between bacteria by conjugation.</Hint></>}
         onCsv={() => download('resistome_mobility.tsv', toTsv(['drug_class', 'hits', 'on_plasmids', 'share'], rows.map((d) => [d.c, d.n, d.mob, d.f])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Share of resistance genes on plasmids" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => <g key={t} className="axis"><line className="gridline" x1={x(t)} x2={x(t)} y1={mm.t} y2={H - mm.b} /><text x={x(t)} y={H - 6} textAnchor="middle">{Math.round(t * 100)}%</text></g>)}
@@ -267,7 +263,7 @@ function GeneTable({ ctx }: { ctx: Ctx }) {
   const rows = m.genes.map((g, i) => ({ g, h: m.meta[g], prev: m.values[i].filter((v) => v > 0).length / Math.max(1, ctx.ds.samples.length), tot: m.values[i].reduce((a, b) => a + b, 0), mob: r.hits.filter((x) => x.gene === g && isMobile(x, pl)).length })).sort((a, b) => b.tot - a.tot);
   const { shown, note: more } = useRowCap(rows, { first: 400 });
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <h2>Every resistance gene</h2>
       <p className="lede">Most abundant first, with its mechanism and how many samples have it.</p>
       <div className="scroll">

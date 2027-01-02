@@ -2,11 +2,12 @@
 // (REML as metafor::rma, or DerSimonian–Laird), heterogeneity, leave-one-study-out, and batch diagnostics.
 import type { Dataset, Processed, Settings } from '../core/types';
 import { processDataset, groupsOf } from '../core/process';
+import type { StudyChoice } from '../core/studyIdentity';
 import { meanShiftMode } from './da';
 import { candidateKeys } from './enrichment';
 import { bh, chi2Upper, mean, tTwoSided, variance } from '../stats/stats';
 
-export interface Study { id: string; name: string; ds: Dataset; field: string; a: string; b: string }
+export interface Study { id: string; name: string; ds: Dataset; field: string; a: string; b: string; /** a part of a table that was cut by this field; missing for a table that was added as it is */ split?: StudyChoice }
 export type EffectKind = 'clr' | 'linda';
 export interface StudyEffects { study: string; taxa: string[]; effect: number[]; se: number[]; prevalence: number[]; nA: number; nB: number; proc: Processed; idxA: number[]; idxB: number[] }
 

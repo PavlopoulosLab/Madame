@@ -5,6 +5,7 @@ import type { TabId } from '../../app/navigation';
 import type { Workspace } from '../../app/workspace/types';
 import { defaultSettings } from '../core/defaults';
 import { checkFields, checkSettings } from '../core/settings';
+import { SPLIT_KINDS, type SplitKind, type StudyChoice } from '../core/studyIdentity';
 import { MEASURES, RANKS, type Dataset, type Settings } from '../core/types';
 import type { MethodDef, MethodResult } from '../methods/da';
 import type { Study } from '../methods/meta';
@@ -183,6 +184,8 @@ export function readResults(raw: unknown, ds: Dataset, st: Settings): { rResults
 }
 
 // ---------- studies of the meta-analysis ----------
+/** the field that cut a study out of a larger table */
+const isSplit = (x: unknown): x is StudyChoice => isObj(x) && isText(x.field, 1000) && SPLIT_KINDS.includes(x.kind as SplitKind);
 /** `check` is the same check that the open dataset passes. New ids: the page counts from s1 and would give one of these a second time. */
 export function readStudies(raw: unknown, open: Dataset, check: (ds: unknown) => Dataset): { studies: Study[]; notes: string[] } {
   const all = raw === undefined ? [] : Array.isArray(raw) ? raw.slice(0, 200) : [null], studies: Study[] = [], lost: string[] = [];
@@ -190,7 +193,7 @@ export function readStudies(raw: unknown, open: Dataset, check: (ds: unknown) =>
     const o = isObj(s) ? s : {};
     try {
       if (![o.name, o.field, o.a, o.b].every((x) => isText(x, 1000))) throw Error();
-      studies.push({ id: `f${i + 1}`, name: o.name as string, field: o.field as string, a: o.a as string, b: o.b as string, ds: o.ds === 'open' ? open : check(o.ds) });
+      studies.push({ id: `f${i + 1}`, name: o.name as string, field: o.field as string, a: o.a as string, b: o.b as string, ...(isSplit(o.split) && { split: { field: o.split.field, kind: o.split.kind } }), ds: o.ds === 'open' ? open : check(o.ds) });
     } catch { lost.push(isText(o.name) && o.name ? o.name.slice(0, 60) : `study ${i + 1}`); }
   });
   return { studies, notes: lost.length ? [`Left out of the meta-analysis, because the file is damaged there: ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}.`] : [] };

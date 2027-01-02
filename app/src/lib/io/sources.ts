@@ -138,6 +138,18 @@ export const SOURCES: DataSource[] = [
     redistribution: 'unclear', redistributionNote: 'MADAME contains no copy.', privacy: 'Class of body weight without names.',
   },
   {
+    id: 'hintikka_xo', name: 'Dietary fat and a prebiotic in rats', provider: 'mia package; figshare', kind: 'example', url: 'https://doi.org/10.6084/m9.figshare.14112908.v1', what: 'Published study: 40 rats, 16S read counts and metabolites.',
+    retrieval: 'Directly by the browser from the repository of the R package.', hosts: [`${RAW}microbiome/mia/`], storage: NONE,
+    dataLicence: { text: 'CC BY 4.0, as the DOI record of the deposit on figshare states. Package: Artistic-2.0.', url: 'https://creativecommons.org/licenses/by/4.0/' }, refs: ['hintikka'], attribution: 'Cite Hintikka et al. 2021.',
+    redistribution: 'conditions', redistributionNote: 'Attribution and a note of changes. MADAME contains no copy.',
+  },
+  {
+    id: 'tito2024_qmp', name: 'Colorectal cancer in cells per gram', provider: 'mia package; Nature Medicine', kind: 'example', url: 'https://doi.org/10.1038/s41591-024-02963-2', what: 'Published study: 589 people, cells per gram of stool.',
+    retrieval: 'Directly by the browser from the repository of the R package.', hosts: [`${RAW}microbiome/mia/`], storage: NONE,
+    dataLicence: { text: 'CC BY 4.0: the table and the diagnoses are Supplementary Tables 14 and 1 of the open-access article. Package: Artistic-2.0. The reads are under controlled access and are not used.', url: 'https://creativecommons.org/licenses/by/4.0/' }, refs: ['tito'], attribution: 'Cite Tito et al. 2024.',
+    redistribution: 'conditions', redistributionNote: 'Attribution and a note of changes. MADAME contains no copy.', privacy: 'Diagnosis without names, age or sex. The file also gives the reason for the colonoscopy, which MADAME leaves out.',
+  },
+  {
     id: 'bugsigdb', name: 'BugSigDB', provider: 'Waldron lab and contributors', kind: 'reference', url: 'https://bugsigdb.org', apiDocs: 'https://github.com/waldronlab/BugSigDBExports',
     what: 'Published signatures for the enrichment analysis, release 1.4.0.', retrieval: 'Directly by the browser when the user asks for it on the page of the enrichment analysis.', hosts: [`${RAW}waldronlab/BugSigDBExports/`], storage: NONE,
     dataLicence: { text: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }, refs: ['bugsigdb'], attribution: 'Cite BugSigDB and its release.', redistribution: 'conditions', redistributionNote: 'Attribution and a note of changes. MADAME contains no copy.',
@@ -155,7 +167,7 @@ export const SOURCES: DataSource[] = [
     redistribution: 'unclear', redistributionNote: 'MADAME contains no copy.', open: 'Ask the laboratory whether a small table of genus means may be part of MADAME.',
   },
   {
-    id: 'ncbi', name: 'NCBI Taxonomy', provider: 'National Center for Biotechnology Information', kind: 'reference', url: 'https://www.ncbi.nlm.nih.gov/taxonomy', what: 'Lineages of the species in three published studies.',
+    id: 'ncbi', name: 'NCBI Taxonomy', provider: 'National Center for Biotechnology Information', kind: 'reference', url: 'https://www.ncbi.nlm.nih.gov/taxonomy', what: 'Lineages of the species in four published studies.',
     retrieval: 'Part of MADAME.', storage: 'A table of 188 names is part of MADAME.', dataLicence: { text: 'NCBI places no restrictions on the use or distribution of its data.', url: 'https://www.ncbi.nlm.nih.gov/home/about/policies/' },
     refs: ['schoch'], attribution: 'Cite Schoch et al. 2020.', redistribution: 'yes', redistributionNote: 'Public data of the US government.',
   },
@@ -179,7 +191,7 @@ export const SOURCES: DataSource[] = [
 ];
 
 /** The only places outside MADAME that the browser may ask. */
-export const BROWSER_HOSTS: string[] = SOURCES.flatMap((s) => s.hosts ?? []);
+export const BROWSER_HOSTS: string[] = [...new Set(SOURCES.flatMap((s) => s.hosts ?? []))];
 export const sourceById = (id: string) => SOURCES.find((s) => s.id === id);
 /** the short form of the terms for the record of an imported dataset */
 export const termsOf = (id: string) => { const s = sourceById(id)!; return s.terms ?? s.dataLicence; };

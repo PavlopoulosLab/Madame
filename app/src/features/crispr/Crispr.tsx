@@ -16,7 +16,7 @@ import { idOf, useTask } from '../../workers/useTask';
 import { fileMessage, readFile } from '../../lib/core/files';
 import { Hint, About, Empty, Field, Figure, TAXON_COLORS, TaskProgress, esc, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, useNarrow } from '../../ui';
 import LabExports from '../network/LabExports';
-import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import { FilesCard, FileReport, useFocusResults } from '../integrate/AddFiles';
 import Proviruses, { hasProviruses } from '../virome/Proviruses';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
 
@@ -73,19 +73,15 @@ export default function Crispr({ ctx }: { ctx: Ctx }) {
       </div>}
       {cr && cr.arrays.some((a) => a.sample) && <Sharing ctx={ctx} />}
       {cr && <ArrayTable ctx={ctx} />}
-      <div className="card">
-        <h2>{cr ? 'Add more CRISPR or provirus files' : 'Add your CRISPR files'}</h2>
-        {!cr && <p className="lede">Bacteria keep a piece of the viruses they survived. Match these spacers to viral genomes to see which host is immune to which virus.</p>}
-        <AddFiles place="crispr" kind="crispr" title="Choose or drop CRISPR and provirus files" onFiles={upload}
-          formats={<>MinCED or CRISPRCasTyper output, spacer FASTA or table, vOTU FASTA (for matching), PropagAtE output. Several at once.</>}>
-          <button className="btn" onClick={loadExample}>Load the simulated example</button>
-        </AddFiles>
-        <About title="Formats and methods">
+      <FilesCard ready={!!cr} missing="CRISPR arrays are missing" add="Add more CRISPR or provirus files"
+        why="Bacteria keep a piece of the viruses they survived. Add these spacers to see which host is immune to which virus."
+        place="crispr" kind="crispr" label="Load CRISPR files" onFiles={upload} onExample={loadExample}
+        formats="MinCED, CRISPRCasTyper, spacers, vOTU FASTA or PropagAtE."
+        methods={<>
           <p>Bacteria record past viral infections as spacers in their CRISPR arrays. Matching spacers to viral genomes shows which host is immune to which virus, complementing host predictions; spacers shared or gained between samples show how immunity changes. Proviruses show the viruses integrated in their hosts and, with PropagAtE, which are being induced.</p>
           <p>Accepted: MinCED output, CRISPRCasTyper <code>crisprs_all.tab</code> and <code>cas_operons.tab</code>, spacer FASTA or table, a contig-to-genome table, GTDB-Tk summary, vOTU FASTA (for matching) and PropagAtE output. <a href="#help/crispr">See the formats with examples</a>.</p>
           <p>Files are read in your browser. The example adds simulated CRISPR arrays to the virome {dsAll.kind === 'virome' ? 'already loaded' : 'example'}.</p>
-        </About>
-      </div>
+        </>} />
     </>
   );
 }

@@ -8,7 +8,7 @@ import { viromeExample } from '../src/data/virome';
 import { resistomeExample } from '../src/lib/core/resistome';
 import type { Dataset, Settings } from '../src/lib/core/types';
 import { example } from '../src/test/examples';
-import { expect, openLiterature, openSession, session, study, test } from './helpers';
+import { expect, openLiterature, openSession, session, study, test, resultFigure } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -32,7 +32,7 @@ function table(up: number, down: number, same: number, fields: Record<string, (j
 
 test('the chart of every method shows both directions when there are many hits', async ({ page }) => {
   await openSession(page, table(70, 20, 60)); await page.goto('/#differential');
-  await page.getByRole('heading', { name: 'How sure is this? Methods and checks' }).click();
+  await resultFigure(page, 'Heatmap');
   const heat = figure(page, 'Every method, taxon by taxon');
   await expect(heat.locator('svg text').filter({ hasText: /^Down\d+$/ }).first()).toBeVisible();
   await expect(heat).toContainText(/60 of \d+/);

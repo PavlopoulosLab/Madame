@@ -5,8 +5,10 @@
 .sources-rules { margin: 0 0 8px; padding-left: 20px; }
 .sources-rules li { margin: 6px 0; text-wrap: pretty; }
 .sources-page section { margin-top: 30px; }
-.sources-page section > h2 { margin: 0 0 4px; font-size: 18.5px; }
-.sources-page section > p { margin: 0 0 10px; text-wrap: pretty; }
+.sources-page section h2 { margin: 0 0 4px; font-size: 18.5px; }
+.sources-page summary > h2 { display: inline; }
+.sources-page section > details > p { margin-top: 6px; }
+.sources-page section p { margin: 0 0 10px; text-wrap: pretty; }
 .source { border-top: 1px solid var(--line); }
 .source:last-of-type { border-bottom: 1px solid var(--line); }
 .source summary { display: grid; grid-template-columns: 250px minmax(0, 1fr) 16px; gap: 16px; align-items: baseline; padding: 12px 4px; cursor: pointer; list-style: none; }
@@ -21,6 +23,7 @@
 .source dd { overflow-wrap: anywhere; }
 .source dd ul { margin: 6px 0 0; padding-left: 18px; }
 
+@media (pointer: coarse) { .sources-page :is(.source dd, section > p) > a, .source li a { display: inline-block; padding-block: 11px; } }
 @media (max-width: 700px) {
   .source summary { grid-template-columns: minmax(0, 1fr) 16px; gap: 2px 12px; }
   .source summary span { grid-row: 2; }

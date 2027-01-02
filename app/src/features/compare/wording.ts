@@ -25,6 +25,9 @@ export const rowsAre = (ds: Dataset, proc: Named, n: number) => `${n} ${rowsNoun
 
 /** hitName inside a sentence: "consensus", or the short name of the only method */
 export const hitWord = (methods: MethodDef[]) => (methods.length === 1 ? methods[0].short : 'consensus');
+/** the taxa that meet the rule, as the results page calls them: findings; with one method there is no rule, and its name is said */
+export const findingsName = (methods: MethodDef[]) => (methods.length === 1 ? `${methods[0].short} hits` : 'findings');
+export const FindingsName = (methods: MethodDef[]) => (methods.length === 1 ? findingsName(methods) : 'Findings');
 
 /** How to read the sign of an effect: two groups, or the change along a numeric variable. */
 export function sides({ contrast, st }: { contrast: { a: string; b: string; numeric: boolean }; st: Settings }): { up: string; down: string } {

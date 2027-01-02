@@ -1,7 +1,12 @@
 /* Load data and Data check */
 
-/* the four sources are tabs of the panel below them */
-.src-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0 0; border-bottom: 1px solid var(--line-strong); }
+/* the four sources are tabs of the panel below them; no card, because what is chosen here does not fold */
+.load-sources { min-width: 0; }
+.load-sources h3 { margin: 20px 0 6px; font-size: 15px; line-height: 1.35; }
+.load-sources h4 { margin: 16px 0 4px; font-size: 15px; }
+.load-sources + .card { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+.src-line { display: none; }
+.src-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line-strong); }
 .src-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-bottom: -1px; padding: 10px 16px 9px; border: 0; border-bottom: 4px solid transparent; border-radius: 8px 8px 0 0; background: none; text-align: left; cursor: pointer; }
 .src-btn span { font-size: 13.5px; color: var(--muted); }
 .src-btn:hover { background: var(--panel-2); }
@@ -9,18 +14,19 @@
 .src-btn.on span { color: var(--ink); }
 .seg-panel { margin-top: 20px; }
 
-/* public repositories: those that can be searched here are tabs, the others follow as a short list */
-.repo-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+/* the repositories are tabs, too; the chosen one shows its own mark and how access works */
+.repo-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+@media (max-width: 900px) { .repo-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* the longest name stays in one piece */
 .repo-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .repo-btn span { font-size: 13.5px; color: var(--muted); }
-.repo-btn .repo-how { margin-top: auto; padding-top: 4px; color: var(--teal); font-weight: 700; }
 .repo-btn:hover { background: var(--panel-2); }
 .repo-btn.on { border-color: var(--teal); background: var(--teal-soft); }
-.repo-btn.on span:not(.repo-how) { color: var(--ink); }
-.more-repos { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
-.more-repos h3 { margin: 0 0 10px; font-size: 19px; }
-.more-repos ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.more-repos p { margin: 2px 0 4px; max-width: 80ch; font-size: 14px; }
+.repo-btn.on span { color: var(--ink); }
+.repo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-bottom: 8px; }
+.repo-head p { margin: 0; font-size: 16px; font-weight: 700; }
+.repo-head .tool-mark { padding-inline: 0; }
+.repo-head .tool-mark.text { font-size: 21px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+.repo-foot { margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 
 /* where retrieved data came from */
 .data-source { margin: 0 0 16px; font-size: 14.5px; overflow-wrap: anywhere; }
@@ -54,14 +60,16 @@
 .file-slot .link-btn { margin-top: 6px; min-height: 28px; font-size: 14px; text-align: left; overflow-wrap: anywhere; }
 .more-files { margin: 2px 0 14px; }
 .more-files > summary { padding: 8px 0; font-weight: 700; }
+@media (pointer: coarse) { .more-files > summary { min-height: 44px; padding-block: 11px; } }
 .more-files > summary .small { font-weight: 400; }
 .load-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 12px; }
 
-.format-line .link-btn { padding: 0; }
 .study-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, 30%)), 1fr)); gap: 16px; } /* at most three beside each other */
 .study-cards .result { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .study-cards .result :is(h3, h4) { margin: 0; }
 .study-cards p { margin: 0; font-size: 14px; }
+.study-cards summary { width: fit-content; font-size: 14px; color: var(--teal); font-weight: 700; }
+.study-cards details p { margin-top: 6px; }
 /* the button above the link in every card, at the foot, so that the buttons of a row of cards stand on one line */
 /* a long "Load and open …" has a line of its own, as a button or as a link; the short buttons stand beside each other */
 .study-cards .row { display: grid; grid-template-columns: auto auto 1fr; justify-items: start; align-items: stretch; gap: 8px; margin-top: auto; padding-top: 10px; }
@@ -69,8 +77,13 @@
 /* where the same study can be opened in another tab, that button stands beside the first one */
 .study-cards.checked .row:has(.btn + .btn) > :first-child { grid-column: auto; }
 .study-cards.checked .row:has(.btn + .btn) > a { grid-column: 1 / -1; }
+.study-cards .result { container-type: inline-size; }
+@container (max-width: 322px) { .study-cards .row { grid-template-columns: auto 1fr; } .study-cards .row > :first-child { grid-column: 1 / -1; } } /* no word is broken to keep three buttons in one row */
 .study-cards .btn { text-align: left; }
-.study-cards .link-btn { min-height: 28px; margin-left: -2px; font-size: 13.5px; text-align: left; }
+/* loading is the one button of a card; what stands beside it is quiet */
+.study-cards .row > .btn:not(:first-child) { padding-inline: 8px; border-color: transparent; background: none; color: var(--teal); }
+.study-cards .row > .btn:not(:first-child, :disabled):hover { background: var(--teal-soft); }
+.study-cards .link-btn { min-height: 30px; margin-left: -2px; font-size: 13.5px; text-align: left; }
 .try-row { align-items: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
 .try-row .chip { color: var(--ink); }
 .mgnify-results { margin-top: 26px; }
@@ -98,17 +111,44 @@
 .more-pages { margin-top: 16px; font-size: 14px; }
 
 /* Data check */
+.check-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.check-overview button { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; min-height: 64px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.check-overview button:hover { background: var(--panel-2); }
+.check-overview .check-icon { grid-row: span 2; }
+.check-overview span { color: var(--muted); font-size: 14px; }
+.check-overview .ok > .check-icon { color: var(--teal); }
+.check-overview .warn > .check-icon { color: var(--warn-ink); }
+.check-overview .stop > .check-icon { color: #fff; }
+.check-overview b { font-size: 19px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.finding-group { margin-top: 18px; }
+.finding-group h3 { display: inline; margin: 0; }
+.finding-group > summary { min-height: 30px; align-content: center; }
+.finding-group .check-list { margin-top: 8px; }
+.findings > .btn { margin-top: 18px; }
+@media (min-width: 761px) { .findings .check-list:has(.btn) { grid-template-columns: auto minmax(0, 1fr) 230px; } } /* the same column in every group */
+.findings .todo { color: var(--ink); }
+.all-passed { margin: 16px 0 0; }
+@media (max-width: 1000px) { .check-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .check-overview button { padding: 10px; column-gap: 9px; } .finding-group > summary { min-height: 44px; } }
+@media (max-width: 360px) { .check-overview b { font-size: 16px; } .check-overview .check-icon { width: 20px; height: 20px; } }
 .chart-660 .figure:not(.fig-max) .figure-body svg { max-width: 760px; }
-.fold .figure:not(.fig-max) .figure-body svg { max-width: 980px; }
-.fold .figure:not(.fig-max) h2 { display: none; } /* the summary already has this title */
+.tuck .figure:not(.fig-max) .figure-body svg { max-width: 980px; }
+.tuck .figure:not(.fig-max) h2 { display: none; } /* the summary already has this title */
 .scroll:has(> .left-out-list) { width: fit-content; min-width: min(100%, 560px); max-width: 100%; }
 .sizes td:nth-child(2) { width: 1%; text-align: right; }
 .sample-table :is(th, td):first-child { width: 1%; }
 .left-out td { color: var(--muted); }
-.fold > summary { font-size: 19px; }
-.fold > summary h2 { display: inline; }
-.fold > summary .lede { margin: 2px 0 0 19px; }
-.fold[open] > summary { margin-bottom: 12px; }
+/* sections that are worked out only once they are opened look like the other folded ones */
+.card:has(> details.tuck):not(:first-child) { margin-top: 14px; padding-top: 14px; }
+.card:has(> details.tuck) + .card[data-fold=closed] { margin-top: 14px; }
+details.tuck > summary { position: relative; min-height: 34px; align-content: center; font-size: 19px; list-style: none; }
+details.tuck > summary::-webkit-details-marker { display: none; }
+details.tuck > summary::before { content: ''; position: absolute; left: -19px; top: 11px; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate .15s; }
+details.tuck[open] > summary::before { rotate: 45deg; }
+.tuck > summary h2 { display: inline; }
+.tuck > summary .lede { margin: 2px 0 0; }
+.tuck[open] > summary { margin-bottom: 12px; }
+@media (max-width: 760px) { details.tuck > summary { padding-right: 40px; } details.tuck > summary::before { left: auto; right: 12px; } }
 .tax-tree mark { background: var(--teal-soft); color: inherit; }
 .tax-tree .twisty { font-size: 11px; line-height: 1; }
 .tax-tree tbody tr { cursor: pointer; }
@@ -119,7 +159,10 @@
   .src-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .src-btn { min-height: 48px; padding: 10px; justify-content: center; }
   .src-btn span { display: none; }
-  .repo-seg { grid-template-columns: minmax(0, 1fr); }
+  .src-line { display: block; margin: 12px 0 0; font-size: 14.5px; }
+  .repo-seg { gap: 8px; }
+  .repo-btn { padding: 10px; }
+  .repo-btn span { display: none; }
   .file-slot .drop { padding: 16px 30px; }
   .data-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .data-stats .stat b { font-size: 21px; }

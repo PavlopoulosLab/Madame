@@ -63,7 +63,7 @@ test('what sticks stays right below the header at every width', async ({ page })
   const header = () => page.evaluate(() => [document.documentElement.style.getPropertyValue('--hdr'), `${document.querySelector<HTMLElement>('.topbar')!.offsetHeight}px`]);
   await page.goto('/#home');
   await expect(page.locator('.crowd canvas')).toBeVisible();
-  for (const [id, what, space, widths] of [['composition', '.rail', 0, [1440, 1024, 1200]], ['help', '.help-toc', 0, [390, 768, 320]], ['help', '.help-toc', 16, [1440, 1100]]] as const) {
+  for (const [id, what, space, widths] of [['composition', '.rail', 0, [1440, 1024, 1200]], ['help/format-table', '.help-toc', 16, [1440, 1100]]] as const) {
     await page.goto(`/#${id}`);
     await expect(page.locator(what)).toBeVisible();
     await expect(page.getByText('Opening the page…')).toHaveCount(0); // a page this short does not scroll far enough

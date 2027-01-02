@@ -53,9 +53,10 @@ test('mobile search, theme and help', async ({page}) => {
   await expect(page).toHaveURL(/#diversity$/);
   await page.getByRole('button',{name:'Help',exact:true}).click();
   await expect(page).toHaveURL(/#help\/diversity$/);
-  await expect(page.getByRole('heading',{level:1})).toHaveText(['Help']);
+  await expect(page.getByRole('heading',{level:1})).toHaveText(['Diversity']);
   await expect(page.locator('#help-diversity')).toBeInViewport();
-  await expect(page.getByRole('heading',{name:'Study design checks and uncertainty'})).toBeAttached();
+  await page.goto('/#help/diagnostics'); // the address that the warnings link to
+  await expect(page.getByRole('heading',{level:1})).toHaveText(['Warnings about the study design']);
 });
 
 test('workflow and network navigation', async ({page})=>{
@@ -67,8 +68,10 @@ test('workflow and network navigation', async ({page})=>{
  await steps(page).getByRole('button',{name:/^Networks/}).click();
  await expect(page).toHaveURL(/#network$/);
  await expect(pagesOf(page,'Advanced analyses').getByRole('button',{name:'Networks',exact:true})).toHaveAttribute('aria-current','page');
- await steps(page).getByRole('button',{name:/^Step 5: Report & export/}).click();
- await pagesOf(page,'Pages of Report & export').getByRole('button',{name:'Compare settings'}).click();
+ await steps(page).getByRole('button',{name:/^Step 4: Compare groups/}).click();
+ await pagesOf(page,'Pages of Compare groups').getByRole('button',{name:'Robustness',exact:true}).click();
+ await page.getByRole('tab',{name:'Compare settings'}).click();
+ await expect(page).toHaveURL(/#workflow$/);
  const draft=page.getByRole('textbox',{name:'Manuscript draft'});
  await expect(draft).toHaveValue(/samples, .* features/);
  await expect(draft).not.toHaveValue(/flagged|at least one|discoveries/);
@@ -138,15 +141,20 @@ test('home opens each data source and recovers from an unavailable study', async
   await page.goto('/#home');
   await page.getByRole('button',{name:'Analyse your data'}).click();
   await expect(page.getByRole('tab',{name:/Your files/})).toHaveAttribute('aria-selected','true');
+  for (const line of ['Upload your own processed microbiome data.','Selected published datasets, ready to open.','Find studies in MGnify, curatedMetagenomicData, Qiita and others.','Learn with simulated data.']) await expect(page.getByRole('tab').filter({hasText:line})).toBeVisible();
   await page.goBack();
-  await page.getByRole('button',{name:'Try a tutorial'}).click();
-  await expect(page.getByRole('tab',{name:/Tutorials/})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('button',{name:'Search repositories'}).click();
+  await expect(page).toHaveURL(/#public$/);
+  await expect(page.getByRole('tab',{name:/Search repositories/})).toHaveAttribute('aria-selected','true');
   await page.goBack();
-  await page.getByRole('button',{name:'Published studies'}).click();
-  await expect(page.getByRole('tab',{name:/Published studies/})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('button',{name:'Try an example'}).click();
+  await expect(page.getByRole('tab',{name:/Guided examples/})).toHaveAttribute('aria-selected','true');
+  await page.goBack();
+  await page.getByRole('button',{name:'Explore published studies'}).click();
+  await expect(page.getByRole('tab',{name:/Featured studies/})).toHaveAttribute('aria-selected','true');
   await page.route('**/GlobalPatterns.RData', route => route.fulfill({status:404,headers:{'access-control-allow-origin':'*'}}), {times:1});
-  await page.getByRole('tab',{name:/Published studies/}).press('ArrowRight');
-  await expect(page.getByRole('tab',{name:/Public repositories/})).toBeFocused();
+  await page.getByRole('tab',{name:/Featured studies/}).press('ArrowRight');
+  await expect(page.getByRole('tab',{name:/Search repositories/})).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   const load = page.locator('.result').filter({hasText:'GlobalPatterns'}).getByRole('button',{name:'Load and open Beta diversity'});
   await load.click();
@@ -162,10 +170,11 @@ test('a published study names its source before it is read, and a file that chan
   page.on('request', r => { if (r.url().includes('githubusercontent')) asked.push(r.url()); });
   await page.goto('/#data/real');
   const card = page.locator('.result').filter({hasText:'Smokers'});
+  await card.getByText('Details',{exact:true}).click();
   await expect(card.getByRole('link',{name:/MicrobiomeStat/})).toHaveAttribute('href',/^https:\/\/github\.com\/cran\/MicrobiomeStat\/tree\/[0-9a-f]{40}$/);
   await expect(page.getByRole('tabpanel')).toContainText('GitHub');
   expect(asked).toEqual([]);
-  await expectNoSidewaysScroll(page,'Published studies');
+  await expectNoSidewaysScroll(page,'Featured studies');
   await page.route('**/smokers.rda', route => route.fulfill({body:'not the file',headers:{'access-control-allow-origin':'*'}}), {times:1});
   const load = card.getByRole('button',{name:/^Load this study/});
   await load.click();
@@ -223,7 +232,10 @@ test('session validation preserves the current study and flags batch confounding
   await expect(openData(page)).toContainText('example data');
   input.settings.rank = 'Genus';
   await restore(page,input);
-  await expect(page.getByText(/does not by itself show a batch effect/).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Study design checks' }).getByRole('alert')).toBeVisible(); // named before the results, and explained on demand
+  await page.getByRole('button', { name: 'Review concerns' }).click();
+  await expect(page.getByRole('dialog').getByText(/does not by itself show a batch effect/).first()).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(openData(page).locator('b')).toHaveText('Test cohort');
 });
 
@@ -311,8 +323,8 @@ test('taxon evidence and prediction on the example',async({page})=>{
   await page.goto('/#taxon');
   await expect(page.getByText(/Leave-one-out direction/)).toBeVisible();
   await page.goto('/#ml');
-  await page.getByText('Model settings').click();
-  const block = page.getByLabel('Keep together (block)');
+  await page.getByText('Advanced settings').first().click();
+  const block = page.getByLabel('Keep samples together by');
   await expect(block).toHaveValue('');
   await block.selectOption('country');
   await expect(page.getByText(/Both classes need at least/)).toBeVisible();
@@ -477,7 +489,7 @@ test('a reload asks before it throws away data that are not saved, and never for
   let asked = 0;
   page.on('dialog', (d) => { asked++; expect(d.type()).toBe('beforeunload'); void d.accept(); });
   await page.goto('/#data');
-  await page.getByRole('heading', { name: 'Where are your data?' }).click();
+  await page.getByRole('heading', { level: 1 }).click();
   await page.reload();
   expect(asked).toBe(0);
   const samples = ['S1', 'S2', 'S3', 'S4'];

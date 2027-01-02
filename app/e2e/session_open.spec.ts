@@ -75,7 +75,12 @@ test('19, 23, 24: an analysis comes back after a reload, and copies are deleted 
   await copied(page);
   await page.reload();
   await page.goto('/#home');
-  await page.getByRole('region', { name: 'Continue where you left off' }).getByRole('button', { name: 'Resume analysis' }).click();
+  const back = page.getByRole('region', { name: 'Continue your analysis' });
+  await expect(back).toContainText(/samples, last saved/);
+  await back.getByRole('button', { name: 'Recent analyses' }).click();
+  await expect(dialog(page, 'Recent analyses').getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await back.getByRole('button', { name: 'Resume analysis' }).click();
   await expect(openData(page)).toContainText('17');
   const { snapshots, ...rest } = await analysis(page);
   expect(snapshots.map((s: { name: string }) => s.name)).toEqual(['Kept later', 'Kept']);

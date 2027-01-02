@@ -3,11 +3,12 @@
 // no score, because they are neither independent of each other nor measured on one scale.
 import { validLoad } from '../core/absolute';
 import { RANKS, type Dataset, type Processed, type Settings } from '../core/types';
-import { resolveDesign, fieldTypes, kindOf, namesBatch } from '../core/design';
+import { resolveDesign, kindOf, namesBatch } from '../core/design';
 import { isId } from '../core/fields';
 import { isMissing, notRecorded } from '../core/missing';
 import { groupsOf, processDataset } from '../core/process';
 import { repeatedSubjects } from '../core/repeats';
+import { comparesNumbers, mainOf, splitLevels, type SplitKind } from '../core/studyIdentity';
 import { subsetDataset } from '../core/subset';
 import { reportProgress, subProgress } from '../progress';
 import { olsBasis } from '../stats/lm';
@@ -23,9 +24,6 @@ export const CHANGE = 0.2;
 /** The size of a change in percent. Just below the limit it gets a decimal, so that a field that is not named never shows the limit itself. */
 export const percentChange = (change: number) => { const x = 100 * Math.abs(change), limit = 100 * CHANGE; return x < limit && Math.round(x) >= limit ? Math.min(limit - 0.1, x).toFixed(1) : String(Math.round(x)); };
 const MAX_LEVELS = 10;
-/** the field that is compared, and whether it is modelled as a number, which leaves no two groups */
-const mainOf = (st: Settings) => (st.design?.enabled && st.design.main) || st.groupField;
-export const comparesNumbers = (ds: Dataset, st: Settings) => !!st.design?.enabled && !st.design.mainAsFactor && fieldTypes({ ...ds, metaFields: [mainOf(st)] })[mainOf(st)] === 'numeric';
 /** The samples of the comparison: on the absolute scale it uses only those with a measured load. */
 export const comparedData = (ds: Dataset, st: Settings) => (st.normalisation !== 'absolute' ? ds : subsetDataset(ds, { filters: [], excluded: ds.samples.filter((s) => !validLoad(ds.sampleLoad?.[s])) }));
 
@@ -131,30 +129,8 @@ function cannotFit(proc: Processed, { ds, st }: Model): string {
 }
 
 // ---------- other studies ----------
-const LIKELY = /study|cohort|cent(re|er)|project/i;
-/** The values of a field among the compared samples: those with at least three samples in each of the two groups, and the others. */
-export function studyLevels(ds: Dataset, st: Settings, field: string): { used: string[]; small: string[] } {
-  const n = new Map<string, [number, number]>(), main = mainOf(st);
-  for (const s of ds.samples) {
-    const m = ds.metadata[s] ?? {}, level = m[field], side = m[main] === st.groupA ? 0 : m[main] === st.groupB ? 1 : -1;
-    if (isMissing(level) || side === -1) continue;
-    const own = n.get(level) ?? [0, 0];
-    own[side]++;
-    n.set(level, own);
-  }
-  const all = [...n.keys()].sort(), enough = (l: string) => Math.min(...n.get(l)!) >= 3;
-  return { used: all.filter(enough), small: all.filter((l) => !enough(l)) };
-}
-/** Fields that split the data into at least two studies, each with both groups; the ones named like a study come first. */
-export function studyFields(ds: Dataset, st: Settings): string[] {
-  const main = mainOf(st);
-  if (!main || st.groupA === st.groupB || comparesNumbers(ds, st)) return [];
-  return ds.metaFields.filter((f) => f !== main && kindOf(ds, f) !== 'number' && new Set(ds.samples.map((s) => ds.metadata[s]?.[f])).size <= 20 && studyLevels(ds, st, f).used.length >= 2)
-    .sort((a, b) => Number(LIKELY.test(b)) - Number(LIKELY.test(a)));
-}
-export const likelyStudyField = (fields: string[]) => fields.find((f) => LIKELY.test(f)) ?? '';
-/** One study per value of the field, each with the comparison of the page. */
-export const splitStudies = (ds: Dataset, st: Settings, field: string): Study[] => studyLevels(ds, st, field).used.map((l) => ({
+/** One part per value of the field, each with the comparison of the page. What the parts are, studies or not, is said by core/studyIdentity. */
+export const splitStudies = (ds: Dataset, st: Settings, field: string): Study[] => splitLevels(ds, st, field).used.map((l) => ({
   id: `${field}=${l}`, name: l, field: mainOf(st), a: st.groupA, b: st.groupB, ds: subsetDataset(ds, { filters: [{ field, kind: 'in', values: [l] }], excluded: [] }),
 }));
 const sameName = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
@@ -274,14 +250,14 @@ export interface Evidence {
   skipped: { label: string; why: string }[];
   /** the model with a covariate has fewer methods when the values are proportions */
   model: string[]; covariates: { field: string; samples: number; error: string }[];
-  studies: { name: string; a: string; b: string; nA: number; nB: number }[];
+  studies: { name: string; a: string; b: string; nA: number; nB: number }[]; /** what these are; only the words depend on it */ unit: SplitKind;
   test: PoolTest; rows: EvidenceRow[];
   /** the same comparison before and after one decision, for every taxon that was tested */ changes: Comparison[]; /** why all covariates together have no such comparison, or '' */ together: string; /** the same for the table before the batch correction */ uncorrected: string;
 }
-export interface EvidenceArgs { ds: Dataset; st: Settings; variants: Variant[]; covariates: string[]; /** a field that names the study, or studies of their own */ studies: string | Study[]; test: PoolTest; /** the same samples and features before the batch correction that `ds` has */ uncorrected?: Dataset }
+export interface EvidenceArgs { ds: Dataset; st: Settings; variants: Variant[]; covariates: string[]; /** a field whose values are the studies, domains or subgroups, or studies of their own */ studies: string | Study[]; unit?: SplitKind; test: PoolTest; /** the same samples and features before the batch correction that `ds` has */ uncorrected?: Dataset }
 
 /** The first of `variants` holds the filters in use. */
-export function evidence({ ds, st, variants, covariates, studies: source, test, uncorrected }: EvidenceArgs): Evidence {
+export function evidence({ ds, st, variants, covariates, studies: source, unit = 'study', test, uncorrected }: EvidenceArgs): Evidence {
   ds = comparedData(ds, st);
   const corrected = uncorrected && ds.batchCorrection, steps = variants.length + 2 * covariates.length + (corrected ? 3 : 2);
   let step = 0;
@@ -369,7 +345,7 @@ export function evidence({ ds, st, variants, covariates, studies: source, test, 
     alpha: st.alpha, methods: main.methods, model: adjusted.find((a) => a.model.length)?.model ?? [],
     filters: fits.map((f) => ({ label: f.label, taxa: f.fit.proc.taxa.length, samples: f.fit.n })), skipped,
     covariates: adjusted.map(({ field, samples, error }) => ({ field, samples, error })),
-    studies: eff.map((e, i) => ({ name: e.study, a: studies[i].a, b: studies[i].b, nA: e.nA, nB: e.nB })), test, rows, changes, together, uncorrected: noBefore,
+    studies: eff.map((e, i) => ({ name: e.study, a: studies[i].a, b: studies[i].b, nA: e.nA, nB: e.nB })), unit, test, rows, changes, together, uncorrected: noBefore,
   };
 }
 

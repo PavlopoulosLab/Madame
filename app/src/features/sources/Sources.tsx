@@ -3,13 +3,14 @@ import { localSetting, removeAll, setLocalSetting, sizes } from '../../lib/io/lo
 import { useState } from 'react';
 import { SOURCES, type DataSource, type Permission, type SourceKind } from '../../lib/io/sources';
 import { linkOf, reference, shortRef, type RefKey } from '../../lib/references';
+import { Explain } from '../../ui';
 import './sources.css';
 
-const GROUPS: { kind: SourceKind; title: string; text: string }[] = [
-  { kind: 'search', title: 'Search and analyse in MADAME', text: 'Data are retrieved from the source when you ask for them.' },
-  { kind: 'link', title: 'Open at the provider', text: 'MADAME leads to the source. You download the files there and open them here where that is possible.' },
-  { kind: 'example', title: 'Published studies to try', text: 'Each is read from its official source when you open it; only Diet swap is part of MADAME.' },
-  { kind: 'reference', title: 'Reference data', text: 'Read for single analyses.' },
+const GROUPS: { kind: SourceKind; title: string; text?: string; folded?: true }[] = [
+  { kind: 'search', title: 'Search and analyse in MADAME' },
+  { kind: 'link', title: 'Open at the provider', text: 'You download the files there and open them here, where that is possible.' },
+  { kind: 'example', title: 'Featured studies', text: 'Only Diet swap is part of MADAME.', folded: true },
+  { kind: 'reference', title: 'Reference data', text: 'Read for single analyses.', folded: true },
   { kind: 'send', title: 'Services that receive your data', text: 'Only when you choose to send something, and only after a question.' },
 ];
 const PERMISSION: Record<Permission, string> = { yes: 'Allowed', conditions: 'Allowed with conditions', unclear: 'No statement found', no: 'No permission' };
@@ -47,26 +48,23 @@ export default function Sources() {
   };
   return (
     <div className="sources-page">
-      <p className="sources-lead">MADAME is not a database. It reads public data from their official source when you ask for them. Only what may be passed on freely is part of it: the study Diet swap and lineages from NCBI.</p>
+      <p className="sources-lead">MADAME is not a database: it reads public data from their official source when you ask for them.</p>
       <ul className="sources-rules">
-        <li>Your own files are analysed in this browser. They are never sent to a repository.</li>
+        <li>Your own files are analysed in this browser and never sent to a repository.</li>
         <li>Data about people stay subject to the terms of their source and to data protection law, also when they are public.</li>
-        <li>Every retrieved dataset carries its source, accession, date and checksum into reports and saved files. Please cite the source and the original study.</li>
+        <li>Please cite the source and the original study. <Explain title="What MADAME holds and records" label="More"><p>Only what may be passed on freely is part of MADAME: the study Diet swap and lineages from NCBI.</p><p>Every retrieved dataset carries its source, accession, date and checksum into reports and saved files.</p></Explain></li>
       </ul>
-      {GROUPS.map((g) => (
-        <section key={g.kind}>
-          <h2>{g.title}</h2>
-          <p className="muted">{g.text}</p>
-          {SOURCES.filter((s) => s.kind === g.kind).map((s) => <Entry key={s.id} s={s} />)}
-        </section>
-      ))}
+      {GROUPS.map((g) => {
+        const all = SOURCES.filter((s) => s.kind === g.kind), body = <>{g.text && <p className="muted">{g.text}</p>}{all.map((s) => <Entry key={s.id} s={s} />)}</>;
+        return <section key={g.kind}>{g.folded ? <details><summary><h2>{g.title} ({all.length})</h2></summary>{body}</details> : <><h2>{g.title}</h2>{body}</>}</section>;
+      })}
       <section>
         <h2>Software</h2>
-        <p>The libraries in MADAME and the code that was adapted from other programs, with their licence texts: <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">third-party notices</a>.</p>
+        <p>Libraries and adapted code, with their licence texts: <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">third-party notices</a>.</p>
       </section>
       <section>
         <h2>What this browser stores</h2>
-        <p>Your taxon lists, the notes of the STORMS checklist, colours and other preferences stay in this browser until you delete them. Data tables are stored here only after you switch on local copies in the Session menu; this button deletes those copies, too.</p>
+        <p>Your taxon lists, checklist notes, colours and other preferences. Data tables only after you switch on local copies in the Session menu. The button deletes all of it.</p>
         <p><button type="button" className="btn small" onClick={clear}>Delete what MADAME stored in this browser</button> <span className="small muted" role="status">{cleared}</span></p>
       </section>
       <p className="small muted">Licences and terms were read on 1 January 2027. This page is information, not legal advice. “No statement found” means that permission must be asked for.</p>

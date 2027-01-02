@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { Ctx } from '../../app/context';
 import { useKept } from '../../app/kept';
 import { useTask, idOf } from '../../workers/useTask';
-import { Empty, Field, Figure, OTHER_COLOR, TAXON_COLORS, fmtPct, trunc, PHONE_W, useNarrow, DimsPick, Space3D, TurnButtons, useTurn, type Dims, shade } from '../../ui';
+import { Empty, Field, Figure, Hint, Lede, OTHER_COLOR, TAXON_COLORS, fmtPct, trunc, PHONE_W, useNarrow, DimsPick, Space3D, TurnButtons, useTurn, type Dims, shade } from '../../ui';
 import { median } from '../../lib/stats/stats';
 import { alphaDiversity } from '../../lib/stats/diversity';
 import { download, toTsv } from '../../lib/io/export';
@@ -70,7 +70,7 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
     <>
       <section className="card">
         <h2>{A}{ctx.levels.length > 0 && ctx.sampleGroup(a) ? `, ${levelName(ctx.sampleGroup(a))}` : ''}</h2>
-        <p className="lede">Sample A against the median of {n === 1 ? 'the only sample' : `all ${n} samples`} (vertical line). Shares on this page are of the abundance left after the filters.</p>
+        <Lede more={<p>Shares on this page are of the abundance left after the filters.</p>}>The vertical line is the median of {n === 1 ? 'the only sample' : `all ${n} samples`}.</Lede>
         <div className="fields">
           <Field label="Sample A"><select value={A} onChange={(e) => pick(p.samples.indexOf(e.target.value))}>{p.samples.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
           {n > 1 && <Field label="Sample B"><select value={B} onChange={(e) => setRight(e.target.value)}>{p.samples.map((s) => <option key={s} value={s} disabled={s === A}>{s}</option>)}</select></Field>}
@@ -97,7 +97,7 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
           {parents.length > 1 && <div className="legend">{parents.map((g) => <span key={g}><i style={{ background: parentColor(g) }} />{g}</span>)}</div>}
         </Figure>
         {n > 1 && <Figure title={`What differs in ${B}`} name="sample_deltas" onCsv={exportRows}
-          subtitle={`Bray–Curtis dissimilarity ${(rows.reduce((s, r) => s + Math.abs(r.x - r.y), 0) / 2).toFixed(3)}. The samples share ${shared || 'no'} ${rowsNoun(ctx.ds, p, shared || 2)}; ${onlyA || 'none'} ${onlyA === 1 ? 'occurs' : 'occur'} only in ${A} and ${onlyB || 'none'} only in ${B}.`}>
+          subtitle={<>{`Bray–Curtis dissimilarity ${(rows.reduce((s, r) => s + Math.abs(r.x - r.y), 0) / 2).toFixed(3)}. The samples share ${shared || 'no'} ${rowsNoun(ctx.ds, p, shared || 2)}; ${onlyA || 'none'} ${onlyA === 1 ? 'occurs' : 'occur'} only in ${A} and ${onlyB || 'none'} only in ${B}.`} <Hint>Differences are in percentage points (pp). They describe these two samples and are not a test.</Hint></>}>
           <svg viewBox={`0 0 ${W} ${shown * ROW + 28}`} className={narrow ? 'fit-plot' : undefined} width={W} role="img" aria-label="Differences in percentage points">
             <text x={MID - 8} y="14" textAnchor="end" fontSize="12.5">more in {trunc(A, narrow ? 11 : 16)}</text><text x={MID + 8} y="14" fontSize="12.5">more in {trunc(B, narrow ? 11 : 16)}</text>
             {deltas.slice(0, limit).map((r, i) => {
@@ -106,10 +106,9 @@ export default function SampleReport({ ctx }: { ctx: Ctx }) {
                 <text x={LABEL - 8} y="14" textAnchor="end" fontSize="12.5">{trunc(r.name, cut)}</text><rect x={d < 0 ? MID - w : MID} width={w} height="18" rx="2" fill={d < 0 ? 'var(--teal)' : 'var(--coral)'} /><path d={`M${MID} -4v26`} stroke="var(--muted)" /><text x={W - 2} y="14" textAnchor="end" fontSize="12.5">{d > 0 ? '+' : '−'}{Math.abs(100 * d).toFixed(2)} pp</text></g>;
             })}
           </svg>
-          <p className="small muted">Differences in percentage points (pp) are descriptive, not a test.</p>
         </Figure>}
       </section>
-      {map && <section className="card"><Figure title="Where the two samples lie among the others" name="sample_map" subtitle={`Samples close together have similar communities (Bray–Curtis PCoA, ${levelWord(ctx.ds, p)} level). Choose a point to make it sample A.`}
+      {map && <section className="card"><Figure title="Where the two samples lie among the others" name="sample_map" subtitle={<>Choose a point to make it sample A. <Hint>Samples close together have similar communities (Bray–Curtis PCoA, {levelWord(ctx.ds, p)} level).</Hint></>}
         tools={map.explained.length >= 3 && <DimsPick value={dims} onChange={setDims} />}>
         {in3 ? <>
           <Space3D label="Select sample A on the ordination in 3D" W={narrow ? 345 : 640} H={400} narrow={narrow} pts={map.coords} axes={[0, 1, 2].map((d) => `PCoA ${d + 1} (${fmtPct(map.explained[d])})`)} turn={turn}

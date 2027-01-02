@@ -1,7 +1,7 @@
 // "How many samples can be analysed?" on the check page: a preview that follows the chosen fields, and the same count in Settings.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
+import { checkValue, expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
 
 const card = (page: Page) => page.locator('main .card').filter({ has: page.getByRole('heading', { name: 'How many samples can be analysed?' }) });
 const field = (page: Page, name: string) => card(page).getByRole('group', { name: 'Adjust for' }).getByRole('button', { name: new RegExp(`^${name}`) });
@@ -58,7 +58,8 @@ test('the preview changes nothing until it is used, and works with the keyboard'
   await page.goto('/#check');
   const box = card(page), now = box.locator('.available');
   await expect(now).toContainText('17 of 17 samples');
-  await expect(box.getByLabel('One row for each')).toHaveValue('centre');
+  await expect(box.getByLabel('One row for each')).toHaveValue('group'); // a centre is not taken for a study
+  await box.getByLabel('One row for each').selectOption('centre');
   await field(page, 'age').focus();
   await page.keyboard.press('Enter');
   await expect(field(page, 'age')).toHaveAttribute('aria-pressed', 'true');
@@ -88,7 +89,7 @@ test('without two groups there is no such card, and every width fits in both the
   const s = cohort();
   await openSession(page, { ...s, dataset: { ...s.dataset, metaFields: [], metadata: {} }, settings: { ...s.settings, groupField: '', groupA: '', groupB: '' } });
   await page.goto('/#check');
-  await expect(page.getByRole('heading', { name: /^Input quality/ })).toBeVisible();
+  await expect(checkValue(page, 'Input quality')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
 
   await openSession(page, s);

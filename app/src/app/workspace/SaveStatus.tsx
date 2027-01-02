@@ -5,7 +5,7 @@ import './workspace.css';
 
 /** The four places an analysis can be in. They last for different times and are seen by different people. */
 export const PLACES = [
-  { name: 'Memory', text: 'This tab holds the open analysis and the one before it. Both are gone when the tab is closed or reloaded.' },
+  { name: 'Memory', text: 'This tab holds its open analyses. They are gone when the tab is closed or reloaded.' },
   { name: 'Local copy', text: 'A recovery copy in this browser, only if you switch it on. It never leaves this device, and the browser may clear it.' },
   { name: 'Session file', text: 'A file on your computer (.madame.json). You keep it, and MADAME opens it in any browser.' },
   { name: 'Snapshot', text: 'A copy on the MADAME server, only if you make one with Share. Anyone with the link can open it until it expires.' },

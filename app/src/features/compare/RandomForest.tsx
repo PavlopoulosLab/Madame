@@ -1,6 +1,6 @@
 // Random forest with out-of-bag error and feature importance (MicrobiomeAnalyst / randomForest-style), for two or
-// more groups. Complements the cross-validated elastic net above: the OOB error is an honest error estimate without
-// a separate test set, and the importance ranks taxa by how much the forest relies on them.
+// more groups. Complements the cross-validated logistic models: the OOB error is an honest error estimate without
+// a separate test set, and the importance ranks taxa by how much the forest relies on them. It starts with its button.
 import type { ReactNode } from 'react';
 import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
@@ -8,14 +8,16 @@ import { TREES } from '../../lib/ml/params';
 import { isMissing } from '../../lib/core/missing';
 import { idOf, useTask } from '../../workers/useTask';
 import { download, toTsv } from '../../lib/io/export';
-import { About, Field, Figure, Pending, Seg, esc, fmtPct, lin, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Field, Figure, Hint, esc, fmtPct, lin, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { useRoving } from '../overlap/roving';
-import { effort, readParams, type Typed } from './ml/choices';
-import { ModelParameters } from './ml/Parameters';
+import { changedText, readParams, type Typed } from './ml/choices';
+import { ParamPanel } from './ml/Parameters';
+import type { Base } from './ml/setup';
+import { Classify, list, Run, TwoGroups, useStale } from './ml/Task';
 import { leftOutText, rowsName, usableGroups } from './wording';
 
-export default function RandomForest({ ctx, block, keep }: { ctx: Ctx; block: string; /** where the block is chosen */ keep: ReactNode }) {
-  const narrow = useNarrow();
+export default function RandomForest({ ctx, base, pick, keep, confounders }: { ctx: Ctx; base: Base; /** the list of algorithms */ pick: ReactNode; /** where the block is chosen */ keep: ReactNode; /** of the two groups */ confounders: ReactNode }) {
+  const narrow = useNarrow(), { block } = base;
   const { proc, levels, groups, st } = ctx;
   const [typed, setTyped] = useKept<Typed>('forest parameters', {}), { params, problem } = readParams(typed, 'forest'), trees = params.trees?.[0] ?? TREES, mtry = params.mtry?.[0], minLeaf = params.minLeaf?.[0];
   const [scope, setScope] = useKept<'all' | 'ab'>('forest scope', 'all', oneOf('all', 'ab'));
@@ -27,31 +29,37 @@ export default function RandomForest({ ctx, block, keep }: { ctx: Ctx; block: st
   const labels = idx.map((j) => ctx.sampleGroup(j));
   // the key carries the group field and which samples are in each group: another field can have the same level names
   const blocks = block ? idx.map(j=>ctx.ds.metadata[proc.samples[j]]?.[block] ?? '') : undefined;
-  const quick = idx.length * proc.taxa.length * effort('forest', params, 1, proc.taxa.length) <= 60_000; // starts by itself; larger tables start with a button
-  const task = useTask('randomForest', () => (lv.length >= 2 && !problem ? { X: idx.map((j) => M.map((r) => r[j])), labels, trees, mtry: mtry && Math.min(mtry, proc.taxa.length), minLeaf, blocks } : null),
-    JSON.stringify([idOf(proc), st.groupField, idx, labels, trees, mtry, minLeaf, problem, scale, block, blocks]), { auto: quick, cache: true });
-  const r = task.data;
+  const key = JSON.stringify([idOf(proc), st.groupField, idx, labels, trees, mtry, minLeaf, problem, scale, block, blocks]);
+  const task = useTask('randomForest', () => (lv.length >= 2 && !problem ? { X: idx.map((j) => M.map((r) => r[j])), labels, trees, mtry: mtry && Math.min(mtry, proc.taxa.length), minLeaf, blocks } : null), key, { auto: false, cache: true });
+  const r = task.data, stale = useStale(task, key), pair = scope === 'ab' || levels.length < 3;
   const chance = Math.max(...lv.map((l) => (groups.get(l)?.length ?? 0))) / Math.max(1, idx.length);
   const top = r ? r.mda.slice(0, 15) : [];
   const W = narrow ? PHONE_W : 620, rh = 20, ml = narrow ? 118 : 220, H = top.length * rh + 38;
   const mx = Math.max(1e-6, ...top.map((x) => x.mda)), { box, mark } = useRoving<SVGSVGElement>(top.length, '.roving', 'y');
   const x = lin(Math.min(0, ...top.map((t) => t.mda)), mx, ml, W - 50);
-  return (
-    <div className="card">
-      <h2>{r ? <>A random forest places {fmtPct(1 - r.oobError)} of samples in the right group</> : 'Random forest'}</h2>
-      <p className="lede">{r ? <>Always guessing the largest group is right for {fmtPct(chance)}. </> : null}Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {rowsName(ctx.ds, proc)}. {st.groupField && leftOutText(missing, st.groupField, scope === 'all' ? small : [])}</p>
-      {lv.length < 2 ? <p className="muted">Set a group field with at least two groups of two or more samples.</p> : <>
-        <div className="fields">
-          {levels.length > 2 && <Field label="Groups"><Seg value={scope} options={[{ value: 'all', label: 'All groups' }, { value: 'ab', label: `${trunc(st.groupB, 10)} vs ${trunc(st.groupA, 10)}` }]} onChange={setScope} /></Field>}
-          <Field label="Abundances"><Seg value={scale} options={[{ value: 'rel', label: 'Relative' }, { value: 'clr', label: 'CLR' }]} onChange={setScale} /></Field>
-          {keep}
-        </div>
-        <ModelParameters id="forest" typed={typed} onTyped={setTyped} search={false} note="The out-of-bag samples judge this forest, so trying values here until they look best makes them look too good. The tab Compare models can search values inside the training samples." />
-        {problem ? <p className="note" role="status">{problem}</p> : !r && <Pending task={task} label={`Growing ${trees} trees`} />}
+  const taxa = rowsName(ctx.ds, proc), leftOut = st.groupField ? leftOutText(missing, st.groupField, scope === 'all' ? small : []) : '';
+  return <>
+    <Classify algorithm="forest" pick={pick}
+      target={levels.length > 2 ? <Field label="Prediction target"><select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}><option value="all">All {lv.length && scope === 'all' ? `${lv.length} ` : ''}groups of {trunc(st.groupField, 20)}</option><option value="ab">{trunc(st.groupB, 14)} vs {trunc(st.groupA, 14)}</option></select></Field> : <TwoGroups ctx={ctx} />}
+      tested={<>Out-of-bag samples of {trees} trees{block && `, ${block} kept together`}</>} samples={`${idx.length}: ${lv.slice(0, 4).map((l) => `${groups.get(l)?.length ?? 0} ${trunc(l, 14)}`).join(', ')}${lv.length > 4 ? ` and ${lv.length - 4} more groups` : ''}`}
+      more={<>
+        <p>Classifies samples into {lv.length} groups of <b>{st.groupField}</b> ({idx.length} samples) from {proc.taxa.length} {taxa}, as they are after the filters of the settings.</p>
+        <p>Out of bag (OOB) predictions use only trees trained without {block ? <>any observations from the same <b>{block}</b></> : 'that sample'}. The forest uses {trees} trees and {scale === 'rel' ? 'relative' : 'CLR'} abundances. Importance = mean decrease in OOB accuracy when the taxon's values are permuted (Breiman 2001).</p>
+        <p>The out-of-bag samples judge this forest, so trying values here until they look best makes them look too good. Compare models can search values inside the training samples.</p>
       </>}
-      {r && (
+      notes={<>{leftOut && <p className="note info" role="status">{leftOut}</p>}{lv.length < 2 && <p className="note" role="status">Set a group field with at least two groups of two or more samples.</p>}{problem && <p className="note" role="status">{problem}</p>}</>}
+      changed={list([scale === 'clr' && 'CLR abundances', changedText(typed, 'forest'), base.blockNote])}
+      settings={<>
+        <Field label="Abundances"><select value={scale} onChange={(e) => setScale(e.target.value as typeof scale)}><option value="rel">Relative</option><option value="clr">CLR</option></select></Field>{keep}
+        <ParamPanel id="forest" typed={typed} onTyped={setTyped} search={false} />
+      </>}
+      run={<Run task={task} name="Train and evaluate" disabled={lv.length < 2 || !!problem} busy={`Growing ${trees} trees`} failed="Training failed" stale={stale} />} />
+    {r && (
+      <div className="card">
+        <h2>A random forest places {fmtPct(1 - r.oobError)} of samples in the right group</h2>
+        <p className="lede">Always guessing the largest group is right for {fmtPct(chance)}.</p>
         <div className="beside sub">
-          <Figure title="Taxa the forest relies on" name="random_forest" subtitle="How much accuracy drops when the taxon's values are shuffled. Click a taxon to select it."
+          <Figure title="Taxa the forest relies on" name="random_forest" subtitle={<>How much accuracy drops when a taxon is shuffled. Click a taxon to select it. <Hint>The values of one taxon are permuted among the out-of-bag samples. 0 means that the forest does without it.</Hint></>}
             onCsv={() => download('random_forest_importance.tsv', toTsv(['taxon', 'gini_importance', 'mean_decrease_accuracy'], proc.taxa.map((t, f) => [t, r.gini[f], r.mda.find((m) => m.f === f)?.mda ?? ''])))}>
             <svg viewBox={`0 0 ${W} ${H}`} ref={box} role="group" aria-label="Random forest feature importance" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
               {top.map((t, k) => (
@@ -75,8 +83,8 @@ export default function RandomForest({ ctx, block, keep }: { ctx: Ctx; block: st
             <p className="small muted">Out-of-bag error {fmtPct(r.oobError)}, chance ≈ {fmtPct(1 - chance)} ({r.trees} trees, {r.mtry} taxa tried per split{minLeaf && minLeaf > 1 ? `, groups of ${minLeaf} or fewer not split` : ''}).</p>
           </div>
         </div>
-      )}
-      <About><p>Out of bag (OOB) predictions use only trees trained without {block ? <>any observations from the same <b>{block}</b></> : 'that sample'}. The forest uses {trees} trees and {scale === 'rel' ? 'relative' : 'CLR'} abundances. Importance = mean decrease in OOB accuracy when the taxon's values are permuted (Breiman 2001).</p></About>
-    </div>
-  );
+      </div>
+    )}
+    {pair && confounders}
+  </>;
 }

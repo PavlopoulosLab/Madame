@@ -76,7 +76,7 @@ export function Overlap({ ctx, name, title, subtitle, sets: given, noun, notes, 
             {beyond > 0 && ` The ${shown.length} ${view.sort === 'size' ? 'largest' : 'first'} of ${shown.length + beyond} combinations are drawn; the table has ${inclusive?.cut ? 'more' : 'all'}.`}{filtered > 0 && ` ${filtered} ${filtered === 1 ? 'combination is' : 'combinations are'} hidden by your limits.`}{inclusive?.cut && ' There are too many combinations to list all of them.'}</>}>
           {shown.length ? <UpSetPlot sets={sets} shown={shown} counting={view.counting} picked={new Set(picks.map((x) => x.key))} marked={ctx.selected} onPick={pick} unit={count} label={`UpSet plot: ${title}`} /> : <Empty text="No combination is within your limits." />}
         </Figure>
-        <About title="Sort, filter and order the sets">
+        <About title="Sort, filter and order the sets" inline>
           <div className="fields snug">
             <Field label="Sort the bars by"><select value={view.sort} onChange={(e) => set({ sort: e.target.value as SortBy })}><option value="size">Number of {noun(2)}</option><option value="degree">Number of sets</option><option value="sets">Order of the sets</option></select></Field>
             <Field label={`At least this many ${noun(2)}`} size="narrow"><NumberField label={`At least this many ${noun(2)}`} value={view.minSize} min={1} step={1} onCommit={(v) => set({ minSize: Math.round(v) })} /></Field>

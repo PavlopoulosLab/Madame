@@ -13,5 +13,6 @@
 .cross-table .dot.in { border-color: var(--teal); background: var(--teal); }
 @media (pointer: coarse) { .cross-study { min-height: 44px; } }
 .meta-part:focus { outline: none; }
+.meta-list select { width: auto; } /* a cell is as wide as its longest choice, and the table scrolls */
 .cross .overlap-picked .row + .field { margin-top: 14px; }
 @media (min-width: 761px) { .cross > .fields > .field:first-child { flex-basis: 250px; } }

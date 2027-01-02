@@ -6,7 +6,7 @@ import { completeness, losses, lossNotes, tally, tallyBy } from '../../lib/core/
 import { covariateFields, fieldTypes, kindOf } from '../../lib/core/design';
 import { SUBJECT_ID } from '../../lib/core/diagnostics';
 import { isMissing } from '../../lib/core/missing';
-import { likelyStudyField, studyFields } from '../../lib/methods/evidence';
+import { useStudyIdentity } from '../../app/studyIdentity';
 import { Field, Seg, AllNone } from '../../ui';
 import '../data/completeness.css';
 
@@ -90,10 +90,11 @@ export default function DesignPanel(props: { ds: Dataset; st: Settings; setSt: (
 
 /** How many samples have a value for every field of the model, and who is lost. */
 function Left({ ds, st, design, samples }: { ds: Dataset; st: Settings; design: DesignSettings; samples: string[] }) {
+  const id = useStudyIdentity(ds, st), field = id.now?.field || id.suggestion || st.groupField;
   const { whole, notes } = useMemo(() => {
-    const proc = { samples }, count = completeness(ds, ds, proc, st, design), whole = tally(count, st, ''), field = likelyStudyField(studyFields(ds, st)) || st.groupField, rows = tallyBy(count, ds, st, field);
+    const proc = { samples }, count = completeness(ds, ds, proc, st, design), whole = tally(count, st, ''), rows = tallyBy(count, ds, st, field);
     return { whole, notes: lossNotes(count, rows, whole, losses(count, rows, whole, ds, proc, design.block), ds, st, field) };
-  }, [ds, st, design, samples]);
+  }, [ds, st, design, samples, field]);
   if (!whole.n.missing && !notes.length) return null;
   return (
     <div className="small" role="status">

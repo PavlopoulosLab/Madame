@@ -142,7 +142,7 @@ export function packResults(ds: Dataset, st: Settings, r: RResults): SavedResult
 export type SavedStudy = Omit<Study, 'ds'> & { ds: Dataset | 'open' };
 export const packStudies = (studies: readonly Study[], open: Dataset): SavedStudy[] => studies.map((s) => {
   const { hostOf: _, ...ds } = s.ds;
-  return { id: s.id, name: s.name, field: s.field, a: s.a, b: s.b, ds: s.ds === open ? 'open' : ds };
+  return { id: s.id, name: s.name, field: s.field, a: s.a, b: s.b, ...(s.split && { split: s.split }), ds: s.ds === open ? 'open' : ds };
 });
 
 /** What a file without results leaves out, for the user when it is saved and when it is opened. */

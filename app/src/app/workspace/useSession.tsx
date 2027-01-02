@@ -17,25 +17,26 @@ import { onKept } from '../kept';
 import type { TabId } from '../navigation';
 import { openInNewTab } from './elsewhere';
 import type { LocalCopies, LocalLink, LocalNow } from './LocalCopies';
+import { reportStore } from '../../lib/io/report';
+import { fullName, NOT_IN_FILE, restoreWords } from './names';
 import { RestoreNote, type Note } from './RestoreNote';
-import { SessionMenu } from './SessionMenu';
-import { Modal, SwitchDialog } from './SwitchDialog';
-import type { Answer, Incoming, Outcome, Question, Workspace } from './types';
+import { SessionMenu, showOpenAnalyses } from './SessionMenu';
+import type { Answer, Back, Incoming, Outcome, Question, Workspace } from './types';
 import { createWorkspaces, type Saved } from './workspace';
 
 export interface Shell {
   /** the newest state, with the same objects that `put` received */
   capture: () => Workspace;
   /** every part in one step; throws before the first change or not at all */
-  put: (w: Workspace) => void;
+  put: (w: Workspace) => boolean | void;
   knownTab: (id: string | undefined, fallback: TabId) => TabId;
   /** the line at the top, which opened sessions and links already have */
-  notice: (n: ShareNotice | null) => void;
+  notice: (n: ShareNotice | null | ((old: ShareNotice | null) => ShareNotice | null)) => void;
 }
 
 /** calculations that are started with a button, in words for the question */
 const WORDS: Partial<Record<TaskName, string>> = {
-  crossValidate: 'prediction', mlCompare: 'comparison of models', mlCrossStudy: 'models across studies', mlMetadata: 'models with metadata',
+  crossValidate: 'prediction', randomForest: 'random forest', balances: 'log-ratio signature', mlCompare: 'comparison of models', mlCrossStudy: 'models across studies', mlMetadata: 'models with metadata',
   stability: 'stability of the network', crossStudyTests: 'tests across studies', crisprMatch: 'spacer matches', feast: 'source tracking', sparccPermutation: 'network correlations',
 };
 const EVENTS = ['madame-figure-style', 'madame-figure-colors', 'madame-checklist'];
@@ -47,7 +48,8 @@ const clicked = (act: () => unknown) => () => { void act(); };
 export function useSession(shell: Shell, changed: readonly unknown[]) {
   const app = useRef(shell);
   app.current = shell;
-  const [asked, setAsked] = useState<{ q: Question; answer: (a: Answer) => void } | null>(null), [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<{ q: Question; answer: (a: Answer | 'zip') => void } | null>(null), [busy, setBusy] = useState(false);
+  const [dialogs, setDialogs] = useState<typeof import('./SwitchDialog') | null>(null); // they arrive a moment after the page
   const [note, setNote] = useState<Note | null>(null);
   const [dialog, setDialog] = useState<'recent' | 'settings' | 'save' | null>(null);
   const [local, setLocal] = useState<LocalNow>(() => ({ ...localSetting(), count: 0, recovery: null }));
@@ -58,13 +60,17 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
     const close = () => { setAsked(null); setBusy(false); };
     return createWorkspaces({
       capture: () => app.current.capture(),
-      apply: (w) => { close(); link.current?.moved(w); app.current.put(w); },
+      apply: (w) => {
+        close(); link.current?.moved(w); const stopped = app.current.put(w);
+        app.current.notice((n) => (n?.kind === 'opened' || n?.kind === 'changed' ? null : n)); // what a line at the top said about the analysis before
+        return stopped;
+      },
       ask: (q, signal) => new Promise<Answer>((done) => {
         const end = () => setAsked((x) => (x?.q === q ? null : x));
         signal.addEventListener('abort', end, { once: true });
         setBusy(false);
         // the dialog stays while the file is written: its button has the focus, and a failure is shown in it
-        setAsked({ q, answer: (a) => { if (a === 'save') setBusy(true); else end(); done(a); } });
+        setAsked({ q, answer: (a) => { if (a === 'save') setBusy(true); else end(); done(a === 'zip' ? 'cancel' : a); if (a === 'zip') toZip(q.open.id); } });
       }),
       // straight from the click, so the browser opens its window for files
       save: (w) => { without.current = false; return saveText(sessionFileName(w.dataset), () => {
@@ -76,7 +82,19 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
       notify: (n) => { setNote(n); if (n.kind === 'error') announce(n.text); },
     });
   });
+  useEffect(() => {
+    if (!dialogs) import('./SwitchDialog').then(setDialogs, () => {
+      if (!asked) return; // tried again with the first question
+      asked.answer('cancel'); setNote({ kind: 'error', text: 'A part of MADAME could not be loaded, so your open analysis was not replaced. Try again when you are online.' });
+    });
+  }, [asked]);
   const status = useSyncExternalStore(ws.subscribe, ws.get);
+  // a line offers to restore an analysis only as long as it is in the list
+  useEffect(() => {
+    const gone = (id?: number) => id !== undefined && !status.analyses.some((a) => a.id === id);
+    app.current.notice((n) => (gone(n?.action?.restores) ? { ...n!, action: undefined } : n));
+    setNote((n) => (gone(n?.restore?.id) ? { ...n!, restore: null } : n));
+  }, [status.analyses]);
 
   /** The one way to open something else. Notes of the checklist that this browser holds for the study stay with it. */
   const request = async (r: Incoming): Promise<Outcome> => { setNote(null); without.current = false; const end = await ws.request({
@@ -90,12 +108,31 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
   if (end === 'opened') requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true }); });
   return end; };
 
-  const restorePrevious = async () => { const o = await ws.restorePrevious(); if (o === 'opened') document.getElementById('main')?.focus({ preventScroll: true }); };
+  /** to the button "Download analysis ZIP" of an open analysis */
+  const toZip = (id: number) => { if (id === ws.get().analyses[0].id) location.hash = 'code'; else void ws.switchTo(id, 'code'); };
+  /** a page that was left wanted to add what it had read */
+  const dropped = () => setNote((n) => { const text = 'What was still being read for the analysis before was not added.'; return n?.text.includes(text) ? n : { kind: 'opened', ...n, text: n ? `${n.text} ${text}` : text }; });
+  /** One click in the list of open analyses, or on "Restore ...". */
+  const switchTo = async (id: number) => {
+    setNote(null);
+    if (await ws.switchTo(id) !== 'opened') return;
+    document.getElementById('main')?.focus({ preventScroll: true });
+  };
+  const closeAnalysis = async (id: number) => {
+    const a = ws.get().analyses.find((x) => x.id === id), name = a && fullName(a), end = await ws.close(id);
+    if (end === 'cancelled') return;
+    setAsked(null); setBusy(false); // it stayed while the file was written
+    setNote(end === 'started' ? { kind: 'opened', stay: true, text: `“${name}” is closed. The download of its session file was started; check that it is in your downloads folder.` } : null); // a line that offered to restore it is out of date
+    if (end === 'closed') announce(`“${name}” is closed.`);
+  };
+  /** the button of a line at the top that brings the analysis from before back */
+  const restoreAction = (to: Back): NonNullable<ShareNotice['action']> => ({ ...restoreWords(to), restores: to.id, run: clicked(() => switchTo(to.id)) });
 
   // ---------- files ----------
   const said = (r: Saved | 'failed') => { if (r === 'saved') announce('The session file was saved.'); if (r === 'started') announce('The download of the session file was started.'); };
-  const save = (results: boolean) => ws.save((w) => saveText(sessionFileName(w.dataset), () => fileOf(w, results))).then(said);
-  const saveSession = () => { if (hasResults(app.current.capture())) setDialog('save'); else void save(false); };
+  /** without an answer: with the results, as far as the file has room */
+  const save = (results?: boolean) => ws.save(results === undefined ? undefined : (w) => saveText(sessionFileName(w.dataset), () => fileOf(w, results))).then((r) => { said(r); if ((r === 'saved' || r === 'started') && app.current.capture().figures?.length) setNote({ kind: 'opened', stay: true, text: NOT_IN_FILE }); });
+  const saveSession = () => { if (!hasResults(app.current.capture())) void save(false); else if (dialogs) setDialog('save'); else void save(); };
   const openSession = (f: File) => {
     let text = '', damaged = false;
     return request({
@@ -110,7 +147,7 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
           j.leftOut?.length && `Not in the file: ${j.leftOut.join(', ')}.`, ...j.notes].filter(Boolean).join(' ');
         return keepStudies(workspaceOf(j, (t) => app.current.knownTab(t, 'data')));
       },
-      onOpened: (more, restore) => app.current.notice({ kind: damaged ? 'changed' : 'opened', text: more ? `${text} ${more}` : text, ...(restore ? { action: { label: 'Restore previous analysis', run: clicked(restorePrevious) } } : {}) }),
+      onOpened: (more, restore) => app.current.notice({ kind: damaged ? 'changed' : 'opened', text: more ? `${text} ${more}` : text, ...(restore ? { action: restoreAction(restore) } : {}) }),
       onError: (e) => app.current.notice({ kind: 'error', text: `Could not open the session ${fileMessage(f, e)}` }),
     });
   };
@@ -135,7 +172,7 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
     const elsewhere = (e: StorageEvent) => { if (e.key === SETTING) setLocal((l) => ({ ...l, ...localSetting() })); }; // switched on in another tab
     window.addEventListener('storage', elsewhere);
     const ends = [
-      onKept(touch), onUserRun((name) => { const of = app.current.capture().dataset; return () => ws.noteResult(WORDS[name] ?? 'a calculation', of); }),
+      onKept(touch), onUserRun((name) => { const of = app.current.capture().dataset; return () => ws.noteResult(WORDS[name] ?? 'a calculation', of); }), reportStore.subscribe(ws.touch),
     ];
     EVENTS.forEach((e) => window.addEventListener(e, touch));
     const leave = (e: BeforeUnloadEvent) => { if (ws.atRisk()) e.preventDefault(); };
@@ -143,17 +180,14 @@ export function useSession(shell: Shell, changed: readonly unknown[]) {
     return () => { ends.forEach((f) => f()); window.removeEventListener('storage', elsewhere); EVENTS.forEach((e) => window.removeEventListener(e, touch)); window.removeEventListener('beforeunload', leave); };
   }, []);
 
-  const menu = (open: () => void) => <SessionMenu state={status.state} previous={status.previous?.name ?? null} local={{ on: local.on, days: local.days, count: local.count }}
-    onSave={saveSession} onOpen={open} onRestore={clicked(restorePrevious)} onRecent={() => setDialog('recent')} onSettings={() => setDialog('settings')} onNew={clicked(newAnalysis)} />;
+  const menu = (open: () => void) => <SessionMenu state={status.state} left={status.changes.length && status.changes.every((c) => c.part === 'figures') ? `Not in a file: ${status.changes[0].text}` : undefined} analyses={status.analyses} local={{ on: local.on, days: local.days, count: local.count }}
+    onSave={saveSession} onOpen={open} onSwitch={(id) => void switchTo(id)} onClose={(id) => void closeAnalysis(id)} onRecent={() => setDialog('recent')} onSettings={() => setDialog('settings')} onNew={clicked(newAnalysis)} />;
   const faces = <>
-    <RestoreNote note={note} onRestore={clicked(restorePrevious)} onClose={() => setNote(null)} />
-    {asked && <SwitchDialog question={asked.q} busy={busy} onAnswer={asked.answer} />}
-    {dialog === 'save' && <Modal title="What should the file hold?" onDismiss={() => setDialog(null)}>
-      <p>This analysis has results that take time or other files to get back: studies of the meta-analysis, or results of R packages.</p>
-      <div className="ws-foot"><button data-first type="button" className="btn primary" onClick={() => { setDialog(null); void save(true); }}>Save data, settings and computed results</button>
-        <button type="button" className="btn" onClick={() => { setDialog(null); void save(false); }}>Save data and settings</button>
-        <button type="button" className="btn" onClick={() => setDialog(null)}>Cancel</button></div></Modal>}
-    {Local && <Local ws={ws} capture={() => app.current.capture()} knownTab={(id, or) => app.current.knownTab(id, or)} request={request} dialog={dialog === 'save' ? null : dialog} open={setDialog} said={said} link={link} onNow={setLocal} />}
+    <RestoreNote note={note} onRestore={() => { if (note?.restore) void switchTo(note.restore.id); }} onClose={() => setNote(null)} />
+    {asked && dialogs && <dialogs.SwitchDialog question={asked.q} busy={busy} onAnswer={asked.answer} />}
+    {dialog === 'save' && dialogs && <dialogs.SaveDialog onClose={() => setDialog(null)} onSave={(results) => { setDialog(null); void save(results); }} />}
+    {Local && <Local ws={ws} capture={() => app.current.capture()} knownTab={(id, or) => app.current.knownTab(id, or)} request={request} switchTo={switchTo} dialog={dialog === 'save' ? null : dialog} open={setDialog} said={said} link={link} onNow={setLocal} />}
   </>;
-  return { ws, request, restorePrevious, saveSession, openSession, menu, faces, recovery: local.recovery };
+  // `analyses`: the rows of the list "Open analyses", the open one first; `showAnalyses` opens the Session menu there
+  return { ws, request, restoreAction, dropped, analyses: status.analyses, showAnalyses: showOpenAnalyses, saveSession, openSession, menu, faces, recovery: local.recovery };
 }

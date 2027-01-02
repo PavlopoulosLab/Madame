@@ -1,6 +1,6 @@
 // Log-ratio signature (coda4microbiome, Calle et al. 2023, Bioinformatics): penalised regression on all pairwise
-// log-ratios, collapsed into one balance of "numerator" taxa against "denominator" taxa. Complements the elastic net
-// and random forest beside it: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
+// log-ratios, collapsed into one balance of "numerator" taxa against "denominator" taxa. Complements the logistic models
+// and the random forest: the signature is a ratio, so (up to the zero pseudocount) it does not depend on sequencing depth.
 import { useMemo, type ReactNode } from 'react';
 import { oneOf, useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
@@ -11,16 +11,18 @@ import { topPrevalent } from '../../lib/methods/balances';
 import { fieldType } from '../../lib/stats/lm';
 import { maxOf, minOf } from '../../lib/stats/stats';
 import { download, toTsv } from '../../lib/io/export';
-import { Hint, About, Field, Figure, NumberField, Pending, Seg, diverging, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
+import { Hint, Field, Figure, Lede, NumberField, diverging, esc, hideTip, lin, niceTicks, showTip, trunc, PHONE_W, phoneName, useNarrow } from '../../ui';
 import { useRoving } from '../overlap/roving';
+import type { Base } from './ml/setup';
+import { Classify, list, Run, useStale } from './ml/Task';
 import { rowsName } from './wording';
 
-const MEASURE: Record<string, string> = { auc: 'AUC', deviance: 'binomial deviance', mse: 'mean squared error' };
+const MEASURE: Record<string, string> = { auc: 'AUROC', deviance: 'binomial deviance', mse: 'mean squared error' };
 const jit = (j: number) => ((Math.sin(j * 12.9898) * 43758.5453) % 1 + 1) % 1 - 0.5; // stable jitter per sample
 
-/** `block`: the field whose samples stay in one fold, '' for none; `keep`: where it is chosen */
-export default function Balances({ ctx, block, keep }: { ctx: Ctx; block: string; keep: ReactNode }) {
-  const { proc, st, dsAll } = ctx, field = ctx.contrast.numeric ? st.groupField : ''; // a numeric field of interest is the outcome to start with
+/** `pick`: the list of algorithms; `keep`: where the field is chosen whose samples stay in one fold; `confounders`: of the two groups */
+export default function Balances({ ctx, base, pick, keep, confounders }: { ctx: Ctx; base: Base; pick: ReactNode; keep: ReactNode; confounders: ReactNode }) {
+  const { proc, st, dsAll } = ctx, { block } = base, field = ctx.contrast.numeric ? st.groupField : ''; // a numeric field of interest is the outcome to start with
   const numFields = useMemo(() => dsAll.metaFields.filter((f) => (f === st.groupField ? f === field : fieldType(proc.samples.map((s) => dsAll.metadata[s]?.[f] ?? '')) === 'numeric')), [dsAll, proc, st.groupField, field]);
   const [chosen, setOutcome] = useKept('balances outcome', ''), outcome = numFields.includes(chosen) ? chosen : field; // '' = the two groups; otherwise a numeric metadata field
   const [kTop, setKTop] = useKept('balances taxa', 60, oneOf(20, 40, 60, 80, 100));
@@ -47,10 +49,9 @@ export default function Balances({ ctx, block, keep }: { ctx: Ctx; block: string
   const canRun = taxa.length >= 3 && yVaries && !nameless && !few && (numeric ? samples.length >= Math.max(10, nfolds) : twoGroups && samples.length >= nfolds);
   // the key carries the outcome and exactly which samples (and labels) enter: another field can share level names.
   // The λ rule is not in it: the result carries the signature at both λ min and λ 1-SE
-  const quick = samples.length <= 100 && taxa.length <= 60; // starts by itself; larger models start with a button
-  const task = useTask('balances', () => (canRun ? { x: samples.map((j) => taxa.map((i) => M[i][j])), y, opts: { family: numeric ? 'gaussian' as const : 'binomial' as const, alpha, nfolds, seed, blocks } } : null),
-    JSON.stringify([idOf(proc), st.groupField, outcome, samples, y, kTop, alpha, nfolds, seed, blocks]), { auto: quick, cache: true });
-  const r = task.data, f = r?.fits[rule];
+  const key = JSON.stringify([idOf(proc), st.groupField, outcome, samples, y, kTop, alpha, nfolds, seed, blocks]);
+  const task = useTask('balances', () => (canRun ? { x: samples.map((j) => taxa.map((i) => M[i][j])), y, opts: { family: numeric ? 'gaussian' as const : 'binomial' as const, alpha, nfolds, seed, blocks } } : null), key, { auto: false, cache: true });
+  const stale = useStale(task, key), r = task.data, f = r?.fits[rule];
   const usedFolds = r ? maxOf(r.foldid) + 1 : nfolds; // a small group can leave some folds unused
   const labA = ctx.contrast.a, labB = ctx.contrast.b;
   const colPos = numeric ? diverging(0.9) : ctx.groupColor(st.groupB), colNeg = numeric ? diverging(-0.9) : ctx.groupColor(st.groupA);
@@ -58,56 +59,62 @@ export default function Balances({ ctx, block, keep }: { ctx: Ctx; block: string
   const sig = f ? f.taxa.map((t) => ({ t, w: f.coefNorm[t], c: f.coef[t] })) : [];
   const nPos = sig.filter((s) => s.w > 0).length, nNeg = sig.length - nPos;
 
-  const good = r?.family === 'binomial' ? 'AUC' : 'correlation', cv = r?.family === 'binomial' ? f?.cvAuc : f?.cvCor;
+  const good = r?.family === 'binomial' ? 'AUROC' : 'correlation', cv = r?.family === 'binomial' ? f?.cvAuc : f?.cvCor;
   const nRatios = (taxa.length * (taxa.length - 1)) / 2;
-  return (
-    <div className="card">
-      <h2>{sig.length ? <>Log-ratio signature: {nPos} against {nNeg} taxa</> : 'Log-ratio signature (balance)'}</h2>
-      <p className="lede">The signature is one ratio: some taxa (<b>numerator</b>) against others (<b>denominator</b>). {canRun ? `Samples where the numerator is relatively abundant are predicted ${numeric ? `to have a higher ${outcome}` : `to be ${labB}`}.` : 'It can predict two groups or a numeric field.'}{block && <> Samples of the same <b>{block}</b> stay in the same fold.</>}</p>
-      <div className="fields snug">
-        <Field label="Outcome"><select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-          {!field && <option value="">{labA && labB ? `${trunc(labB, 12)} vs ${trunc(labA, 12)}` : 'choose a field'}</option>}
-          {numFields.length > 0 && <optgroup label="Numeric fields">{numFields.map((n) => <option key={n} value={n}>{trunc(n, 24)}</option>)}</optgroup>}
-        </select></Field>
+  const blocked = canRun ? '' : taxa.length < 3 ? `Needs at least 3 taxa present in these samples (found ${taxa.length}).` : nameless ? `Some samples have no value for ${block}, the field that is kept together. Choose another field or none.` : few ? `${block} names ${units.size} independent ${units.size === 1 ? 'unit' : 'units'} here. This needs at least ${nfolds}, one per fold${numeric ? '' : ', and three in each group'}.`
+    : numeric ? (yVaries ? `Needs at least ${Math.max(10, nfolds)} samples with a value of ${outcome}.` : `${outcome} has the same value in every sample.`) : 'Needs two groups with at least 3 samples each (and at least as many samples as folds), or a numeric outcome.';
+  return <>
+    <Classify algorithm="ratio" pick={pick}
+      target={<Field label="Prediction target"><select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+        {!field && <option value="">{labA && labB ? `${trunc(labB, 12)} vs ${trunc(labA, 12)}` : 'choose a field'}</option>}
+        {numFields.length > 0 && <optgroup label="Numeric fields">{numFields.map((n) => <option key={n} value={n}>{trunc(n, 24)}</option>)}</optgroup>}
+      </select></Field>}
+      tested={<>{nfolds}-fold cross-validation{block && `, ${block} kept together`}</>} samples={numeric ? `${samples.length} with a value of ${trunc(outcome, 20)}` : `${samples.length}: ${ctx.idxB.length} ${labB}, ${ctx.idxA.length} ${labA}`}
+      more={<>
+        <p>The signature is one ratio: some taxa (<b>numerator</b>) against others (<b>denominator</b>). {canRun && `Samples where the numerator is relatively abundant are predicted ${numeric ? `to have a higher ${outcome}` : `to be ${labB}`}. `}It can predict two groups or a numeric field.</p>
+        <p>Elastic-net {numeric ? 'linear' : 'logistic'} regression of {numeric ? <b>{outcome}</b> : <><b>{labB}</b> vs <b>{labA}</b></>} on all pairwise log-ratios of the {taxa.length} most prevalent {rowsName(ctx.ds, proc)} ({nRatios.toLocaleString('en')} ratios; the number grows with the square of the taxa, hence the limit), λ by {usedFolds}-fold cross-validation. Each taxon's weight is the sum of the ratio coefficients it enters, so the signature is one balance (coda4microbiome, Calle et al. 2023). If any value is zero, a pseudocount is added to every value, as coda4microbiome does: +1 read for counts, half the smallest non-zero proportion for relative-abundance input.</p>
+        <p>Balance score = Σ weight × log abundance: the log of the weighted geometric mean of the numerator taxa over that of the denominator taxa. Weights are normalised so the numerator weights sum to 1 and the denominator weights to −1. The cross-validated {numeric ? 'correlation' : 'AUROC'} evaluates the fixed λ path, not the selection of λ, so it is mildly optimistic.{r?.measure === 'deviance' && ' As in cv.glmnet, AUC needs at least 10 samples per fold, so the deviance is used here to choose λ.'}</p>
+      </>}
+      notes={blocked && <p className="note" role="status">{blocked}</p>}
+      changed={list([kTop !== 60 && `${kTop} taxa`, rule !== 'lambda.1se' && 'best-fit penalty', alpha !== 0.9 && `alpha ${alpha}`, nfolds !== 10 && `${nfolds} folds`, base.blockNote, seed !== 1 && `seed ${seed}`])}
+      settings={<>
         <Field label="Taxa"><select value={kTop} onChange={(e) => setKTop(+e.target.value)}>{[20, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} most prevalent</option>)}</select></Field>
         <Field label="Penalty (λ)"><select value={rule} onChange={(e) => setRule(e.target.value as typeof rule)}><option value="lambda.1se">1-SE: fewest taxa</option><option value="lambda.min">Min: best fit</option></select></Field>
         <Field label="Mixing (α)"><select value={alpha} onChange={(e) => setAlpha(+e.target.value)}>{[[1, 'LASSO 1'], [0.9, '0.9 (default)'], [0.5, '0.5']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Folds"><select value={nfolds} onChange={(e) => setNfolds(+e.target.value)}>{[5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
         {keep}
         <Field label="Seed"><NumberField label="Seed" value={seed} step={1} onCommit={(v) => setSeed(v || 1)} /></Field>
-      </div>
-      {!canRun ? <p className="muted">{taxa.length < 3 ? `Needs at least 3 taxa present in these samples (found ${taxa.length}).` : nameless ? `Some samples have no value for ${block}, the field that is kept together. Choose another field or none.` : few ? `${block} names ${units.size} independent ${units.size === 1 ? 'unit' : 'units'} here. This needs at least ${nfolds}, one per fold${numeric ? '' : ', and three in each group'}.` : numeric ? (yVaries ? `Needs at least ${Math.max(10, nfolds)} samples with a value of ${outcome}.` : `${outcome} has the same value in every sample.`) : 'Needs two groups with at least 3 samples each (and at least as many samples as folds), or a numeric outcome.'}</p>
-        : !r && <Pending task={task} label={`Cross-validating ${nRatios.toLocaleString('en')} log-ratios`} />}
-      {r && f && sig.length === 0 && <p className="note info">No log-ratio was selected at this λ: {rule === 'lambda.1se'
+      </>}
+      run={<Run task={task} name="Train and evaluate" disabled={!canRun} busy={`Cross-validating ${nRatios.toLocaleString('en')} log-ratios`} failed="Training failed" stale={stale} />} />
+    {r && f && <div className="card">
+      <h2>{sig.length ? <>Log-ratio signature: {nPos} against {nNeg} taxa</> : 'Log-ratio signature: no taxa'}</h2>
+      {sig.length > 0 && <Lede title="How to read the signature" more={<><p>A weight is relative to the other side, not a difference of that taxon alone. The taxa predict together; each alone need not differ.</p><p>{f.ratios.length} log-ratios were selected. With few samples the selection changes with the folds: change the seed to check.</p></>}>The more numerator taxa, relative to the denominator, the {numeric ? `higher ${outcome}` : `likelier ${labB}`}.</Lede>}
+      {sig.length === 0 && <p className="note info">No log-ratio was selected at this λ: {rule === 'lambda.1se'
         ? <>no signature did better than the null model (intercept only) by more than one standard error. Try the best-fit λ for a less conservative choice{r.fits['lambda.min'].taxa.length ? ` (it keeps ${r.fits['lambda.min'].taxa.length} taxa)` : ''}.</>
         : <>the null model (intercept only) had the best cross-validated {MEASURE[r.measure]}, so the log-ratios add no predictive information here.</>}</p>}
-      {r && f && sig.length > 0 && <>
+      {sig.length > 0 && <>
         {cv !== undefined && cv <= (r.family === 'binomial' ? 0.55 : 0.1) && <p className="note">The out-of-fold {good} is at chance level: this signature does not predict the outcome, so do not interpret its taxa.</p>}
         <div className="beside sub">
-          <Figure title="Weight of each taxon in the balance" name="logratio_signature" subtitle="A weight is relative to the other side, not a difference of that taxon alone. Click a taxon to select it."
+          <Figure title="Weight of each taxon in the balance" name="logratio_signature" subtitle="Click a taxon to select it."
             onCsv={() => download('logratio_signature.tsv', toTsv(['taxon', 'role', 'weight_normalised', 'coefficient'], sig.map((s) => [name(s.t), s.w > 0 ? 'numerator' : 'denominator', s.w, s.c])))}>
             <SignatureBars sig={sig} name={name} colPos={colPos} colNeg={colNeg} posLabel={numeric ? `higher ${outcome}` : labB} negLabel={numeric ? `lower ${outcome}` : labA} selected={(t) => ctx.selected.has(name(t))} onClick={(t) => ctx.toggle(name(t))} />
           </Figure>
           <aside>
             <h3>How well it predicts</h3>
             <div className="stats">
-              <div className="stat"><b>{cv!.toFixed(3)}</b><span>cross-validated {good}, from out-of-fold predictions at the chosen λ</span></div>
-              <div className="stat"><b>{f.apparent.toFixed(3)}</b><span>{r.family === 'binomial' ? 'apparent AUC' : 'apparent R²'}, on the samples that chose the signature (optimistic)</span></div>
+              <div className="stat"><b>{cv!.toFixed(3)}</b><span>cross-validated {good} <Hint label="About this value">From out-of-fold predictions at the chosen λ.</Hint></span></div>
+              <div className="stat"><b>{f.apparent.toFixed(3)}</b><span>{r.family === 'binomial' ? 'apparent AUROC' : 'apparent R²'}, optimistic <Hint label="About this value">On the same samples that chose the signature.</Hint></span></div>
             </div>
-            <p className="small muted">{f.ratios.length} log-ratios were selected. <Hint>The taxa predict together; each alone need not differ. With few samples the selection changes with the folds: change the seed to check.</Hint></p>
           </aside>
         </div>
       </>}
-      {r && <div className="grid2 sub">
-        {sig.length > 0 && f && <Scores ctx={ctx} r={{ ...f, foldid: r.foldid }} samples={samples} y={y} numeric={numeric} outcome={outcome} labA={labA} labB={labB} />}
-        {r.lambda.every((l) => l > 0) && <CvCurve r={r} chosen={f?.lambdaIndex ?? r.iChosen} />}
-      </div>}
-      <About>
-        <p>Elastic-net {numeric ? 'linear' : 'logistic'} regression of {numeric ? <b>{outcome}</b> : <><b>{labB}</b> vs <b>{labA}</b></>} on all pairwise log-ratios of the {taxa.length} most prevalent {rowsName(ctx.ds, proc)} ({nRatios} ratios; the number grows with the square of the taxa, hence the limit), λ by {usedFolds}-fold cross-validation. Each taxon's weight is the sum of the ratio coefficients it enters, so the signature is one balance (coda4microbiome, Calle et al. 2023). If any value is zero, a pseudocount is added to every value, as coda4microbiome does: +1 read for counts, half the smallest non-zero proportion for relative-abundance input.</p>
-        <p>Balance score = Σ weight × log abundance: the log of the weighted geometric mean of the numerator taxa over that of the denominator taxa. Weights are normalised so the numerator weights sum to 1 and the denominator weights to −1. The cross-validated {numeric ? 'correlation' : 'AUC'} evaluates the fixed λ path, not the selection of λ, so it is mildly optimistic.{r?.measure === 'deviance' && ' As in cv.glmnet, AUC needs at least 10 samples per fold, so the deviance is used here to choose λ.'}</p>
-      </About>
-    </div>
-  );
+      <div className="grid2 sub">
+        {sig.length > 0 && <Scores ctx={ctx} r={{ ...f, foldid: r.foldid }} samples={samples} y={y} numeric={numeric} outcome={outcome} labA={labA} labB={labB} />}
+        {r.lambda.every((l) => l > 0) && <CvCurve r={r} chosen={f.lambdaIndex ?? r.iChosen} />}
+      </div>
+    </div>}
+    {!numeric && confounders}
+  </>;
 }
 
 function SignatureBars({ sig, name, colPos, colNeg, posLabel, negLabel, selected, onClick }: { sig: { t: number; w: number; c: number }[]; name: (t: number) => string; colPos: string; colNeg: string; posLabel: string; negLabel: string; selected: (t: number) => boolean; onClick: (t: number) => void }) {
@@ -189,7 +196,7 @@ function CvCurve({ r, chosen }: { r: Res; chosen: number }) {
   const sx = lin(maxOf(ll), minOf(ll), ml, W - mr), sy = lin(minOf(vals), maxOf(vals), H - mb, mt);
   return (
     <Figure title="Choice of λ" name="logratio_cv" onCsv={() => download('logratio_cv.tsv', toTsv(['lambda', 'cv_mean', 'cv_sd', 'log_ratios_selected'], r.lambda.map((l, i) => [l, r.cvm[i], r.cvsd[i], r.nzero[i]])))}
-      subtitle={<>Mean ± 1 SE of the {MEASURE[r.measure]} over folds. Dashed: λ min (best) and λ 1-SE (the sparsest model within one SE of it; coda4microbiome's default).</>}>
+      subtitle={<>Mean ± 1 SE of the {MEASURE[r.measure]} over folds. <Hint>Dashed: λ min (best) and λ 1-SE (the sparsest model within one SE of it; coda4microbiome's default).</Hint></>}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Cross-validated error along the lambda path" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.1 }}>
         {niceTicks(minOf(vals), maxOf(vals), 4).map((t) => <g key={t}><line x1={ml - 3} x2={W - mr} y1={sy(t)} y2={sy(t)} stroke="var(--line, #eee)" /><text x={ml - 5} y={sy(t) + 3} fontSize={11} textAnchor="end">{t}</text></g>)}
         {niceTicks(minOf(ll), maxOf(ll), 5).map((t) => <text key={t} x={sx(t)} y={H - mb + 13} fontSize={11} textAnchor="middle">{t}</text>)}

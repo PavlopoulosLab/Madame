@@ -17,13 +17,13 @@ test('the files of a published study can be seen before it is loaded', async ({ 
   await page.getByRole('button', { name: /^Preview: .*[Ss]mok/ }).click();
   await box.getByRole('button', { name: 'Load this study' }).click();
   await expect(page).toHaveURL(/#check/);
-  await page.getByText('What is in the files').click();
+  await page.locator('main summary', { hasText: 'What is in the files' }).click();
   await expect(page.locator('.data-files table')).toBeVisible();
 });
 
 test('a value is changed, listed, applied and put back', async ({ page }) => {
   await own(page);
-  await page.getByText('What is in the files').click();
+  await page.locator('main summary', { hasText: 'What is in the files' }).click();
   const files = page.locator('.data-files');
   await files.getByRole('button', { name: 'Edit the values' }).click();
   const cell = files.getByLabel('S1 of Up1', { exact: true }), old = await cell.inputValue();
@@ -43,12 +43,12 @@ test('a value is changed, listed, applied and put back', async ({ page }) => {
   await files.getByLabel('treatment of S1', { exact: true }).press('Tab');
   await files.getByRole('button', { name: 'Apply the changes' }).click();
   const opened = page.locator('.data-files');
-  if (!(await opened.isVisible())) await page.getByText('What is in the files').click();
+  if (!(await opened.isVisible())) await page.locator('main summary', { hasText: 'What is in the files' }).click();
   await expect(opened.getByText('These data were changed by hand: 5 abundance values, 1 metadata entry and 1 new metadata field.')).toBeVisible();
   const [list] = await Promise.all([page.waitForEvent('download'), opened.getByRole('button', { name: 'Download the list of changes' }).click()]);
   expect(readFileSync(await list.path(), 'utf8')).toContain(`abundance\tUp1\tS1\t${old}\t4321`);
   await opened.getByRole('button', { name: 'Put the original values back' }).click();
-  if (!(await opened.isVisible())) await page.getByText('What is in the files').click();
+  if (!(await opened.isVisible())) await page.locator('main summary', { hasText: 'What is in the files' }).click();
   if (await opened.getByRole('button', { name: 'Abundance table' }).getAttribute('class').then((c) => !c?.includes('on'))) await opened.getByRole('button', { name: 'Abundance table' }).click();
   await expect(opened.getByRole('row').nth(1)).toContainText(Number(old).toLocaleString('en'));
 });

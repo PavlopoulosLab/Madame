@@ -24,21 +24,22 @@ export function ExampleLines({ format: { file, text } }: { format: Format }) {
   );
 }
 
-export function FormatPreview({ place }: { place: Place }) {
+/** The rule and the examples, for a popup of any kind. */
+export function FormatInfo({ place }: { place: Place }) {
   const { title, rule, formats, also, topic } = PLACES[place];
   const [k, setK] = useState(0), format = formats[k];
   return (
-    <Hint label={`Show the expected file format: ${title}`} wide>
-      <span className="fp">
-        <b className="fp-title">{title}</b>
-        <span>{rule}</span>
-        {formats.length > 1 && <span className="fp-tools" role="group" aria-label="Kind of file">{formats.map((f, i) => <button key={f.tool} type="button" aria-pressed={i === k} onClick={() => setK(i)}>{f.tool}</button>)}</span>}
-        <span className="fp-file"><code>{format.file}</code>{format.text && <button type="button" className="link-btn" onClick={() => download(format.file, format.text)}>Download this example</button>}</span>
-        {format.text && <ExampleLines format={format} />}
-        {format.note && <span className="fp-also">{format.note}</span>}
-        {also && <span className="fp-also">{also}</span>}
-        {topic && <a href={`#help/${topic}`} className="fp-link">More in Help</a>}
-      </span>
-    </Hint>
+    <span className="fp">
+      <b className="fp-title">{title}</b>
+      <span>{rule}</span>
+      {formats.length > 1 && <span className="fp-tools" role="group" aria-label="Kind of file">{formats.map((f, i) => <button key={f.tool} type="button" aria-pressed={i === k} onClick={() => setK(i)}>{f.tool}</button>)}</span>}
+      <span className="fp-file"><code>{format.file}</code>{format.text && <button type="button" className="link-btn" onClick={() => download(format.file, format.text)}>Download this example</button>}</span>
+      {format.text && <ExampleLines format={format} />}
+      {format.note && <span className="fp-also">{format.note}</span>}
+      {also && <span className="fp-also">{also}</span>}
+      {topic && <a href={`#help/${topic}`} className="fp-link">More in Help</a>}
+    </span>
   );
 }
+
+export const FormatPreview = ({ place }: { place: Place }) => <Hint label={`Show the expected file format: ${PLACES[place].title}`} wide><FormatInfo place={place} /></Hint>;

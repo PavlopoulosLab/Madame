@@ -29,3 +29,5 @@ export * from './Community';
 export * from './groupText';
 export * from './Experimental';
 export * from './CopyButton';
+export * from './Modal';
+export * from './Explain';

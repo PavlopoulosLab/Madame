@@ -1,9 +1,9 @@
-// Find: one box for pages, analyses inside pages, samples and taxa, opened with the button in the header or ⌘K / Ctrl K.
+// Find: one box for pages, analyses inside pages, samples, taxa and help, opened with the button in the header or ⌘K / Ctrl K.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Ctx } from './context';
 import { ICON } from './icons';
-import type { TOPICS } from './findTopics';
-import { TABS, matchesName, matchesTool, workspaceOf } from './navigation';
+import type { search, TOPICS } from './findTopics';
+import { TABS, matchesName, matchesPage, matchesTool, titleOf, workspaceOf } from './navigation';
 
 const PINS = 'madame.tools';
 const storedPins = (): string[] => { try { const a = JSON.parse(localStorage.getItem(PINS) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -17,7 +17,8 @@ export function Quick({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState('');
   const [pins, setPins] = useState(storedPins);
   const [known, setKnown] = useState<typeof TOPICS>([]); // the analyses inside the pages, read when Find opens first
-  const show = () => { if (!known.length) void import('./findTopics').then((m) => setKnown(m.TOPICS), () => { /* the pages are found without them */ }); if (!box.current?.open) box.current?.showModal(); input.current?.focus(); input.current?.select(); };
+  const help = useRef<typeof search>(); // and the search of Help, read with them
+  const show = () => { if (!known.length) void import('./findTopics').then((m) => { help.current = m.search; setKnown(m.TOPICS); }, () => { /* the pages are found without them */ }); if (!box.current?.open) box.current?.showModal(); input.current?.focus(); input.current?.select(); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); show(); } };
     window.addEventListener('keydown', key);
@@ -26,17 +27,20 @@ export function Quick({ ctx }: { ctx: Ctx }) {
   }, []);
   const word = q.trim().toLowerCase(), named = !word || /[\p{L}\p{N}]/u.test(word); // a sign such as + is in no name of a page
   const analyses = word && named ? known.filter((t) => matchesName(`${t.label} ${t.words ?? ''}`, q)) : [];
-  const topics: Hit[] = analyses.map((t) => ({ key: `topic ${t.label}`, label: t.label, where: TABS.find((v) => v.id === t.tab)!.label, why: t.detail + (t.design && ctx.design ? ', which is set' : ''),
+  const topics: Hit[] = analyses.map((t) => ({ key: `topic ${t.label}`, label: t.label, where: titleOf(t.tab), why: t.detail + (t.design && ctx.design ? ', which is set' : ''),
     go: () => { if (t.design && !ctx.design) { ctx.goto(t.tab); ctx.openSettings('compare'); } else ctx.open(t); } }));
-  // a page found by its name comes first; one found by a word in its description says so, unless its analyses are listed already
-  const pages = TABS.filter((t) => named && matchesTool(t.id, q) && (!word || matchesName(t.label, q) || !analyses.some((a) => a.tab === t.id)))
+  // a page found by its name, or by the name it had before, comes first; one found by a word in its description says so, unless its analyses are listed already
+  const pages = TABS.filter((t) => named && matchesTool(t.id, q) && (!word || matchesPage(t.id, q) || !analyses.some((a) => a.tab === t.id)))
     .sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)))
-    .map((t): Hit & { named: boolean } => ({ key: t.id, label: t.label, where: workspaceOf(t.id)?.label ?? '', tool: t.id, why: t.blurb, named: !word || matchesName(t.label, q), go: () => ctx.goto(t.id) }));
+    .map((t): Hit & { named: boolean } => ({ key: t.id, label: t.label, where: workspaceOf(t.id)?.label ?? '', tool: t.id, why: t.blurb, named: !word || matchesPage(t.id, q), go: () => ctx.goto(t.id) }));
   const like = (names: string[]) => (word ? names.filter((x) => x.toLowerCase().includes(word)) : []), alike = { samples: like(ctx.proc.samples), taxa: like(ctx.proc.taxa) };
   const cut = (['samples', 'taxa'] as const).filter((k) => alike[k].length > 6).map((k) => `6 of ${alike[k].length} ${k}`).join(' and ');
   const things: Hit[] = !word ? [] : (['samples', 'taxa'] as const).flatMap((k) => alike[k].slice(0, 6)
     .map((x) => ({ key: `${k} ${x}`, label: x, where: k === 'samples' ? 'Sample' : 'Taxon', go: () => { ctx.focus(k, x); ctx.goto(k === 'samples' ? 'samples' : 'taxon'); } })));
-  const hits: Hit[] = [...things, ...pages.filter((p) => p.named), ...topics, ...pages.filter((p) => !p.named)]; // Enter opens the first one
+  // help topics found by their name; the topic of a page is left out, because the page itself is listed
+  const manual: Hit[] = word && named && help.current ? help.current(q).filter((h) => h.named && h.topic.page !== h.topic.id).slice(0, 5)
+    .map(({ topic: t, line }) => ({ key: `help ${t.id}`, label: t.title, where: 'Help', why: line.map((p) => p.text).join(''), go: () => ctx.goto('help', t.id) })) : [];
+  const hits: Hit[] = [...things, ...pages.filter((p) => p.named), ...topics, ...pages.filter((p) => !p.named), ...manual]; // Enter opens the first one
   const open = (h: Hit) => { box.current?.close(); h.go(); };
   const onKey = (e: ReactKeyboardEvent) => { if (e.key === 'Enter' && word && !e.nativeEvent.isComposing && hits.length) { e.preventDefault(); open(hits[0]); } if (e.key === 'ArrowDown' && hits.length) { e.preventDefault(); box.current?.querySelector<HTMLElement>('.find-hit')?.focus(); } };
   const pin = (id: string) => {

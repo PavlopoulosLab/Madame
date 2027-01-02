@@ -1,7 +1,7 @@
 // Overlap charts: methods, core microbiomes and lists. What a click shows, where it leads, and that the files say the same.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openSession, session, study, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openSession, session, study, test, resultFigure } from './helpers';
 
 const figure = (page: Page, title: string) => page.locator('.figure').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 const open = async (page: Page, data: ReturnType<typeof session>, tab: string) => { await page.goto('/#home'); await openSession(page, data); await page.goto(`/#${tab}`); };
@@ -21,10 +21,9 @@ function conflict() {
   }));
   return session('differential', { samples, group, taxa, counts });
 }
-const sure = (page: Page) => page.getByRole('heading', { name: 'How sure is this? Methods and checks' }).click();
 
 test('methods that point in opposite directions are not an agreement, and a bar leads on', async ({ page }) => {
-  await open(page, conflict(), 'differential'); await sure(page);
+  await open(page, conflict(), 'differential'); await resultFigure(page, 'Overlap');
   const chart = figure(page, 'Agreement between methods'), panel = page.locator('.overlap-picked').first();
   await expect(page.locator('.stat').filter({ hasText: 'found in opposite directions' }).locator('b')).not.toHaveText('0');
   await chart.getByRole('button', { name: 'Conflicting' }).click();
@@ -52,6 +51,7 @@ test('methods that point in opposite directions are not an agreement, and a bar 
   await panel.getByRole('button', { name: 'Compare prevalence and abundance' }).click();
   await expect(figure(page, 'Compare prevalence and abundance').getByLabel('Taxa shown')).toHaveValue('selected');
   await expect(figure(page, 'Compare prevalence and abundance').locator('.bell-row')).toHaveCount(names.length);
+  await resultFigure(page, 'Overlap'); // the bar that was chosen is still open
   await panel.getByRole('button', { name: /^Check how robust/ }).click();
   await expect(page).toHaveURL(/#robustness/);
   await page.goBack();
@@ -64,7 +64,7 @@ test('the dumbbell counts the samples of the model, and its file has the same nu
   s.dataset.counts[4] = s.dataset.samples.map((_, j) => (j < 3 || (j > 7 && j < 15) ? 400 : 0));
   s.dataset.metaFields = ['group', 'age'];
   s.dataset.samples.forEach((id, j) => Object.assign(s.dataset.metadata[id], { age: j === 0 || j === 8 ? '' : String(30 + ((j * 7) % 23)) }));
-  await open(page, s, 'differential'); await sure(page);
+  await open(page, s, 'differential'); await resultFigure(page, 'Prevalence');
   const chart = figure(page, 'Compare prevalence and abundance');
   await chart.getByLabel('Taxa shown').selectOption('all');
   const row = chart.getByRole('button', { name: /^Genus3: Control/ });
@@ -76,7 +76,6 @@ test('the dumbbell counts the samples of the model, and its file has the same nu
   await drawer.getByRole('checkbox', { name: /design formula/i }).or(drawer.getByRole('button', { name: /design formula/i })).first().click();
   await drawer.getByRole('checkbox', { name: /^age/ }).check();
   await page.keyboard.press('Escape');
-  await sure(page); // other methods run, so the section is drawn afresh
   await expect(chart).toContainText('7 samples of Control, 8 of Case, those in the model');
   await expect(row).toHaveAttribute('aria-label', /2 of 7 and 6 of 8 samples$/);
 });
@@ -98,7 +97,7 @@ test('every group has its own core, and a taxon outside it is not called absent'
   await chart.getByRole('button', { name: 'Gut only: 1 feature' }).click();
   await expect(panel.locator('.taglist')).toHaveText('GutOnly');
   await expect(panel.locator('tbody tr')).toHaveText(/GutOnly.*100\.0%.*50\.0%.*0\.0%/);
-  await expect(page.getByText(/not in the core of a group can still be present there/)).toBeVisible();
+  await expect(page.getByText(/outside the core of a group can still be present there/)).toBeVisible();
   await panel.getByLabel(/In the core of at least/).selectOption('2');
   await expect(panel).toContainText('of 3 groups: 2 features');
   // without the soil, what soil shares no longer counts
@@ -132,7 +131,7 @@ test('lists: exact and inclusive counts, several bars, the keyboard and a saved 
 
 test('the overlap charts fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await open(page, conflict(), 'differential'); await sure(page);
+  await open(page, conflict(), 'differential'); await resultFigure(page, 'Overlap');
   await expect(figure(page, 'Agreement between methods').locator('.upset')).toBeVisible();
   await expectNoSidewaysScroll(page, 'differential');
   await open(page, sites(), 'core');

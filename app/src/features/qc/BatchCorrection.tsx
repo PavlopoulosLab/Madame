@@ -7,6 +7,7 @@ import { fieldOr, useKept } from '../../app/kept';
 import { isMissing } from '../../lib/core/missing';
 import { categoricalFields } from '../../lib/core/process';
 import { absentAmong } from '../../lib/core/design';
+import { namesStudyOrBatch } from '../../lib/core/studyIdentity';
 import { encodeCovariates } from '../../lib/methods/batch';
 import { download, toTsv } from '../../lib/io/export';
 import { isStrArr } from '../../lib/io/sessionParts';
@@ -21,7 +22,8 @@ export default function BatchCorrection({ ctx }: { ctx: Ctx }) { return <BatchSe
 function BatchSetup({ ctx }: { ctx: Ctx }) {
   const { dsAll } = ctx;
   const cats = categoricalFields(dsAll);
-  const guess = cats.find((f) => /batch|study|run|plate|lane|site|center|centre|cohort|seq/i.test(f)) ?? '';
+  // study_condition and body_site only contain such a word: they name no batch
+  const guess = cats.find((f) => /batch|run|plate|lane|center|centre|seq/i.test(f) || (/study|site|cohort/i.test(f) && namesStudyOrBatch(f))) ?? '';
   // null until the user chooses, as a guess of the page is no work of the user
   const [ownField, setField] = useKept<string | null>('batch field', null), field = fieldOr(ownField, cats, guess);
   const [ownCovs, setCovs] = useKept<string[] | null>('batch protected', null, (v) => v === null || isStrArr(v));
@@ -67,7 +69,7 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
     <>
       <section className="card">
         <h2>Choose the batch and what to protect</h2>
-        <p className="lede">Correct only for genuine technical batches, such as sequencing runs, extraction kits or centres. Never use the variable you want to test as the batch.</p>
+        <p className="lede">Correct only for technical batches, such as sequencing runs, kits or centres.</p>
         {applied && <div className="note info">The analysis uses the table corrected for {applied.field} ({applied.nAdjusted} features adjusted{applied.covariates.length ? `, protecting ${applied.covariates.join(', ')}` : ''}). <button className="link-btn" onClick={undo}>Undo the correction</button></div>}
         <div className="fields">
           <Field label="Batch"><select value={field} onChange={(e) => { setField(e.target.value); setCovs(covs.filter((c) => c !== e.target.value)); }}>{!field && <option value="">Choose a column</option>}{cats.map((f) => <option key={f} value={f}>{f}</option>)}</select></Field>
@@ -87,7 +89,7 @@ function BatchSetup({ ctx }: { ctx: Ctx }) {
         {state.error && <div className="note" role="alert">{state.error}</div>}
         <About>
           <p>This is a port of MMUPHin's <code>adjust_batch</code> (Ma et al. 2022), validated against MMUPHin: a ComBat-style location and scale adjustment of log relative abundances with empirical-Bayes shrinkage that leaves zeros as zeros. It also corrects for studies in a pooled analysis.</p>
-          <p>Protect the biological variables whose effect must be kept, such as disease status. Features present in only one batch cannot be adjusted. If the protected groups are spread unevenly over the batches, a later test can find too much (Nygaard et al. 2016). Naming the batch in the design formula is the safer test.</p>
+          <p>Never use the variable you want to test as the batch. Protect the biological variables whose effect must be kept, such as disease status. Features present in only one batch cannot be adjusted. If the protected groups are spread unevenly over the batches, a later test can find too much (Nygaard et al. 2016). Naming the batch in the design formula is the safer test.</p>
         </About>
       </section>
       {state.res && <BeforeAfter ctx={ctx} res={state.res} onUse={apply} inUse={!!applied && applied.field === state.res.field && applied.covariates.join('\n') === state.res.covs.join('\n')} />}

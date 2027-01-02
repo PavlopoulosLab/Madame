@@ -20,7 +20,7 @@ Written from `app/src/lib/io/sources.ts` by `npm run licences`; do not edit by h
 | [SRAscout](#srascout) | CC BY 4.0 in the footer of the site; it does not say whether this covers the answers of the interface. | Allowed with conditions | Link only. |
 | [rrnDB](#rrndb) | No licence was found. The site invites users to download the table for other applications. | No statement found | The user downloads the table from rrnDB and opens it as a file. |
 
-## Published studies to try
+## Featured studies
 
 | Source | Licence of the data | Passing the data on | In MADAME |
 |---|---|---|---|
@@ -31,6 +31,8 @@ Written from `app/src/lib/io/sources.ts` by `npm run licences`; do not edit by h
 | [Colorectal cancer, 5 cohorts](#crc_multistudy) | Package: MIT. The licence does not speak of the clinical data. | No statement found | Directly by the browser from the repository of the R package. |
 | [Inflammatory bowel disease (HMP2)](#hmp2_ibd) | iHMP Data Use Policy: free to use. It does not mention redistribution. | No statement found | Directly by the browser from the repository of the R package. |
 | [Lean and obese twins](#twins) | Package: LGPL-3. No licence was found for the data. | No statement found | Directly by the browser from the repository of the R package. |
+| [Dietary fat and a prebiotic in rats](#hintikka_xo) | CC BY 4.0, as the DOI record of the deposit on figshare states. Package: Artistic-2.0. | Allowed with conditions | Directly by the browser from the repository of the R package. |
+| [Colorectal cancer in cells per gram](#tito2024_qmp) | CC BY 4.0: the table and the diagnoses are Supplementary Tables 14 and 1 of the open-access article. Package: Artistic-2.0. The reads are under controlled access and are not used. | Allowed with conditions | Directly by the browser from the repository of the R package. |
 
 ## Reference data
 
@@ -232,6 +234,29 @@ Written from `app/src/lib/io/sources.ts` by `npm run licences`; do not edit by h
   - Turnbaugh PJ, et al. A core gut microbiome in obese and lean twins. Nature 457:480–484 (2009). https://doi.org/10.1038/nature07540. PMID 19043404
   - Holmes I, Harris K, Quince C. Dirichlet multinomial mixtures: generative models for microbial metagenomics. PLoS One 7:e30126 (2012). https://doi.org/10.1371/journal.pone.0030126. PMID 22319561
 
+### <a id="hintikka_xo"></a>Dietary fat and a prebiotic in rats
+
+- Provider: mia package; figshare, <https://doi.org/10.6084/m9.figshare.14112908.v1>
+- Use: Published study: 40 rats, 16S read counts and metabolites.
+- Retrieval: Directly by the browser from the repository of the R package.
+- Storage: Nothing is stored, unless the user switches on local copies in the Session menu. Otherwise the data stay in the browser until the page is closed or the user saves a file.
+- Licence of the data: CC BY 4.0, as the DOI record of the deposit on figshare states. Package: Artistic-2.0. <https://creativecommons.org/licenses/by/4.0/>
+- Passing the data on: Allowed with conditions. Attribution and a note of changes. MADAME contains no copy.
+- Attribution: Cite Hintikka et al. 2021.
+  - Hintikka J, et al. Xylo-oligosaccharides in prevention of hepatic steatosis and adipose tissue inflammation: associating taxonomic and metabolomic patterns in fecal microbiomes with biclustering. Int J Environ Res Public Health 18:4049 (2021). https://doi.org/10.3390/ijerph18084049. PMID 33921370
+
+### <a id="tito2024_qmp"></a>Colorectal cancer in cells per gram
+
+- Provider: mia package; Nature Medicine, <https://doi.org/10.1038/s41591-024-02963-2>
+- Use: Published study: 589 people, cells per gram of stool.
+- Retrieval: Directly by the browser from the repository of the R package.
+- Storage: Nothing is stored, unless the user switches on local copies in the Session menu. Otherwise the data stay in the browser until the page is closed or the user saves a file.
+- Licence of the data: CC BY 4.0: the table and the diagnoses are Supplementary Tables 14 and 1 of the open-access article. Package: Artistic-2.0. The reads are under controlled access and are not used. <https://creativecommons.org/licenses/by/4.0/>
+- Passing the data on: Allowed with conditions. Attribution and a note of changes. MADAME contains no copy.
+- Privacy: Diagnosis without names, age or sex. The file also gives the reason for the colonoscopy, which MADAME leaves out.
+- Attribution: Cite Tito et al. 2024.
+  - Tito RY, et al. Microbiome confounders and quantitative profiling challenge predicted microbial targets in colorectal cancer development. Nat Med 30:1339–1348 (2024). https://doi.org/10.1038/s41591-024-02963-2. PMID 38689063
+
 ### <a id="bugsigdb"></a>BugSigDB
 
 - Provider: Waldron lab and contributors, <https://bugsigdb.org>
@@ -269,7 +294,7 @@ Written from `app/src/lib/io/sources.ts` by `npm run licences`; do not edit by h
 ### <a id="ncbi"></a>NCBI Taxonomy
 
 - Provider: National Center for Biotechnology Information, <https://www.ncbi.nlm.nih.gov/taxonomy>
-- Use: Lineages of the species in three published studies.
+- Use: Lineages of the species in four published studies.
 - Retrieval: Part of MADAME.
 - Storage: A table of 188 names is part of MADAME.
 - Licence of the data: NCBI places no restrictions on the use or distribution of its data. <https://www.ncbi.nlm.nih.gov/home/about/policies/>

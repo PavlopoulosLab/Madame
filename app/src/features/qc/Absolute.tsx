@@ -70,13 +70,13 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
 
   const spike = draft.spike ?? [];
   const numbers = nums.map((f) => <option key={f} value={f}>{f}</option>);
-  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('absolute', 'absolute'))}>Load an example with loads</button>;
+  const example = <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('absolute', 'absolute'))}>Try an example</button>;
   const results = st.absolute && ctx.ds.sampleLoad;
   return (
     <>
       <section className="card">
         <h2>{st.absolute ? 'The load is applied' : 'Where does the load come from?'}</h2>
-        <p className="lede">Sequencing measures proportions, so a taxon can seem to rise only because others fall. The total load of each sample turns its proportions into amounts.</p>
+        <p className="lede">The total load of a sample turns its proportions into amounts.</p>
         <Seg value={draft.method} options={[{ value: 'load', label: 'Measured load' }, { value: 'spike', label: 'Spike-in' }]} onChange={(m) => up(m === 'spike' ? { method: m, spike: spike.length ? spike : spikes, spikeField: draft.spikeField } : { method: m, loadField: draft.loadField })} />
         {draft.method === 'load' && !nums.length ? <Empty text="The metadata have no numeric column. Add the total cells or 16S copies of each sample, from flow cytometry or qPCR."><button className="btn primary" onClick={() => ctx.goto('data')}>Add metadata</button>{example}</Empty> : <>
           <div className="fields">
@@ -97,7 +97,7 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
             <div className="row"><span className="lbl">Spike-in taxa</span>{spike.length ? <div className="taglist">{spike.map((f) => <button type="button" key={f} className="chip on" aria-label={`Remove ${spikeName(f)}`} onClick={() => up({ spike: spike.filter((x) => x !== f) })}>{spikeName(f)} ×</button>)}</div> : <span className="small muted">None chosen</span>}</div>
           </>}
           <label className="check-row"><input type="checkbox" checked={!!draft.qmp} disabled={dsAll.isRelative} onChange={(e) => up({ qmp: e.target.checked })} />
-            <span>Rarefy to even sampling depth first (QMP)<br /><span className="small muted">Keeps reads in proportion to the load, so that samples with a low load are not over-represented. Needs read counts.</span></span></label>
+            <span>Rarefy to even sampling depth first (QMP){dsAll.isRelative && <><br /><span className="small muted">Needs read counts.</span></>}</span></label>
           <p role="status" className="small muted">{okN ? <>{okN} of {dsAll.samples.length} samples {okN === 1 ? 'has' : 'have'} a positive load, with a median of {sci(median(valid))}{draft.unit?.trim() && ` ${draft.unit.trim()}`}. {okN < dsAll.samples.length && 'Samples without a valid measurement are left out on the absolute scale.'}</> : draft.method === 'load' ? 'Choose a column that measures microbial load. Age, weight and other traits of the host are unsuitable.' : unread && !draft.spikeField ? 'The amount is not a number. Write it with a point, such as 2.5.' : 'Choose the spike-in taxon and the amount that was added.'}</p>
           <div className="row">
             <button ref={applyButton} className={st.absolute ? 'btn' : 'btn primary'} disabled={okN < 2} onClick={apply}>Use absolute abundances</button>
@@ -106,8 +106,9 @@ function AbsoluteSetup({ ctx }: { ctx: Ctx }) {
         </>}
         {st.absolute && <p className="note info">The load comes from {st.absolute.method === 'load' ? st.absolute.loadField : 'the spike-in'}{st.absolute.unit && ` (${st.absolute.unit})`}. {st.normalisation === 'absolute' ? 'Composition shows absolute abundances.' : <>To see amounts on Composition too, <button className="link-btn" onClick={() => ctx.goto('composition')}>choose the absolute scale there</button>.</>} The tests on other pages still compare proportions.</p>}
         <About>
+          <p>Sequencing measures proportions, so a taxon can seem to rise only because others fall.</p>
           <p>The absolute abundance of a taxon is the load of the sample multiplied by its proportion. The load is a number of cells or 16S copies, per gram or mL, or per sample if you also give the mass or volume. It comes from flow cytometry, from qPCR, or from a spike-in of known amount. Spike-in taxa are removed from every page once they are applied. A lower load means fewer microbes overall, which proportions cannot show.</p>
-          <p>The option to rarefy first gives every sample the same number of reads per unit of load (quantitative microbiome profiling, Vandeputte et al. 2017).</p>
+          <p>The option to rarefy first gives every sample the same number of reads per unit of load, so that samples with a low load are not over-represented (quantitative microbiome profiling, QMP; Vandeputte et al. 2017). It needs read counts.</p>
         </About>
       </section>
       {results && <RelVsAbs ctx={ctx} load={<LoadByGroup ctx={ctx} />} />}

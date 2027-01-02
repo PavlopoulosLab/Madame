@@ -39,7 +39,7 @@ test('studies are filtered and chosen, and the bar says what they hold together'
   await expect(bar(page)).toContainText('1 sample is in both AlphaA_2020 and Beta-BetaB_2021');
 
   const alpha = page.locator('main .result').filter({ has: study(page, 'AlphaA_2020') });
-  await alpha.getByText('Publication, metadata and file').click();
+  await alpha.getByText('Details', { exact: true }).click();
   await expect(alpha.getByRole('link', { name: '10.1000/alpha' })).toHaveAttribute('href', 'https://doi.org/10.1000/alpha');
   await expect(alpha.getByRole('link', { name: 'Official file' })).toHaveAttribute('href', /^https:\/\/mghp\.osn\.xsede\.org\/.*\/2021-10-14\/AlphaA_2020\//);
   await expect(alpha).not.toContainText(/HLA|family|location/);

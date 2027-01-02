@@ -122,13 +122,12 @@ export default function ShareDialog({ input, saveSession, onClose }: { input: Sh
           </div>
         ) : mode === 'settings' ? (
           <div className="share-body">
-            <p>
-              The link holds your settings: {included} and the colour palette. <b>Nothing is uploaded.</b> Anyone with the link can read the settings and the name of the dataset (<b>{input.ds.name}</b>), including filters, list names and excluded sample IDs.
-            </p>
+            <p><b>Nothing is uploaded.</b> Anyone with the link can read your settings and the name of the dataset (<b>{input.ds.name}</b>), including filters, list names and excluded sample IDs.</p>
+            <details className="about"><summary>What the link holds</summary><div><p>Your settings: {included} and the colour palette.</p></div></details>
             {chooseLists}
-            {ref.kind === 'example' && <p>The recipient's browser loads the built-in example dataset and applies the shared settings.</p>}
-            {ref.kind === 'public' && !contact && <p>The recipient's browser loads the same study, which comes with MADAME, and applies the shared settings.</p>}
-            {contact && <p>The recipient needs no files. Their browser says what it will ask for, then loads {contact.what} again and compares it with your data. If the source has changed, they see a warning.</p>}
+            {ref.kind === 'example' && <p>The recipient’s browser loads the same built-in example.</p>}
+            {ref.kind === 'public' && !contact && <p>The recipient’s browser loads the same study, which comes with MADAME.</p>}
+            {contact && <p>The recipient needs no files: their browser loads {contact.what} again, after a question, and warns them if the source has changed.</p>}
             {ref.kind === 'upload' && <div className="note">Your data are <b>not</b> in this link. The recipient must load the same files ({input.ds.samples.length} samples × {input.ds.features.length} features) to reproduce it.{repository ? ` They can download them from ${repository} as you did.` : ' To share the data too, use a full snapshot.'}</div>}
             {link ? (
               <div className="share-out">
@@ -141,7 +140,7 @@ export default function ShareDialog({ input, saveSession, onClose }: { input: Sh
           </div>
         ) : repository ? (
           <div className="share-body">
-            <p className="note" role="status">There is no snapshot of these data, because they come from {repository}. The server of MADAME does not store data of public repositories or published studies; their sample metadata can describe people.</p>
+            <p className="note" role="status">There is no snapshot of these data, because they come from {repository}. The server of MADAME does not store data of repositories or published studies; their sample metadata can describe people.</p>
             <p>{input.ds.edited ? 'You have changed the data, so a settings link would not hold them.' : ref.kind === 'upload' ? 'A settings link holds your settings; the recipient loads the same files.' : 'A settings link is enough: the recipient loads the same data from the source.'} A session file holds everything, and stays with you until you pass it on. The terms of the repository and the study apply to the data in it.</p>
             <div className="row">{!input.ds.edited && <button className="btn primary" onClick={() => setMode('settings')}>Use a settings link</button>}
               <button className="btn" onClick={saveSession}>Save the session file</button></div>

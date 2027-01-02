@@ -11,7 +11,7 @@ export default function DepthTable({ depth }: { depth: DepthByGroup }) {
   const subjects = depth.groups.some((g) => g.subjects !== undefined);
   return (
     <div className="depth-groups">
-      <h3>Read depth of the groups</h3>
+      <h2>Read depth of the groups</h2>
       <div className="scroll"><table className="data" data-nosort>
         <thead><tr><th>Group</th><th>Samples</th>{subjects && <th>Subjects</th>}<th>Median reads</th><th>Mean reads</th></tr></thead>
         <tbody>{depth.groups.map((g) => <tr key={g.group}><td>{g.group}</td><td>{g.samples}</td>{subjects && <td>{g.subjects}</td>}<td>{reads(g.median)}</td><td>{reads(g.mean)}</td></tr>)}</tbody>

@@ -14,6 +14,7 @@ import { hitDirection } from '../../lib/methods/da';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
 import { Hint, About, Empty, Field, Figure, OTHER_COLOR, RowButton, Seg, TAXON_COLORS, esc, fmtP, fmtPct, hideTip, lin, niceTicks, showTip, trunc, useRowCap, PHONE_W, useNarrow, shade } from '../../ui';
 import { useFocusResults } from '../integrate/AddFiles';
+import { MissingInput } from '../integrate/MissingInput';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
@@ -37,14 +38,9 @@ export default function Virome({ ctx }: { ctx: Ctx }) {
   }
   if (ds.kind !== 'virome') {
     return (
-      <div className="card">
-        <h2>Load a table of viruses</h2>
-        <p className="lede">See which viruses each sample holds, which bacteria they infect, and whether they lie dormant or kill. You need a vOTU abundance table and the results of the usual viral tools.</p>
-        <div className="row">
-          <button className="btn primary" onClick={() => ctx.goto('data')}>Upload vOTU table and annotations</button>
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('virome', 'virome'))}>Load the IBD virome example</button>
-        </div>
-        <About title="Formats and methods">
+      <MissingInput title="A table of viruses is missing" why="Load a vOTU abundance table with the results of your viral tools to see hosts, lifestyles and viral quality."
+        load={{ label: 'Load a vOTU table', go: () => ctx.goto('data') }} onExample={() => void ctx.requestWorkspace(openTutorial('virome', 'virome'))} format={['viral', 'table']}
+        more={<>
           <p>Viral OTUs (vOTUs) can come from metagenomes or VLP viromes. Load the vOTU abundance table (CoverM output, or any table with contigs as rows) on the Load data page, together with the annotation:</p>
           <ul>
             <li><b>geNomad</b> <code>*_virus_summary.tsv</code>: ICTV taxonomy</li>
@@ -54,8 +50,8 @@ export default function Virome({ ctx }: { ctx: Ctx }) {
             <li><b>vConTACT2</b>: viral clusters</li>
           </ul>
           <p>vOTUs then follow the ICTV hierarchy (realm, family, vOTU) in every view, and this page adds viral QC, host and lifestyle summaries, virus–host coupling and a virus–host network.</p>
-        </About>
-      </div>
+          <p>The example is a simulated virome of people with and without inflammatory bowel disease.</p>
+        </>} />
     );
   }
   return <ViromeView ctx={ctx} />;
@@ -84,7 +80,7 @@ function ViromeView({ ctx }: { ctx: Ctx }) {
       {stats.hasHost && <HostComposition ctx={ctx} />}
       <div className="card">
         <h2>Quality of the viruses</h2>
-        <p className="lede">{stats.n} of {stats.nAll} vOTUs pass the filter below, which applies to every view. Shares are of total viral abundance in the analysed samples.</p>
+        <p className="lede">{stats.n} of {stats.nAll} vOTUs pass the filter below, which applies to every view. <Hint>Shares are of total viral abundance in the analysed samples.</Hint></p>
         <div className="fields">
           <Field label="Minimum CheckV quality" hint="MIUViG: medium quality = ≥ 50% complete, high quality = ≥ 90%">
             <select value={f.minQuality ?? 'Not-determined'} disabled={!stats.hasQuality && !f.minQuality} onChange={(e) => setF({ minQuality: e.target.value === 'Not-determined' ? undefined : (e.target.value as CheckVQuality) })}>
@@ -162,7 +158,7 @@ function HostComposition({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Viral abundance by predicted host" name="virome_by_host"
-        subtitle={<>Share of each sample's viral reads that belong to phages of each host {r === 5 ? 'genus' : 'phylum'}{ctx.st.groupField && <>, grouped by {ctx.st.groupField}</>}. To test hosts between groups, open the host-level table: every view then works on hosts.</>}
+        subtitle={<>Share of each sample's viral reads by host {r === 5 ? 'genus' : 'phylum'}{ctx.st.groupField && <>, grouped by {ctx.st.groupField}</>}. <Hint label="Testing hosts between groups">Open the host-level table: every view then works on hosts.</Hint></>}
         tools={<>
           <Seg value={rank} options={[{ value: '5', label: 'Host genus' }, { value: '1', label: 'Host phylum' }]} onChange={setRank} />
           <button className="btn small" onClick={() => void ctx.requestWorkspace({ name: 'The table of hosts', derived: true, get: () => ({ dataset: hostLevelDataset(ctx.dsAll, r) }) })}>Open host-level table</button>
@@ -262,7 +258,7 @@ function Coupling({ ctx }: { ctx: Ctx }) {
   return (
     <div className="card">
       <Figure title="Virus–host coupling" name="virus_host_coupling"
-        subtitle={<>Spearman correlation across {res.shared} samples between each vOTU (dot) and its predicted host genus in “{res.layer.name}”, both as shares of their sample{res.hostShares ? '' : ' (the host values are used as they are: they are not all positive)'}; the bar is the median per host. {res.rows.filter((r) => r.q < 0.05 && r.rho > 0).length} of {res.rows.length} pairs are significantly positive (FDR &lt; 0.05).</>}
+        subtitle={<>{res.rows.filter((r) => r.q < 0.05 && r.rho > 0).length} of {res.rows.length} pairs are significantly positive (FDR &lt; 0.05). <Hint label="Reading the plot">Spearman correlation across {res.shared} samples between each vOTU (dot) and its predicted host genus in “{res.layer.name}”, both as shares of their sample{res.hostShares ? '' : ' (the host values are used as they are: they are not all positive)'}; the bar is the median per host.</Hint></>}
         tools={layers.length > 1 ? <select className="input" aria-label="Second table" value={res.used} onChange={(e) => setOwn([layers[+e.target.value].name, +e.target.value])}>{layers.map((l, k) => <option key={k} value={k} disabled={!res.fits.includes(k)}>{l.name}</option>)}</select> : undefined}
         onCsv={() => download('virus_host_coupling.tsv', toTsv(['vOTU', 'host_genus', 'spearman_rho', 'p', 'q', 'n'], res.rows.map((r) => [r.votu, r.host, r.rho, r.p, r.q, r.n])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Virus–host coupling" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: W * 1.15 }}>
@@ -331,7 +327,7 @@ function VotuTable({ ctx }: { ctx: Ctx }) {
   }, [ds, vir, proc]);
   const { shown, note: more } = useRowCap(rows, { first: 200 });
   return (
-    <div className="card">
+    <div className="card" data-closed>
       <Figure title="Every virus" name="votus" subtitle="The analysed vOTUs, most abundant first. Click a row to select it in every view."
         onCsv={() => download('votu_annotation.tsv', toTsv(['vOTU', 'family', 'length', 'checkv_quality', 'completeness', 'host_genus', 'lifestyle', 'cluster', 'mean_rel_abundance', 'differential_call'], rows.map((r) => [r.f, r.fam, r.len ?? '', r.q ?? '', r.comp ?? '', r.host, r.life, r.cl, r.mean, call.get(r.f) ?? ''])))}>
         <div className="scroll"><table className="data">

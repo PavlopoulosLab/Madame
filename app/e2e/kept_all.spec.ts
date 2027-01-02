@@ -105,7 +105,7 @@ test('wrong kept choices change no page with taxon lists and studies', async ({ 
   await page.goto('/#lists');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add the list: Most abundant' }).click();
   await page.goto('/#meta');
-  await page.getByRole('button', { name: 'Load 4-cohort IBD example' }).click();
+  await page.getByRole('button', { name: 'Try an example' }).click();
   await expect(page.getByRole('heading', { name: 'Effects per study' })).toBeVisible();
   await compare(page, ['lists', 'meta', 'robustness'], Object.keys(WRONG));
 });
@@ -121,6 +121,9 @@ test('looking at every page is no unsaved work', async ({ page }) => {
       await visit(page, tab);
       await expect.soft(sessionMenu(page), `after ${tab} of ${data}`).toHaveAccessibleName(/No changes/);
     }
-    expect((await analysis(page)).kept ?? {}, `kept after all pages of ${data}`).toEqual({});
+    // the figure of the results is a choice, as the kind of plot always was: it is kept, and is no unsaved work
+    const { 'differential view': plot, 'view differential figure': figure, ...kept } = ((await analysis(page)).kept ?? {}) as Record<string, unknown>;
+    expect([plot, figure]).toEqual(['bump', 'prevalence']);
+    expect(kept, `kept after all pages of ${data}`).toEqual({});
   }
 });

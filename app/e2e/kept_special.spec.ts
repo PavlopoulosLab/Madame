@@ -2,7 +2,7 @@
 // session file and come back with it. What a page finds in the metadata by itself is a guess, and looking at a page is no work.
 import type { Page } from '@playwright/test';
 import { analysis } from './sessionSteps';
-import { expect, openData, openSession, question, sessionMenu, test } from './helpers';
+import { expect, openData, openSession, question, sessionMenu, test, unfold } from './helpers';
 
 const go = (page: Page, tab: string) => page.goto(`/#${tab}`);
 const field = (page: Page, name: string | RegExp) => page.locator('main').getByLabel(name, { exact: true });
@@ -97,6 +97,7 @@ test('strains, viruses, genomes and resistance genes: the choices come back with
 
   await tutorial(page, 'IBD virome (vOTUs)', /virome/i);
   await figure(page, 'Viral abundance by predicted host').getByRole('button', { name: 'Host phylum' }).click();
+  await unfold(page, 'Phage–host network structure');
   await figure(page, 'Phage–host network structure').getByRole('button', { name: 'Host family' }).click();
   await figure(page, 'Virus–host network').getByLabel('Layout').selectOption('circle');
   const viruses = await analysis(page);

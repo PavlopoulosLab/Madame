@@ -1,13 +1,14 @@
 // Which samples train and which test. One plan is made for all models: the outer splits and, inside every training set, the inner ones.
 // A subject is never on both sides of a split, neither outside nor inside.
 import { isMissing } from '../core/missing';
+import { ONE, sayer, type SplitKind } from '../core/studyIdentity';
 import { foldWarning, makeFolds } from '../methods/ml';
 import { mulberry32 } from '../stats/stats';
 import type { Inner, Plan, Split } from './types';
 
 export interface PlanOptions {
   scheme: Plan['scheme']; /** k-fold only */ folds: number; /** k-fold only */ repeats: number; innerFolds: number; seed: number;
-  /** subject of each sample */ blocks?: string[]; /** study of each sample */ studies?: string[];
+  /** subject of each sample */ blocks?: string[]; /** study of each sample, or domain or subgroup, see `unit` */ studies?: string[]; unit?: SplitKind;
 }
 
 const places = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -44,17 +45,17 @@ export function makePlan(y: number[], o: PlanOptions): Plan {
     const rng = mulberry32(o.seed);
     return { scheme: o.scheme, folds: o.folds, seed: o.seed, repeats: places(o.repeats).map(() => { const fold = makeFolds(y, o.folds, rng, o.blocks); return places(o.folds).map((f) => split(all.filter((i) => fold[i] === f), rng)); }) };
   }
-  const key = o.scheme === 'study' ? o.studies : o.blocks ?? units(y);
-  if (!key || key.length !== y.length) throw Error('Choose the field that names the study of each sample.');
+  const key = o.scheme === 'study' ? o.studies : o.blocks ?? units(y), say = sayer(o.unit);
+  if (!key || key.length !== y.length) throw Error(say`Choose the field that names the study of each sample.`);
   const names = [...new Set(key.map((k) => k.trim()))];
-  if (names.length < 2) throw Error(`There is one ${o.scheme === 'study' ? 'study' : 'subject'} only, so none can be left out.`);
-  return { scheme: o.scheme, folds: names.length, seed: o.seed, repeats: [names.map((name) => split(all.filter((i) => key[i].trim() === name), mulberry32(o.seed), name))] };
+  if (names.length < 2) throw Error(`There is one ${o.scheme === 'study' ? ONE[o.unit ?? 'study'] : 'subject'} only, so none can be left out.`);
+  return { scheme: o.scheme, folds: names.length, seed: o.seed, ...(o.scheme === 'study' && o.unit && { unit: o.unit }), repeats: [names.map((name) => split(all.filter((i) => key[i].trim() === name), mulberry32(o.seed), name))] };
 }
 
 // ---------- warnings ----------
 export interface PlanContext {
   blocks?: string[]; /** for the words */ subjectField?: string;
-  /** fields that name studies or batches, each with its value per sample */ batches?: { field: string; values: string[] }[];
+  /** fields that split the samples (studies, batches, sex), each with its value per sample and what it is */ batches?: { field: string; values: string[]; kind?: SplitKind }[];
   /** repeated samples found in the metadata (core/repeats) */ repeats?: { field: string; subjects: number; samples: number } | null;
   /** features offered to the models, before the screens */ features: number; /** [reference, compared] */ groups: [string, string];
 }
@@ -89,7 +90,7 @@ export function planWarnings(y: number[], plan: Plan, c: PlanContext): string[] 
     const total = [0, 1].map((g) => y.filter((v) => v === g).length), v = Math.sqrt(counts.reduce((s, r) => s + r.reduce((t, o, g) => { const e = ((r[0] + r[1]) * total[g]) / n; return t + (o - e) ** 2 / e; }, 0), 0) / n);
     const pure = levels.filter((_, k) => !counts[k][0] || !counts[k][1]);
     if (v < MIXED) continue;
-    out.push(`The groups are mixed up with ${b.field}: ${pure.length ? `${list(pure)} ${pure.length === 1 ? 'has' : 'have'} samples of one group only` : `${c.groups[1]} makes up ${share(Math.min(...counts.map((r) => r[1] / (r[0] + r[1]))))} to ${share(Math.max(...counts.map((r) => r[1] / (r[0] + r[1]))))} of the samples, depending on ${b.field}`}. A model can then recognise ${b.field} instead of ${c.groups[1]}. ${plan.scheme === 'study' ? 'Look at each left-out study by itself.' : 'Leave one study out at a time to test this.'}`);
+    out.push(`The groups are mixed up with ${b.field}: ${pure.length ? `${list(pure)} ${pure.length === 1 ? 'has' : 'have'} samples of one group only` : `${c.groups[1]} makes up ${share(Math.min(...counts.map((r) => r[1] / (r[0] + r[1]))))} to ${share(Math.max(...counts.map((r) => r[1] / (r[0] + r[1]))))} of the samples, depending on ${b.field}`}. A model can then recognise ${b.field} instead of ${c.groups[1]}. ${plan.scheme === 'study' ? sayer(plan.unit)`Look at each left-out study by itself.` : sayer(b.kind)`Leave one study out at a time to test this.`}`);
   }
   if (c.repeats && !c.blocks) out.push(`${c.repeats.samples} samples come from ${c.repeats.subjects} subjects (${c.repeats.field}), but they are not kept together. The same person can be in training and in test, and the results look better than they are. Choose ${c.repeats.field} as the field to keep together.`);
   if (c.blocks && size[0] + size[1] > new Set(unit).size) out.push(`Some subjects have samples in both groups. They stay on one side of every split; the intervals resample whole subjects.`);

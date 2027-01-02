@@ -25,10 +25,6 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
   );
 }
 
-/** How a method works, what it assumes and whom to cite: closed, so that the controls and the result come first. */
-export const About = ({ children, title = 'How this works' }: { children: ReactNode; title?: string }) =>
-  <details className="about"><summary>{title}</summary><div>{children}</div></details>;
-
 /** A section without content yet: what is missing in one sentence, and the buttons that add it. */
 export const Empty = ({ text, children }: { text: ReactNode; children?: ReactNode }) =>
   <div className="empty"><p>{text}</p>{children && <div className="row">{children}</div>}</div>;

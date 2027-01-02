@@ -10,7 +10,9 @@ import { calibration, predictionInterval } from '../../lib/methods/explorers';
 import type { MetaRow } from '../../lib/methods/meta';
 import { levelsOf } from '../../lib/core/defaults';
 import { isMissing } from '../../lib/core/missing';
+import { saidAbove } from '../compare/Cautions';
 import { checkTaxon } from '../compare/Evidence';
+import { useWords } from '../studies/words';
 import { Blocked, canTest } from '../compare/RunTests';
 import { sides } from '../compare/wording';
 import { levelName } from '../explore/names';
@@ -40,7 +42,7 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
     return all.map((t, k) => ({ ...t, q: q[k] })).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 8);
   }, [p, i]);
   const da = ctx.da?.find((r) => r.index === i);
-  const review = useMemo(() => diagnostics(ctx), [p, ds, st, ctx.idxA, ctx.idxB, ctx.design]);
+  const review = useMemo(() => diagnostics(ctx), [p, ds, st, ctx.idxA, ctx.idxB, ctx.design]), said = saidAbove(ctx), warnings = review.warnings.filter((w) => !said.some((t) => w.startsWith(t)));
   const ci = da && !st.design?.enabled ? clrEvidence(ctx.idxA.map((j) => p.clr[i][j]), ctx.idxB.map((j) => p.clr[i][j])) : null;
   const place = useMemo(() => new Map(time ? levelsOf(ds, time, p.samples).map((v, k) => [v, k]) : []), [ds, p, time]), at = (v: string) => place.get(v) ?? place.size; // samples without a value come last
   const data = p.samples.map((s, j) => ({ s, j, v: p.rel[i]?.[j] ?? 0, group: ctx.sampleGroup(j), time: ds.metadata[s]?.[time] ?? '' }))
@@ -85,12 +87,12 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
       <section className="card">
         <h2>{verdict}</h2>
         {da ? <>
-          {ci && <p className="lede">The mean CLR difference has a 95% interval of {ci.lower.toFixed(2)} to {ci.upper.toFixed(2)} (log₂ units). Leave-one-out direction: {ci.stability === null ? 'undefined' : `the same in ${fmtPct(ci.stability)} of the repeats that leave one sample out`}.</p>}
+          {ci && <p className="lede">Mean CLR difference: 95% interval {ci.lower.toFixed(2)} to {ci.upper.toFixed(2)} (log₂). Leave-one-out direction: {ci.stability === null ? 'undefined' : `the same in ${fmtPct(ci.stability)}`}.</p>}
           <div className="scroll"><table className="data"><thead><tr><th>Method</th><th>Effect in {ctx.contrast.b}</th><th>Adjusted p</th></tr></thead><tbody>{Object.entries(da.methods).map(([m, t]) => <tr key={m}><td>{ctx.methods.find((def) => def.id === m)?.name ?? m}</td><td>{Number.isFinite(t.effect) ? t.effect.toFixed(3) : 'Unavailable'}</td><td>{fmtP(t.q)}</td></tr>)}</tbody></table></div>
-          {review.warnings.length > 0 && <details className="about"><summary>{review.warnings.length === 1 ? 'One warning' : `${review.warnings.length} warnings`} about the study design</summary><ul>{review.warnings.map((w) => <li key={w}>{w}</li>)}</ul></details>}
+          {warnings.length > 0 && <details className="about"><summary>{warnings.length === 1 ? 'One' : warnings.length}{warnings.length < review.warnings.length ? ' more' : ''} {warnings.length === 1 ? 'warning' : 'warnings'} about the study design</summary><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></details>}
           <About title="How to read this">
             <p>{ctx.methods.length > 1 ? 'The vote of the methods is exploratory.' : 'A single model was fitted, so agreement cannot be assessed.'} A positive effect means more in {ctx.contrast.b}.</p>
-            {ci && <p>The interval is pointwise, not adjusted for the number of taxa, and assumes independent observations.</p>}
+            {ci && <p>The interval is pointwise, not adjusted for the number of taxa, and assumes independent observations. Leave-one-out direction is the share of the repeats, each without one sample, in which the difference has the same sign.</p>}
           </About>
         </> : canTest(ctx) ? <p className="lede">The groups have not been tested with the current settings yet.</p> : <Blocked ctx={ctx} />}
         <div className="row" style={{ marginTop: 12 }}>
@@ -98,13 +100,13 @@ export function Taxon({ ctx }: { ctx: Ctx }) {
           <button className="btn small" onClick={() => ctx.goto('meta')}>Compare across studies</button>
         </div>
       </section>
-      {links.length > 0 && <section className="card">
+      {links.length > 0 && <section className="card" data-closed>
         <h2>Taxa that rise and fall with it</h2>
-        <p className="lede">The strongest correlations across all analysed samples. A correlation does not show an interaction.</p>
+        <p className="lede">A correlation does not show an interaction.</p>
         <div className="scroll"><table className="data"><thead><tr><th>Taxon</th><th>Pearson r</th><th>Adjusted p</th></tr></thead><tbody>
           {links.map((t) => <tr key={t.name}><td><RowButton onClick={() => open(t.name)} title="Open this taxon">{t.name}</RowButton></td><td><span className="bar-mini" aria-hidden><i style={{ width: `${100 * Math.abs(t.r)}%`, background: t.r < 0 ? '#E11D48' : '#0EA5E9' }} /></span>{t.r.toFixed(2)}</td><td>{fmtP(t.q)}</td></tr>)}
         </tbody></table></div>
-        <About><p>Pairwise Pearson correlations of CLR values. P values are adjusted for the taxa tested against this one only.</p></About>
+        <About><p>The strongest pairwise Pearson correlations of CLR values, across all analysed samples. P values are adjusted for the taxa tested against this one only.</p></About>
       </section>}
     </>}
   </>;
@@ -154,14 +156,14 @@ export function Calibration({ pred, y, points, lead, foot, title = 'Probability 
 
 /** Effects of every taxon in every study side by side (Meta-analysis page). */
 export function Replication({ rows, names, pick }: { rows: MetaRow[]; names: string[]; pick: (s: string) => void }) {
-  const [filter, set] = useState('');
+  const say = useWords(), [filter, set] = useState('');
   const summary = rows.map((r) => ({
     r, support: r.perStudy.filter((v) => v && Math.sign(v.effect) === Math.sign(r.fit.est) && v.effect !== 0).length, pi: predictionInterval(r.fit),
   }));
   const shown = summary.filter(({ r }) => r.taxon.toLowerCase().includes(filter.toLowerCase()));
   return (
-    <section className="card"><h2>Do the studies agree?</h2>
-      <p className="lede">Effect of each taxon in each study. Check that group B means the same thing in every study, and choose a taxon to update its forest plot.</p>
+    <section className="card"><h2>{say('Do the studies agree?')}</h2>
+      <p className="lede">{say('Effect of each taxon in each study. Check that group B means the same thing in every study, and choose a taxon to update its forest plot.')}</p>
       <div className="fields">
         <Field label="Find a taxon"><input className="input" type="search" value={filter} onChange={(e) => set(e.target.value)} /></Field>
         <button className="btn" onClick={() => download('replication.tsv', toTsv(['feature', 'aliases', ...names, 'agree', 'available', 'I2', 'pooled_q', 'lower_PI', 'upper_PI'], summary.map(({ r, support, pi }) => [r.taxon, r.labels.join(' | '), ...r.perStudy.map((v) => v?.effect ?? 'NA'), support, r.k, r.fit.I2, r.q, ...(pi ?? ['NA', 'NA'])])))}>Export table</button>
@@ -170,9 +172,9 @@ export function Replication({ rows, names, pick }: { rows: MetaRow[]; names: str
         {shown.slice(0, 100).map(({ r, support, pi }) => <tr key={r.taxon}>
           <td><RowButton title={r.labels.join(', ') || r.taxon} onClick={() => pick(r.taxon)}>{trunc(r.taxon, 26)}</RowButton></td>
           {r.perStudy.map((v, i) => <td key={i}>{v ? (v.effect > 0 ? '↑ ' : v.effect < 0 ? '↓ ' : '') + v.effect.toFixed(2) : <span className="muted">no estimate</span>}</td>)}
-          <td>{support} of {r.k}</td><td>{r.fit.I2.toFixed(1)}%</td><td>{fmtP(r.q)}</td><td>{pi ? pi.map((x) => x.toFixed(2)).join(' to ') : <span className="muted">needs 3 studies</span>}</td></tr>)}</tbody></table></div>
+          <td>{support} of {r.k}</td><td>{r.fit.I2.toFixed(1)}%</td><td>{fmtP(r.q)}</td><td>{pi ? pi.map((x) => x.toFixed(2)).join(' to ') : <span className="muted">{say('needs 3 studies')}</span>}</td></tr>)}</tbody></table></div>
       {shown.length > 100 && <p className="small muted">The first 100 of {shown.length} taxa are shown.</p>}
-      <About><p>Agreement in direction counts the studies with an estimate, whether it is significant or not. The approximate 95% prediction interval uses a t distribution with k − 2 degrees of freedom and is unstable with few studies.</p></About>
+      <About><p>{say('Agreement in direction counts the studies with an estimate, whether it is significant or not. The approximate 95% prediction interval uses a t distribution with k − 2 degrees of freedom and is unstable with few studies.')}</p></About>
     </section>
   );
 }

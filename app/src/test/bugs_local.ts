@@ -453,6 +453,31 @@ const nothing = (when: string) => { assert.deepEqual([disk.size, [...kept.m.keys
     await local.remove(extra);
   }
 
+  // several analyses in the list of this tab: one copy each, however fast and in whatever order they are opened, and all of them in use
+  {
+    const one = w!, two = workspace(study('Two')), three = workspace(study('Three')), other = createAutosave({ rest: 10, most: 20, retry: 20 });
+    const stopOther = other.start(() => null, () => () => { });
+    const open = (to: Workspace) => { auto.moved(to); w = to; change(); auto.only([one, two, three].map((x) => x.dataset)); };
+    for (const to of [two, one, two, three, one, three, two]) open(to); // before any copy of them was written
+    open(one);
+    await until('all three', () => auto.status().state === 'local' && !!auto.copyOf(two.dataset) && !!auto.copyOf(three.dataset));
+    await wait(60);
+    assert.deepEqual((await local.list()).map((e) => e.name).sort(), ['Gut study', 'Three', 'Two']);
+    assert.deepEqual([(await local.get(auto.copyOf(two.dataset)!)).workspace.dataset.name, (await local.get(mine)).workspace.dataset.name], ['Two', 'Gut study']);
+    assert.equal(await other.adopt(auto.copyOf(two.dataset)!), false, 'another tab does not go on with an analysis of this list');
+    auto.only([one.dataset, three.dataset]); await wait(5);
+    assert.equal(await other.adopt(auto.copyOf(two.dataset)!), true, 'closed here, it is free');
+    assert.equal(await other.adopt(auto.copyOf(three.dataset)!), false);
+    stopOther();
+    // one that was in the list before copies were switched on
+    const four = workspace(study('Four'));
+    auto.add([four]); auto.only([one.dataset, four.dataset]); await wait(60);
+    assert.equal((await local.get(auto.copyOf(four.dataset)!)).workspace.dataset.name, 'Four');
+    for (const x of [two, three, four]) await local.remove(auto.copyOf(x.dataset)!);
+    await until('only the first', () => auto.current() === mine);
+    sessionStorage.setItem('madame-local-tab', mine); // here both tabs have the same one
+  }
+
   // the same tab after a reload: the copy from before stays, and the new work goes to one of its own unless it is adopted
   stop();
   assert.equal(auto.status().state, 'off');

@@ -19,7 +19,7 @@ import { Hint, About, Empty, Field, Figure, Seg, TAXON_COLORS, diverging, esc, f
 import { useMatrix } from '../../app/useMatrix';
 import { MatrixStatus, DistancePick } from '../explore/diversityControls';
 import { levelName } from '../explore/names';
-import { AddFiles, FileReport, useFocusResults, moveFocus } from './AddFiles';
+import { FilesCard, FileReport, useFocusResults, moveFocus } from './AddFiles';
 import LabExports from '../network/LabExports';
 import LayoutPick from '../network/LayoutPick';
 import NetworkView, { type VEdge, type VNode } from '../network/NetworkView';
@@ -33,14 +33,14 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
   const [note, setNote] = useState(''); // features of the last file that are not used
   const layer: OmicsLayer | undefined = layers[k];
 
-  const upload = async (f: File) => {
-    setErr(''); setNote('');
+  const upload = async (f: File, left: string) => {
+    setErr(left); setNote('');
     try {
       const { layer: l, leftOut } = layerFromGrid(parseGrid(await readFile(f, 'grid')), f.name.replace(/\.(tsv|csv|txt|tab)$/i, ''), ctx.dsAll.samples);
       ctx.patchDataset({ ...ctx.dsAll, omics: [...layers, l] });
       setK(layers.length);
       if (leftOut.length) setNote(`${f.name}: ${leftOutNote(leftOut, 'they hold words or too few numbers')}`);
-    } catch (e) { setErr(fileMessage(f, e)); }
+    } catch (e) { setErr([left, fileMessage(f, e)].filter(Boolean).join(' ')); }
   };
   const remove = (i: number) => { setErr(''); setNote(''); ctx.patchDataset({ ...ctx.dsAll, omics: layers.filter((_, j) => j !== i) }); setK(0); };
 
@@ -52,22 +52,19 @@ export default function Integration({ ctx }: { ctx: Ctx }) {
       {layer && <LayerAnalysis key={layer.name + k} ctx={ctx} layer={layer} pick={layers.length > 1 && (
         <Field label="Second table"><select value={layers.indexOf(layer)} onChange={(e) => setK(+e.target.value)}>{layers.map((l, i) => <option key={i} value={i}>{trunc(l.name, 40)}</option>)}</select></Field>
       )} />}
-      <div className="card">
-        <h2>{layer ? 'Tables on these samples' : 'Add a second table'}</h2>
-        {layer ? (
-          <div className="scroll"><table className="data">
-            <thead><tr><th>Table</th><th>Features</th><th>Samples</th><th>Remove</th></tr></thead>
-            <tbody>{layers.map((l, i) => <tr key={i}><td title={l.name}><b>{trunc(l.name, 60)}</b></td><td>{l.features.length}</td><td>{l.samples.length}</td><td><button type="button" className="link-btn" aria-label={`Remove ${l.name}`} onClick={(e) => { remove(i); moveFocus(e.currentTarget, layers.length > 1 ? 'td .link-btn' : 'input'); }}>Remove</button></td></tr>)}</tbody>
-          </table></div>
-        ) : <p className="lede">Link the microbes to metabolites, host genes, proteins, cytokines or clinical values measured on the same samples. You see which pairs go together, and whether the two tables agree overall.</p>}
-        <AddFiles place="omics" title={layer ? 'Choose or drop another table' : 'Choose or drop a table'} single kind="grid" onFiles={([f]) => upload(f)}
-          formats="TSV or CSV, with samples as rows or columns. Sample IDs must match the loaded data.">
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('multiomics', 'integration'))}>Load the 16S + metabolome example</button>
-        </AddFiles>
-        <About title="Formats and methods">
+      <FilesCard ready={!!layer} missing="A second table is missing" add="Tables on these samples"
+        why="Add metabolites, host genes, proteins or clinical values of the same samples to see what goes together."
+        place="omics" kind="grid" single label={layer ? 'Load another table' : 'Load a second table'} onFiles={([f], left) => upload(f, left)} formats="TSV or CSV. The sample IDs must match the loaded data."
+        onExample={() => void ctx.requestWorkspace(openTutorial('multiomics', 'integration'))}
+        methods={<>
           <p>The second table can hold metabolites, host transcripts, proteins, cytokines or clinical chemistry, with samples as rows or columns; IDs are matched to the loaded samples. The page links it to the microbiome by global agreement (Mantel, Procrustes), every taxon–feature correlation, a bipartite network and a sparse PLS. Everything runs in your browser.</p>
-        </About>
-      </div>
+          <p>The example holds 16S genera and stool metabolites of the same simulated samples.</p>
+        </>}>
+        <div className="scroll"><table className="data">
+          <thead><tr><th>Table</th><th>Features</th><th>Samples</th><th>Remove</th></tr></thead>
+          <tbody>{layers.map((l, i) => <tr key={i}><td title={l.name}><b>{trunc(l.name, 60)}</b></td><td>{l.features.length}</td><td>{l.samples.length}</td><td><button type="button" className="link-btn" aria-label={`Remove ${l.name}`} onClick={(e) => { remove(i); moveFocus(e.currentTarget, layers.length > 1 ? 'td .link-btn' : 'input'); }}>Remove</button></td></tr>)}</tbody>
+        </table></div>
+      </FilesCard>
     </>
   );
 }
@@ -167,7 +164,7 @@ function GlobalAgreement({ ctx, shared, Yt }: { ctx: Ctx; shared: { j: number; l
     <div className="card">
       <div className="split">
       <Figure title="Do the two tables tell the same story?" name="procrustes"
-        subtitle="Each line joins a sample's place in the microbiome (dot) to its place in the second table (ring). Short lines mean the tables agree."
+        subtitle={<>Short lines mean that the tables agree. <Hint>Each line joins a sample's place in the microbiome (dot) to its place in the second table (ring).</Hint></>}
         tools={<DistancePick ctx={ctx} value={dist} onChange={setDist} />}
         onCsv={() => download('procrustes.tsv', toTsv(['sample', 'group', 'micro_1', 'micro_2', 'omics_1', 'omics_2'], shared.map((s, k) => [ctx.proc.samples[s.j], ctx.sampleGroup(s.j), res.pr.Xs[k][0], res.pr.Xs[k][1], res.pr.rotated[k][0], res.pr.rotated[k][1]])))}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Procrustes superimposition" className={narrow ? 'fit-plot' : undefined} style={{ maxWidth: 600 }}>
@@ -254,7 +251,7 @@ function Bipartite({ ctx, hits, taxon, features, layerName }: { ctx: Ctx; hits: 
   return (
     <div className="card">
       <Figure title="Taxon–feature network" name="omics_network"
-        subtitle={<>Circles = taxa (coloured by the group they are higher in), violet squares = {layerName} features; blue = positive, dashed red = negative correlation. {hits.length > 300 ? `Strongest 300 of ${hits.length} associations shown.` : ''}</>}
+        subtitle={<>Taxa (circles) linked to the features of the second table (squares). <Hint label="Colours and lines">Circles are coloured by the group they are higher in, violet squares are {layerName} features; blue = positive, dashed red = negative correlation.</Hint> {hits.length > 300 ? `Strongest 300 of ${hits.length} associations shown.` : ''}</>}
         tools={<LayoutPick value={layout} onChange={setLayout} />}>
         <NetworkView nodes={view.nodes} edges={view.edges} layout={layout} labels="hubs" selected={ctx.selected} onNodeClick={(id) => !id.startsWith('omic:') && ctx.toggle(id)} title="Taxon–feature network" />
         <div className="legend">

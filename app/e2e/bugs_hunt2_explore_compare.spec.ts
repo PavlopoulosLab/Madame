@@ -7,7 +7,7 @@ import type { Dataset, Settings } from '../src/lib/core/types';
 import { processDataset } from '../src/lib/core/process';
 import { TWO_GROUP_METHODS, hitDirection, runDA } from '../src/lib/methods/da';
 import { mulberry32, randNormal } from '../src/lib/stats/stats';
-import { expect, expectNoSidewaysScroll, openSession, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openSession, test, resultFigure, runRobustness } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -54,6 +54,7 @@ test('the heat tree colours a taxon with equal medians by its ranks', async ({ p
   let seen = '';
   for (let k = 0; k < n && !seen; k++) { const t = await tipOf(page, circles.nth(k)); if (/Often/.test(t)) { seen = t; expect(await strength(circles.nth(k))).toBeGreaterThan(25); } }
   expect(seen).toMatch(/higher ranks in CaseA/);
+  await tree.getByRole('button', { name: 'More about this' }).first().focus(); // the details stand behind the question mark
   await expect(tree.getByText(/significant taxa have a ratio near 0, for example because both medians are 0/)).toBeVisible();
 });
 
@@ -72,13 +73,13 @@ test('a tree of two groups says that a numeric design formula is not in it', asy
 
 test('a taxon that is absent from the compared samples is in none of the other plots', async ({ page }) => {
   await open(page, 'differential', made());
-  const plots = figure(page, 'Other plots of the same results');
-  await page.getByRole('heading', { name: /^How sure is this/ }).click();
+  const plots = page.locator('#da-figure .figure');
+  await resultFigure(page, 'Bars');
   await plots.scrollIntoViewIfNeeded();
   await plots.getByLabel('Taxa', { exact: true }).selectOption('all');
   await plots.getByLabel('Top N').selectOption('60');
-  for (const view of ['Bars', 'Bubble', 'Bump', 'Forest']) {
-    await plots.getByRole('button', { name: view, exact: true }).click();
+  for (const view of ['Bars', 'Bubble', 'Bump', 'Forest'] as const) {
+    await resultFigure(page, view);
     await expect(plots.locator('svg text', { hasText: /^Genus1$/ }).first()).toBeVisible();
     await expect(plots.locator('svg text', { hasText: 'OnlyB' })).toHaveCount(0);
     expect(await plots.locator('svg').first().innerHTML()).not.toContain('NaN');
@@ -197,6 +198,7 @@ test('the table of pairs fits a phone', async ({ page }) => {
 
 test('the threshold explorer writes no minus before zero', async ({ page }) => {
   await open(page, 'robustness', made());
+  await runRobustness(page);
   const table = page.locator('table').filter({ has: page.getByRole('columnheader', { name: /\(yours\)/ }) });
   await expect(table).toBeVisible({ timeout: 20_000 });
   const cells = await table.locator('td').allTextContents();

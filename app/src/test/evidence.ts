@@ -6,7 +6,8 @@ import { groupsOf, processDataset } from '../lib/core/process';
 import type { Dataset, Settings } from '../lib/core/types';
 import { hitDirection, runDA } from '../lib/methods/da';
 import { runDesignDA } from '../lib/methods/designDA';
-import { CHANGE, comparedData, covariatesFor, covariatesKept, evidence, filterVariants, filtersKept, heterogeneity, likelyStudyField, lostWith, percentChange, sameGroups, splitStudies, studiesLeftOut, studyFields, studyLevels, suspects, usableStudies, usualCovariates, type Evidence } from '../lib/methods/evidence';
+import { CHANGE, comparedData, covariatesFor, covariatesKept, evidence, filterVariants, filtersKept, heterogeneity, lostWith, percentChange, sameGroups, splitStudies, studiesLeftOut, suspects, usableStudies, usualCovariates, type Evidence } from '../lib/methods/evidence';
+import { kindByName, splitFields, splitLevels } from '../lib/core/studyIdentity';
 import { metaAnalyse, studyEffects } from '../lib/methods/meta';
 import { mean, mulberry32, randNormal } from '../lib/stats/stats';
 import { example } from './examples';
@@ -106,7 +107,7 @@ const ds = made(), st: Settings = { ...defaultSettings(ds), groupField: 'group',
   assert.deepEqual([rowOf(e, 'Group').sameSign, rowOf(e, 'Group').signs], [3, 3]);
 
   const number: Settings = { ...st, design: { enabled: true, main: 'age', covariates: [], block: '', standardise: true, mainAsFactor: false } }, n = run(ds, number, ['sex'], 'centre');
-  assert.deepEqual([studyFields(ds, number), n.studies, rowOf(n, 'Aged').dir, rowOf(n, 'Aged').pooled], [[], [], 'up', null]);
+  assert.deepEqual([splitFields(ds, number), n.studies, rowOf(n, 'Aged').dir, rowOf(n, 'Aged').pooled], [[], [], 'up', null]);
   assert.deepEqual(covariatesKept(rowOf(n, 'Aged')), [1, 1]);
 
   const three = made((m, j) => { if (j % 10 > 7) m.group = 'other'; }), e3 = run(three, st, ['age', 'sex']);
@@ -118,7 +119,7 @@ const ds = made(), st: Settings = { ...defaultSettings(ds), groupField: 'group',
 
 // ---------- studies ----------
 {
-  assert.deepEqual([studyFields(ds, st), likelyStudyField(studyFields(ds, st))], [['centre', 'sex', 'drug'], 'centre']);
+  assert.deepEqual(splitFields(ds, st).map((f) => [f, kindByName(f)]), [['centre', 'domain'], ['sex', 'subgroup'], ['drug', 'subgroup']]); // three ways to split, and none is a study
   const parts = splitStudies(ds, st, 'centre'), [first] = parts;
   assert.deepEqual([parts.map((s) => s.name), first.ds.samples.length], [['c1', 'c2', 'c3', 'c4'], 20]);
   // the other way round is turned; a study with one group is not used
@@ -129,7 +130,7 @@ const ds = made(), st: Settings = { ...defaultSettings(ds), groupField: 'group',
   assert.deepEqual([turned.a, turned.b, sameGroups(turned, 'control', 'case'), sameGroups({ ...first, a: 'x', b: 'y' }, 'control', 'case')], ['healthy', 'case', true, false]);
   // a value with too few samples in one group is named, not silently dropped
   const short = made((m, j) => { if (m.centre === 'c4') m.group = j % 10 ? 'case' : 'control'; });
-  assert.deepEqual(studyLevels(short, st, 'centre'), { used: ['c1', 'c2', 'c3'], small: ['c4'] });
+  assert.deepEqual(splitLevels(short, st, 'centre'), { used: ['c1', 'c2', 'c3'], small: ['c4'] });
   assert.deepEqual([0, 24.9, 25, 50, 74.9, 75].map(heterogeneity), ['low', 'low', 'moderate', 'substantial', 'substantial', 'high']);
 }
 // two genera with the same name: each has its own row in the studies, or no pooled result when names cannot tell them apart
@@ -174,7 +175,7 @@ const ds = made(), st: Settings = { ...defaultSettings(ds), groupField: 'group',
   const [codes, names] = ['', 'b'].map((p) => jump(made((m, j) => { m.batch = p + batch(j); m.study_day = String(j % 9); m.SeqRun = String(1 + (j % 3)); m.site_pH = String(j % 4 + 0.5); })));
   const list = covariatesFor(codes, proc(codes, st), st), kind = (f: string) => { const c = list.find((x) => x.field === f)!; return c.numeric ? 'number' : c.levels; };
   assert.deepEqual(['batch', 'SeqRun', 'study_day', 'site_pH', 'age'].map(kind), [5, 3, 'number', 'number', 'number']);
-  assert.ok(!studyFields(codes, st).includes('study_day'));
+  assert.ok(!splitFields(codes, st).includes('study_day'));
   const [x, y] = [codes, names].map((d) => run(d, st, ['batch'])), row = rowOf(x, 'Other3');
   assert.deepEqual([lostWith(row, x.covariates), suspects(row, x.covariates).map((c) => c.field)], [['batch'], ['batch']]);
   assert.deepEqual(x.rows.map((r) => r.covariates), y.rows.map((r) => r.covariates));
@@ -210,7 +211,7 @@ assert.deepEqual([-0.1976, 0.1999, 0.2, 0.194, -0.55].map(percentChange), ['19.8
 {
   const crc = example('crc_multistudy'), base = defaultSettings(crc);
   const s: Settings = { ...base, groupField: 'study_condition', groupA: 'control', groupB: 'CRC' };
-  assert.equal(likelyStudyField(studyFields(crc, s)), 'study');
+  assert.deepEqual(splitFields(crc, s).slice(0, 1).map((f) => [f, kindByName(f)]), [['study', 'study']]);
   const offered = covariatesFor(crc, proc(crc, s), s);
   assert.deepEqual(offered.filter((c) => !c.why && !c.tied).map((c) => c.field), ['study', 'age', 'gender', 'BMI', 'country']);
   const e = run(crc, s, ['study', 'age'], 'study');

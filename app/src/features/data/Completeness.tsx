@@ -3,12 +3,12 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Ctx } from '../../app/context';
 import { oneOf, useKept } from '../../app/kept';
+import { useStudyIdentity } from '../../app/studyIdentity';
 import { completeness, designWith, FATES, losses, lossNotes, missingBy, NO_VALUE, tally, tallyBy, type Completeness as Count, type Fate, type Tally } from '../../lib/core/completeness';
 import { covariateFields, kindOf, resolveDesign } from '../../lib/core/design';
 import { isMissing, notRecorded } from '../../lib/core/missing';
 import { download } from '../../lib/io/export';
 import { figureTable, type Note } from '../../lib/io/figureTable';
-import { likelyStudyField, studyFields } from '../../lib/methods/evidence';
 import { em, esc, Figure, fitName, Hint, PHONE_W, samplesOf, Seg, useNarrow } from '../../ui';
 import { useRoving } from '../overlap/roving';
 import { Overlap } from '../overlap/Overlap';
@@ -34,8 +34,8 @@ function useCount({ dsAll, ds, proc, st }: Ctx, covariates: string[] | null) {
     return { design, count: completeness(dsAll, ds, proc, st, design) };
   }, [dsAll, ds, proc, st, fields]);
 }
-/** the field whose values are the studies, else the compared field */
-const rowFieldOf = ({ dsAll, st }: Ctx) => likelyStudyField(studyFields(dsAll, st)) || st.groupField;
+/** the field that identifies the studies, or is named like one, else the compared field. A table of rows is no analysis across studies, so it needs no confirmation. */
+const useRowField = ({ dsAll, st }: Ctx) => { const id = useStudyIdentity(dsAll, st); return id.now?.field || id.suggestion || st.groupField; };
 const possible = ({ st }: Ctx) => !!st.groupField && (st.groupA !== st.groupB || !!st.design?.enabled);
 
 export default function Completeness({ ctx }: { ctx: Ctx }) {
@@ -46,7 +46,7 @@ export default function Completeness({ ctx }: { ctx: Ctx }) {
   const preview = draft?.filter((f) => fields.includes(f)) ?? null, chosen = preview ?? now?.covariates ?? [];
   const { design, count } = useCount(ctx, chosen);
   const rowFields = useMemo(() => dsAll.metaFields.filter((f) => { if (kindOf(dsAll, f) === 'number') return false; const n = new Set(dsAll.samples.map((s) => dsAll.metadata[s]?.[f])).size; return n >= 2 && n <= MOST_ROWS; }), [dsAll]);
-  const usual = useMemo(() => rowFieldOf(ctx), [dsAll, st]), rowField = rowFields.includes(rowWanted) ? rowWanted : rowFields.includes(usual) ? usual : '';
+  const usual = useRowField(ctx), rowField = rowFields.includes(rowWanted) ? rowWanted : rowFields.includes(usual) ? usual : '';
   const error = useMemo(() => { if (!design || design.block) return ''; const r = resolveDesign(ds, proc, { ...st, design }); return r && !r.ok ? r.error : ''; }, [design, ds, proc, st]); // with a block the model takes too long to try at every click
   const lacks = useMemo(() => new Map(fields.map((f) => { const none = kindOf(ds, f) === 'groups' ? isMissing : notRecorded; return [f, proc.samples.filter((s) => none(ds.metadata[s]?.[f])).length]; })), [fields, ds, proc]);
   if (!possible(ctx)) return null;
@@ -58,10 +58,10 @@ export default function Completeness({ ctx }: { ctx: Ctx }) {
   const save = () => download('samples_available.tsv', figureTable([...filed, ['rows', rowField || WHOLE]], [rowField || 'samples', 'samples', ...FATES.map((f) => WORD[f]), 'used_share', ...(count.groups ? [`${st.groupA}: with a group`, `${st.groupA}: used`, `${st.groupB}: with a group`, `${st.groupB}: used`] : [])],
     [whole, ...rows].map((r) => [r.level, r.total, ...FATES.map((f) => r.n[f]), r.total ? r.n.used / r.total : 'NA', ...(count.groups ? [r.before[0], r.after[0], r.before[1], r.after[1]] : [])])));
   return (
-    <section className="card">
+    <section className="card" data-closed={(!whole.n.missing && !chosen.length && ![...lacks.values()].some(Boolean)) || undefined}>
       <Figure title="How many samples can be analysed?" name="samples_available" onCsv={save}
-        subtitle={<>A model can only use samples that have a value for each of its fields. Choose the fields you want to adjust for and see what is left for {ctx.contrast.title}.{' '}
-          <Hint label="How the samples are counted">Every sample is counted once, with the first reason that applies: your filters, then its group, then a missing value. "None" counts as missing for numbers and for the IDs of subjects, and as an answer elsewhere. The model itself decides which samples are complete, so these numbers are those of the tests. The bar of all samples has a scale of its own.</Hint></>}
+        subtitle={<>Choose the fields to adjust for and see how many samples are left for {ctx.contrast.title}.{' '}
+          <Hint label="How the samples are counted">A model can only use samples that have a value for each of its fields. Every sample is counted once, with the first reason that applies: your filters, then its group, then a missing value. "None" counts as missing for numbers and for the IDs of subjects, and as an answer elsewhere. The model itself decides which samples are complete, so these numbers are those of the tests. The bar of all samples has a scale of its own.</Hint></>}
         tools={<><Seg value={unit} options={[{ value: 'n', label: 'Counts' }, { value: 'share', label: 'Percent' }]} onChange={setUnit} />
           {rowFields.length > 0 && <select className="input" aria-label="One row for each" value={rowField} onChange={(e) => setRow(e.target.value)}>{!rowField && <option value="">All samples</option>}{rowFields.map((f) => <option key={f} value={f}>Rows: {f}</option>)}</select>}</>}>
         <div className="field-chips" role="group" aria-label="Adjust for">
@@ -74,7 +74,7 @@ export default function Completeness({ ctx }: { ctx: Ctx }) {
         {!same && <div className="row"><button type="button" className="btn small primary" title="The tests run again with this model" disabled={!!error} onClick={() => { ctx.setSt({ design: designWith(st, chosen, now?.block ?? '') }); setDraft(null); }}>Use in the comparison</button>
           <button type="button" className="btn small" onClick={() => setDraft(null)}>Back to your settings</button><span className="small muted">This is a preview. Your comparison {now?.covariates.length ? `adjusts for ${and(now.covariates)}` : 'adjusts for nothing'}.</span></div>}
         {error && <p className="note">This model cannot be fitted: {error}</p>}
-        {notes.length > 0 && <ul className="loss-notes">{notes.map((x) => <li key={x.id}>{x.text}</li>)}{notes.some((x) => x.id === 'population') && <li>To see what adjusting does on the same samples, open <button type="button" className="link-btn" onClick={() => ctx.goto('robustness')}>Robustness analysis</button> and look at "How does the result change?".</li>}</ul>}
+        {notes.length > 0 && <ul className="loss-notes">{notes.map((x) => <li key={x.id}>{x.text}</li>)}{notes.some((x) => x.id === 'population') && <li>To see what adjusting does on the same samples, open <button type="button" className="link-btn" onClick={() => ctx.goto('robustness')}>Robustness</button> and look at "How does the result change?".</li>}</ul>}
         {!now && chosen.length > 0 && tally(completeness(dsAll, ds, proc, st, null), st, '').n.other > 0 && <p className="small">A model with other fields also uses the samples of the groups that are not compared. They help to estimate the effect of those fields, not the difference between {st.groupA} and {st.groupB}.</p>}
         <Bars rows={[whole, ...rows]} unit={unit} groups={count.groups ? [st.groupA, st.groupB] : null} label={`Samples that can be analysed${rowField ? `, by ${rowField}` : ''}: ${whole.n.used} of ${whole.total}`} />
       </Figure>
@@ -166,7 +166,7 @@ function Together({ ctx, count, fields, notes }: { ctx: Ctx; count: Count; field
 
 /** One line for pages that show a result: how many samples the model in use has, and what it lost. Nothing when it lost nothing. */
 export function SamplesNotice({ ctx, children }: { ctx: Ctx; children?: ReactNode }) {
-  const { dsAll, ds, proc, st } = ctx, { count } = useCount(ctx, null), field = useMemo(() => rowFieldOf(ctx), [dsAll, st]);
+  const { dsAll, ds, proc, st } = ctx, { count } = useCount(ctx, null), field = useRowField(ctx);
   if (!possible(ctx)) return null;
   const whole = tally(count, st, WHOLE), rows = tallyBy(count, dsAll, st, field), notes = lossNotes(count, rows, whole, losses(count, rows, whole, ds, proc, st.design?.enabled ? st.design.block : ''), dsAll, st, field);
   if (!whole.n.missing || !notes.length) return null;

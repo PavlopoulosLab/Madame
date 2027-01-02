@@ -10,7 +10,7 @@ import { download, toTsv } from '../../lib/io/export';
 import { bh, mannWhitney, quantile } from '../../lib/stats/stats';
 import { Bgcs, Complementarity } from './Bgcs';
 import { offered } from '../../app/postponed';
-import { AddFiles, FileReport, useFocusResults } from '../integrate/AddFiles';
+import { FilesCard, FileReport, useFocusResults } from '../integrate/AddFiles';
 import { fileMessage, readFile } from '../../lib/core/files';
 import { Hint, About, Empty, Figure, Seg, esc, fmtP, fmtPct, hideTip, lin, niceTicks, sequential, showTip, trunc, useRowCap, PHONE_W, phoneName, useNarrow } from '../../ui';
 
@@ -52,14 +52,11 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
       {dsAll.growth && <Growth ctx={ctx} />}
       {offered('exchange') && dsAll.magFunctions && <Complementarity ctx={ctx} />}
       {offered('bgc') && has && <Bgcs ctx={ctx} />}
-      <div className="card">
-        <h2>{ready ? 'Add more genome files' : 'Add your genome files'}</h2>
-        {!ready && <p className="lede">Load the abundance table of your genomes on the <button className="link-btn" onClick={() => ctx.goto('data')}>Load data page</button> first. Then add their quality, taxonomy, functions or growth rates here.</p>}
-        <AddFiles place="mags" kind="grid" title="Choose or drop genome files" onFiles={upload}
-          formats="CheckM2 or CheckM, GTDB-Tk, dRep, DRAM product.tsv, CoPTR or iRep. Several at once.">
-          <button className="btn" onClick={() => void ctx.requestWorkspace(openTutorial('mags', 'mags'))}>Load the MAG example</button>
-        </AddFiles>
-        <About title="Formats and methods">
+      <FilesCard ready={ready} missing="Genome annotations are missing" add="Add more genome files"
+        why={<>First <button className="link-btn" onClick={() => ctx.goto('data')}>load their abundance table</button>, then add their quality, taxonomy, functions or growth rates here.</>}
+        place="mags" kind="grid" label="Load genome files" onFiles={upload} formats="CheckM2, CheckM, GTDB-Tk, dRep, DRAM, CoPTR or iRep."
+        onExample={() => void ctx.requestWorkspace(openTutorial('mags', 'mags'))}
+        methods={<>
           <p>The abundance table can come from CoverM genome mode with <code>-m count covered_fraction length --min-covered-fraction 0</code>, or be any genomes × samples table. The annotations are:</p>
           <ul>
             <li><b>CheckM2</b> (or CheckM): quality</li>
@@ -69,8 +66,7 @@ export default function MAGs({ ctx }: { ctx: Ctx }) {
             <li><b>CoPTR</b> or <b>iRep</b>: growth rates</li>
           </ul>
           <p>Genomes then get MIMAG quality classes and a quality filter, and abundances can be normalised by genome size (on the Read mapping page).</p>
-        </About>
-      </div>
+        </>} />
     </>
   );
 }

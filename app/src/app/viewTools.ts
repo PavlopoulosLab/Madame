@@ -1,7 +1,6 @@
 /** tools whose files or databases a view works with (shown as logos beside the page title) */
-export const VIEW_TOOLS: Record<string, string[]> = {
+const VIEW_TOOLS: Record<string, string[]> = {
   data: ['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify'],
-  public: ['mgnify'],
   marker: ['silva', 'unite', 'pr2', 'rrndb'],
   mapping: ['coverm', 'quast'],
   qc: ['r'],
@@ -21,3 +20,4 @@ export const VIEW_TOOLS: Record<string, string[]> = {
   crispr: ['minced', 'cctyper', 'checkv', 'genomad', 'propagate'],
   code: ['r', 'bioconductor', 'phyloseq'],
 };
+export const toolsOf = (tab: string): string[] => VIEW_TOOLS[tab] ?? []; // a repository shows its own mark beside its search

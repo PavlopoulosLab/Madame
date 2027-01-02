@@ -10,6 +10,7 @@ import { fmtP } from '../../ui';
 import { PrevalenceFigure } from '../overlap/Prevalence';
 import type { Row } from '../overlap/Dumbbell';
 import { RESULT, type Across } from './CrossStudy';
+import { useWords } from './words';
 
 const NOTHING: Occurrence = { n: 0, of: 0, mean: NaN, median: NaN };
 
@@ -25,7 +26,7 @@ function show(id: string) {
 export function TaxonAcross({ ctx, across, row, taxon, notes, detection, setDetection, pick, minPrev }: {
   ctx: Ctx; across: Across; /** its pooled result, if it has one */ row?: MetaRow; taxon: string | null; notes: Note[]; detection: number; setDetection: (d: number) => void; pick: (t: string) => void; minPrev: number;
 }) {
-  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const say = useWords(), [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const t = across.taxa.find((x) => x.taxon === taxon), { on, studies, eff, tests, groups } = across;
   if (!t) return null;
   const rows = on.flatMap((k): Row[] => {
@@ -41,15 +42,15 @@ export function TaxonAcross({ ctx, across, row, taxon, notes, detection, setDete
   const here = ctx.proc.taxa.includes(t.taxon);
   return (
     <div className="card">
-      <PrevalenceFigure ctx={ctx} name="cross_study_prevalence" title={`${t.taxon} in every study`} rows={rows} names={groups} colors={colors} what="studies" rowWord="Study" top={0}
-        picked={marked} onPick={(id) => setMarked((old) => { const s = new Set(old); if (!s.delete(id)) s.add(id); return s; })} detection={detection} setDetection={setDetection} empty="No study has this row in its table."
-        notes={[['taxon', t.taxon], ...notes.filter(([k]) => k !== 'found in a sample' && k !== 'shown'), ...(without.length ? [['studies without a row', without.join('; ')] as Note] : [])]}
-        lead={<>One row per study, each with its own samples. It is found in a larger share of samples in {groups[1]} in {higher} of {known} {known === 1 ? 'study' : 'studies'}, and in {groups[0]} in {lower}.{tests && ' A study in bold found a difference in its own test.'}{without.length > 0 && ' A study without this row in its table is not a study with zero.'}</>} />
-      {row ? <p>Pooled over {row.k} studies: log2 fold change <b>{row.fit.est.toFixed(2)}</b> [{row.fit.ci[0].toFixed(2)}, {row.fit.ci[1].toFixed(2)}], FDR {fmtP(row.q)}. Heterogeneity between the studies: I² {row.fit.I2.toFixed(0)}%. {row.robust === null ? 'Leaving one study out needs three studies.' : row.robust ? 'P stays below 0.05, with the same direction, when any one study is left out.' : row.fit.p < 0.05 ? 'The result depends on single studies: when one of them is left out, P is not below 0.05 or the direction changes.' : 'P is not below 0.05 over all studies.'}</p>
-        : <p className="small">This one has no pooled effect: it is found in at least {Math.round(100 * minPrev)}% of the samples of too few studies. The limits are at the top of this page.</p>}
+      <PrevalenceFigure ctx={ctx} name="cross_study_prevalence" title={say`${t.taxon} in every study`} rows={rows} names={groups} colors={colors} what={say('studies')} rowWord={say('Study')} column="study" top={0}
+        picked={marked} onPick={(id) => setMarked((old) => { const s = new Set(old); if (!s.delete(id)) s.add(id); return s; })} detection={detection} setDetection={setDetection} empty={say('No study has this row in its table.')}
+        notes={[['taxon', t.taxon], ...notes.filter(([k]) => k !== 'found in a sample' && k !== 'shown'), ...(without.length ? [[say('studies without a row'), without.join('; ')] as Note] : [])]}
+        lead={<>{say('One row per study, each with its own samples. It is found in a larger share of samples in ')}{groups[1]} in {higher} of {known} {known === 1 ? say('study') : say('studies')}, and in {groups[0]} in {lower}.{tests && say(' A study in bold found a difference in its own test.')}{without.length > 0 && say(' A study without this row in its table is not a study with zero.')}</>} />
+      {row ? <p>Pooled over {row.k}{say(' studies: log2 fold change ')}<b>{row.fit.est.toFixed(2)}</b> [{row.fit.ci[0].toFixed(2)}, {row.fit.ci[1].toFixed(2)}], FDR {fmtP(row.q)}{say('. Heterogeneity between the studies: I² ')}{row.fit.I2.toFixed(0)}%. {row.robust === null ? say('Leaving one study out needs three studies.') : row.robust ? say('P stays below 0.05, with the same direction, when any one study is left out.') : row.fit.p < 0.05 ? say('The result depends on single studies: when one of them is left out, P is not below 0.05 or the direction changes.') : say('P is not below 0.05 over all studies.')}</p>
+        : <p className="small">This one has no pooled effect: it is found in at least {Math.round(100 * minPrev)}{say('% of the samples of too few studies. The limits are at the top of this page.')}</p>}
       <div className="row">
         {row && <><button type="button" className="btn small" onClick={() => { pick(t.taxon); show('meta-forest'); }}>Forest plot, heterogeneity and leave-one-out</button>
-          <button type="button" className="btn small" onClick={() => { pick(t.taxon); show('meta-effects'); }}>Effects per study</button></>}
+          <button type="button" className="btn small" onClick={() => { pick(t.taxon); show('meta-effects'); }}>{say('Effects per study')}</button></>}
         {here && <button type="button" className="btn small" onClick={() => { ctx.focus('taxa', t.taxon); ctx.goto('robustness'); }}>Robustness in the open data</button>}
         <button type="button" className="btn small" aria-pressed={ctx.selected.has(t.taxon)} onClick={() => ctx.toggle(t.taxon)}>{ctx.selected.has(t.taxon) ? 'Deselect' : 'Select on every page'}</button>
       </div>

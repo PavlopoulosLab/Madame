@@ -2,11 +2,11 @@
 import { useMemo, useState } from 'react';
 import { useKept } from '../../app/kept';
 import type { Ctx } from '../../app/context';
-import { disputed, hitDirection, hitName, voteText, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
+import { disputed, hitDirection, voteText, type DARow, type MethodDef, type MethodId } from '../../lib/methods/da';
 import { download, toTsv } from '../../lib/io/export';
-import { Hint, RowButton, fixed, fmtP, fmtPct, trunc } from '../../ui';
+import { Lede, RowButton, fixed, fmtP, fmtPct, trunc } from '../../ui';
 import { checkTaxon } from './Evidence';
-import { rowsNoun, wasTested } from './wording';
+import { FindingsName, rowsNoun, wasTested } from './wording';
 
 type SortKey = 'taxon' | 'consensusEffect' | 'rra' | 'nSig' | 'meanA' | 'meanB' | MethodId;
 type Sort = { k: SortKey; dir: 1 | -1 };
@@ -62,15 +62,19 @@ export default function ResultsTable({ ctx, da, selectedOnly, setSelectedOnly }:
   return (
     <>
       <div className="figure-head">
-        <div><h2>All results</h2><p className="lede">{ctx.contrast.numeric ? 'Mean share at low and at high values' : 'Mean share in each group'}, {change}, and the FDR (q) of {single ? 'the test' : 'each method'}, in bold below {st.alpha}. {differs}{' '}<Hint>{!single && 'RRA q ranks the taxa over all methods. It does not decide the result, so a hit can have a high value. '}Click a column to sort, or a name to select it everywhere.</Hint></p></div>
+        <div><h2>All results</h2><Lede title="How to read the table" more={<>
+          <p>{ctx.contrast.numeric ? 'Mean share at low and at high values' : 'Mean share in each group'}, {change}, and the FDR (q) of {single ? 'the test' : 'each method'}, in bold below {st.alpha}.</p>
+          <p>{differs}</p>
+          {!single && <p>RRA q ranks the taxa over all methods. It does not decide the result, so a hit can have a high value.</p>}
+        </>}>Click a column to sort, or a name to select it everywhere.</Lede></div>
         <div className="figure-tools">
-          <label className="small"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> {hitName(methods)} hits only</label>
+          <label className="small"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> {FindingsName(methods)} only</label>
           <label className="small"><input type="checkbox" checked={selectedOnly} onChange={(e) => setSelectedOnly(e.target.checked)} /> Selected only ({selected.size})</label>
           <button className="btn small" onClick={() => downloadDifferential(ctx, da)}>Download TSV</button>
         </div>
       </div>
-      <div className="scroll">
-        <table className="data" data-nosort>
+      <div className="scroll" data-keep-scroll>
+        <table className="data da-all" data-nosort>
           <thead><tr>{th('taxon', 'Taxon')}<th>Result</th>{!single && th('nSig', 'Methods', 'How many methods find it')}{th('meanA', ctx.contrast.a)}{th('meanB', ctx.contrast.b)}{th('consensusEffect', 'log2FC', `${change[0].toUpperCase()}${change.slice(1)}. ${differs}`)}{methods.map((m) => th(m.id, `${m.short} q`, m.desc))}{!single && th('rra', 'RRA q', 'Robust Rank Aggregation: is the taxon near the top in every method?')}</tr></thead>
           <tbody>
             {shown.map((r) => {
@@ -78,7 +82,7 @@ export default function ResultsTable({ ctx, da, selectedOnly, setSelectedOnly }:
               return (
                 <tr key={r.taxon} className={on ? 'sel' : ''} onClick={() => ctx.toggle(r.taxon)} style={{ cursor: 'pointer' }}>
                   <td title={r.lineage.join(' › ')}><RowButton pressed={on} onClick={() => ctx.toggle(r.taxon)}><b>{trunc(r.taxon, 36)}</b></RowButton></td>
-                  <td>{call !== 'ns' && <><span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span> <button type="button" className="link-btn" aria-label={`How robust is ${r.taxon}?`} title="Does it hold with other filters, fields and studies?" onClick={(e) => { e.stopPropagation(); checkTaxon(ctx, r.taxon); }}>How robust?</button></>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}{!known && <span className="small muted" title="Absent from every compared sample">not tested</span>}</td>
+                  <td>{call !== 'ns' && <><span className={'pill ' + call}>{call === 'up' ? '↑' : '↓'} {trunc(ctx.contrast.b, 12)}</span> <button type="button" className="link-btn" aria-label={`Inspect robustness of ${r.taxon}`} title="Does it hold with other filters, fields and studies?" onClick={(e) => { e.stopPropagation(); checkTaxon(ctx, r.taxon); }}>Inspect robustness</button></>}{disputed(r, methods) && <span className="small muted" title="Enough methods find a change, but they disagree on its direction">methods disagree</span>}{!known && <span className="small muted" title="Absent from every compared sample">not tested</span>}</td>
                   {!single && <td>{known ? voteText(r, methods.length) : '–'}</td>}
                   <td>{fmtPct(r.meanA)}</td><td>{fmtPct(r.meanB)}</td>
                   <td style={{ color: !known || !r.consensusEffect ? undefined : r.consensusEffect > 0 ? 'var(--coral-ink)' : 'var(--teal)' }}>{known ? fixed(r.consensusEffect, 2) : '–'}</td>

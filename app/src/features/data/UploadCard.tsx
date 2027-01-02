@@ -9,7 +9,7 @@ import { MEASURES, measured, measureOf, type Dataset, type Measure } from '../..
 import type { Issue } from '../../lib/core/validate';
 import { announce } from '../../lib/announce';
 import { download } from '../../lib/io/export';
-import { FileInput, onlyFirst, ToolMarks, whileLoading } from '../../ui';
+import { Explain, FileInput, Hint, onlyFirst, ToolMarks, whileLoading } from '../../ui';
 import { SLOTS, chosenTable, combineFiles, planUploads } from './combineFiles';
 import { FormatPreview, type Slot } from './FormatPreview';
 import { MAX_MB, unzipFor } from '../../lib/core/files';
@@ -19,8 +19,8 @@ import './qiita.css';
 import { chooseFile, clearUploads, removeFile, useUploads, type ChosenFile } from './uploads';
 
 const SLOT: Record<Slot, { title: string; need: string; what: string; hint: string; tools?: string[] }> = {
-  table: { title: '1. Abundance table', need: 'Required', what: 'table', hint: 'TSV, CSV or BIOM from QIIME 2, Qiita, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, HUMAnN or PICRUSt2', tools: ['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify'] },
-  meta: { title: '2. Sample metadata', need: 'Needed to compare groups', what: 'metadata', hint: 'TSV or CSV with one row per sample and the sample names in the first column. The .zip file of Qiita is read as well' },
+  table: { title: '1. Abundance table', need: 'Required', what: 'table', hint: 'TSV, CSV or BIOM', tools: ['qiime2', 'dada2', 'biobakery', 'kraken2', 'mgnify'] },
+  meta: { title: '2. Sample metadata', need: 'Needed to compare groups', what: 'metadata', hint: 'TSV or CSV, one row per sample' },
   taxonomy: { title: 'Taxonomy', need: 'When the table has none', what: 'taxonomy', hint: 'QIIME 2 taxonomy.tsv, DADA2, SILVA, GTDB, UNITE (ITS) or PR2 (18S)', tools: ['silva', 'gtdb', 'unite', 'pr2'] },
   tree: { title: 'Phylogenetic tree', need: 'For UniFrac and Faith\'s PD', what: 'tree', hint: 'Newick, with feature names as tips', tools: ['qiime2'] },
   viral: { title: 'Viral annotation', need: 'For vOTU tables', what: 'viral annotation', hint: 'geNomad, CheckV, iPHoP, BACPHLIP / PhaTYP or vConTACT2. You can add several', tools: ['genomad', 'checkv', 'iphop'] },
@@ -139,7 +139,12 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
 
   return (
     <>
-      <p className="lede">Use processed tables, not raw reads, up to {MAX_MB} MB per file. They stay in this browser.</p>
+      <p className="lede">Processed tables, not raw reads, up to {MAX_MB} MB per file. They stay in this browser. <Explain title="File formats and examples">
+        <p><b>Abundance table:</b> TSV, CSV or BIOM from QIIME 2, Qiita, DADA2, MetaPhlAn, Kraken/Bracken, MGnify, HUMAnN or PICRUSt2.</p>
+        <p><b>Sample metadata:</b> TSV or CSV with one row per sample and the sample names in the first column. The .zip file of Qiita is read as well.</p>
+        <p>Genome, coverage and multi-omics files are added on their own pages: <a href="#mags">MAGs</a>, <a href="#mapping">Read mapping</a> and <a href="#integration">Multi-omics</a>.</p>
+        <p>Download an example {example('table', 'example_feature-table.tsv')}, {example('metadata', 'example_metadata.tsv')} or {example('taxonomy', 'example_taxonomy.tsv')}, or see all <a href="#help/format-table">accepted formats</a>.</p>
+      </Explain></p>
       <div className="file-slots main-files">
         {slot('table', canTurn && <label className="check-row"><input type="checkbox" checked={table ? !!table.samplesInRows : tableFile!.orientation === 'rows'}
           onChange={(e) => chooseFile('table', tableFile!.file, dsAll, e.target.checked ? 'rows' : 'columns')} /><span><b>Samples are in rows</b>{table && <span className="small muted"> (read as samples: {table.samples.slice(0, 3).join(', ')}{table.samples.length > 3 && '…'})</span>}</span></label>)}
@@ -148,14 +153,13 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
       <details className="more-files" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary>More files (optional) <span className="small muted">taxonomy, phylogenetic tree, viral annotation</span></summary>
         <div className="file-slots">{EXTRA.map((s) => slot(s))}</div>
-        <p className="small muted">Genome, coverage and multi-omics files are added on their own pages: <a href="#mags">MAGs</a>, <a href="#mapping">Read mapping</a> and <a href="#integration">Multi-omics</a>.</p>
       </details>
       {table && <label className="measure-row"><b>The values are</b>
         <select className="input" aria-label="What the values are" value={stated ?? measureOf(table)} onChange={(e) => setStated(e.target.value as Measure)}>
           {(Object.keys(MEASURES) as Measure[]).map((m) => <option key={m} value={m} disabled={m === 'counts' && table.isRelative}>{MEASURES[m].label}</option>)}
         </select>
         <span className="small muted">{MEASURES[stated ?? measureOf(table)].what}. {(stated ?? measureOf(table)) === 'counts' ? 'Change this if the whole numbers are not reads.' : 'Tests that need read counts are switched off.'}</span></label>}
-      {large && <label className="check-row"><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> this large table <span className="small muted">(recommended: leaves out features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString('en')} most abundant; their reads are left out too)</span></span></label>}
+      {large && <label className="check-row"><input type="checkbox" checked={reduce} onChange={(e) => setReduce(e.target.checked)} /><span><b>Reduce</b> this large table <span className="small muted">(recommended)</span> <Hint>Leaves out features seen in one sample, and those beyond the {MAX_FEATURES.toLocaleString('en')} most abundant. Their reads are left out too.</Hint></span></label>}
       <div className="load-row">
         <button className="btn big primary" disabled={plan.action === 'wait' || loading} aria-describedby={why} onClick={() => start()}>
           {loading ? 'Loading…' : plan.action === 'add' ? `Add the ${adding.join(' and ')} to the current data` : 'Load data'}</button>
@@ -163,7 +167,6 @@ export default function UploadCard({ ctx, onLoaded }: { ctx: Ctx; onLoaded: () =
         <span id={why} className="small muted">{plan.action === 'add' ? `They will be added to ${dsAll.name}; your settings stay as they are.` : reason}</span>
       </div>
       {preview && <PreviewWindow ds={preview} action={action} onLoad={start} onClose={() => setPreview(null)} />}
-      <p className="small muted format-line">Not sure about the format? See the <a href="#help/format-table">accepted formats</a>, or download an example {example('table', 'example_feature-table.tsv')}, {example('metadata', 'example_metadata.tsv')} and {example('taxonomy', 'example_taxonomy.tsv')}.</p>
     </>
   );
 }

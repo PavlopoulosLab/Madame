@@ -52,7 +52,7 @@ test('the taxonomy browser selects the right one of two genera with the same nam
   await load(page).click();
   await expect(page.getByRole('heading', { name: 'Data loaded' })).toBeFocused();
   await page.goto('/#check');
-  await page.getByText('Taxonomy browser').click();
+  await page.locator('main summary', { hasText: 'Taxonomy browser' }).click();
   await page.getByPlaceholder('Name or part of it').fill('Twin');
   const twins = page.locator('.tax-tree tbody tr').filter({ hasText: 'Twin' });
   await expect(twins).toHaveCount(2);

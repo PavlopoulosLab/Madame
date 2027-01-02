@@ -5,21 +5,12 @@ import { Cancelled, runTask } from './pool';
 import type { TaskArgs, TaskName, TaskResult } from './tasks';
 import type { ProgressStore } from './progressStore';
 import { announce } from '../lib/announce';
+import { keepResult, resultOf, watchResults } from './results';
 
-// Finished results of tasks that opted in with { cache: true }, newest last. Keys carry object ids (idOf), so a result
-// can only be found again for the same inputs.
-const CACHE_SIZE = 24;
-const cache = new Map<string, unknown>();
-function remember(id: string, data: unknown) {
-  cache.delete(id);
-  cache.set(id, data);
-  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-  watching.forEach((f) => f());
-}
-const watching = new Set<() => void>();
-const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
+export { idOf } from './results';
+
 /** The finished result of a cached task of another page, or null. It only reads: nothing is started, taken over or stopped. */
-export const useCalculated = <K extends TaskName>(name: K, key: string): TaskResult<K> | null => useSyncExternalStore(watch, () => (cache.get(`${name}|${key}`) as TaskResult<K> | undefined) ?? null);
+export const useCalculated = <K extends TaskName>(name: K, key: string): TaskResult<K> | null => useSyncExternalStore(watchResults, () => (resultOf(`${name}|${key}`) as TaskResult<K> | undefined) ?? null);
 // A calculation the user started keeps running when they look at another page, and its page picks it up again. At most one
 // does, which leaves the other workers free for the page on screen.
 interface Running { id: string; promise: Promise<unknown>; cancel: () => void; progress: number; tick?: (f: number) => void }
@@ -31,11 +22,11 @@ function toBackground(job: Running) {
   const done = (text: string) => { if (background === job) { background = null; announce(text); } };
   job.promise.then(() => done('The calculation you started on another page has finished'), (e) => { if (!(e instanceof Cancelled)) done('The calculation you started on another page failed'); });
 }
-/** other data were loaded: nobody will come back for the old result */
-export function stopBackground() { background?.cancel(); background = null; }
+/** other data were loaded: nobody will come back for the old result. True when something was running. */
+export function stopBackground() { const any = !!background; background?.cancel(); background = null; return any; }
 
-let hear: ((name: TaskName) => () => void) | null = null;
-/** App hears of every calculation that the user starts with a button; the function that it gives back is called when the result is there. */
+let hear: ((name: TaskName) => () => () => void) | null = null;
+/** App hears of every calculation that the user starts with a button; the function that it gives back is called when the result is there, and gives one for when the result is no longer kept. */
 export const onUserRun = (f: NonNullable<typeof hear>) => { hear = f; return () => { if (hear === f) hear = null; }; };
 
 /** tasks shorter than this finish silently for screen readers */
@@ -113,13 +104,13 @@ export function useTask<K extends TaskName>(name: K, makeArgs: () => TaskArgs<K>
     const id = `${name}|${k}`;
     const t = runTask(name, args, (f) => { job.progress = f; job.tick?.(f); });
     const ended = byUser && keep && !enabled ? hear?.(name) : undefined; // not a quick preview, and not one that starts by itself
-    const job: Running = { id, cancel: t.cancel, progress: 0, promise: keep ? t.promise.then((data) => { remember(id, data); ended?.(); return data; }) : t.promise };
+    const job: Running = { id, cancel: t.cancel, progress: 0, promise: keep ? t.promise.then((data) => { keepResult(id, data, ended?.()); return data; }) : t.promise };
     follow(job, k);
   }, [name, keep, follow, enabled]);
   const run = useCallback(() => begin(true), [begin]), runByItself = useCallback(() => begin(false), [begin]);
 
   useEffect(() => {
-    const known = keep ? cache.get(`${name}|${key}`) as TaskResult<K> | undefined : undefined;
+    const known = keep ? resultOf(`${name}|${key}`) as TaskResult<K> | undefined : undefined;
     if (known !== undefined) setState({ key, data: known, busy: false, progress: 1, error: null });
     else if (background?.id === `${name}|${key}`) { const job = background; background = null; follow(job, key); }
     else if (!retain && enabled) runByItself();
@@ -150,14 +141,4 @@ export function useQuickTask<K extends TaskName>(name: K, make: () => TaskArgs<K
   const now = useMemo(() => { const args = here && make(); return args ? here!(args) : null; }, [name, key]);
   const task = useTask(name, () => (here ? null : make()), key, { cache: true });
   return { data: here ? now : task.data, task };
-}
-
-/** A stable numeric id per object (for building task keys from large inputs without serialising them). */
-const ids = new WeakMap<object, number>();
-let nextObjId = 1;
-export function idOf(o: object | null | undefined): number {
-  if (!o) return 0;
-  let v = ids.get(o);
-  if (v === undefined) { v = nextObjId++; ids.set(o, v); }
-  return v;
 }

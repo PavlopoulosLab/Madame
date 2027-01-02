@@ -1,44 +1,18 @@
 // Longitudinal / repeated-measures helpers (definitions follow q2-longitudinal, Bokulich et al. 2018 mSystems):
 // per-subject trajectories, distance to baseline, first distances, first differences, volatility control limits,
 // and per-taxon individuality (intraclass correlation from a one-way ANOVA on subject).
+import type { LongSpec } from '../core/longitudinalFields';
 import type { Dataset, Processed } from '../core/types';
 import { fieldType } from '../stats/lm';
 import { isMissing } from '../core/missing';
 import { inNumberOrder } from '../core/order';
 import { mean } from '../stats/stats';
 
-export interface LongSpec { subject: string; time: string; group: string; baseline: string }
+export { detectLongitudinal, type LongSpec } from '../core/longitudinalFields';
 /** group of a subject whose samples lie in more than one, as in a crossover study: as in groupByTime it belongs to none of them */
 export const SEVERAL_GROUPS = 'several groups';
 export interface Subject { id: string; group: string; samples: number[]; times: number[] }
 export interface LongStructure { subjects: Subject[]; times: number[]; timeLabels: string[]; numericTime: boolean; groups: string[] }
-
-/** Guess subject / time / group fields from the metadata (subject: repeated IDs; time: numeric or ordered few-level field). */
-export function detectLongitudinal(ds: Dataset): Partial<LongSpec> {
-  const vals = (f: string) => ds.samples.map((s) => { const v = ds.metadata[s]?.[f]; return isMissing(v) ? '' : v; });
-  const n = ds.samples.length;
-  const cand = ds.metaFields.map((f) => { const v = vals(f); const u = new Set(v.filter(Boolean)); return { f, v, u: u.size, type: fieldType(v) }; });
-  // Repeated categories such as country or batch are not evidence of repeated subjects.
-  const subject = cand.filter(c => c.u >= 2 && c.u < n &&
-    /^(?:(?:study|sample)[_ .-]?)?(?:subj(?:ect)?|patient|participant|host|individual|donor|mouse|animal|person|pair)(?:[_ .-]?(?:id|code|number|no))?$|^id$/i.test(c.f) &&
-    c.u < c.v.filter(Boolean).length
-  ).sort((a, b) => b.u - a.u)[0];
-  // a time changes within a subject: a diagnosis at the time of sampling, or a year of birth, does not
-  const changes = (v: string[]) => { const first = new Map<string, string>(); return !subject || v.some((x, i) => { const id = subject.v[i]; if (!id || !x) return false; if (!first.has(id)) first.set(id, x); return first.get(id) !== x; }); };
-  const time = cand.filter((c) => c !== subject && /day|time|week|month|visit|age_days|timepoint|hour|year/i.test(c.f) && c.u >= 2 && changes(c.v)).sort((a, b) => (a.type === 'numeric' ? -1 : 1) - (b.type === 'numeric' ? -1 : 1))[0];
-  const group = cand.find(c => {
-    if (!subject || c === subject || c === time || c.type !== 'categorical' || c.u < 2 || c.u > 6) return false;
-    const assignments = new Map<string, string>();
-    return c.v.every((value, i) => {
-      const id = subject.v[i];
-      if (!id) return true;
-      if (assignments.has(id)) return assignments.get(id) === value;
-      assignments.set(id, value);
-      return true;
-    });
-  });
-  return { subject: subject?.f, time: time?.f, group: group?.f ?? '' };
-}
 
 /** Times in words: what lies before the start comes first and what follows it last, whatever the alphabet says; the rest stands between them, in the order of its numbers. */
 const stage = (t: string) => { const m = t.match(/(?:^|[\W_\d])(?:(pre(?!s)|before|baseline|start|initial)|post|after|follow|end|final|last)/i); return !m ? 1 : m[1] ? 0 : 2; };

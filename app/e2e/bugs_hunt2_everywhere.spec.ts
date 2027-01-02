@@ -1,7 +1,7 @@
 // What holds for every page: paper, keyboard, phones, long names, very small and very large tables, and plain sentences.
 // Small made-up data; every test failed before its fix.
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, openSession, test } from './helpers';
+import { expect, expectNoSidewaysScroll, openSession, test, resultFigure } from './helpers';
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
@@ -136,7 +136,7 @@ test('the scale of the heatmap is whole below three samples', async ({ page }) =
 test('one taxon is counted and explained in the singular', async ({ page }) => {
   await open(page, 'check', groups(1, 20));
   const go = async (tab: string) => { await page.goto(`/#${tab}`); await expect(page.locator('.page')).toBeVisible(); };
-  await expect(page.getByText(/20 of 20 samples and 1 taxon \(genus level\) are analysed/)).toBeVisible();
+  await expect(page.getByText(/1 taxon at genus level in 20 samples/)).toBeVisible();
   await go('taxon');
   await expect(page.getByText(/Fewer than two taxa are left to test/)).toBeVisible();
   await expect(page.getByText('Choose two groups with at least two samples each.')).toHaveCount(0);
@@ -200,7 +200,7 @@ for (const width of [1280, 320]) test(`a long field name never widens the page a
 });
 test('long group names do not run into each other above the bars', async ({ page }) => {
   await open(page, 'differential', groups(20, 24, 'group', ['Healthy volunteers without any gastrointestinal complaint or antibiotic use', 'Patients_with_newly_diagnosed_treatment_naive_inflammatory_bowel_disease']));
-  await unfold(page);
+  await resultFigure(page, 'Bars');
   const bars = page.locator('svg[aria-label="Diverging bar chart"]');
   await expect(bars).toBeVisible();
   const [left, right] = await bars.evaluate((s) => [...s.querySelectorAll('text')].filter((t) => /←|→/.test(t.textContent!)).map((t) => t.getBoundingClientRect()).map((r) => [r.left, r.right]));
