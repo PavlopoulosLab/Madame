@@ -44,6 +44,7 @@ From the repository root with Node 24, run
 ```sh
 cd app
 npm ci
+npm run typecheck
 npm test
 npm run validate
 npm run benchmark:table

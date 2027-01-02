@@ -23,6 +23,7 @@ jobs:
           key: examples-${{ hashFiles('app/src/lib/io/publicExamples.ts', 'app/scripts/validation_inputs.mjs') }}
           restore-keys: examples-
       - run: node scripts/validation_inputs.mjs
+      - run: npm run typecheck
       - run: npm test
       - run: npm run validate
       - run: npm run test:reference
@@ -31,3 +32,17 @@ jobs:
       - run: npm run build:server
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+  # the image is built from app/ alone, so it finds what a build in the whole repository does not
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t madame --build-arg MADAME_REVISION=${{ github.sha }} app
+      - name: The container answers
+        run: |
+          docker run -d --name madame -p 127.0.0.1:8787:8787 madame
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8787/api/v1/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8787/api/v1/health | grep -q "$(echo ${{ github.sha }} | cut -c1-12)"
+          curl -fsS http://127.0.0.1:8787/ | grep -q '<div id="root"'
+      - if: failure()
+        run: docker logs madame

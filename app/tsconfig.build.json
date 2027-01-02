@@ -1,0 +1,5 @@
+{
+  // what a build checks: the app without its tests, which also read validation/ and so need the whole repository
+  "extends": "./tsconfig.json",
+  "exclude": ["src/test"]
+}

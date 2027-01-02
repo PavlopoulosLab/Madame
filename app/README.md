@@ -16,6 +16,7 @@ npm run build      # static build in dist/
 npm run preview    # serve dist/ on :5179, with the same forwarding
 npm run api        # REST API on :8787 (npm run dev forwards /api to it)
 npm start          # production: web app + REST API + relay for public sources on :8787 (run npm run build first)
+npm run typecheck  # types of the app, its server and the tests (a build leaves out the tests)
 npm test           # stats and parser self-test (Node)
 npm run validate   # scientific and data integrity regressions
 npx playwright test # after npm run build, with Chromium available
